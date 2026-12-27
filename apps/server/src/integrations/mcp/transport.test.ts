@@ -2,6 +2,7 @@ import { isPublicAddress, safeFetch, validateEndpoint } from "./egress";
 import { failure } from "./test-support";
 import { boundedSchemaValidator, isReadOnlyTool, validateToolArguments } from "./tool-policy";
 import { createRemoteTransport } from "./transport";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
   JSONRPCMessageSchema,
   type JSONRPCRequest,
@@ -10,7 +11,7 @@ import {
   type CallToolResult,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { z } from "zod";
 
 const endpoint = "https://tools.example.com/mcp";
@@ -27,11 +28,12 @@ function upstream(
     nextCursor?: string;
     sse?: boolean;
     fail?: boolean;
+    session?: boolean;
   } = {},
 ) {
   const calls: Array<Pick<JSONRPCRequest, "method" | "params">> = [];
   const fetch = async (_url: string, init: RequestInit): Promise<Response> => {
-    if (options.fail) throw new Error("secret-token in upstream error");
+    if (options.fail || init.method === "DELETE") throw new Error("secret-token in upstream error");
     const message = JSONRPCMessageSchema.parse(JSON.parse(z.string().parse(init.body)));
     if (!("method" in message)) throw new Error("Expected a request or notification.");
     calls.push(message);
@@ -57,13 +59,46 @@ function upstream(
     }
     const body = JSON.stringify({ jsonrpc: "2.0", id: message.id, result });
     return new Response(options.sse ? `event: message\ndata: ${body}\n\n` : body, {
-      headers: { "content-type": options.sse ? "text/event-stream" : "application/json" },
+      headers: {
+        "content-type": options.sse ? "text/event-stream" : "application/json",
+        ...(options.session && { "mcp-session-id": "secret-session" }),
+      },
     });
   };
   return { calls, transport: createRemoteTransport(fetch) };
 }
 
 describe("managed MCP transport", () => {
+  test.each([false, true])(
+    "cleanup reports both failures without replacing the outcome (denied: %s)",
+    async (denied) => {
+      const { transport } = upstream({ session: true });
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+      const close = spyOn(Client.prototype, "close").mockRejectedValue(new Error("secret-close"));
+      try {
+        const denial = new Error("local denial");
+        const result = transport.callTool({
+          endpoint,
+          headers: {},
+          tool: "search",
+          arguments: { query: "hello" },
+          beforeDispatch: async () => {
+            if (denied) throw denial;
+          },
+        });
+        if (denied) expect(await failure(result)).toBe(denial);
+        else expect(await result).toMatchObject({ content: [{ text: "safe result" }] });
+        expect(warn.mock.calls).toEqual([
+          ["Managed MCP session termination failed."],
+          ["Managed MCP client close failed."],
+        ]);
+      } finally {
+        close.mockRestore();
+        warn.mockRestore();
+      }
+    },
+  );
+
   test.each([false, true])("reads through JSON or request-scoped SSE (%s)", async (sse) => {
     const { transport, calls } = upstream({ sse });
     expect(
