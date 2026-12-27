@@ -4,7 +4,7 @@ import type { TagTone } from "@/components/feedback/badges/tag";
 import { z } from "zod";
 
 export const MAX_RENDER_DEPTH = 24;
-export const DEFAULT_VIEWBOX = "0 0 520 300";
+const DEFAULT_VIEWBOX = "0 0 520 300";
 
 const MAX_PATH_LENGTH = 8192;
 const HEX_COLOR_RE = /^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/;

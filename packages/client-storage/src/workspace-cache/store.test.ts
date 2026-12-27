@@ -3,10 +3,11 @@ import { openTestCache } from "./test-support.ts";
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 const fixtures: Awaited<ReturnType<typeof openTestCache>>[] = [];
 afterEach(async () => {
@@ -196,6 +197,7 @@ describe("workspace response cache", () => {
 
   test("uses the Node SQLite driver used by Electron main", async () => {
     const { store, path } = await fixture();
+    await store.put("bun", "org", "messaging", value);
     await store.close();
     const module = fileURLToPath(new URL("./store.ts", import.meta.url));
     const script = `
@@ -204,14 +206,18 @@ describe("workspace response cache", () => {
       const { openWorkspaceCache } = await import(pathToFileURL(${JSON.stringify(module)}));
       const cache = await openWorkspaceCache(${JSON.stringify(path)});
       try {
+        assert.deepEqual(await cache.get("bun"), ${JSON.stringify(value)});
         await cache.put("node", "org", "projects", {etag: "e", body: "node body"});
         assert.deepEqual(await cache.get("node"), {etag: "e", body: "node body"});
         assert.ok((await cache.stats("org")).projects > 0);
       } finally { await cache.close(); }
     `;
-    execFileSync("node", ["--experimental-strip-types", "--input-type=module", "-e", script], {
-      stdio: "pipe",
-    });
+    // Bound cold Node startup and TypeScript loading separately from fixture cleanup.
+    await promisify(execFile)(
+      "node",
+      ["--experimental-strip-types", "--input-type=module", "-e", script],
+      { timeout: 20_000 },
+    );
     const reopened = await openWorkspaceCache(path);
     try {
       expect(await reopened.get("node")).toEqual({ etag: "e", body: "node body" });
@@ -220,5 +226,5 @@ describe("workspace response cache", () => {
     } finally {
       await reopened.close();
     }
-  });
+  }, 30_000);
 });

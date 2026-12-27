@@ -114,9 +114,13 @@ test("the tool cap prevents bulk and individual additions but still permits remo
     </Providers>,
   );
   expect(view.getByRole("button", { name: "Select all" })).toHaveProperty("disabled", true);
+  const search = view.getByLabelText("Search tools");
+  fireEvent.change(search, { target: { value: "extra" } });
   expect(view.getByRole("checkbox", { name: "extra" })).toHaveProperty("disabled", true);
+  fireEvent.change(search, { target: { value: "tool-0" } });
   const removable = view.getByRole("checkbox", { name: "tool-0" });
   expect(removable).toHaveProperty("disabled", false);
   fireEvent.click(removable);
+  fireEvent.change(search, { target: { value: "extra" } });
   expect(view.getByRole("checkbox", { name: "extra" })).toHaveProperty("disabled", false);
 });

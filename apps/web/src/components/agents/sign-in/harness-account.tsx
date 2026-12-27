@@ -27,7 +27,7 @@ import { useHarnessRecheck } from "@/queries/agents/harness/status";
 import { ChevronDown, LogIn, LogOut } from "lucide-react";
 import { toast } from "sonner";
 
-export type StartSignIn = (harness: HarnessKind, method: HarnessAuthMethod) => void;
+type StartSignIn = (harness: HarnessKind, method: HarnessAuthMethod) => void;
 
 type ActiveSignIn = {
   harness: HarnessKind;

@@ -63,9 +63,7 @@ test("late higher-priority readiness does not switch the wizard's runtime or mod
     </Providers>,
   );
   try {
-    await waitFor(() =>
-      expect(view.getByRole("radio", { name: /Codex/, checked: true })).toBeDefined(),
-    );
+    await view.findByRole("radio", { name: /Codex/, checked: true }, { timeout: 3_000 });
     expect(view.getByRole("button", { name: "Next: Model" })).toHaveProperty("disabled", false);
     fireEvent.submit(view.getByRole("button", { name: "Next: Model" }).closest("form")!);
     await waitFor(() => expect(view.getByRole("combobox", { name: "Codex models" })).toBeDefined());

@@ -188,7 +188,7 @@ export function createRequestBridge(
           } else yield* close(answer.requestId, "orphaned").pipe(Effect.ignore);
         }
       },
-      delivery.withPermit,
+      (effect) => delivery.withPermit(effect),
     ),
     withdrawn: Effect.fnUntraced(function* (live: LiveTurn, nativeRequestId: string) {
       const entry = key(live.turnId, nativeRequestId);

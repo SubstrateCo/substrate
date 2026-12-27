@@ -12,7 +12,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNo
 import { AgentHeaderStatus } from "../agent-header-status";
 import { QuotaLimit } from "../quota/quota-usage";
 import { RequestCard } from "../requests/request-card";
-import { InboxReceipt, TurnStatus } from "../turns/turn-work";
+import { InboxReceipt, TurnActions, TurnStatus } from "../turns/turn-work";
 import { WorkspaceActivityContext } from "../workspace-activity-context";
 import {
   AgentWorkContext,
@@ -272,16 +272,30 @@ export function ConversationAgentWork({
           ?.filter(
             (turn) =>
               !isWorkingTurn(turn, openRequest(turn.id)) &&
-              (!channel || turn.status === "failed" || turn.status === "needs_attention"),
+              (!channel ||
+                turn.status === "failed" ||
+                turn.status === "needs_attention" ||
+                (turn.status === "completed" && replyTurn(messageId) === turn)),
           )
-          .map((turn) => (
-            <TurnStatus
-              key={turn.id}
-              turn={turn}
-              openRequest={openRequest(turn.id)}
-              onTranscript={onTranscript}
-            />
-          )),
+          .map((turn) =>
+            channel && turn.status === "completed" ? (
+              <TurnActions
+                key={turn.id}
+                userId={userId}
+                organizationId={organizationId}
+                turn={turn}
+                onTranscript={onTranscript}
+                size="icon-xs"
+              />
+            ) : (
+              <TurnStatus
+                key={turn.id}
+                turn={turn}
+                openRequest={openRequest(turn.id)}
+                onTranscript={onTranscript}
+              />
+            ),
+          ),
       pendingKey: [...limits.keys(), ...cards.keys(), ...receipts.keys()].sort().join("\n"),
       view: (messageId) => {
         const placed = placements.get(messageId) ?? [];

@@ -38,6 +38,7 @@ export default {
       // Runtime scripts and the public API export are discovered from package.json.
       entry: [
         "{src,scripts}/**/*.test.ts",
+        "src/**/*.tear.ts",
         "scripts/seed-calendar-e2e.ts",
         "scripts/start-integration.ts",
         "scripts/integration-mcp-egress.ts",

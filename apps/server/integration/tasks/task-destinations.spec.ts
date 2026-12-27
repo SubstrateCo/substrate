@@ -1,3 +1,5 @@
+import type { ReadWriteLevel } from "@substrate/contracts/access/levels";
+
 import { rejected, result, tasks, type WorkspaceClient } from "../test-support/api";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -24,7 +26,7 @@ test("follow-up destinations and Focus completion require current project edit a
     await tasks.project(owner, projectEntityId),
   );
   const actorEntityId = project.actors.find((actor) => actor.name === member.name)!.entityId;
-  const share = (level: "edit" | "view") =>
+  const share = (level: ReadWriteLevel) =>
     tasks.write(owner, { action: "share", projectEntityId, actorEntityId, level });
   await result(await share("edit"));
   expect(await result(await destinations(member))).toEqual([{ entityId: projectEntityId, name }]);

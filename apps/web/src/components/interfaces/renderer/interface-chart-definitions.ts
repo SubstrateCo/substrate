@@ -38,7 +38,7 @@ export type InterfaceChartDatum = {
   color: string;
 };
 
-export type InterfaceChartSelectionHandler = (item: InterfaceSelection | null) => void;
+type InterfaceChartSelectionHandler = (item: InterfaceSelection | null) => void;
 
 const COMPACT_NUMBER_FORMAT = new Intl.NumberFormat("en-US", {
   notation: "compact",

@@ -1,6 +1,9 @@
 import { createDatabase, migrateDatabase } from "@substrate/database/trusted";
 
-import { createPurgeRole } from "../../../packages/database/src/testing/workspace-runtime";
+import {
+  createPurgeRole,
+  grantRepository,
+} from "../../../packages/database/src/testing/workspace-runtime";
 import { sql } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,6 +15,14 @@ function expectedMigrationCount() {
   );
   const journal: { entries: unknown[] } = JSON.parse(readFileSync(journalPath, "utf8"));
   return journal.entries.length;
+}
+
+export function needsTestMigration(applied: number, expected: number) {
+  if (applied > expected)
+    throw new Error(
+      `Test database has ${applied} migrations, but this checkout has ${expected}. Use a fresh test database.`,
+    );
+  return applied < expected;
 }
 
 /** Migrates a dedicated test database and empties its application tables. */
@@ -26,7 +37,7 @@ export async function resetDatabase(connectionString: string) {
       const rows = await db.execute<{ count: number }>(
         sql`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`,
       );
-      needsMigrate = rows.at(0)?.count !== expected;
+      needsMigrate = needsTestMigration(rows.at(0)?.count ?? 0, expected);
     } catch (error) {
       if (!(error instanceof Error && missingMigrationTable(error))) throw error;
     }
@@ -51,10 +62,13 @@ export async function resetDatabase(connectionString: string) {
       END $$;
     `);
     // All API workers share one designation for the lifetime of this disposable database.
-    const [current] = await db.execute(sql`SELECT public.workspace_runtime_role() AS role`);
+    const [current] = await db.execute<{ role: string | null }>(
+      sql`SELECT public.workspace_runtime_role() AS role`,
+    );
     if (!current) throw new Error("Missing workspace runtime role query result.");
-    if (!current.role)
-      await createPurgeRole(db, `purge_${crypto.randomUUID().replaceAll("-", "")}`);
+    // Reused test databases need the same fixture grants as a fresh database.
+    if (current.role) await grantRepository(db, sql.identifier(current.role));
+    else await createPurgeRole(db, `purge_${crypto.randomUUID().replaceAll("-", "")}`);
   } finally {
     await close();
   }

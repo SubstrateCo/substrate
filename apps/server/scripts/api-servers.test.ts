@@ -1,5 +1,5 @@
 import { integrationDatabaseURL } from "../integration/test-support/database";
-import { missingMigrationTable, validateStackOrigins } from "./api-servers";
+import { missingMigrationTable, needsTestMigration, validateStackOrigins } from "./api-servers";
 import { expect, test } from "bun:test";
 
 test("both origins must be valid before a stack can reset its database", () => {
@@ -9,6 +9,12 @@ test("both origins must be valid before a stack can reset its database", () => {
     expect(() => validateStackOrigins(valid, bad)).toThrow("one origin");
     expect(() => validateStackOrigins(bad, valid)).toThrow("one origin");
   }
+});
+
+test("test setup rejects databases ahead of the checkout before resetting fixtures", () => {
+  expect(() => needsTestMigration(122, 119)).toThrow("Use a fresh test database");
+  expect(needsTestMigration(119, 119)).toBe(false);
+  expect(needsTestMigration(118, 119)).toBe(true);
 });
 
 test("migration fallback is limited to absent schemas and relations", () => {

@@ -17,6 +17,7 @@ test("Tasks reopens the last viewed project unless it is archived, and the Archi
     await page.getByRole("link", { name: target.name, exact: true }).click();
     const targetUrl = new RegExp(`projectId=${target.entityId}`);
     await expect(page).toHaveURL(targetUrl);
+    await expect(page.getByRole("heading", { name: target.name, exact: true })).toBeVisible();
 
     const apps = page.getByRole("navigation", { name: "Apps", exact: true });
     await apps.getByRole("link", { name: /^Messages/ }).click();

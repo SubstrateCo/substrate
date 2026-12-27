@@ -1,7 +1,9 @@
+import type { ReadWriteLevel } from "@substrate/contracts/access/levels";
+
 import { result, tasks } from "./api";
 import type { Actor } from "./fixtures";
 
-export async function sharedTasks(owner: Actor, member: Actor, level: "view" | "edit") {
+export async function sharedTasks(owner: Actor, member: Actor, level: ReadWriteLevel) {
   const [open, closed] = await Promise.all([
     tasks.create(owner, { action: "createProject", name: "Open work" }),
     tasks.create(owner, { action: "createProject", name: "Closed work" }),

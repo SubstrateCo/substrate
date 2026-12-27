@@ -124,7 +124,9 @@ test("account attention stays constant-size and avoids JIT across many workspace
 
   // DELETE resets retain statistics and index pages from large task and inbox fixtures.
   // Compact the worker's tables and collect statistics for the seven-workspace fixture.
-  await f.db.$client`VACUUM (FULL, ANALYZE) entities, notifications, messaging_messages`;
+  await f.db.$client`VACUUM (FULL, ANALYZE) entities, notifications, messaging_messages,
+    messaging_participants, messaging_conversations, agent_work_items, agent_requests,
+    agent_turns, agent_routines, user_agents, actors, member, organization, entity_grants`;
   const seven = recordQueries();
   expect((await accountAttention(seven.db, "bob")).organizations).toHaveLength(7);
   expect(seven.queries.length).toBeLessThanOrEqual(one.queries.length);

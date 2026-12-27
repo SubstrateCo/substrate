@@ -73,6 +73,7 @@ test("usage route changes reset the range and restore the selected agent", async
     routeTree: root.addChildren([route]),
     history: createMemoryHistory({ initialEntries: ["/agents?agentFilter=research"] }),
   });
+  await router.load();
   const view = render(<RouterProvider router={router} />);
   try {
     await view.findByText("Clear filters");

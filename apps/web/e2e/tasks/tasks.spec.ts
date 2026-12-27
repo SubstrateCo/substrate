@@ -233,6 +233,7 @@ test("canceling removal keeps assignments until the owner confirms both changes"
   expect((await read()).tasks[0]?.assigneeActorEntityId).toBe(assigneeActorEntityId);
   await remove.click();
   await dialog.getByRole("button", { name: "Remove access and unassign tasks" }).click();
+  await expect(dialog).toBeHidden();
   await expect(remove).toHaveCount(0);
   const after = await read();
   expect(after.tasks[0]?.assigneeActorEntityId).toBeNull();

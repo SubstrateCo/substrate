@@ -1,3 +1,5 @@
 [test]
+# Playwright owns the HTTP integration suite, including when Bun filters by test name.
+pathIgnorePatterns = ["**/integration/**/*.spec.ts"]
 # No preload: scripts/test.ts gives each worker a database cloned from a migrated template, and
 # workers keep one connection pool across files.

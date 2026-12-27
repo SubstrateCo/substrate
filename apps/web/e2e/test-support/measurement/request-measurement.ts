@@ -46,8 +46,12 @@ export function requestsOf({ page }: Client) {
     if (!url.pathname.startsWith("/api/")) return;
     const search = url.searchParams.has("afterMessageId") ? "?afterMessageId" : "";
     const archived = url.searchParams.get("archived") === "archived" ? "?archived" : "";
+    const fields =
+      url.pathname === "/api/v1/objects/field-availability"
+        ? `?objectKey=${url.searchParams.get("objectKey")}${url.searchParams.has("projectEntityId") ? "&projectEntityId=:id" : ""}`
+        : "";
     const measurement: RequestMeasurement = {
-      path: `${request.method()} ${url.pathname.replace(id, ":id")}${search}${archived}`,
+      path: `${request.method()} ${url.pathname.replace(id, ":id")}${search}${archived}${fields}`,
       outcome: "pending",
       status: null,
       failure: null,

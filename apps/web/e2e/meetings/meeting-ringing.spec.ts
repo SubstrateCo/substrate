@@ -9,7 +9,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 test.use({
   channel: "chromium",
-  launchOptions: { args: [] },
+  launchOptions: { args: ["--use-fake-device-for-media-stream"] },
 });
 
 type SoundProbeWindow = Window & { __meetingNativeAudio?: AudioContext[] };
@@ -55,6 +55,8 @@ test(`a real incoming call stays actionable with suspended native audio and whil
   const other = await meetingChannel(actors.member, [], "Design review");
   const caller = await client(actors.sender);
   const recipient = await client(actors.member);
+  for (const user of [caller, recipient])
+    await user.page.context().grantPermissions(["microphone"]);
   await recipient.page.addInitScript(() => {
     const contexts: AudioContext[] = [];
     Object.defineProperty(window, "__meetingNativeAudio", { value: contexts });
