@@ -1,13 +1,15 @@
-import type { McpOutput } from "@substrate/contracts/agent-tools/tools";
+import { mcpTools, type McpInput, type McpOutput } from "@substrate/contracts/agent-tools/tools";
 import type { MessageAuthorKind } from "@substrate/contracts/messaging/input";
 import type { ActorType } from "@substrate/contracts/records";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { ValidationError } from "../../../errors";
 import { setMessageSettled } from "../../messaging/messages/editing/message-settlement";
 import { joinSettler, settlerSelection } from "../../messaging/messages/settler";
 import { messagingMessages } from "../../messaging/schema";
 import { iso } from "../formatting";
+import { messagingBatch } from "./batch";
 import { eq } from "drizzle-orm";
 
 type Settler = {
@@ -26,6 +28,37 @@ export function settledOf(row: Settler): McpOutput<"settle_thread">["settled"] {
     at: iso(settledAt),
     by: { id: settlerId, name: settlerName ?? "", type: settlerType, kind: settlerKind },
   };
+}
+
+export function settleThreads(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  agent: { entityId: string; type: ActorType },
+  input: McpInput<"settle_thread">,
+) {
+  const { requestId: _requestId, threads, ...single } = input;
+  const items = threads ?? [
+    mcpTools.settle_thread.input.shape.threads.unwrap().element.parse(single),
+  ];
+  const roots = new Set<string>();
+  return messagingBatch(
+    ctx,
+    items,
+    !!threads,
+    async (tx, item) => {
+      const result = await settleThread(tx, identity, agent, {
+        ...item,
+        settled: item.settled,
+      });
+      if (roots.has(result.messageId))
+        throw new ValidationError(
+          "Two messages name the same thread. Supply each thread only once. Nothing was changed.",
+        );
+      roots.add(result.messageId);
+      return result;
+    },
+    (item) => item.messageId,
+  );
 }
 
 export async function settleThread(

@@ -7,7 +7,6 @@ import { ValidationError } from "../../errors";
 import { agentActions } from "../agent-work/actions";
 import { responsibleRecords } from "../context/records/responsible";
 import { libraryRepository } from "../files/library/library";
-import { renameChannel } from "../messaging/conversations/channel-names";
 import { removeMessageAttachments } from "../messaging/messages/editing/attachment-removal";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
 import { objectsRepository } from "../objects/discovery";
@@ -25,11 +24,11 @@ import { chosenThread, type ServerTurn } from "./execution/turn";
 import { mcpFileLibraryTools } from "./file-library";
 import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
 import { mcpInterfaceTools, type PreparePreview } from "./interfaces";
-import { createChannel } from "./messaging/channels";
-import { editOwnMessage } from "./messaging/editing";
+import { createChannels, updateChannels } from "./messaging/channels";
+import { editOwnMessages } from "./messaging/editing";
 import { mcpMessagingQueries } from "./messaging/messaging";
 import { fixedReplyTarget, publishingTools, replyConversation } from "./messaging/publishing";
-import { settleThread } from "./messaging/settled";
+import { settleThreads } from "./messaging/settled";
 import { mcpSidebarTools } from "./messaging/sidebar";
 import { mcpNotificationTools } from "./notifications";
 import { mcpTaskQueries } from "./projects/tasks";
@@ -222,16 +221,16 @@ export function serverToolHandlers(
     list_conversations: (value) => messaging.listConversations(value),
     create_channel: (value) => {
       if (run.kind !== "turn" && run.kind !== "external") throw new ValidationError(needsLiveTurn);
-      return createChannel(ctx, identity, value);
+      return createChannels(ctx, identity, value);
     },
-    update_channel: (value) => renameChannel(ctx, identity, value),
+    update_channel: (value) => updateChannels(ctx, identity, value),
     list_sidebar_sections: () => mcpSidebarTools(ctx, identity).list(),
     move_to_sidebar_section: (value) => mcpSidebarTools(ctx, identity).move(value),
     update_sidebar_section: (value) => mcpSidebarTools(ctx, identity).update(value),
     read_conversation: (value) => messaging.readConversation(value),
     read_thread: (value) => messaging.readThread(value),
     move_messages: (value) => moveMessages(ctx, identity, value),
-    settle_thread: (value) => settleThread(ctx, identity, agent, value),
+    settle_thread: (value) => settleThreads(ctx, identity, agent, value),
     list_files: (value) => files.list(value),
     read_file: (value) => files.read(value),
     download_file: (value) => files.download(value),
@@ -241,7 +240,7 @@ export function serverToolHandlers(
     create_projects: (value) => writes.createProjects(value),
     update_projects: (value) => writes.updateProjects(value),
     reply,
-    edit_message: (value) => editOwnMessage(ctx, identity, agent, value),
+    edit_message: (value) => editOwnMessages(ctx, identity, agent, value),
     list_routines: () => own().listRoutines(),
     ...mcpAgentTools(ctx, identity, run),
     list_my_work: (value) => own().listMyWork(value),
