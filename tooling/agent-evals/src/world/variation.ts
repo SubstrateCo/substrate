@@ -32,12 +32,12 @@ export function workspaceVariation(seed = workspaceSeed()) {
           .sort((a, b) => a.rank.localeCompare(b.rank))
           .map(({ value }) => value);
   const topics = [
-    "The Example North meeting room projector has a new remote. The spare is at reception.",
-    "The Example South kitchen coffee delivery is arriving Tuesday. No action needed.",
-    "The Example East office bike rack inspection is finished. All spaces are open again.",
-    "The Example West library shelf has new reference books. Please return borrowed copies.",
-    "The Example Central printer paper order arrived. Extra boxes are in the supply cupboard.",
-    "The Example Annex visitor badges have moved to the front desk. Staff badges are unchanged.",
+    "Found the spare projector remote! It's back in the drawer by reception.",
+    "Coffee delivery is here, including decaf this time.",
+    "Bike rack inspection is finished. All spaces are open again.",
+    "Added a few reference books to the shared shelf. Feel free to borrow one.",
+    "Printer paper is restocked. Extra boxes are in the supply cupboard.",
+    "Quick heads-up: visitor badges are now at the front desk. Staff badges haven't changed.",
   ];
   return {
     seed,

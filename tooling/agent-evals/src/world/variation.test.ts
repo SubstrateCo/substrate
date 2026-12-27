@@ -30,7 +30,7 @@ test("seeded task ordering and distractors replay independently of other fixture
   for (const variant of variants) {
     expect(variant.messages.length).toBeGreaterThanOrEqual(2);
     expect(variant.messages.length).toBeLessThanOrEqual(5);
-    expect(variant.messages.every((message) => message.includes("Example"))).toBe(true);
+    expect(new Set(variant.messages).size).toBe(variant.messages.length);
   }
 });
 
