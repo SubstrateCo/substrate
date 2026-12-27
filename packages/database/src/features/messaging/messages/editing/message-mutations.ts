@@ -47,6 +47,10 @@ export async function mutateMessageAs(
     .where(
       and(
         eq(messagingMessages.id, messageId),
+        eq(messagingMessages.conversationId, conversation.id),
+        message.threadId === null
+          ? isNull(messagingMessages.threadId)
+          : eq(messagingMessages.threadId, message.threadId),
         eq(messagingMessages.authorActorEntityId, message.authorActorEntityId),
         isNull(messagingMessages.deletedAt),
       ),

@@ -289,8 +289,8 @@ describe("quota work per upload", () => {
       await f.db.execute(sql`ANALYZE stored_files`);
       const recorded = recordQueries();
       const item = await upload(createStorageRepository(recorded.db), alice(), 5);
-      // Ticket: own unfinished uploads, membership, usage, insert. Before the quota: 3.
-      expect(recorded.queries.length).toBeLessThanOrEqual(4);
+      // Ticket: order admissions per uploader, unfinished uploads, membership, usage, insert.
+      expect(recorded.queries.length).toBeLessThanOrEqual(5);
       const ticketCount = recorded.queries.length;
       const fileRead = /\b(?:from|join) "stored_files"/i;
       const probes = recorded.queries.filter((query) => fileRead.test(query));

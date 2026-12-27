@@ -345,6 +345,7 @@ export async function createSubscription(
   if (!row) {
     const raced = await existingSubscription(db, agent, input.scope, target);
     if (!raced) throw new Error("The subscription was not saved.");
+    if (raced.automaticSlot !== null) return createSubscription(db, agent, input, caller, now);
     return { subscription: raced, created: false };
   }
   return { subscription: row, created: true };

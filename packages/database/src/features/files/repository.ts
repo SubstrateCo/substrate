@@ -2,6 +2,7 @@ import { MAX_ATTACHMENTS, attachmentFileIds } from "@substrate/contracts/files/a
 import { attachmentTypes, recordTypes, type EntityType } from "@substrate/contracts/records";
 
 import { archivedRecordMessage } from "../../core/entities/archive";
+import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { EntityAccess, RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
@@ -77,6 +78,13 @@ export function createAttachmentRepository(context: RepositoryContext) {
       type: attachmentTypes,
       archivedMessage: archivedRecordMessage,
     });
+    // Order capacity and position reads per record without changing its edit timestamp.
+    await ctx.db
+      .update(entities)
+      .set({ updatedAt: entities.updatedAt })
+      .where(
+        and(eq(entities.organizationId, scope.organizationId), eq(entities.entityId, entityId)),
+      );
     const existing = await ctx.db
       .select({
         id: entityAttachments.id,

@@ -6,6 +6,7 @@ import { createSharingService } from "../../features/messaging/sharing/service";
 import { createRepositories } from "../../repositories";
 import { member, messagingConnections, organization, user } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
+import { raceCommit } from "../../testing/locks";
 import { rejection } from "../../testing/rejection";
 import { connectedOrganizations, organizationPair } from "./access";
 import { acceptConnectionInvitation } from "./invitations";
@@ -22,6 +23,30 @@ const sharing = (userId = "alice", organizationId = f.orgA) =>
   createSharingService(f.db, scope(userId, organizationId));
 const messages = (userId = "alice", organizationId = f.orgA) =>
   createMessagingService(f.db, scope(userId, organizationId));
+
+test.each([0, 99])("concurrent invitations with %i existing addresses", async (count) => {
+  if (count)
+    await f.db.insert(connectionInvitations).values(
+      Array.from({ length: count }, (_, i) => ({
+        organizationId: f.orgA,
+        inviterId: "alice",
+        email: `${i}@example.com`,
+        expiresAt: new Date(Date.now() + 60_000),
+      })),
+    );
+  const second = raceCommit(
+    (tx) => connectionRepository(tx, scope()).invite("Partner@example.com"),
+    () => connections().invite(count ? "other@example.com" : "partner@example.com"),
+  );
+  if (count) expect(await rejection(second)).toBeInstanceOf(ValidationError);
+  else await second;
+  const pending = await f.db
+    .select()
+    .from(connectionInvitations)
+    .where(eq(connectionInvitations.status, "pending"));
+  expect(pending).toHaveLength(count + 1);
+  expect(pending.filter((row) => row.email === "partner@example.com")).toHaveLength(1);
+});
 
 async function connect() {
   const invite = await connections().invite("outside@example.com");
