@@ -19,6 +19,7 @@ import { PageBody } from "@/components/layout/page-layout";
 import { SettingsFooter } from "@/components/layout/settings";
 import { ProjectFieldSettings } from "@/components/objects/field-settings";
 import { Button } from "@/components/ui/button";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { resourceState } from "@/lib/resource-state";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import {
@@ -79,6 +80,7 @@ function ConfigurationEditor({
   onRefresh: () => void;
 }) {
   const [draft, setDraft] = useState<ProjectTaskConfiguration | null>(null);
+  const desktop = useMinWidth("md");
   const { display, read, fields } = useTaskFields(projectEntityId);
   const unavailable = unavailableTaskFields(latest, display, read);
   const save = usePublishTaskConfiguration(organizationId, projectEntityId);
@@ -163,8 +165,8 @@ function ConfigurationEditor({
           const tasksRoute = "/_authenticated/_frame/_workspace/tasks/";
           if (next.routeId !== tasksRoute || current.routeId !== tasksRoute) return true;
           return (
-            (next.search.projectId ?? current.search.projectId) !== projectEntityId ||
-            next.search.workspaceId !== current.search.workspaceId
+            (next.search.projectId ?? (desktop ? current.search.projectId : undefined)) !==
+              projectEntityId || next.search.workspaceId !== current.search.workspaceId
           );
         }}
       />
