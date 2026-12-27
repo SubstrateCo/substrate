@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { FieldEditor } from "./editors/field-editor";
 import { matchingFilterOptions } from "./filter-search";
-import { fieldOperators } from "./filter-value";
+import { canAddFilter, fieldOperators } from "./filter-value";
 import type { FilterClause, FilterField, FilterValue } from "./types";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,8 @@ export function FilterPicker<Id extends string>({
   const [open, setOpen] = useState(false);
   const [fieldId, setFieldId] = useState<Id | null>(null);
   const [query, setQuery] = useState("");
+  // The first choice in the last multi-select field must leave the editor open.
+  if (!open && !canAddFilter(fields, value)) return null;
   const field = fields.find((candidate) => candidate.id === fieldId);
   const search = query.trim().toLocaleLowerCase();
   const matches = fields.filter(
