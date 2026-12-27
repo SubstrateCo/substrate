@@ -161,7 +161,7 @@ const subscriptionFilter = {
  * Tools that manage the agent's own routines and wakes. They change only the agent's own
  * work, so authorized changes do not wait for a separate approval.
  */
-export const agentWorkTools = {
+const singleAgentWorkTools = {
   list_my_work: {
     title: "List my work",
     description:
@@ -231,15 +231,17 @@ export const agentWorkTools = {
       .strict(),
     output: z.object({ wakeId: id, at: timestamp, note: z.string() }),
   },
-  list_wakes: {
-    title: "List wakes",
-    description: "List the wakes you set that have not run yet, soonest first.",
+  list_scheduled_work: {
+    title: "List scheduled work",
+    description:
+      "List your routines and waiting wakes. kind defaults to all; routine returns only routines, wake only wakes. Results use separate routines and wakes arrays; an unrequested array is omitted. Routines start background turns and post to their destinations. Wakes are listed soonest first and exclude those that already ran or were cancelled.",
     readOnly: true,
-    input: z.object({}).strict(),
+    input: z.strictObject({ kind: z.enum(["routine", "wake", "all"]).default("all") }),
     output: z.object({
-      items: z.array(
-        z.object({ wakeId: id, at: timestamp, note: z.string(), createdAt: timestamp }),
-      ),
+      routines: z.array(routine).optional(),
+      wakes: z
+        .array(z.object({ wakeId: id, at: timestamp, note: z.string(), createdAt: timestamp }))
+        .optional(),
     }),
   },
   cancel_wake: {
@@ -250,18 +252,10 @@ export const agentWorkTools = {
     input: z.object({ wakeId: id }).strict(),
     output: z.object({ cancelled: z.literal(true) }),
   },
-  list_routines: {
-    title: "List routines",
-    description:
-      "List your routines: scheduled work that starts a background turn and posts to the routine's destination.",
-    readOnly: true,
-    input: z.object({}).strict(),
-    output: z.object({ items: z.array(routine) }),
-  },
   create_routine: {
     title: "Create routine",
     description:
-      "Create authorized scheduled work. It runs from its next scheduled time without a second approval. Check list_routines first so you do not create a duplicate.",
+      "Create authorized scheduled work. It runs from its next scheduled time without a second approval. Check list_scheduled_work with kind routine first so you do not create a duplicate.",
     readOnly: false,
     input: z
       .object({
@@ -431,5 +425,63 @@ export const agentWorkTools = {
     readOnly: true,
     input: z.object(pageInput).strict(),
     output: page(subscription),
+  },
+} as const;
+
+export const agentWorkTools = {
+  ...singleAgentWorkTools,
+  subscribe: {
+    ...singleAgentWorkTools.subscribe,
+    description: `${singleAgentWorkTools.subscribe.description} Supply records (1–50). The batch is atomic and returns records in input order. Do not repeat a target in the batch.`,
+    input: z
+      .object({
+        requestId,
+        records: z
+          .array(singleAgentWorkTools.subscribe.input.omit({ requestId: true }))
+          .min(1)
+          .max(50),
+      })
+      .strict(),
+    output: z.object({ records: z.array(singleAgentWorkTools.subscribe.output) }),
+    targets: singleAgentWorkTools.subscribe.targets.map((target) => ({
+      ...target,
+      field: `records[].${target.field}`,
+    })),
+  },
+  update_subscription: {
+    ...singleAgentWorkTools.update_subscription,
+    description: `${singleAgentWorkTools.update_subscription.description} Supply updates (1–50), each with recordId (the subscription ID) and changes. The batch is atomic and returns records in input order. Supply each subscription once.`,
+    input: z
+      .object({
+        requestId,
+        updates: z
+          .array(
+            z
+              .object({
+                recordId: id.describe("The subscriptionId from list_subscriptions."),
+                changes: singleAgentWorkTools.update_subscription.input.omit({
+                  requestId: true,
+                  subscriptionId: true,
+                }),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(50),
+      })
+      .strict(),
+    output: z.object({ records: z.array(singleAgentWorkTools.update_subscription.output) }),
+    targets: singleAgentWorkTools.update_subscription.targets.map((target) => ({
+      ...target,
+      field: `updates[].changes.${target.field}`,
+    })),
+  },
+  unsubscribe: {
+    ...singleAgentWorkTools.unsubscribe,
+    description: `${singleAgentWorkTools.unsubscribe.description} Supply recordIds (1–50 subscription IDs), each once. The batch is atomic and returns records in input order.`,
+    input: z.object({ requestId, recordIds: z.array(id).min(1).max(50) }).strict(),
+    output: z.object({
+      records: z.array(z.object({ subscriptionId: id, deleted: z.literal(true) })),
+    }),
   },
 } as const;

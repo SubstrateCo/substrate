@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 70;
+export const POLICY_VERSION = 71;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -140,6 +140,11 @@ const composingRules = `## Composing tools
  * not historical wording. Keep explicit retirement notices under their own keys.
  */
 export const policyChanges = {
+  71: {
+    tools: toolRules,
+    scheduledWork:
+      "Use list_scheduled_work for both routines and waiting wakes. Set kind to routine or wake to read just one.",
+  },
   70: { tools: toolRules },
   69: { approvals: approvalRules },
   68: { automaticFollows: automaticFollowRules },
@@ -166,7 +171,7 @@ export const policyChanges = {
     changes:
       "A <changes> block can carry updates to your rules, like this one. They replace the older rule from this turn on.",
     waking:
-      "- For one follow-up use wake_me with the check and IDs, no approval needed. Report findings in place; stay quiet if unchanged. Manage with list_wakes and cancel_wake. Use routines for repeats.",
+      "- For one follow-up use wake_me with the check and IDs, no approval needed. Report findings in place; stay quiet if unchanged. Manage with list_scheduled_work and cancel_wake. Use routines for repeats.",
     promises:
       "You may promise a later action when you set a wake for it in this turn, as with a routine.",
     resuming:
@@ -283,7 +288,7 @@ ${composingRules}
 
 ## Waking yourself
 
-- For one follow-up use wake_me with the check and IDs, no approval needed. Report findings in place; stay quiet if unchanged. Manage with list_wakes and cancel_wake. Use routines for repeats.
+- For one follow-up use wake_me with the check and IDs, no approval needed. Report findings in place; stay quiet if unchanged. Manage with list_scheduled_work and cancel_wake. Use routines for repeats.
 
 ${subscriptionRules}
 

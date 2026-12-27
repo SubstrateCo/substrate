@@ -191,15 +191,26 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) {
     yield* step(() => requirePendingRecordAccess(ctx, tool, input));
-    if ("subscriptionId" in input && (tool === "update_subscription" || tool === "unsubscribe"))
-      yield* step(() => editableSubscription(ctx, identity, userAgentId, input.subscriptionId));
+    if (tool === "update_subscription" || tool === "unsubscribe") {
+      const ids =
+        tool === "update_subscription"
+          ? mcpTools.update_subscription.input.parse(input).updates.map((update) => update.recordId)
+          : mcpTools.unsubscribe.input.parse(input).recordIds;
+      for (const id of ids) yield* step(() => editableSubscription(ctx, identity, userAgentId, id));
+    }
     if (tool === "publish_object_configuration") {
       const configuration = mcpTools.publish_object_configuration.input.parse(input);
       yield* step(() => readAgentObjectConfiguration(ctx, configuration));
     }
     if (tool === "configure_custom_table") {
       const configuration = mcpTools.configure_custom_table.input.parse(input);
-      yield* step(() => ctx.requireAccess(configuration.tableId, "owner", { type: "table" }));
+      yield* step(() =>
+        ctx.requireAccessAll(
+          configuration.updates?.map((item) => item.tableId) ?? [configuration.tableId!],
+          "owner",
+          { type: "table" },
+        ),
+      );
     }
     return { tool, pending: { requestId: stored.data.approvalPending } };
   }
@@ -308,8 +319,8 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
   if (tool === "request_access") {
     const saved = mcpTools.request_access.output.parse(result);
     const requested = mcpTools.request_access.input.parse(input);
-    const entries = "requests" in saved ? saved.requests : [saved];
-    const requests = requested.requests ?? [
+    const entries = "records" in saved ? saved.records : [saved];
+    const requests = requested.records ?? [
       {
         recordId: requested.recordId!,
         level: requested.level ?? "view",
@@ -341,10 +352,11 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
   }
   if (tool === "reply")
     yield* step(() => requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId));
-  if (tool === "create_channel")
-    yield* step(() =>
-      loadConversation(tx, identity, mcpTools.create_channel.output.parse(result).conversationId),
-    );
+  if (tool === "create_channel") {
+    const created = mcpTools.create_channel.output.parse(result);
+    for (const channel of "records" in created ? created.records : [created])
+      yield* step(() => loadConversation(tx, identity, channel.conversationId));
+  }
   if (tool === "upload_file") {
     const uploaded = mcpTools.upload_file.output.parse(result);
     const [file] = yield* step(() =>

@@ -53,11 +53,10 @@ test("a weekly review can ask its owner a question without gaining broader tools
     (
       await call("update_subscription", {
         requestId: crypto.randomUUID(),
-        subscriptionId: watch.id,
-        instructions: "Only progress.",
+        updates: [{ recordId: watch.id, changes: { instructions: "Only progress." } }],
       })
     ).result,
-  ).toMatchObject({ output: { instructions: "Only progress." } });
+  ).toMatchObject({ output: { records: [{ instructions: "Only progress." }] } });
   const digest = { requestId: crypto.randomUUID(), body: "Narrowed the launch watch." };
   const sent = await call("reply", digest);
   expect(sent.result).toMatchObject({ output: { conversationId: x.dm.id } });
@@ -93,7 +92,7 @@ async function subscriber() {
   const x = await subscriptionFixture(f);
   const host = await hostWork(f.db, x.agent.identity);
   const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
-  const call = async <K extends ServerToolName>(
+  const callBatch = async <K extends ServerToolName>(
     tool: K,
     input: WorkspaceApiRequest["input"],
     turn: { turnId: string; attempt: number },
@@ -114,6 +113,29 @@ async function subscriber() {
     // SAFETY: execution parses its payload with the output schema registered for K.
     return result.output as McpOutput<K>;
   };
+  const call = async <K extends ServerToolName>(
+    tool: K,
+    input: WorkspaceApiRequest["input"],
+    turn: { turnId: string; attempt: number },
+  ) => {
+    const { requestId, subscriptionId, ...changes } = input;
+    let batch = input;
+    if (tool === "subscribe") batch = { requestId: requestId!, records: [changes] };
+    else if (tool === "update_subscription")
+      batch = { requestId: requestId!, updates: [{ recordId: subscriptionId!, changes }] };
+    else if (tool === "unsubscribe")
+      batch = { requestId: requestId!, recordIds: [subscriptionId!] };
+    const result = await callBatch(tool, batch, turn);
+    // SAFETY: the helper wraps exactly one item for each subscription write.
+    return ("records" in result ? result.records[0]! : result) as K extends
+      | "subscribe"
+      | "update_subscription"
+      | "unsubscribe"
+      ? McpOutput<K> extends { records: (infer R)[] }
+        ? R
+        : never
+      : McpOutput<K>;
+  };
   await f.messaging("alice").sendMessage(x.dm.id, "Keep an eye on the launch for me");
   const [claimed] = await x.claim();
   await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
@@ -124,7 +146,7 @@ async function subscriber() {
       { requestId: crypto.randomUUID(), instructions: "Tell me when it moves.", ...input },
       turn,
     );
-  return { ...x, host, call, main, subscribe };
+  return { ...x, host, call, callBatch, main, subscribe };
 }
 
 test.each(
@@ -214,7 +236,7 @@ test("row actions require a table and reject deletion", async () => {
     ValidationError,
   );
   expect(await rejection(x.subscribe({ ...input, actions: ["row_deleted"] }))).toMatchObject({
-    issues: [expect.objectContaining({ path: ["actions", 0] })],
+    issues: [expect.objectContaining({ path: ["records", 0, "actions", 0] })],
   });
 });
 
@@ -242,6 +264,140 @@ test("an agent subscribes at once, and a repeat returns the same subscription", 
   const again = await x.subscribe({ scope: "container", recordId: x.project.entityId });
   expect(again).toMatchObject({ created: false, subscriptionId: created.subscriptionId });
   expect(again.instructions).toBe("Tell me when work on the launch moves.");
+});
+
+test("subscription batches preserve order, replay once and return no duplicated first item", async () => {
+  const x = await subscriber();
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: [
+      { scope: "record", recordId: x.task.entityId, instructions: "Task changes." },
+      { scope: "container", recordId: x.project.entityId, instructions: "Project changes." },
+    ],
+  };
+  const created = await x.callBatch("subscribe", input, x.main);
+  expect(created.records.map((record) => record.record?.recordId)).toEqual([
+    x.task.entityId,
+    x.project.entityId,
+  ]);
+  expect(Object.keys(created)).toEqual(["records"]);
+  expect(await x.callBatch("subscribe", input, x.main)).toEqual(created);
+  expect(await f.db.select().from(agentSubscriptions)).toHaveLength(2);
+  const [task, project] = created.records;
+  const update: WorkspaceApiRequest["input"] = {
+    requestId: crypto.randomUUID(),
+    updates: [
+      { recordId: project!.subscriptionId, changes: { paused: true } },
+      { recordId: task!.subscriptionId, changes: { events: ["progress"] } },
+    ],
+  };
+  const changed = await x.callBatch("update_subscription", update, x.main);
+  expect(changed.records).toMatchObject([
+    { subscriptionId: project!.subscriptionId, paused: true, instructions: "Project changes." },
+    { subscriptionId: task!.subscriptionId, events: ["progress"], instructions: "Task changes." },
+  ]);
+  expect(await x.callBatch("update_subscription", update, x.main)).toEqual(changed);
+  const remove = {
+    requestId: crypto.randomUUID(),
+    recordIds: [project!.subscriptionId, task!.subscriptionId],
+  };
+  const deleted = await x.callBatch("unsubscribe", remove, x.main);
+  expect(deleted).toEqual({
+    records: remove.recordIds.map((subscriptionId) => ({ subscriptionId, deleted: true })),
+  });
+  expect(await x.callBatch("unsubscribe", remove, x.main)).toEqual(deleted);
+  expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
+});
+
+test("a late invalid create and duplicate normalized container roll back all watches", async () => {
+  const x = await subscriber();
+  const hidden = await f.forActor(f.bob).projects.create({ name: "Hidden" });
+  const create = (records: WorkspaceApiRequest["input"][]) =>
+    x.callBatch("subscribe", { requestId: crypto.randomUUID(), records }, x.main);
+  const first = { scope: "container", recordId: x.task.entityId, instructions: "Watch." };
+  expect(
+    await rejection(
+      create([first, { scope: "record", recordId: hidden.entityId, instructions: "Hidden." }]),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
+  const duplicate = await rejection(create([first, { ...first, recordId: x.project.entityId }]));
+  expect(duplicate).toBeInstanceOf(ValidationError);
+  expect(duplicate.message).toContain("same container");
+  expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
+});
+
+test("a late invalid subscription update rolls back earlier changes and duplicate IDs are refused", async () => {
+  const x = await subscriber();
+  const watch = await x.subscribe({ scope: "record", recordId: x.task.entityId });
+  const update = (updates: WorkspaceApiRequest["input"][]) =>
+    x.callBatch("update_subscription", { requestId: crypto.randomUUID(), updates }, x.main);
+  const first = { recordId: watch.subscriptionId, changes: { instructions: "Changed." } };
+  expect(
+    await rejection(update([first, { recordId: crypto.randomUUID(), changes: { paused: true } }])),
+  ).toBeInstanceOf(ValidationError);
+  expect((await x.reload({ id: watch.subscriptionId })).instructions).toBe(watch.instructions);
+  expect(await rejection(update([first, { ...first, changes: { paused: true } }]))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect((await x.reload({ id: watch.subscriptionId })).status).toBe("active");
+});
+
+test("an owner pause on a later watch blocks a whole resume or removal batch", async () => {
+  const x = await subscriber();
+  const first = await x.subscribe({ scope: "record", recordId: x.task.entityId });
+  const second = await x.subscribe({ scope: "container", recordId: x.project.entityId });
+  await f.db
+    .update(agentSubscriptions)
+    .set({
+      status: "paused",
+      pauseReason: "owner",
+      pausedAt: new Date(Date.now() + 1000),
+    })
+    .where(eq(agentSubscriptions.id, second.subscriptionId));
+  const before = await f.db.select().from(agentSubscriptions);
+  expect(
+    await rejection(
+      x.callBatch(
+        "update_subscription",
+        {
+          requestId: crypto.randomUUID(),
+          updates: [
+            { recordId: first.subscriptionId, changes: { instructions: "Changed." } },
+            { recordId: second.subscriptionId, changes: { paused: false } },
+          ],
+        },
+        x.main,
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(await f.db.select().from(agentSubscriptions)).toEqual(before);
+  expect(
+    await rejection(
+      x.callBatch(
+        "unsubscribe",
+        {
+          requestId: crypto.randomUUID(),
+          recordIds: [first.subscriptionId, second.subscriptionId],
+        },
+        x.main,
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(await f.db.select().from(agentSubscriptions)).toEqual(before);
+  expect(
+    await rejection(
+      x.callBatch(
+        "unsubscribe",
+        {
+          requestId: crypto.randomUUID(),
+          recordIds: [first.subscriptionId, first.subscriptionId],
+        },
+        x.main,
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(await f.db.select().from(agentSubscriptions)).toEqual(before);
 });
 
 test("an agent names a record only for a record or container scope", async () => {
@@ -444,7 +600,7 @@ test("an agent manages only its own subscriptions, and unsubscribing deletes one
       { requestId: crypto.randomUUID(), subscriptionId: own.subscriptionId },
       x.main,
     ),
-  ).toEqual({ deleted: true });
+  ).toEqual({ subscriptionId: own.subscriptionId, deleted: true });
   expect((await f.db.select().from(agentSubscriptions)).map((row) => row.id)).toEqual([theirs!.id]);
 });
 
