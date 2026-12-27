@@ -262,7 +262,10 @@ function confined(root: string, path: string) {
 }
 
 /** License texts of every package under a staged node_modules, for the code bundles inline. */
-export async function thirdPartyNotices(nodeModulesDirectory: string) {
+export async function thirdPartyNotices(
+  nodeModulesDirectory: string,
+  inspect: (path: string) => Promise<{ isDirectory(): boolean }> = stat,
+) {
   const notices = new Map<string, string>();
   async function visit(directory: string) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -285,9 +288,12 @@ export async function thirdPartyNotices(nodeModulesDirectory: string) {
       }
       const nested = join(path, "node_modules");
       if (
-        await stat(nested).then(
+        await inspect(nested).then(
           (info) => info.isDirectory(),
-          () => false,
+          (error: unknown) => {
+            if (missingFile.safeParse(error).success) return false;
+            throw error;
+          },
         )
       )
         await visit(nested);
