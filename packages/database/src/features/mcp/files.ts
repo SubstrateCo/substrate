@@ -132,12 +132,12 @@ export function mcpFileTools(
   }
 
   return {
-    async attach(input: McpInput<"attach_file">): Promise<McpOutput<"attach_file">> {
-      if (input.attachments)
+    async attach(input: McpInput<"attach_files">): Promise<McpOutput<"attach_files">> {
+      if (input.records)
         return ctx.transaction(async (tx) => {
           const results = [];
           const pairs = new Set<string>();
-          for (const attachment of input.attachments!) {
+          for (const attachment of input.records!) {
             const resolved = await resolveAgentAttachments(tx, identity, [attachment.file]);
             const pair = `${attachment.recordId}:${resolved.fileIds[0]}`;
             if (pairs.has(pair))
@@ -157,7 +157,7 @@ export function mcpFileTools(
             )!;
             results.push({ ...ref, changed });
           }
-          return { results };
+          return { records: results };
         });
       const recordId = input.recordId!;
       const resolved = await resolveAgentAttachments(ctx, identity, [input.file!]);

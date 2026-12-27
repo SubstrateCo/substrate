@@ -43,7 +43,7 @@ test("Company follow-up tools use existing project tasks and expose permission-f
   expect((await call("create_tasks", input)).records[0]!.detail).toEqual(task);
   const { linked } = detail(
     "company",
-    await call("get_record", { recordId: account.record.entityId }),
+    await call("get_records", { recordId: account.record.entityId }),
   );
   expect(linked.records).toMatchObject([
     // The follow-up was created from the company, so it points at the company.
@@ -51,7 +51,7 @@ test("Company follow-up tools use existing project tasks and expose permission-f
   ]);
   expect(linked).toMatchObject({ recordCount: 1 });
   expect(
-    detail("task", await call("get_record", { recordId: task.id })).linked.records,
+    detail("task", await call("get_records", { recordId: task.id })).linked.records,
   ).toMatchObject([
     {
       type: "company",
@@ -60,7 +60,7 @@ test("Company follow-up tools use existing project tasks and expose permission-f
       direction: "outgoing",
     },
   ]);
-  expect(await rejection(call("get_record", { recordId: hidden.entityId }))).toBeInstanceOf(
+  expect(await rejection(call("get_records", { recordId: hidden.entityId }))).toBeInstanceOf(
     AccessDeniedError,
   );
 });

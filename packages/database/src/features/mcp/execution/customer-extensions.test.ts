@@ -112,7 +112,7 @@ for (const kind of ["company", "contact"] as const) {
     };
     const created = await create(input);
     const id = created.record.entityId;
-    const metadata = (await call("get_record", { recordId: id, includeMetadata: true })).metadata;
+    const metadata = (await call("get_records", { recordId: id, includeMetadata: true })).metadata;
     expect(metadata?.extensions).toMatchObject({
       schemaVersion: 1,
       version: 1,
@@ -284,7 +284,7 @@ for (const kind of ["company", "contact"] as const) {
       .set({ deletedAt: new Date(), body: "" })
       .where(eq(messagingMessages.id, reply.id));
     expect(await rejection(create(valid))).toBeInstanceOf(AccessDeniedError);
-    expect((await call("get_record", { recordId: created.record.entityId })).recordId).toBe(
+    expect((await call("get_records", { recordId: created.record.entityId })).recordId).toBe(
       created.record.entityId,
     );
   });
