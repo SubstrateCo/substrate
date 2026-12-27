@@ -7,7 +7,7 @@ const otherRecordId = crypto.randomUUID();
 const requestId = crypto.randomUUID();
 
 test("record read callers choose one addressing form", () => {
-  const schema = recordTools.get_record.input;
+  const schema = recordTools.get_records.input;
   expect(schema.safeParse({ recordId }).success).toBe(true);
   expect(schema.safeParse({ recordIds: [recordId, otherRecordId] }).success).toBe(true);
   expect(schema.safeParse({ recordId, recordIds: [otherRecordId] }).success).toBe(false);
@@ -36,7 +36,7 @@ test("link updates check every target path for mixed add and remove intent", () 
 });
 
 test("access request batches do not merge single-record fields or duplicate record intent", () => {
-  const schema = recordTools.request_access.input;
+  const schema = recordTools.request_record_access.input;
   const request = { recordId, reason: "Review" };
   expect(schema.safeParse({ requestId, records: [request] }).success).toBe(true);
   expect(schema.safeParse({ requestId, ...request, records: [request] }).success).toBe(false);
@@ -55,12 +55,13 @@ test("malformed full records cannot be silently accepted as header projections",
     createdByActorEntityId: null,
     createdAt: "2026-12-27T10:00:00.000Z",
   };
-  expect(recordTools.get_record.output.safeParse(header).success).toBe(true);
+  expect(recordTools.get_records.output.safeParse(header).success).toBe(true);
   expect(
-    recordTools.get_record.output.safeParse({ ...header, detail: { title: "Incomplete" } }).success,
+    recordTools.get_records.output.safeParse({ ...header, detail: { title: "Incomplete" } })
+      .success,
   ).toBe(false);
   expect(
-    recordTools.get_record.output.safeParse({
+    recordTools.get_records.output.safeParse({
       records: [{ ...header, detail: { title: "Incomplete" } }],
     }).success,
   ).toBe(false);

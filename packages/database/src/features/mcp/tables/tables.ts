@@ -35,7 +35,7 @@ export function mcpTableTools(ctx: RepositoryContext, identity: SessionIdentity)
       table: await tables.get(tableId),
       actors: await tables.workspaceActors(),
     }),
-    query: async (input: McpInput<"query_custom_rows">) => {
+    query: async (input: McpInput<"list_custom_rows">) => {
       const { rows, ...page } = await tables.query(input);
       return { items: rows, ...page };
     },
@@ -43,7 +43,7 @@ export function mcpTableTools(ctx: RepositoryContext, identity: SessionIdentity)
       ...(await tables.getRow(input.tableId, input.rowId)),
       linked: await linkSummary(ctx, identity, input.rowId),
     }),
-    create: async (input: McpInput<"create_custom_table">) => {
+    create: async (input: McpInput<"create_custom_tables">) => {
       if (!input.records) {
         const { records: _, returning, ...single } = input;
         if (returning !== "ids") return tables.create(createTable.parse(single));
@@ -72,9 +72,9 @@ export function mcpTableTools(ctx: RepositoryContext, identity: SessionIdentity)
           : { records };
       });
     },
-    update: (input: McpInput<"configure_custom_table">, approved: boolean) =>
+    update: (input: McpInput<"update_custom_tables">, approved: boolean) =>
       configureTable(ctx, input, approved),
-    mutate: async (input: McpInput<"mutate_custom_rows"> | McpInput<"delete_custom_rows">) => {
+    mutate: async (input: McpInput<"update_custom_rows"> | McpInput<"delete_custom_rows">) => {
       const patch = "patch" in input ? input.patch : undefined;
       const mutations = patch
         ? patch.rows.map((row) => ({

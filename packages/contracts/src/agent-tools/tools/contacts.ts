@@ -93,7 +93,7 @@ export const contactTools = {
     creates: { field: "records[].recordId", compactField: "recordIds[]", type: "contact" },
     title: "Create contacts",
     description:
-      "Create 1–100 customer contacts in one atomic call, not users or messaging actors. Each record takes a stated email and phone, and a company with a job title. When a person comes from a message, set sourceMessageId to keep that message as the contact's source; everyone in the workspace can read contacts, and your owner's request in this turn to add the person is the approval. Search with list_contacts first; never invent contact details or merge on a name match. Results follow input order, with each full result in detail.",
+      "Create 1–100 customer contacts in one atomic call, not users or messaging actors. Each record takes a stated email and phone, and a company with a job title. When a person comes from a message, set sourceMessageId to keep that message as the contact's source; everyone in the workspace can read contacts, and your owner's request in this turn to add the person is the approval. Search with list_contacts first; never invent contact details or merge on a name match. Results follow input order, with each full result in detail by default. Set returning: 'ids' for ordered recordIds and empty records, without loading final details.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -139,7 +139,7 @@ export const contactTools = {
     ],
     title: "Update contacts",
     description:
-      "Update 1–100 distinct contacts in one atomic call. Supply updates with recordId and changes per contact, or recordIds and changes to apply the same changes to every contact; do not mix the forms. Only supplied fields change. Use changes.details for ordered email, phone, address and URL actions, and changes.affiliations for ordered setAffiliation or removeAffiliation actions with companyEntityId. Multiple actions on one contact belong in one update. Detail updates replace the detail's fields; update and remove need its ID from get_record. A phone needs countryCode or a + prefix. notes replace the existing notes, so read them first. Results follow input order; nested changes also return the resulting detail arrays on detail.record.",
+      "Update 1–100 distinct contacts in one atomic call. Supply updates with recordId and changes per contact, or recordIds and changes to apply the same changes to every contact; do not mix the forms. Only supplied fields change. Use changes.details for ordered email, phone, address and URL actions, and changes.affiliations for ordered setAffiliation or removeAffiliation actions with companyEntityId. Multiple actions on one contact belong in one update. Detail updates replace the detail's fields; update and remove need its ID from get_records. A phone needs countryCode or a + prefix. notes replace the existing notes, so read them first. Results follow input order; by default nested changes also return the resulting detail arrays on detail.record. Set returning: 'ids' for ordered recordIds and empty records, without loading final details.",
     readOnly: false,
     idempotent: true,
     destructive: true,

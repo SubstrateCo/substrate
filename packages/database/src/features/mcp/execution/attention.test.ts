@@ -185,7 +185,7 @@ test("a watch can investigate and update accessible records and rechecks source 
     .createConversation({ kind: "channel", name: "launch" });
   const { caller, turn, posts } = await start(x, new Date(Date.now() + 600_000));
   const read = (recordId: string) =>
-    executeUserAgentTool(f.db, caller, "get_record", { recordId }, turn);
+    executeUserAgentTool(f.db, caller, "get_records", { recordId }, turn);
   const draft = () =>
     executeUserAgentTool(
       f.db,

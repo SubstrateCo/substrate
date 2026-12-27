@@ -39,7 +39,7 @@ export const companyTools = {
     creates: { field: "records[].recordId", compactField: "recordIds[]", type: "company" },
     title: "Create companies",
     description:
-      "Create 1–100 customer businesses in one atomic call, not workspace organizations. Everyone in the workspace can read and edit companies. When a company comes from a message, set its sourceMessageId to keep that message as its source; your owner's request in this turn to add it is the approval. Search with list_companies first. Results follow input order, with each full result in detail.",
+      "Create 1–100 customer businesses in one atomic call, not workspace organizations. Everyone in the workspace can read and edit companies. When a company comes from a message, set its sourceMessageId to keep that message as its source; your owner's request in this turn to add it is the approval. Search with list_companies first. Results follow input order, with each full result in detail by default. Set returning: 'ids' for ordered recordIds and empty records, without loading final details.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -69,7 +69,7 @@ export const companyTools = {
     targets: batchTargets("updates", [{ field: "recordId", access: "edit", type: "company" }]),
     title: "Update companies",
     description:
-      "Update 1–100 distinct companies in one atomic call. Supply updates with recordId and changes per company, or recordIds and changes to apply the same changes to every company; do not mix the forms. Only supplied fields change. Results follow input order.",
+      "Update 1–100 distinct companies in one atomic call. Supply updates with recordId and changes per company, or recordIds and changes to apply the same changes to every company; do not mix the forms. Only supplied fields change. Results follow input order. Set returning: 'ids' for ordered recordIds and empty records instead of full detail.",
     readOnly: false,
     idempotent: true,
     destructive: true,

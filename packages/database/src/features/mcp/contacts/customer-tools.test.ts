@@ -108,7 +108,7 @@ test("affiliations link a contact to a company and show on both records", async 
     { affiliation: { title: "Head of Ops", isPrimary: true }, company: { entityId: northwind } },
   ]);
   expect(
-    detail("company", await call("get_record", { recordId: northwind })).record.contacts,
+    detail("company", await call("get_records", { recordId: northwind })).record.contacts,
   ).toMatchObject([{ contact: { entityId: ada } }]);
   const unlinked = await call("update_contacts", {
     requestId: crypto.randomUUID(),
@@ -152,7 +152,7 @@ test("companies and contacts are searched by query and record creation activity"
   expect(companies.items.map((row) => row.entityId)).toEqual([northwind]);
   const contacts = await call("list_contacts", { query: "ada" });
   expect(contacts.items.map((row) => row.contact.entityId)).toEqual([ada]);
-  expect(detail("contact", await call("get_record", { recordId: ada })).record).toMatchObject({
+  expect(detail("contact", await call("get_records", { recordId: ada })).record).toMatchObject({
     profile: { displayName: "Ada Park" },
     archivedAt: null,
   });
@@ -224,7 +224,7 @@ test("archive_records archives and restores companies and contacts, and refuses 
   const ada = await contact("Ada Park");
   const archive = (recordId: string, archived: boolean) =>
     call("archive_records", { requestId: crypto.randomUUID(), recordIds: [recordId], archived });
-  const archived = async (recordId: string) => (await call("get_record", { recordId })).archived;
+  const archived = async (recordId: string) => (await call("get_records", { recordId })).archived;
   expect(await archive(northwind, true)).toEqual({
     recordIds: [northwind],
     archived: true,
@@ -238,15 +238,15 @@ test("archive_records archives and restores companies and contacts, and refuses 
   expect(await archive(ada, true)).toEqual({ recordIds: [ada], archived: true });
   expect(await archived(ada)).toBe(true);
   expect(
-    detail("contact", await call("get_record", { recordId: ada })).record.archivedAt,
+    detail("contact", await call("get_records", { recordId: ada })).record.archivedAt,
   ).not.toBeNull();
   expect((await call("list_contacts", { query: "Ada" })).items).toEqual([]);
   expect(await archive(ada, false)).toEqual({ recordIds: [ada], archived: false });
   expect(
-    detail("contact", await call("get_record", { recordId: ada })).record.archivedAt,
+    detail("contact", await call("get_records", { recordId: ada })).record.archivedAt,
   ).toBeNull();
   expect((await call("list_contacts", { query: "Ada" })).items).toHaveLength(1);
-  const folder = await call("create_folder", {
+  const folder = await call("create_folders", {
     requestId: crypto.randomUUID(),
     name: "Archive check",
   });

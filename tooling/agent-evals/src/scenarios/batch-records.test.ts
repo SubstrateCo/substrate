@@ -419,7 +419,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
           },
         ],
       };
-      const batched = record(scenario.id, "mutate_custom_rows", [input]);
+      const batched = record(scenario.id, "update_custom_rows", [input]);
       expect(failed(await scenario.check(world, batched))).toContain(
         "persists the new vendor and both edits",
       );
@@ -428,7 +428,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(failed(await scenario.check(world, batched))).toEqual([]);
       const split = record(
         scenario.id,
-        "mutate_custom_rows",
+        "update_custom_rows",
         input.updates.map((mutation) => ({
           ...input,
           requestId: crypto.randomUUID(),
@@ -438,7 +438,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(failed(await scenario.check(world, split))).toContain(
         "creates and patches all three rows in one exact batch",
       );
-      const wrongClear = record(scenario.id, "mutate_custom_rows", [
+      const wrongClear = record(scenario.id, "update_custom_rows", [
         {
           ...input,
           updates: [
