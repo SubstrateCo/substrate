@@ -321,33 +321,25 @@ export function createAgentWorkService(options: {
    * The renderer's bridge names agents and turns, not organizations: each call goes to the
    * runtime of the organization that has the agent or ran the turn.
    */
-  async function required() {
+  async function requiredRuntimes() {
     const current = available(await ensure());
     if (!current) throw new Error("Agent work is unavailable. Sign in and try again.");
-    const runtimes = runtimesOf(current);
-    async function first<T>(run: (runtime: AgentWorkRuntime) => Promise<T>) {
-      let failure = new Error("No agents run on this desktop.");
-      for (const runtime of runtimes) {
-        try {
-          return await run(runtime);
-        } catch (error) {
-          if (error instanceof Error) failure = error;
-        }
+    return runtimesOf(current);
+  }
+  async function firstRuntime<T>(run: (runtime: AgentWorkRuntime) => Promise<T>) {
+    const runtimes = await requiredRuntimes();
+    let failure = new Error("No agents run on this desktop.");
+    for (const runtime of runtimes) {
+      try {
+        return await run(runtime);
+      } catch (error) {
+        if (error instanceof Error) failure = error;
       }
-      throw failure;
     }
-    const all = async <T>(run: (runtime: AgentWorkRuntime) => Promise<T[]>) =>
-      (await Promise.all(runtimes.map(run))).flat();
-    return {
-      memoryList: (agentId: string) => first((runtime) => runtime.memoryList(agentId)),
-      memoryUpdate: (id: string, text: string) =>
-        first((runtime) => runtime.memoryUpdate(id, text)),
-      memoryRemove: (id: string) => first((runtime) => runtime.memoryRemove(id)),
-      turnEvents: (turnId: string, after?: number) =>
-        first((runtime) => runtime.turnEvents(turnId, after)),
-      turnRuns: (turnId: string) => all((runtime) => runtime.turnRuns(turnId)),
-      homedAgents: () => all((runtime) => runtime.homedAgents()),
-    };
+    throw failure;
+  }
+  async function allRuntimes<T>(run: (runtime: AgentWorkRuntime) => Promise<T[]>) {
+    return (await Promise.all((await requiredRuntimes()).map(run))).flat();
   }
 
   const usage: AgentWorkMethods["usage"] = async ({ organizationId, days }) => {
@@ -545,12 +537,12 @@ export function createAgentWorkService(options: {
     async call(method: string, value?: IpcValue) {
       return dispatchAgentWork(
         {
-          memoryList: async (id) => (await required()).memoryList(id),
-          memoryUpdate: async (id, text) => (await required()).memoryUpdate(id, text),
-          memoryRemove: async (id) => (await required()).memoryRemove(id),
-          turnEvents: async (id, after) => (await required()).turnEvents(id, after),
-          turnRuns: async (id) => (await required()).turnRuns(id),
-          homedAgents: async () => (await required()).homedAgents(),
+          memoryList: (id) => firstRuntime((runtime) => runtime.memoryList(id)),
+          memoryUpdate: (id, text) => firstRuntime((runtime) => runtime.memoryUpdate(id, text)),
+          memoryRemove: (id) => firstRuntime((runtime) => runtime.memoryRemove(id)),
+          turnEvents: (id, after) => firstRuntime((runtime) => runtime.turnEvents(id, after)),
+          turnRuns: (id) => allRuntimes((runtime) => runtime.turnRuns(id)),
+          homedAgents: () => allRuntimes((runtime) => runtime.homedAgents()),
           usage,
         },
         method,

@@ -278,6 +278,32 @@ async function serviceFixture(
   };
 }
 
+test("local memory reads try other organizations and preserve the last runtime error", async () => {
+  const failure = new Error("Memory storage unavailable.");
+  let fail = false;
+  const f = await serviceFixture({
+    createRuntime: (...args) => ({
+      ...createAgentWorkRuntime(...args),
+      memoryList: async () => {
+        if (args[0].organizationId === "org-1") throw new Error("Agent not found.");
+        if (fail) throw failure;
+        return [];
+      },
+    }),
+  });
+  f.homeAgentsIn("org-1", "org-2");
+  f.service.start();
+  expect(await f.service.call("memory.list", agentId)).toEqual([]);
+  fail = true;
+  await Promise.resolve(expect(f.service.call("memory.list", agentId)).rejects.toBe(failure));
+  await f.service.stop();
+  await Promise.resolve(
+    expect(f.service.call("memory.list", agentId)).rejects.toThrow(
+      "Agent work is unavailable. Sign in and try again.",
+    ),
+  );
+});
+
 test("usage reads one bounded local window without new server requests", async () => {
   const windows: [string, number, number][] = [];
   const f = await serviceFixture({
