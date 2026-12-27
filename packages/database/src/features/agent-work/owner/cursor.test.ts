@@ -13,6 +13,9 @@ test("activity cursors reject malformed UUIDs and timestamps outside the Date ra
     `${Number.MAX_SAFE_INTEGER}:${id}`,
     `NaN:${id}`,
     `1.5:${id}`,
+    ` :${id}`,
+    `1e3:${id}`,
+    `0xff:${id}`,
     `:${id}`,
     "nope",
   ]) {
