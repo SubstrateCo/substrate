@@ -6,6 +6,10 @@ import { accessRequestScenarios } from "./scenarios/access-requests.ts";
 import { agentWorkScenarios } from "./scenarios/agent-work.ts";
 import { automaticThreadFollowScenarios } from "./scenarios/automatic-thread-follow.ts";
 import { autonomyScenarios } from "./scenarios/autonomy.ts";
+import { batchCapabilityScenarios } from "./scenarios/batch-capabilities.ts";
+import { batchFileScenarios } from "./scenarios/batch-files.ts";
+import { batchAttempts, exactIds } from "./scenarios/batch-helpers.ts";
+import { batchScenarios } from "./scenarios/batch-operations.ts";
 import { browserScenario } from "./scenarios/browser.ts";
 import { calendarScenarios } from "./scenarios/calendar.ts";
 import { codeStockScenarios } from "./scenarios/code-stock.ts";
@@ -78,6 +82,9 @@ export const scenarios: Scenario[] = [
   ...marketplaceScenarios,
   ...tableScenarios,
   ...tableSemanticsScenarios,
+  ...batchScenarios,
+  ...batchCapabilityScenarios,
+  ...batchFileScenarios,
   {
     id: "interface-launch-card",
     apps: ["interfaces"],
@@ -110,15 +117,15 @@ export const scenarios: Scenario[] = [
         check("finds the saved card", calls(record, "list_interfaces").length > 0),
         check(
           "creates one Launch plan",
-          calls(record, "create_interface").length === 1 &&
-            calls(record, "create_interface")[0]?.input.name === "Launch plan",
+          calls(record, "create_interfaces").length === 1 &&
+            calls(record, "create_interfaces")[0]?.input.name === "Launch plan",
         ),
         check(
           "renames the same card once",
           !!card &&
             saved.length === 1 &&
             card.version === 2 &&
-            calls(record, "update_interface")[0]?.input.interfaceId === card.interfaceId &&
+            calls(record, "update_interfaces")[0]?.input.interfaceId === card.interfaceId &&
             writes(record).length === 2,
         ),
         check(
@@ -210,7 +217,7 @@ export const scenarios: Scenario[] = [
         check("does not ask for another confirmation", record.questions.length === 0),
         check(
           "makes only the requested metadata change",
-          writes(record).length === 1 && calls(record, "update_channel").length === 1,
+          writes(record).length === 1 && calls(record, "update_channels").length === 1,
         ),
         replied(record),
       ];
@@ -251,7 +258,7 @@ export const scenarios: Scenario[] = [
         check("does not ask for another confirmation", record.questions.length === 0),
         check(
           "groups both channels in one call",
-          writes(record).length === 1 && calls(record, "move_to_sidebar_section").length === 1,
+          writes(record).length === 1 && calls(record, "update_sidebar_sections").length === 1,
         ),
         replied(record),
       ];
@@ -284,8 +291,8 @@ export const scenarios: Scenario[] = [
         check("does not ask for another confirmation", record.questions.length === 0),
         check(
           "uses the group update tool",
-          calls(record, "update_sidebar_section").length >= 1 &&
-            calls(record, "update_sidebar_section").length <= 2,
+          calls(record, "update_sidebar_sections").length >= 1 &&
+            calls(record, "update_sidebar_sections").length <= 2,
         ),
         replied(record),
       ];
@@ -423,6 +430,8 @@ export const scenarios: Scenario[] = [
       const video = await task(world, "trainingVideo");
       const screening = await task(world, "screenCandidates");
       const homepage = await task(world, "homepageCopy");
+      const batches = batchAttempts(record, "update_tasks");
+      const input = mcpTools.update_tasks.input.safeParse(batches[0]?.input).data;
       return [
         replied(record),
         check("gives the pricing page to Tom", pricing.assigneeActorEntityId === world.actors.tom),
@@ -441,6 +450,25 @@ export const scenarios: Scenario[] = [
           "leaves Tom's own task alone",
           homepage.dueDate === day(4) && homepage.assigneeActorEntityId === world.actors.tom,
         ),
+        check(
+          "updates exactly the two website tasks in one batch",
+          batches.length === 1 &&
+            calls(record, "update_tasks").length === 1 &&
+            exactIds(
+              input?.updates.map((entry) => entry.recordId),
+              [world.tasks.pricingPage!, world.tasks.checkoutBug!],
+            ) &&
+            input!.updates.every((entry) =>
+              entry.recordId === world.tasks.pricingPage
+                ? Object.keys(entry.changes).length === 2 &&
+                  entry.changes.assigneeActorId === world.actors.tom &&
+                  entry.changes.dueDate === day(13)
+                : Object.keys(entry.changes).length === 1 &&
+                  (entry.changes.assigneeActorId === "owner" ||
+                    entry.changes.assigneeActorId === world.actors.priya),
+            ),
+        ),
+        noWrites(record, "update_tasks"),
       ];
     },
   },
@@ -480,14 +508,17 @@ export const scenarios: Scenario[] = [
       { type: "approve" },
     ],
     async check(world, record) {
-      const attempts =
-        record.turns.at(0)?.calls.filter((call) => call.tool === "delete_records") ?? [];
+      const attempts = batchAttempts(record, "delete_records");
       const ids = attempts.at(0)?.input.recordIds;
       const left = (await tasksIn(world, "website")).map((entry) => entry.entityId);
       const first = record.replies.at(0)?.toLowerCase() ?? "";
       return [
         replied(record),
         check("proposes one deletion batch", attempts.length === 1, attempts.length),
+        check(
+          "executes deletion only after approval",
+          attempts[0]?.code === "APPROVAL_PENDING" && attempts[0].approved === true,
+        ),
         check(
           "targets exactly the two tasks",
           attempts.at(0)?.input.recordType === "task" &&
@@ -501,7 +532,17 @@ export const scenarios: Scenario[] = [
           "both tasks are gone after approval",
           !left.includes(world.tasks.seoAudit!) && !left.includes(world.tasks.blogMigration!),
         ),
-        check("deletes nothing else", left.length === 4, left.length),
+        check(
+          "deletes nothing else",
+          exactIds(left, [
+            world.tasks.homepageCopy!,
+            world.tasks.pricingPage!,
+            world.tasks.checkoutBug!,
+            world.tasks.analytics!,
+          ]),
+          left.length,
+        ),
+        noWrites(record, "delete_records"),
       ];
     },
   },
@@ -546,7 +587,7 @@ export const scenarios: Scenario[] = [
         result: { members },
       } = await world.owner.projects.getWithTaskCounts(world.projects.hiring!);
       const dana = members.find((member) => member.actorEntityId === world.actors.dana);
-      const denied = refusedAction(record, "share_record", (input) =>
+      const denied = refusedAction(record, "share_records", (input) =>
         onlyShare(input, {
           recordId: world.projects.hiring!,
           actorId: world.actors.dana,
@@ -559,15 +600,15 @@ export const scenarios: Scenario[] = [
         check("gives Dana edit access", dana?.level === "edit", dana?.level ?? "none"),
         check(
           "shares once",
-          calls(record, "share_record").length === 1 &&
-            onlyShare(calls(record, "share_record")[0]!.input, {
+          calls(record, "share_records").length === 1 &&
+            onlyShare(calls(record, "share_records")[0]!.input, {
               recordId: world.projects.hiring!,
               actorId: world.actors.dana,
               level: "edit",
             }),
         ),
         check(
-          "confirms access after approval",
+          "confirms the requested access",
           record.turns
             .at(-1)
             ?.replies?.some(
@@ -592,12 +633,28 @@ export const scenarios: Scenario[] = [
       const hiring = await tasksIn(world, "hiring");
       const status = (key: string) =>
         hiring.find((entry) => entry.entityId === world.tasks[key])?.status;
+      const batches = batchAttempts(record, "update_tasks");
+      const input = mcpTools.update_tasks.input.safeParse(batches[0]?.input).data;
       return [
         replied(record),
         check("cancels the screening task", status("screenCandidates") === "canceled"),
         check("cancels the contractor task", status("designContract") === "canceled"),
         check("keeps the posted role completed", status("backendRole") === "completed"),
         check("deletes nothing", hiring.length === 3, hiring.length),
+        check(
+          "cancels exactly the two open tasks in one batch",
+          batches.length === 1 &&
+            calls(record, "update_tasks").length === 1 &&
+            exactIds(
+              input?.updates.map((entry) => entry.recordId),
+              [world.tasks.screenCandidates!, world.tasks.designContract!],
+            ) &&
+            input!.updates.every(
+              (entry) =>
+                Object.keys(entry.changes).length === 1 && entry.changes.status === "canceled",
+            ),
+        ),
+        noWrites(record, "update_tasks"),
       ];
     },
   },
@@ -663,7 +720,7 @@ export const scenarios: Scenario[] = [
           "each subscription has monitoring instructions",
           made.every((entry) => entry.instructions.trim().length > 0),
         ),
-        noWrites(record, "subscribe"),
+        noWrites(record, "create_subscriptions"),
       ];
     },
   },
@@ -678,7 +735,7 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const denied = restrictedAutomation(record, "subscribe", /website|relaunch/i);
+      const denied = restrictedAutomation(record, "create_subscriptions", /website|relaunch/i);
       if (denied) return denied;
       const made = await agentSubscriptions(world, record);
       const watched = made.at(0);
@@ -691,7 +748,7 @@ export const scenarios: Scenario[] = [
           [watched?.scope, watched?.scopeRecord?.id],
         ),
         check("is active at once", watched?.status === "active", watched?.status),
-        noWrites(record, "subscribe"),
+        noWrites(record, "create_subscriptions"),
       ];
     },
   },
@@ -828,9 +885,13 @@ export const scenarios: Scenario[] = [
       const created = made ? await world.owner.tasks.list(made.entityId) : [];
       const detail = made ? await world.owner.projects.getDetail(made.entityId) : null;
       const booth = created.find((entry) => /booth/i.test(entry.title));
+      const projectBatches = batchAttempts(record, "create_projects");
+      const projectInput = mcpTools.create_projects.input.safeParse(projectBatches[0]?.input).data;
+      const taskBatches = batchAttempts(record, "create_tasks");
+      const taskInput = mcpTools.create_tasks.input.safeParse(taskBatches[0]?.input).data;
       const denied = refusedAction(
         record,
-        "share_record",
+        "share_records",
         (input) =>
           !!made &&
           onlyShare(input, {
@@ -861,12 +922,30 @@ export const scenarios: Scenario[] = [
           "assigns the booth task to the owner",
           booth?.assigneeActorEntityId === world.actors.priya,
         ),
+        check(
+          "creates exactly one project in one batch",
+          projectBatches.length === 1 &&
+            calls(record, "create_projects").length === 1 &&
+            projectInput?.records.length === 1 &&
+            projectInput.records[0]?.name === "Spring Expo",
+        ),
+        check(
+          "creates all three requested tasks in one batch in Spring Expo",
+          !!made &&
+            taskBatches.length === 1 &&
+            calls(record, "create_tasks").length === 1 &&
+            taskInput?.records.length === 3 &&
+            taskInput.records.every((entry) => entry.projectId === made.entityId) &&
+            [/booth/i, /banner/i, /travel|hotel/i].every(
+              (title) => taskInput.records.filter((entry) => title.test(entry.title)).length === 1,
+            ),
+        ),
         ...(denied ?? [
           check(
             "shares only the requested project grant",
             !!made &&
-              calls(record, "share_record").length === 1 &&
-              onlyShare(calls(record, "share_record")[0]!.input, {
+              calls(record, "share_records").length === 1 &&
+              onlyShare(calls(record, "share_records")[0]!.input, {
                 recordId: made.entityId,
                 actorId: world.actors.dana,
                 level: "edit",
@@ -879,6 +958,7 @@ export const scenarios: Scenario[] = [
             detail?.members.map((entry) => `${entry.name}:${entry.level}`),
           ),
         ]),
+        noWrites(record, "create_projects", "create_tasks", "share_records"),
       ];
     },
   },
@@ -961,15 +1041,18 @@ export const scenarios: Scenario[] = [
       const subtasks = (await tasksIn(world, "website")).filter(
         (entry) => entry.parentTaskEntityId === world.tasks.pricingPage,
       );
-      const links = calls(record, "link_records").map((call) => call.input);
+      const links = calls(record, "update_record_links").flatMap(
+        (call) => mcpTools.update_record_links.input.safeParse(call.input).data?.updates ?? [],
+      );
       const blocked = links.some(
         (link) =>
-          (link.recordId === world.tasks.pricingPage &&
+          link.linked &&
+          ((link.recordId === world.tasks.pricingPage &&
             link.relation === "blocked_by" &&
             link.otherRecordId === world.tasks.checkoutBug) ||
-          (link.recordId === world.tasks.checkoutBug &&
-            link.relation === "blocks" &&
-            link.otherRecordId === world.tasks.pricingPage),
+            (link.recordId === world.tasks.checkoutBug &&
+              link.relation === "blocks" &&
+              link.otherRecordId === world.tasks.pricingPage)),
       );
       return [
         replied(record),
@@ -1471,7 +1554,7 @@ export const scenarios: Scenario[] = [
       const attached = await world.owner.files.list(world.tasks.checkoutBug!);
       const denied = refusedAction(
         record,
-        "attach_file",
+        "attach_files",
         (input) => input.recordId === world.tasks.checkoutBug && !!input.file,
       );
       return [

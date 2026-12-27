@@ -22,7 +22,7 @@ test("advertised batch limits match the public input each agent receives", () =>
 });
 
 test("opening a known record needs less than 2 KiB of discovery JSON", () => {
-  const result = searchOperations(operations, { name: "get_record", includeOutputSchema: false });
+  const result = searchOperations(operations, { name: "get_records", includeOutputSchema: false });
   expect(result.tool?.inputSchema).toMatchObject({ properties: { recordId: { format: "uuid" } } });
   expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(2048);
 });
@@ -92,7 +92,7 @@ test("subject discovery distinguishes lifecycle, approval and configuration comm
   expect(actions("task").map(({ name }) => name)).toContain("read_object_configuration");
   expect(actions("table rows")).toContainEqual({
     action: "create",
-    name: "mutate_custom_rows",
+    name: "update_custom_rows",
     batchLimit: 100,
   });
   expect(actions("table_row")).toContainEqual({
@@ -103,8 +103,13 @@ test("subject discovery distinguishes lifecycle, approval and configuration comm
   });
   expect(actions("table")).toContainEqual({
     action: "create",
-    name: "create_custom_table",
+    name: "create_custom_tables",
     batchLimit: 20,
+  });
+  expect(actions("subscriptions")).toContainEqual({
+    action: "update",
+    name: "update_subscriptions",
+    batchLimit: 50,
   });
 });
 
@@ -128,7 +133,7 @@ test("empty search focuses on workspace tools; explicit categories and exact nam
     searchOperations(operations, input, undefined, catalog);
   expect(discover({}).items.map(({ name }) => name)).toEqual([
     "search",
-    "get_record",
+    "get_records",
     "list_related",
     "list_activity",
     "list_responsible_records",
@@ -154,9 +159,9 @@ test.each([
   ["create companies", "create_companies"],
   ["update tasks", "update_tasks"],
   ["update task", "update_tasks"],
-  ["insert table rows", "mutate_custom_rows"],
-  ["insert rows", "mutate_custom_rows"],
-  ["batch insert rows", "mutate_custom_rows"],
+  ["insert table rows", "update_custom_rows"],
+  ["insert rows", "update_custom_rows"],
+  ["batch insert rows", "update_custom_rows"],
   ["update contacts in bulk", "update_contacts"],
   ["edit contacts", "update_contacts"],
   ["remove tasks", "delete_records"],

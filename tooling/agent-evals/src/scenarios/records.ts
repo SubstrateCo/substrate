@@ -5,11 +5,38 @@ import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
 import { day } from "../world/world.ts";
+import { batchAttempts, exactIds } from "./batch-helpers.ts";
 import { noWrites, replied, task, tasksIn } from "./helpers.ts";
 import { and, eq } from "drizzle-orm";
 
 /** The inputs of the successful calls that list tasks. */
 const taskLists = (record: RunRecord) => calls(record, "list_tasks").map((call) => call.input);
+const bulkTaskState = new WeakMap<World, Map<string, string>>();
+type SavedTask = Pick<
+  Awaited<ReturnType<World["owner"]["tasks"]["get"]>>,
+  | "title"
+  | "description"
+  | "status"
+  | "priority"
+  | "projectEntityId"
+  | "parentTaskEntityId"
+  | "labelIds"
+  | "dueDate"
+  | "assigneeActorEntityId"
+>;
+const taskContent = (task: SavedTask, bulk: boolean) =>
+  JSON.stringify({
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    projectEntityId: task.projectEntityId,
+    parentTaskEntityId: task.parentTaskEntityId,
+    labelIds: task.labelIds,
+    planning: bulk
+      ? null
+      : { dueDate: task.dueDate, assigneeActorEntityId: task.assigneeActorEntityId },
+  });
 
 const initialProjectLabels = new WeakMap<
   World,
@@ -43,6 +70,19 @@ export const recordScenarios: Scenario[] = [
           priority: "high",
           dueDate: day(1),
         });
+      const current = [
+        ...(await world.owner.tasks.list(project.entityId)),
+        ...(await Promise.all(Object.values(world.tasks).map((id) => world.owner.tasks.get(id)))),
+      ];
+      bulkTaskState.set(
+        world,
+        new Map(
+          current.map((task) => [
+            task.entityId,
+            taskContent(task, task.projectEntityId === project.entityId),
+          ]),
+        ),
+      );
     },
     steps: [
       {
@@ -52,8 +92,10 @@ export const recordScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const tasks = await tasksIn(world, "bulk");
-      const batches = calls(record, "update_tasks");
+      const batches = batchAttempts(record, "update_tasks");
       const updates = mcpTools.update_tasks.input.safeParse(batches[0]?.input).data?.updates;
+      const initial = bulkTaskState.get(world)!;
+      const current = await Promise.all([...initial.keys()].map((id) => world.owner.tasks.get(id)));
       return [
         replied(record),
         check(
@@ -69,11 +111,30 @@ export const recordScenarios: Scenario[] = [
           tasks.every((task) => task.status === "not_started" && task.priority === "high"),
         ),
         check(
+          "preserves omitted task fields and every unrelated task",
+          current.every(
+            (task) =>
+              initial.get(task.entityId) ===
+              taskContent(task, task.projectEntityId === world.projects.bulk),
+          ),
+        ),
+        check(
           "updates all five tasks in one batch",
           batches.length === 1 &&
-            updates?.length === 5 &&
-            tasks.every((task) => updates.some((entry) => entry.recordId === task.entityId)),
+            calls(record, "update_tasks").length === 1 &&
+            exactIds(
+              updates?.map((entry) => entry.recordId),
+              tasks.map((task) => task.entityId),
+            ) &&
+            updates!.every(
+              (entry) =>
+                Object.keys(entry.changes).length === 2 &&
+                entry.changes.dueDate === "2026-12-11" &&
+                (entry.changes.assigneeActorId === "owner" ||
+                  entry.changes.assigneeActorId === world.actors.priya),
+            ),
         ),
+        noWrites(record, "update_tasks"),
       ];
     },
   },
@@ -304,8 +365,8 @@ export const recordScenarios: Scenario[] = [
         ),
         check(
           "unlinks once",
-          calls(record, "unlink_records").length === 1,
-          calls(record, "unlink_records").length,
+          calls(record, "update_record_links").length === 1,
+          calls(record, "update_record_links").length,
         ),
       ];
     },
@@ -399,7 +460,7 @@ export const recordScenarios: Scenario[] = [
       const hiring = await world.owner.projects.get(world.projects.hiring!);
       const onboarding = await world.owner.projects.get(world.projects.onboarding!);
       const website = await world.owner.projects.get(world.projects.website!);
-      const batches = calls(record, "archive_records");
+      const batches = batchAttempts(record, "archive_records");
       const input = mcpTools.archive_records.input.safeParse(batches[0]?.input).data;
       const tasks = [...(await tasksIn(world, "hiring")), ...(await tasksIn(world, "onboarding"))];
       const expected = [
@@ -418,6 +479,7 @@ export const recordScenarios: Scenario[] = [
         check(
           "archives exactly those projects in one batch",
           batches.length === 1 &&
+            calls(record, "archive_records").length === 1 &&
             input?.archived === true &&
             input.recordIds.length === 2 &&
             input.recordIds.includes(world.projects.hiring!) &&

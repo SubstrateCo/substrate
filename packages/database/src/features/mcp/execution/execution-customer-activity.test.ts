@@ -168,7 +168,7 @@ test("customer follow-up replay returns its stored task only while the project i
   });
   expect((await call("create_tasks", input)).records[0]!.detail).toEqual(created);
   await bob.permissions.revoke({ entityId: original.entityId, actorEntityId: f.alice });
-  expect(detail("task", await call("get_record", { recordId: created.id })).project).toEqual({
+  expect(detail("task", await call("get_records", { recordId: created.id })).project).toEqual({
     id: project.entityId,
     name: "Work",
   });

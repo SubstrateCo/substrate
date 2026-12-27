@@ -1,10 +1,19 @@
 import { interfaceTools } from "./interfaces.ts";
 import { mcpTools } from "./registry.ts";
-import { fieldValues } from "./shared.ts";
+import { createdRecordIds, fieldValues } from "./shared.ts";
 import { tableTools } from "./tables.ts";
 import { expect, test } from "bun:test";
 
 const definition = { sources: [], root: { type: "Text", props: { text: "Synthetic" } } };
+
+test("authoring receipts identify all creations for replay and agent tracking", () => {
+  const recordIds = [crypto.randomUUID(), crypto.randomUUID()];
+  for (const tool of [interfaceTools.create_interfaces, tableTools.create_custom_tables]) {
+    const records = recordIds.map((recordId) => ({ recordId, detail: {} }));
+    expect(createdRecordIds({ records }, tool.creates)).toEqual(recordIds);
+    expect(createdRecordIds({ records: [], recordIds }, tool.creates)).toEqual(recordIds);
+  }
+});
 
 test("batch authoring metadata resolves every nested source and versioned target", () => {
   const requestId = crypto.randomUUID();
@@ -14,24 +23,28 @@ test("batch authoring metadata resolves every nested source and versioned target
     ...definition,
     sources: [{ key: "items", tableId, columns: [crypto.randomUUID()] }],
   };
-  const created = interfaceTools.create_interface.input.parse({
+  const created = interfaceTools.create_interfaces.input.parse({
     requestId,
     records: [{ name: "Plan", definition: sourced, sourceMessageId }],
   });
-  expect(fieldValues(created, interfaceTools.create_interface.targets[2].field)).toEqual([
+  expect(fieldValues(created, interfaceTools.create_interfaces.targets[2].field)).toEqual([
     sourceMessageId,
   ]);
-  expect(fieldValues(created, interfaceTools.create_interface.targets[3].field)).toEqual([tableId]);
+  expect(fieldValues(created, interfaceTools.create_interfaces.targets[3].field)).toEqual([
+    tableId,
+  ]);
   const interfaceId = crypto.randomUUID();
-  const updated = interfaceTools.update_interface.input.parse({
+  const updated = interfaceTools.update_interfaces.input.parse({
     requestId,
     updates: [{ interfaceId, expectedVersion: 1, definition: sourced }],
   });
-  expect(fieldValues(updated, interfaceTools.update_interface.targets[2].field)).toEqual([
+  expect(fieldValues(updated, interfaceTools.update_interfaces.targets[2].field)).toEqual([
     interfaceId,
   ]);
-  expect(fieldValues(updated, interfaceTools.update_interface.targets[3].field)).toEqual([tableId]);
-  const tables = tableTools.create_custom_table.input.parse({
+  expect(fieldValues(updated, interfaceTools.update_interfaces.targets[3].field)).toEqual([
+    tableId,
+  ]);
+  const tables = tableTools.create_custom_tables.input.parse({
     requestId,
     records: [
       {
@@ -48,13 +61,13 @@ test("batch authoring metadata resolves every nested source and versioned target
       },
     ],
   });
-  expect(fieldValues(tables, tableTools.create_custom_table.targets[1].field)).toEqual([tableId]);
+  expect(fieldValues(tables, tableTools.create_custom_tables.targets[1].field)).toEqual([tableId]);
 });
 
 test("authoring batches reject mixed single and batch intent", () => {
   const requestId = crypto.randomUUID();
   expect(
-    interfaceTools.create_interface.input.safeParse({
+    interfaceTools.create_interfaces.input.safeParse({
       requestId,
       name: "Single",
       definition,
@@ -62,7 +75,7 @@ test("authoring batches reject mixed single and batch intent", () => {
     }).success,
   ).toBe(false);
   expect(
-    interfaceTools.update_interface.input.safeParse({
+    interfaceTools.update_interfaces.input.safeParse({
       requestId,
       interfaceId: crypto.randomUUID(),
       expectedVersion: 1,
@@ -71,7 +84,7 @@ test("authoring batches reject mixed single and batch intent", () => {
     }).success,
   ).toBe(false);
   expect(
-    tableTools.create_custom_table.input.safeParse({
+    tableTools.create_custom_tables.input.safeParse({
       requestId,
       name: "Single",
       records: [{ name: "Batch" }],
@@ -83,7 +96,7 @@ test("interface batches reject duplicate revisions and empty changes", () => {
   const requestId = crypto.randomUUID();
   const interfaceId = crypto.randomUUID();
   expect(
-    interfaceTools.update_interface.input.safeParse({
+    interfaceTools.update_interfaces.input.safeParse({
       requestId,
       updates: [
         { interfaceId, expectedVersion: 1, name: "First" },
@@ -92,7 +105,7 @@ test("interface batches reject duplicate revisions and empty changes", () => {
     }).success,
   ).toBe(false);
   expect(
-    interfaceTools.update_interface.input.safeParse({
+    interfaceTools.update_interfaces.input.safeParse({
       requestId,
       updates: [{ interfaceId, expectedVersion: 1 }],
     }).success,
@@ -107,24 +120,70 @@ test("shared row patches reject ambiguous intent, duplicate rows and empty edits
   const base = { requestId, tableId, expectedSchemaVersion: 1 };
   const patch = { rows: [{ rowId, expectedVersion: 1 }], set: { [fieldId]: "Updated" } };
   expect(
-    tableTools.mutate_custom_rows.input.safeParse({
+    tableTools.update_custom_rows.input.safeParse({
       ...base,
       patch,
-      mutations: [{ action: "create" }],
+      updates: [{ action: "create" }],
     }).success,
   ).toBe(false);
   expect(
-    tableTools.mutate_custom_rows.input.safeParse({
+    tableTools.update_custom_rows.input.safeParse({
       ...base,
       patch: { ...patch, rows: [...patch.rows, ...patch.rows] },
     }).success,
   ).toBe(false);
   expect(
-    tableTools.mutate_custom_rows.input.safeParse({
+    tableTools.update_custom_rows.input.safeParse({
       ...base,
       patch: { rows: patch.rows },
     }).success,
   ).toBe(false);
-  const parsed = mcpTools.mutate_custom_rows.input.parse({ ...base, patch });
-  expect(fieldValues(parsed, mcpTools.mutate_custom_rows.targets[4].field)).toEqual([rowId]);
+  const parsed = mcpTools.update_custom_rows.input.parse({ ...base, patch });
+  expect(fieldValues(parsed, mcpTools.update_custom_rows.targets[4].field)).toEqual([rowId]);
+});
+
+test("configuration batches reject duplicate targets and mixed single-table intent", () => {
+  const tableId = crypto.randomUUID();
+  const update = { tableId, expectedSchemaVersion: 1, name: "Renamed" };
+  const requestId = crypto.randomUUID();
+  expect(
+    tableTools.update_custom_tables.input.safeParse({
+      requestId,
+      updates: [update, update],
+    }).success,
+  ).toBe(false);
+  expect(
+    tableTools.update_custom_tables.input.safeParse({
+      requestId,
+      ...update,
+      updates: [update],
+    }).success,
+  ).toBe(false);
+  const parsed = tableTools.update_custom_tables.input.parse({
+    requestId,
+    updates: [update],
+    returning: "ids",
+  });
+  expect(fieldValues(parsed, tableTools.update_custom_tables.targets[1].field)).toEqual([tableId]);
+});
+
+test("compact authoring does not bypass single or batch validation", () => {
+  for (const returning of [undefined, "ids"]) {
+    expect(
+      interfaceTools.create_interfaces.input.safeParse({
+        requestId: crypto.randomUUID(),
+        returning,
+        records: [{ name: "Batch", definition }],
+        name: "Silently ignored",
+      }).success,
+    ).toBe(false);
+    expect(
+      interfaceTools.update_interfaces.input.safeParse({
+        requestId: crypto.randomUUID(),
+        returning,
+        interfaceId: crypto.randomUUID(),
+        expectedVersion: 1,
+      }).success,
+    ).toBe(false);
+  }
 });
