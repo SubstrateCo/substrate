@@ -7,6 +7,16 @@ export interface PendingHandoff {
   stepIndex: number;
 }
 
+export function handoffDmRoot(session: HostTurn["session"], conversationId: string) {
+  if (session.kind !== "dm" || session.origin?.conversationId !== conversationId) return undefined;
+  if (!session.origin.threadId) throw new Error("The handoff DM has no original message root.");
+  return session.origin.threadId;
+}
+
+export function assertHandoffsConsumed(pending: Map<string, PendingHandoff>) {
+  if (pending.size) throw new Error("Scenario ended without consuming every requested handoff.");
+}
+
 export async function claimAfterHandoffs(
   turn: HostTurn | null,
   pending: Map<string, PendingHandoff>,

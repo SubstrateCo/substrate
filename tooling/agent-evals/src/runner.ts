@@ -75,7 +75,12 @@ import { workflowApprovals } from "./approvals.ts";
 import { collectReplyEvidence, publishedReplies } from "./attribution.ts";
 import { diagnostic, transcriptWriter } from "./evidence.ts";
 import { executionEvidence } from "./execution.ts";
-import { claimAfterHandoffs, type PendingHandoff } from "./handoffs.ts";
+import {
+  assertHandoffsConsumed,
+  claimAfterHandoffs,
+  handoffDmRoot,
+  type PendingHandoff,
+} from "./handoffs.ts";
 import { usageTotals } from "./report.ts";
 import { resultBytes } from "./result-bytes.ts";
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
@@ -590,7 +595,8 @@ export async function runScenario(
       string,
       { epoch: number; epochTurns: number; prefix: string; memoryCursor: number | null }
     >();
-    let lastSessionId: string | null = null;
+    let lastSession: HostTurn["session"] | undefined;
+    let handoffDmThreadId: string | undefined;
 
     const sourceIds = (items: HostItem[]) =>
       items.flatMap((item) => {
@@ -698,7 +704,7 @@ export async function runScenario(
       around: { beforeInput?: Change; during?: Change } = {},
     ): Promise<TurnRecord> {
       const { turn, session } = hostTurn;
-      lastSessionId = session.id;
+      lastSession = session;
       await around.beforeInput?.(seeded, scenarioAgent);
       const loaded = await input(hostTurn);
       // A memory review runs in the keeper folder, in a fresh native session with no prefix, and
@@ -1310,8 +1316,9 @@ export async function runScenario(
         return fired.result ? fired : null;
       }
       if (entry.type === "message") {
-        const sent = await seeded.owner.messaging.sendMessage(dm.id, entry.text);
-        for (const text of entry.also ?? []) await seeded.owner.messaging.sendMessage(dm.id, text);
+        const sent = await seeded.owner.messaging.sendMessage(dm.id, entry.text, handoffDmThreadId);
+        for (const text of entry.also ?? [])
+          await seeded.owner.messaging.sendMessage(dm.id, text, handoffDmThreadId);
         places.push({ conversationId: dm.id, threadId: null });
         return sent;
       }
@@ -1330,14 +1337,17 @@ export async function runScenario(
         return due("subscription_event");
       }
       if (entry.type === "handoff") {
-        if (!lastSessionId) return null;
-        await device.host.submitEpoch({
-          sessionId: lastSessionId,
-          fromEpoch: natives.get(lastSessionId)?.epoch ?? 0,
+        if (!lastSession) throw new Error("No previous session is available for handoff.");
+        const submitted = await device.host.submitEpoch({
+          sessionId: lastSession.id,
+          fromEpoch: natives.get(lastSession.id)?.epoch ?? 0,
           body: handoffInstruction,
         });
+        if (!submitted.result.created)
+          throw new Error("The scenario handoff marker was not created.");
+        handoffDmThreadId = handoffDmRoot(lastSession, dm.id);
         // An idle epoch marker starts no turn. Run later changes before admitting its demand.
-        pendingHandoffs.set(lastSessionId, { step: entry.id ?? entry.type, stepIndex });
+        pendingHandoffs.set(lastSession.id, { step: entry.id ?? entry.type, stepIndex });
         return null;
       }
       if (entry.type === "subscription-setup")
@@ -1502,6 +1512,7 @@ export async function runScenario(
         break;
       }
     }
+    if (!record.error) assertHandoffsConsumed(pendingHandoffs);
     record.memory = await store.memories.list(organizationId, agent.id, undefined, now());
     if (snapshots.length) await snapshot("end");
     record.endedAt = new Date(now()).toISOString();
