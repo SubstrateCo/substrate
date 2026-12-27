@@ -69,10 +69,12 @@ async function listTools(
   do {
     signal.throwIfAborted();
     const page = await client.listTools(cursor ? { cursor } : {}, { signal });
-    for (const tool of page.tools)
+    for (const tool of page.tools) {
+      if (tools.length === maxTools) break;
       tools.push(
         tool.description ? { name: tool.name, description: tool.description } : { name: tool.name },
       );
+    }
     cursor = page.nextCursor;
   } while (cursor && tools.length < maxTools);
   const server = client.getServerVersion();
