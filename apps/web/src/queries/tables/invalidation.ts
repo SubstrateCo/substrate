@@ -6,6 +6,7 @@ import { queryKeys } from "../keys";
 import { realtimeHealth } from "../realtime/health";
 import { invalidateTargets, searchTargets, tableDataTargets, tableLookupTargets } from "../targets";
 import { tableRowCache, tableRowQueryOptions, tableRowsCache } from "./options";
+import { projectRow } from "./projection";
 
 type PageRow = NonNullable<ReturnType<typeof tableRowsCache.read>>["rows"][number];
 
@@ -40,23 +41,23 @@ export function invalidateRowWrite(
       },
     })
     .map(({ queryKey }) => ({ queryKey, exact: true }));
-  const hasLookups = client
-    .getQueryCache()
-    .findAll({
-      queryKey: queryKeys.tables(organizationId),
-    })
-    .some((query) => {
-      const row = tableRowCache.read(query);
-      const page = tableRowsCache.read(query);
-      return (
-        (row?.tableEntityId === tableId && !!row.lookupDependencies?.length) ||
-        (page?.lookupDependencies?.length &&
-          query.queryKey.at(-1) &&
-          // SAFETY: a rows page key ends with QueryRows.
-          (query.queryKey.at(-1) as QueryRows).tableId === tableId)
-      );
-    });
   if (live && !countChanged && written) {
+    const hasLookups = client
+      .getQueryCache()
+      .findAll({
+        queryKey: queryKeys.tables(organizationId),
+      })
+      .some((query) => {
+        const row = tableRowCache.read(query);
+        const page = tableRowsCache.read(query);
+        return (
+          (row?.tableEntityId === tableId && !!row.lookupDependencies?.length) ||
+          (page?.lookupDependencies?.length &&
+            query.queryKey.at(-1) &&
+            // SAFETY: a rows page key ends with QueryRows.
+            (query.queryKey.at(-1) as QueryRows).tableId === tableId)
+        );
+      });
     if (!hasLookups) {
       showWrittenRows(client, organizationId, written);
       return invalidateTargets(client, names);
@@ -83,20 +84,11 @@ function showWrittenRows(client: QueryClient, organizationId: string, written: P
     if (!page?.rows.some((row) => rows.has(row.entityId))) continue;
     // SAFETY: rows page keys end with their query input.
     const { columnIds } = query.queryKey.at(-1) as Pick<QueryRows, "columnIds">;
-    const cells = (row: PageRow): PageRow =>
-      columnIds
-        ? {
-            ...row,
-            values: Object.fromEntries(
-              Object.entries(row.values).filter(([id]) => columnIds.includes(id)),
-            ),
-          }
-        : row;
     client.setQueryData(query.queryKey, {
       ...page,
       rows: page.rows.map((row) => {
         const next = rows.get(row.entityId);
-        return next ? cells(next) : row;
+        return next ? projectRow(next, columnIds) : row;
       }),
     });
   }

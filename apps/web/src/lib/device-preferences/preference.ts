@@ -24,18 +24,10 @@ const decoded = new Map<string, { raw: string | null; value: unknown }>();
 const unsaved = new Map<string, string | null>();
 let watchingOtherWindows = false;
 
-function storage(): Storage | undefined {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
 function getRaw(key: string) {
   if (unsaved.has(key)) return unsaved.get(key)!;
   try {
-    return storage()?.getItem(key) ?? null;
+    return globalThis.localStorage.getItem(key);
   } catch {
     return null;
   }
@@ -43,10 +35,8 @@ function getRaw(key: string) {
 
 function setRaw(key: string, raw: string | null) {
   try {
-    const target = storage();
-    if (!target) throw new Error("Storage is unavailable.");
-    if (raw === null) target.removeItem(key);
-    else target.setItem(key, raw);
+    if (raw === null) globalThis.localStorage.removeItem(key);
+    else globalThis.localStorage.setItem(key, raw);
     unsaved.delete(key);
   } catch {
     unsaved.set(key, raw);
@@ -110,7 +100,8 @@ export function definePreference<T>(
       return value;
     },
     write: (value) => {
-      const raw = encode(value) === encode(fallback) ? null : encode(value);
+      const encoded = encode(value);
+      const raw = encoded === encode(fallback) ? null : encoded;
       if (getRaw(key) === raw) return;
       setRaw(key, raw);
       notify(key);

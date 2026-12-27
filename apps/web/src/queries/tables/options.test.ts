@@ -1,8 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { queryAt } from "../test-support";
-import { testQueryClient } from "../test-support";
+import { queryAt, testQueryClient } from "../test-support";
 import { tableRowCache, tableRowsCache, tableQueryOptions, tableRowsQueryOptions } from "./options";
 import * as requests from "@/api/tables/requests";
 import { expect, spyOn, test } from "bun:test";
@@ -14,6 +13,7 @@ test("lookup-only projections retain hidden reference dependencies without expos
   const lookupId = "00000000-0000-4000-8000-000000000003";
   const targetId = "00000000-0000-4000-8000-000000000004";
   const targetTableId = "00000000-0000-4000-8000-000000000005";
+  let referenceResolutions = 0;
   client.setQueryData(tableQueryOptions("org", tableId).queryKey, {
     table: {
       entityId: tableId,
@@ -45,7 +45,10 @@ test("lookup-only projections retain hidden reference dependencies without expos
           id: lookupId,
           name: "Amount",
           type: "lookup",
-          referenceFieldId: referenceId,
+          get referenceFieldId() {
+            referenceResolutions++;
+            return referenceId;
+          },
           targetFieldId: "amount",
         },
       ],
@@ -86,6 +89,7 @@ test("lookup-only projections retain hidden reference dependencies without expos
         recordIds: [targetId],
       },
     ]);
+    expect(referenceResolutions).toBe(1);
   } finally {
     reads.mockRestore();
   }
