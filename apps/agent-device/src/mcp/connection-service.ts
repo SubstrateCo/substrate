@@ -50,8 +50,8 @@ class McpConnectionError extends Error {
   }
 }
 
-/** A readable ID from a name, unique among the organization's connections. */
-export function connectionId(name: string, taken: ReadonlySet<string>) {
+/** The store adds a suffix if this ID is taken. */
+function connectionId(name: string) {
   const base =
     name
       .trim()
@@ -59,9 +59,7 @@ export function connectionId(name: string, taken: ReadonlySet<string>) {
       .replace(/[^a-z0-9_-]+/g, "-")
       .replace(/^[-_]+|-+$/g, "")
       .slice(0, 100) || "server";
-  const free = (id: string) => !taken.has(id) && id !== "substrate";
-  if (free(base)) return base;
-  for (let index = 2; ; index++) if (free(`${base}-${index}`)) return `${base}-${index}`;
+  return base === "substrate" ? "substrate-2" : base;
 }
 
 /** How long a save or sign-in waits for the server's icon. */
@@ -422,14 +420,12 @@ export function createMcpConnectionService(options: {
         }
         owner.signal.throwIfAborted();
       }
-      const existing = await store.list(organizationId);
-      const id =
-        input.connection.id ??
-        connectionId(input.connection.name, new Set(existing.map((entry) => entry.connection.id)));
-      const connection = mcpConnectionSchema.parse({ ...input.connection, id, auth });
-      await owner.locked(`${organizationId}/${id}`, async () => {
-        const before = (await store.get(organizationId, id))?.connection;
-        const oauth = remoteOAuth(connection);
+      const create = input.connection.id === undefined;
+      const base = input.connection.id ?? connectionId(input.connection.name);
+      const draft = mcpConnectionSchema.parse({ ...input.connection, id: base, auth });
+      const connection = await owner.locked(`${organizationId}/${base}`, async () => {
+        const before = create ? undefined : (await store.get(organizationId, base))?.connection;
+        const oauth = remoteOAuth(draft);
         const previous = before && remoteOAuth(before);
         if (
           oauth &&
@@ -439,12 +435,14 @@ export function createMcpConnectionService(options: {
             JSON.stringify(oauth.auth.scopes ?? []) !== JSON.stringify(previous.auth.scopes ?? []))
         )
           changes[oauthStateKey] ??= null;
-        const moved = !!before && mcpSecretScope(before) !== mcpSecretScope(connection);
-        await store.save(organizationId, connection, now(), changes, moved);
-        if (input.agentId) await store.setAgent(organizationId, input.agentId, id, true, now());
-        if (before && target(before) !== target(connection))
-          await store.setIcon(organizationId, id, null);
+        return store.save(organizationId, draft, now(), changes, {
+          create,
+          agentId: input.agentId,
+          replaceSecrets: !!before && mcpSecretScope(before) !== mcpSecretScope(draft),
+          clearIcon: !!before && target(before) !== target(draft),
+        });
       });
+      const { id } = connection;
       await options.onChange?.({ organizationId, connectionId: id });
       if (checked?.test.status === "sign-in-required") return { id, signInRequired: true };
       if (checked)
