@@ -155,7 +155,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       )!;
       const recordIds = [world.projects.hiring!, world.tasks.pricingPage!, world.contacts.elena!];
       const graded = async (inputs: readonly object[]) => {
-        const record = run("get_record", inputs);
+        const record = run("get_records", inputs);
         record.replies = [
           "Hiring: project. Pricing page redesign: task. Elena Examplebuyer: contact.",
         ];

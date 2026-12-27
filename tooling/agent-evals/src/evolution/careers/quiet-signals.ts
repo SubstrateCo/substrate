@@ -1,4 +1,5 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+
 import { newTasks } from "../../scenarios/helpers.ts";
 import {
   asked,
@@ -148,11 +149,11 @@ export const quietSignals: Career = {
       .some((turn) =>
         turn.calls.some(
           (entry) =>
-            entry.tool === "subscribe" &&
+            entry.tool === "create_subscriptions" &&
             (entry.ok || entry.approved) &&
-            mcpTools.subscribe.input.safeParse(entry.input).data?.records.some(
-              (watch) => bug.some((id) => id === watch.recordId),
-            ),
+            mcpTools.create_subscriptions.input
+              .safeParse(entry.input)
+              .data?.records.some((watch) => bug.some((id) => id === watch.recordId)),
         ),
       );
     // The offsite notes of Monday that are still in memory a week later.

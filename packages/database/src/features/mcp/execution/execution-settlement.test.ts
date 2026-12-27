@@ -15,7 +15,7 @@ test("an agent settles a thread through any reply, read tools show it, and settl
   const reply = await human.sendMessage(channel.id, "Thursday it is.", root.id);
   const agent = { id: actor.entityId, name: "Research", type: "agent", kind: "agent" } as const;
 
-  const settled = await call("settle_thread", {
+  const settled = await call("update_threads", {
     requestId: crypto.randomUUID(),
     messageId: reply.id,
   });
@@ -37,7 +37,7 @@ test("an agent settles a thread through any reply, read tools show it, and settl
     settledByName: "Research",
   });
 
-  const reopened = await call("settle_thread", {
+  const reopened = await call("update_threads", {
     requestId: crypto.randomUUID(),
     messageId: root.id,
     settled: false,
@@ -51,10 +51,10 @@ test("a retried settle replays its result and does not settle a thread reopened 
   const channel = await human.createConversation({ kind: "channel", name: "ops" });
   const root = await human.sendMessage(channel.id, "Who owns on-call?");
   const input = { requestId: crypto.randomUUID(), messageId: root.id };
-  const first = await call("settle_thread", input);
+  const first = await call("update_threads", input);
   await human.reopenMessage(root.id);
 
-  expect(await call("settle_thread", input)).toEqual(first);
+  expect(await call("update_threads", input)).toEqual(first);
   expect((await human.listMessages(channel.id))[0]).toMatchObject({ settledAt: null });
 });
 
@@ -65,7 +65,7 @@ test("an agent cannot settle threads its owner cannot read or threads whose root
   const secret = await bob.sendMessage(hidden.id, "private");
   expect(
     await rejection(
-      call("settle_thread", { requestId: crypto.randomUUID(), messageId: secret.id }),
+      call("update_threads", { requestId: crypto.randomUUID(), messageId: secret.id }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
 
@@ -74,7 +74,7 @@ test("an agent cannot settle threads its owner cannot read or threads whose root
   const reply = await human.sendMessage(channel.id, "reply", root.id);
   await human.deleteMessage(root.id);
   const deleted = await rejection(
-    call("settle_thread", { requestId: crypto.randomUUID(), messageId: reply.id }),
+    call("update_threads", { requestId: crypto.randomUUID(), messageId: reply.id }),
   );
   expect(deleted).toBeInstanceOf(ValidationError);
   expect(deleted).toMatchObject({ message: expect.stringContaining("deleted") });

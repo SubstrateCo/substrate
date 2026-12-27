@@ -104,7 +104,7 @@ const subscription = z.object({
   notDelivered: z
     .array(z.string())
     .describe(
-      "The kinds of record events that this subscription's filter leaves out, in words. Compare them with the instructions: when the instructions need one of them, add its kind to events with update_subscription. Empty for a conversation scope, which has no kinds.",
+      "The kinds of record events that this subscription's filter leaves out, in words. Compare them with the instructions: when the instructions need one of them, add its kind to events with update_subscriptions. Empty for a conversation scope, which has no kinds.",
     ),
   changedFields: z.array(z.enum(activityFields)),
   actions: subscriptionFields.actions.optional(),
@@ -293,7 +293,7 @@ const singleAgentWorkTools = {
     input: z.object({ routineId: id }).strict(),
     output: z.object({ deleted: z.literal(true) }),
   },
-  subscribe: {
+  create_subscriptions: {
     title: "Subscribe",
     description:
       'Watch changes. For inferred interest from status questions, require a live "Owner asked about" note naming this target and an earlier check. Search hits and teammate updates do not count. Omit destination for private reports. Cover each role responsibility: use container for a whole project and record for individual matches elsewhere. type covers all readable recordTypes. conversation watches a requested channel or group; threadId limits it to one thread. Duplicate targets return the existing watch unchanged.',
@@ -364,7 +364,7 @@ const singleAgentWorkTools = {
       { field: "destination.threadId", access: "message" },
     ],
   },
-  update_subscription: {
+  update_subscriptions: {
     title: "Update subscription",
     description:
       "Apply authorized watch changes. Set events or changedFields to filter noise; conversation watches take neither. Standing instructions, status conditions and destinations need a current owner request. Revising clears stopOnCompletion. Resume an owner pause only on a new owner request.",
@@ -407,7 +407,7 @@ const singleAgentWorkTools = {
       { field: "destination.threadId", access: "message" },
     ],
   },
-  unsubscribe: {
+  delete_subscriptions: {
     title: "Unsubscribe",
     description:
       "Remove an obsolete watch. An owner-paused watch requires a new owner request to delete. Queued events drop; completed work stays.",
@@ -430,27 +430,27 @@ const singleAgentWorkTools = {
 
 export const agentWorkTools = {
   ...singleAgentWorkTools,
-  subscribe: {
-    ...singleAgentWorkTools.subscribe,
-    description: `${singleAgentWorkTools.subscribe.description} Supply records (1–50). The batch is atomic and returns records in input order. Do not repeat a target in the batch.`,
+  create_subscriptions: {
+    ...singleAgentWorkTools.create_subscriptions,
+    description: `${singleAgentWorkTools.create_subscriptions.description} Supply records (1–50). The batch is atomic and returns records in input order. Do not repeat a target in the batch.`,
     input: z
       .object({
         requestId,
         records: z
-          .array(singleAgentWorkTools.subscribe.input.omit({ requestId: true }))
+          .array(singleAgentWorkTools.create_subscriptions.input.omit({ requestId: true }))
           .min(1)
           .max(50),
       })
       .strict(),
-    output: z.object({ records: z.array(singleAgentWorkTools.subscribe.output) }),
-    targets: singleAgentWorkTools.subscribe.targets.map((target) => ({
+    output: z.object({ records: z.array(singleAgentWorkTools.create_subscriptions.output) }),
+    targets: singleAgentWorkTools.create_subscriptions.targets.map((target) => ({
       ...target,
       field: `records[].${target.field}`,
     })),
   },
-  update_subscription: {
-    ...singleAgentWorkTools.update_subscription,
-    description: `${singleAgentWorkTools.update_subscription.description} Supply updates (1–50), each with recordId (the subscription ID) and changes. The batch is atomic and returns records in input order. Supply each subscription once.`,
+  update_subscriptions: {
+    ...singleAgentWorkTools.update_subscriptions,
+    description: `${singleAgentWorkTools.update_subscriptions.description} Supply updates (1–50), each with recordId (the subscription ID) and changes. The batch is atomic and returns records in input order. Supply each subscription once.`,
     input: z
       .object({
         requestId,
@@ -459,7 +459,7 @@ export const agentWorkTools = {
             z
               .object({
                 recordId: id.describe("The subscriptionId from list_subscriptions."),
-                changes: singleAgentWorkTools.update_subscription.input.omit({
+                changes: singleAgentWorkTools.update_subscriptions.input.omit({
                   requestId: true,
                   subscriptionId: true,
                 }),
@@ -470,15 +470,15 @@ export const agentWorkTools = {
           .max(50),
       })
       .strict(),
-    output: z.object({ records: z.array(singleAgentWorkTools.update_subscription.output) }),
-    targets: singleAgentWorkTools.update_subscription.targets.map((target) => ({
+    output: z.object({ records: z.array(singleAgentWorkTools.update_subscriptions.output) }),
+    targets: singleAgentWorkTools.update_subscriptions.targets.map((target) => ({
       ...target,
       field: `updates[].changes.${target.field}`,
     })),
   },
-  unsubscribe: {
-    ...singleAgentWorkTools.unsubscribe,
-    description: `${singleAgentWorkTools.unsubscribe.description} Supply recordIds (1–50 subscription IDs), each once. The batch is atomic and returns records in input order.`,
+  delete_subscriptions: {
+    ...singleAgentWorkTools.delete_subscriptions,
+    description: `${singleAgentWorkTools.delete_subscriptions.description} Supply recordIds (1–50 subscription IDs), each once. The batch is atomic and returns records in input order.`,
     input: z.object({ requestId, recordIds: z.array(id).min(1).max(50) }).strict(),
     output: z.object({
       records: z.array(z.object({ subscriptionId: id, deleted: z.literal(true) })),

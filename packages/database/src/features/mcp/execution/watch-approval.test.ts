@@ -17,7 +17,7 @@ test("only a single task can be reviewed for automatic watch retirement", async 
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });
   const propose = (recordId: string) =>
     x.propose(
-      "subscribe",
+      "create_subscriptions",
       {
         requestId: crypto.randomUUID(),
         records: [
@@ -49,7 +49,7 @@ test("a proposed project watch starts only after approval and reports privately"
       .from(agentSubscriptions)
       .where(eq(agentSubscriptions.scopeEntityId, project.entityId));
   const pending = await x.propose(
-    "subscribe",
+    "create_subscriptions",
     {
       requestId: crypto.randomUUID(),
       records: [
@@ -77,13 +77,13 @@ test("a proposed project watch starts only after approval and reports privately"
   const subscriptionId = (await watches())[0]!.id;
   const remove = () =>
     x.propose(
-      "unsubscribe",
+      "delete_subscriptions",
       { requestId: crypto.randomUUID(), recordIds: [subscriptionId] },
       dmTurn(x.dm.id),
     );
   const stale = await remove();
   const change = await x.propose(
-    "update_subscription",
+    "update_subscriptions",
     {
       requestId: crypto.randomUUID(),
       updates: [{ recordId: subscriptionId, changes: { instructions: "Only urgent blockers" } }],
@@ -106,7 +106,7 @@ test("subscription proposals check destinations on every create and update item"
   expect(
     await rejection(
       x.propose(
-        "subscribe",
+        "create_subscriptions",
         {
           requestId: crypto.randomUUID(),
           records: [
@@ -125,7 +125,7 @@ test("subscription proposals check destinations on every create and update item"
   expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
   const owner = await ownerAgentWork(f.db, x.owner);
   const pending = await x.propose(
-    "subscribe",
+    "create_subscriptions",
     {
       requestId: crypto.randomUUID(),
       records: [base],
@@ -137,7 +137,7 @@ test("subscription proposals check destinations on every create and update item"
   expect(
     await rejection(
       x.propose(
-        "update_subscription",
+        "update_subscriptions",
         {
           requestId: crypto.randomUUID(),
           updates: [
@@ -160,7 +160,7 @@ test("a changed later subscription makes an entire removal proposal stale", asyn
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });
   const owner = await ownerAgentWork(f.db, x.owner);
   const pending = await x.propose(
-    "subscribe",
+    "create_subscriptions",
     {
       requestId: crypto.randomUUID(),
       records: [
@@ -173,7 +173,7 @@ test("a changed later subscription makes an entire removal proposal stale", asyn
   expect((await owner.approveProposal(pending)).result.outcome.status).toBe("executed");
   const watches = await f.db.select().from(agentSubscriptions);
   const remove = await x.propose(
-    "unsubscribe",
+    "delete_subscriptions",
     {
       requestId: crypto.randomUUID(),
       recordIds: watches.map((watch) => watch.id),

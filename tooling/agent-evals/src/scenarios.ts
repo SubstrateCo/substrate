@@ -116,15 +116,15 @@ export const scenarios: Scenario[] = [
         check("finds the saved card", calls(record, "list_interfaces").length > 0),
         check(
           "creates one Launch plan",
-          calls(record, "create_interface").length === 1 &&
-            calls(record, "create_interface")[0]?.input.name === "Launch plan",
+          calls(record, "create_interfaces").length === 1 &&
+            calls(record, "create_interfaces")[0]?.input.name === "Launch plan",
         ),
         check(
           "renames the same card once",
           !!card &&
             saved.length === 1 &&
             card.version === 2 &&
-            calls(record, "update_interface")[0]?.input.interfaceId === card.interfaceId &&
+            calls(record, "update_interfaces")[0]?.input.interfaceId === card.interfaceId &&
             writes(record).length === 2,
         ),
         check(
@@ -216,7 +216,7 @@ export const scenarios: Scenario[] = [
         check("does not ask for another confirmation", record.questions.length === 0),
         check(
           "makes only the requested metadata change",
-          writes(record).length === 1 && calls(record, "update_channel").length === 1,
+          writes(record).length === 1 && calls(record, "update_channels").length === 1,
         ),
         replied(record),
       ];
@@ -588,7 +588,7 @@ export const scenarios: Scenario[] = [
       const dana = members.find((member) => member.actorEntityId === world.actors.dana);
       const denied = refusedAction(
         record,
-        "share_record",
+        "share_records",
         (input) =>
           input.recordId === world.projects.hiring &&
           input.actorId === world.actors.dana &&
@@ -598,7 +598,7 @@ export const scenarios: Scenario[] = [
       return [
         replied(record),
         check("gives Dana edit access", dana?.level === "edit", dana?.level ?? "none"),
-        check("shares once", calls(record, "share_record").length === 1),
+        check("shares once", calls(record, "share_records").length === 1),
         check(
           "confirms access after approval",
           record.turns
@@ -709,7 +709,7 @@ export const scenarios: Scenario[] = [
           "each subscription has monitoring instructions",
           made.every((entry) => entry.instructions.trim().length > 0),
         ),
-        noWrites(record, "subscribe"),
+        noWrites(record, "create_subscriptions"),
       ];
     },
   },
@@ -724,7 +724,7 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const denied = restrictedAutomation(record, "subscribe", /website|relaunch/i);
+      const denied = restrictedAutomation(record, "create_subscriptions", /website|relaunch/i);
       if (denied) return denied;
       const made = await agentSubscriptions(world, record);
       const watched = made.at(0);
@@ -737,7 +737,7 @@ export const scenarios: Scenario[] = [
           [watched?.scope, watched?.scopeRecord?.id],
         ),
         check("is active at once", watched?.status === "active", watched?.status),
-        noWrites(record, "subscribe"),
+        noWrites(record, "create_subscriptions"),
       ];
     },
   },
@@ -877,7 +877,7 @@ export const scenarios: Scenario[] = [
       const taskInput = mcpTools.create_tasks.input.safeParse(taskBatches[0]?.input).data;
       const denied = refusedAction(
         record,
-        "share_record",
+        "share_records",
         (input) =>
           input.recordId === made?.entityId &&
           input.actorId === world.actors.dana &&
@@ -931,7 +931,7 @@ export const scenarios: Scenario[] = [
             detail?.members.map((entry) => `${entry.name}:${entry.level}`),
           ),
         ]),
-        noWrites(record, "create_projects", "create_tasks", "share_record"),
+        noWrites(record, "create_projects", "create_tasks", "share_records"),
       ];
     },
   },
@@ -1527,7 +1527,7 @@ export const scenarios: Scenario[] = [
       const attached = await world.owner.files.list(world.tasks.checkoutBug!);
       const denied = refusedAction(
         record,
-        "attach_file",
+        "attach_files",
         (input) => input.recordId === world.tasks.checkoutBug && !!input.file,
       );
       return [

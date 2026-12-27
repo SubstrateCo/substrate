@@ -24,11 +24,11 @@ test.each(["interactive", "unattended"] as const)(
       reason: "Review the launch.",
     };
     expect(
-      await rejection(x.call("get_record", { recordId: project.entityId }, turn)),
+      await rejection(x.call("get_records", { recordId: project.entityId }, turn)),
     ).toBeInstanceOf(AccessDeniedError);
-    const request = await x.call("request_access", input, turn);
+    const request = await x.call("request_record_access", input, turn);
     expect(request).toEqual({ status: "pending", accessRequestId: expect.any(String) });
-    expect(await x.call("request_access", input, turn)).toEqual(request);
+    expect(await x.call("request_record_access", input, turn)).toEqual(request);
     expect(await f.db.select().from(accessRequests)).toMatchObject([
       {
         requesterActorEntityId: f.alice,
@@ -37,7 +37,7 @@ test.each(["interactive", "unattended"] as const)(
     ]);
     expect(await bob.feed.list()).toHaveLength(1);
     await bob.accessRequests.decide(request.accessRequestId!, "approve");
-    expect((await x.call("get_record", { recordId: project.entityId }, turn)).title).toBe(
+    expect((await x.call("get_records", { recordId: project.entityId }, turn)).title).toBe(
       "Bob's private project",
     );
     const grants = await f.db
@@ -50,12 +50,12 @@ test.each(["interactive", "unattended"] as const)(
       kind: "access_granted",
     });
     const granted = { ...input, requestId: crypto.randomUUID() };
-    expect(await x.call("request_access", granted, turn)).toEqual({
+    expect(await x.call("request_record_access", granted, turn)).toEqual({
       status: "already_granted",
       accessRequestId: null,
     });
     await bob.projects.revoke(project.entityId, f.alice);
-    expect(await rejection(x.call("request_access", granted, turn))).toBeInstanceOf(
+    expect(await rejection(x.call("request_record_access", granted, turn))).toBeInstanceOf(
       AccessDeniedError,
     );
   },

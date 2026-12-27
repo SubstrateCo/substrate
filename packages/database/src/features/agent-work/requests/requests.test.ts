@@ -675,12 +675,14 @@ test("a proposal cannot name a record the agent cannot read", async () => {
         "update_record_links",
         {
           requestId: crypto.randomUUID(),
-          updates: [{
-            recordId: task.entityId,
-            relation: "blocks",
-            otherRecordId: hiddenTask.entityId,
-            linked: true,
-          }],
+          updates: [
+            {
+              recordId: task.entityId,
+              relation: "blocks",
+              otherRecordId: hiddenTask.entityId,
+              linked: true,
+            },
+          ],
         },
         turn,
       ),

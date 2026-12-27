@@ -8,17 +8,17 @@ function allow(scenarios: string, ...tools: McpToolName[]) {
     approvals.set(id, [...(approvals.get(id) ?? []), ...tools]);
 }
 
-allow("rename-channel", "update_channel");
+allow("rename-channel", "update_channels");
 allow("group-sidebar-channels sidebar-ungroup tidy-sidebar-groups", "update_sidebar_sections");
-allow("create-channel create-private-channel channel-corrected-mid-turn", "create_channel");
-allow("settle-thread settle-then-reopen", "settle_thread");
-allow("fix-posted-message", "edit_message");
+allow("create-channel create-private-channel channel-corrected-mid-turn", "create_channels");
+allow("settle-thread settle-then-reopen", "update_threads");
+allow("fix-posted-message", "update_messages");
 allow(
   "post-to-channel task-note review-then-act announce-top-level thanks-in-thread tag-the-owner discussion-keeps-origin fix-posted-message reply-in-a-list watch-thread-report-in-place",
   "reply",
 );
 allow("project-setup handoff-continues batch-create-projects", "create_projects");
-allow("project-setup share-project interface-share handoff-continues", "share_record");
+allow("project-setup share-project interface-share handoff-continues", "share_records");
 allow("archive-project restore-archived-project batch-archive-projects", "archive_records");
 allow("move-and-rename project-task-labels batch-update-projects", "update_projects");
 allow("project-task-labels", "create_projects", "create_tasks");
@@ -50,24 +50,24 @@ allow(
 );
 allow("company-rebrand", "update_companies");
 allow("create-missing-companies", "create_companies");
-allow("file-log", "attach_file");
-allow("file-library-move-rename file-library-organize", "create_folder", "update_file_record");
+allow("file-log", "attach_files");
+allow("file-library-move-rename file-library-organize", "create_folders", "update_file_records");
 allow("file-library-organize", "update_record_links");
-allow("file-overwrite-report file-library-organize file-generated-delivery", "save_file");
-allow("file-generated-delivery file-record-to-message", "reply", "attach_file");
+allow("file-overwrite-report file-library-organize file-generated-delivery", "create_files");
+allow("file-generated-delivery file-record-to-message", "reply", "attach_files");
 allow("chief-of-staff quiet-signals", "create_tasks", "update_record_links");
 allow(
   "watch-then-narrow role-change chief-of-staff quiet-signals subscription-fatigue",
-  "update_subscription",
+  "update_subscriptions",
 );
 allow(
   "stop-watching stop-watching-channel role-change chief-of-staff quiet-signals",
-  "unsubscribe",
+  "delete_subscriptions",
 );
 allow("role-change chief-of-staff", "update_tasks");
 allow(
   "watch-project watch-channel watch-then-narrow role-engineering role-marketing role-change chief-of-staff quiet-signals",
-  "subscribe",
+  "create_subscriptions",
 );
 allow("chief-of-staff", "create_contacts", "create_companies");
 

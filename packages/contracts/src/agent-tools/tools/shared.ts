@@ -182,5 +182,5 @@ export const messageRef = z.object({
   conversationId: id,
   threadId: id.nullable(),
 });
-/** List views cut long text. read_thread and get_record return it in full. */
+/** List views cut long text. read_thread and get_records return it in full. */
 export const excerpt = { text: z.string(), truncated: z.boolean() };
