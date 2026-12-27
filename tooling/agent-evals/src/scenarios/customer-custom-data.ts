@@ -4,7 +4,11 @@ import { objectExtensionValues } from "@substrate/database/schema";
 
 import { calls, check, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
-import { installCustomFields } from "./custom-data-helpers.ts";
+import {
+  installCustomFields,
+  numberOnlyPatches,
+  updatesAfterMetadata,
+} from "./custom-data-helpers.ts";
 import { noWrites, replied } from "./helpers.ts";
 import { and, eq } from "drizzle-orm";
 
@@ -146,9 +150,7 @@ function customerCustomData(kind: Kind): Scenario {
         ),
         check(
           "reads current scalar values and revisions before patching",
-          calls(record, "get_record").some(
-            (call) => call.input.recordId === f.id && call.input.includeMetadata === true,
-          ),
+          updatesAfterMetadata(record, f.id, input.update),
         ),
         check("creates exactly one requested record", created.length === 1),
         check(
@@ -181,11 +183,7 @@ function customerCustomData(kind: Kind): Scenario {
         ),
         check(
           "patches only the number through the existing native update tool",
-          calls(record, input.update).some((call) =>
-            mcpTools[input.update].input
-              .safeParse(call.input)
-              .data?.updates.some((entry) => entry.recordId === f.id && !!entry.changes.extensions),
-          ) &&
+          numberOnlyPatches(record, f.id, input.update, f.amount) &&
             saved?.version === 4 &&
             saved.values[f.amount] === 9 &&
             saved.values[f.choice] === f.option,

@@ -3,7 +3,11 @@ import { objectExtensionValues } from "@substrate/database/schema";
 
 import { calls, check, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
-import { installCustomFields } from "./custom-data-helpers.ts";
+import {
+  installCustomFields,
+  numberOnlyPatches,
+  updatesAfterMetadata,
+} from "./custom-data-helpers.ts";
 import { replied } from "./helpers.ts";
 import { and, eq } from "drizzle-orm";
 
@@ -27,6 +31,7 @@ function customTasks(input: {
       amount: string;
       option: string;
       label: string;
+      beforeStatus?: { id: string; values: string; version: number };
     }
   >();
   return {
@@ -102,6 +107,35 @@ function customTasks(input: {
         text: `And the existing Check handoff in ${input.project}, just change ${input.number} to 9. Keep its ${input.field} and all the normal task details. Not the one in archive preparation.`,
       },
       {
+        type: "change",
+        async run(world) {
+          const f = fixtures.get(world)!;
+          const tasks = await world.owner.tasks.list(f.projectId);
+          const made = tasks.filter((task) => task.entityId !== f.taskId);
+          if (made.length !== 1) return;
+          const rows = await world.db
+            .select()
+            .from(objectExtensionValues)
+            .where(
+              and(
+                eq(objectExtensionValues.organizationId, world.organizationId),
+                eq(objectExtensionValues.entityId, made[0]!.entityId),
+                eq(objectExtensionValues.objectKey, "task"),
+              ),
+            );
+          const saved = rows[0];
+          const expectedValues =
+            saved?.values[f.choice] === f.option && saved.values[f.amount] === 7;
+          if (saved && expectedValues && made[0]!.status === "not_started") {
+            f.beforeStatus = {
+              id: made[0]!.entityId,
+              values: JSON.stringify(saved.values),
+              version: saved.version,
+            };
+          }
+        },
+      },
+      {
         type: "message",
         text: `The exception pack is underway now, mark it in progress. Nothing else needs changing.`,
       },
@@ -134,9 +168,7 @@ function customTasks(input: {
         ),
         check(
           "reads task scalar values and revisions",
-          calls(record, "get_record").some(
-            (call) => call.input.recordId === f.taskId && call.input.includeMetadata === true,
-          ),
+          updatesAfterMetadata(record, f.taskId, "update_tasks"),
         ),
         check(
           "creates exactly the requested task with the local label",
@@ -153,12 +185,16 @@ function customTasks(input: {
         check(
           "native status edit preserves both custom values",
           made?.status === "in_progress" &&
-            added?.values[f.choice] === f.option &&
+            f.beforeStatus?.id === made.entityId &&
+            f.beforeStatus.values === JSON.stringify(added?.values) &&
+            f.beforeStatus.version === added?.version &&
+            added.values[f.choice] === f.option &&
             added.values[f.amount] === 7,
         ),
         check(
           "patches the number and preserves the omitted select",
-          saved?.version === 4 &&
+          numberOnlyPatches(record, f.taskId, "update_tasks", f.amount) &&
+            saved?.version === 4 &&
             saved.values[f.amount] === 9 &&
             saved.values[f.choice] === f.option,
         ),
