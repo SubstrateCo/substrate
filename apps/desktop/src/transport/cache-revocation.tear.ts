@@ -60,7 +60,10 @@ const transport = host({
         })
         .then(
           async (result) => result.ok && (await result.text()) === body,
-          () => false,
+          (error) => {
+            started.reject(error);
+            return false;
+          },
         );
       app.pending = {
         deliver: () =>
