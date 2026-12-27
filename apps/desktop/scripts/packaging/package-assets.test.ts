@@ -6,7 +6,7 @@ import {
 } from "./package-assets.ts";
 import { afterEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -384,6 +384,34 @@ test("third-party notices list every staged package with its license text", asyn
   expect(notices).toContain("@scope/adapter@1.0.0 (Apache-2.0)\n\nadapter license text");
   expect(notices).toContain("helper@2.1.0\n\nhelper license text");
 });
+
+test("third-party notices include nested dependencies and allow absent node_modules", async () => {
+  const f = await fixture();
+  const parent = await installed(f.source, "parent");
+  const nested = await installed(parent, "@scope/nested", {}, "2.0.0");
+  await asset(nested, "LICENSE", "nested license");
+  const notices = await thirdPartyNotices(join(f.source, "node_modules"));
+  expect(notices).toContain("parent@1.0.0");
+  expect(notices).toContain("@scope/nested@2.0.0\n\nnested license");
+});
+
+test.each(["EACCES", "EIO"])(
+  "third-party notices report %s inspecting nested dependencies instead of omitting notices",
+  async (code) => {
+    const f = await fixture();
+    const parent = await installed(f.source, "parent");
+    await installed(parent, "nested");
+    const nested = join(parent, "node_modules");
+    const error = Object.assign(new Error(`Cannot inspect ${nested}`), { code, path: nested });
+    await rejects(
+      thirdPartyNotices(join(f.source, "node_modules"), async (path) => {
+        if (path === nested) throw error;
+        return stat(path);
+      }),
+      (failure) => failure === error,
+    );
+  },
+);
 
 test("worker bootstrap loads the unpacked entry rather than an ASAR virtual path", async () => {
   const f = await fixture();
