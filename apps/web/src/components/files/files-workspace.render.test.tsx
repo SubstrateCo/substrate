@@ -50,6 +50,7 @@ await mock.module("@/api/files/attachments", () => ({
   ...attachments,
   getStorageUsage: async () => null,
 }));
+await mock.module("./files-breadcrumbs", () => ({ FilesBreadcrumbs: () => null }));
 const { FilesWorkspace } = await import("./files-workspace");
 
 test.each([
