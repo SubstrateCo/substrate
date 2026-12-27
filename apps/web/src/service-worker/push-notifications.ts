@@ -28,7 +28,13 @@ export function readPush(
   data: Pick<PushMessageData, "json"> | null,
   appURL: (url: string) => string,
 ): PushPayload {
-  const parsed = pushPayload.safeParse(data?.json());
+  let value: unknown;
+  try {
+    value = data?.json();
+  } catch {
+    // Malformed JSON uses the same feed notification as a missing payload.
+  }
+  const parsed = pushPayload.safeParse(value);
   if (!parsed.success)
     return {
       title: "Substrate",

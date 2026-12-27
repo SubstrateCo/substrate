@@ -48,6 +48,17 @@ test("normalizing a click URL preserves the notification ID and kind needed for 
   });
 });
 
+test("malformed push JSON still displays the generic feed notification", async () => {
+  const f = harness();
+  const data = { json: () => JSON.parse("{") };
+  await f.create()(readPush(data, (path) => `https://app.example${path}`));
+  expect(f.visible.get("feed")).toMatchObject({
+    title: "Substrate",
+    body: "Open Substrate to see it.",
+    data: { url: "https://app.example/notifications" },
+  });
+});
+
 test("a new push displays during a slow sync and the old response cannot close it", async () => {
   const f = harness();
   const show = f.create();
