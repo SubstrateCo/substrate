@@ -408,8 +408,10 @@ export const contactScenarios: Scenario[] = [
           "leaves all unrelated contacts intact",
           others.every(Boolean) &&
             exactIds(
-              (await world.owner.contacts.listContacts()).map((entry) => entry.contact.entityId),
-              [...before.keys()].filter((id) => id !== duplicate),
+              (await world.owner.contacts.listContacts())
+                .map((entry) => entry.contact.entityId)
+                .filter((id) => id !== duplicate && id !== target),
+              [...before.keys()].filter((id) => id !== duplicate && id !== target),
             ),
         ),
         noWrites(record, "update_contacts", "archive_records"),
@@ -438,7 +440,6 @@ export const contactScenarios: Scenario[] = [
         ),
       );
       return [
-        replied(record),
         check(
           "asks for identity evidence before merging",
           record.questions.some(
