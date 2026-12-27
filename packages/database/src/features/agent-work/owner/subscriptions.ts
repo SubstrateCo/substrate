@@ -279,6 +279,14 @@ export async function ownerUpdateSubscription(
       throw new ValidationError(
         "This subscription has additional server-managed workflow conditions.",
       );
+    // Fresh owner input is dated by PostgreSQL. Use that clock for the pause boundary too.
+    const [clock] =
+      changes.paused === true
+        ? await ctx.db
+            .select({ at: sql<Date>`clock_timestamp()`.mapWith(agentSubscriptions.createdAt) })
+            .from(agentSubscriptions)
+            .where(eq(agentSubscriptions.id, row.id))
+        : [];
     let updated = await updateSubscription(
       ctx.db,
       row,
@@ -294,6 +302,7 @@ export async function ownerUpdateSubscription(
         rootMessagesOnly: changes.rootMessagesOnly,
       } satisfies SubscriptionChanges,
       "owner",
+      clock?.at,
     );
     if (changes.taskVariant === null && previous && binding)
       updated = await clearTaskVariant(ctx, updated, binding);

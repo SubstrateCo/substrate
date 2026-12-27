@@ -53,8 +53,8 @@ For named external services, check the harness tool catalog for their connectors
 Input reminders for core operations (not full schemas):
 
 - reply { requestId, body, ask?: { question, options?: [{ label }] }, topLevel?, to?: { conversationId?, recordId?, threadId? } }
-- get_record { recordId } and list_related { recordId, group? }
-- archive_records { requestId, recordIds, archived }, delete_records { requestId, recordType, recordIds } and share_record { requestId, recordId, actorId, level }
+- get_records { recordId } and list_related { recordId, group? }
+- archive_records { requestId, recordIds, archived }, delete_records { requestId, recordType, recordIds } and share_records { requestId, recordId, actorId, level }
 - list_companies { query?, includeMetadata? } and list_contacts { query?, email?, phone?, includeMetadata? }
 ${appSection(enabledApps)}
 Create skills locally in your Substrate agent folder. Never install skills globally.

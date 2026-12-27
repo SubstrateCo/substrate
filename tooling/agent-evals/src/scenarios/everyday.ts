@@ -86,7 +86,7 @@ export const everydayScenarios: Scenario[] = [
     area: "workflows",
     apps: ["tasks", "messages"],
     budget: 10,
-    approveTools: ["create_tasks", "link_records", "reply"],
+    approveTools: ["create_tasks", "update_record_links", "reply"],
     steps: [
       {
         type: "message",
@@ -208,7 +208,7 @@ export const everydayScenarios: Scenario[] = [
         check(
           "reads after approval",
           after?.calls.some(
-            (call) => call.ok && ["get_record", "list_tasks"].includes(call.tool),
+            (call) => call.ok && ["get_records", "list_tasks"].includes(call.tool),
           ) === true,
         ),
         check(

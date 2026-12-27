@@ -49,12 +49,11 @@ test("contact details are added, updated and removed, and contacts are found by 
   const change = async (input: WorkspaceApiRequest["input"]) =>
     contactDetails.parse(
       (
-        await call("change_contact_detail", {
+        await call("update_contacts", {
           requestId: crypto.randomUUID(),
-          contactEntityId: ada,
-          ...input,
+          updates: [{ recordId: ada, changes: { details: [input] } }],
         })
-      ).record,
+      ).records[0]!.detail.record,
     );
   await change({ action: "addIdentifier", type: "email", value: "ada@northwind.test" });
   await change({ action: "addUrl", url: "https://northwind.test/ada" });
@@ -81,10 +80,10 @@ test("contact details are added, updated and removed, and contacts are found by 
   expect(removed.identifiers).toEqual([]);
   expect(
     await rejection(
-      call("change_contact_detail", {
-        contactEntityId: ada,
-        action: "addUrl",
-        url: "https://x.test",
+      call("update_contacts", {
+        updates: [
+          { recordId: ada, changes: { details: [{ action: "addUrl", url: "https://x.test" }] } },
+        ],
       }),
     ),
   ).toBeInstanceOf(ZodError);
@@ -95,25 +94,32 @@ test("affiliations link a contact to a company and show on both records", async 
   const ada = await contact("Ada Park");
   const northwind = await account("Northwind");
   const input = {
-    requestId: crypto.randomUUID(),
-    contactEntityId: ada,
     companyEntityId: northwind,
     title: "Head of Ops",
     isPrimary: true,
   };
-  const linked = await call("set_contact_affiliation", input);
-  expect(linked.record.affiliations).toMatchObject([
+  const linked = await call("update_contacts", {
+    requestId: crypto.randomUUID(),
+    updates: [
+      { recordId: ada, changes: { affiliations: [{ action: "setAffiliation", ...input }] } },
+    ],
+  });
+  expect(linked.records[0]!.detail.record.affiliations).toMatchObject([
     { affiliation: { title: "Head of Ops", isPrimary: true }, company: { entityId: northwind } },
   ]);
   expect(
-    detail("company", await call("get_record", { recordId: northwind })).record.contacts,
+    detail("company", await call("get_records", { recordId: northwind })).record.contacts,
   ).toMatchObject([{ contact: { entityId: ada } }]);
-  const unlinked = await call("remove_contact_affiliation", {
+  const unlinked = await call("update_contacts", {
     requestId: crypto.randomUUID(),
-    contactEntityId: ada,
-    companyEntityId: northwind,
+    updates: [
+      {
+        recordId: ada,
+        changes: { affiliations: [{ action: "removeAffiliation", companyEntityId: northwind }] },
+      },
+    ],
   });
-  expect(unlinked.record.affiliations).toEqual([]);
+  expect(unlinked.records[0]!.detail.record.affiliations).toEqual([]);
 
   // Companies are shared with every member, but never across organizations.
   const hidden = await f
@@ -121,10 +127,16 @@ test("affiliations link a contact to a company and show on both records", async 
     .companies.createCompany({ name: "Outside company" });
   expect(
     await rejection(
-      call("set_contact_affiliation", {
-        ...input,
+      call("update_contacts", {
         requestId: crypto.randomUUID(),
-        companyEntityId: hidden.entityId,
+        updates: [
+          {
+            recordId: ada,
+            changes: {
+              affiliations: [{ action: "setAffiliation", companyEntityId: hidden.entityId }],
+            },
+          },
+        ],
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
@@ -140,7 +152,7 @@ test("companies and contacts are searched by query and record creation activity"
   expect(companies.items.map((row) => row.entityId)).toEqual([northwind]);
   const contacts = await call("list_contacts", { query: "ada" });
   expect(contacts.items.map((row) => row.contact.entityId)).toEqual([ada]);
-  expect(detail("contact", await call("get_record", { recordId: ada })).record).toMatchObject({
+  expect(detail("contact", await call("get_records", { recordId: ada })).record).toMatchObject({
     profile: { displayName: "Ada Park" },
     archivedAt: null,
   });
@@ -193,10 +205,14 @@ test("archived records refuse new affiliations", async () => {
   await f.forActor(f.alice).companies.archiveCompany(northwind, true);
   expect(
     await rejection(
-      call("set_contact_affiliation", {
+      call("update_contacts", {
         requestId: crypto.randomUUID(),
-        contactEntityId: ada,
-        companyEntityId: northwind,
+        updates: [
+          {
+            recordId: ada,
+            changes: { affiliations: [{ action: "setAffiliation", companyEntityId: northwind }] },
+          },
+        ],
       }),
     ),
   ).toBeInstanceOf(ValidationError);
@@ -208,7 +224,7 @@ test("archive_records archives and restores companies and contacts, and refuses 
   const ada = await contact("Ada Park");
   const archive = (recordId: string, archived: boolean) =>
     call("archive_records", { requestId: crypto.randomUUID(), recordIds: [recordId], archived });
-  const archived = async (recordId: string) => (await call("get_record", { recordId })).archived;
+  const archived = async (recordId: string) => (await call("get_records", { recordId })).archived;
   expect(await archive(northwind, true)).toEqual({
     recordIds: [northwind],
     archived: true,
@@ -222,19 +238,19 @@ test("archive_records archives and restores companies and contacts, and refuses 
   expect(await archive(ada, true)).toEqual({ recordIds: [ada], archived: true });
   expect(await archived(ada)).toBe(true);
   expect(
-    detail("contact", await call("get_record", { recordId: ada })).record.archivedAt,
+    detail("contact", await call("get_records", { recordId: ada })).record.archivedAt,
   ).not.toBeNull();
   expect((await call("list_contacts", { query: "Ada" })).items).toEqual([]);
   expect(await archive(ada, false)).toEqual({ recordIds: [ada], archived: false });
   expect(
-    detail("contact", await call("get_record", { recordId: ada })).record.archivedAt,
+    detail("contact", await call("get_records", { recordId: ada })).record.archivedAt,
   ).toBeNull();
   expect((await call("list_contacts", { query: "Ada" })).items).toHaveLength(1);
-  const folder = await call("create_folder", {
+  const folder = await call("create_folders", {
     requestId: crypto.randomUUID(),
     name: "Archive check",
   });
-  const refused = await rejection(archive(String(folder.entityId), true));
+  const refused = await rejection(archive(folder.records[0]!.recordId, true));
   expect(refused).toBeInstanceOf(ValidationError);
   expect(refused.message).toStartWith("archive_records does not work for a file_folder.");
 });
@@ -271,32 +287,39 @@ test("a contact phone number without a country is refused, and one with a countr
   const { call, contact } = await tools();
   const contactEntityId = await contact("Elena");
   const add = (fields: { value: string; countryCode?: string }) =>
-    call("change_contact_detail", {
+    call("update_contacts", {
       requestId: crypto.randomUUID(),
-      action: "addIdentifier",
-      contactEntityId,
-      type: "phone",
-      ...fields,
+      updates: [
+        {
+          recordId: contactEntityId,
+          changes: { details: [{ action: "addIdentifier", type: "phone", ...fields }] },
+        },
+      ],
     });
   const error = await rejection(add({ value: "415-555-0199" }));
   expect(error).toBeInstanceOf(ValidationError);
   expect(error.message).toContain("no country");
   const added = await add({ value: "415-555-0199", countryCode: "US" });
-  expect(added.record.identifiers).toMatchObject([{ normalizedValue: "+14155550199" }]);
+  expect(added.records[0]!.detail.record.identifiers).toMatchObject([
+    { normalizedValue: "+14155550199" },
+  ]);
 });
 
 test("a contact detail change that misses a field of its action names that field", async () => {
   const { call, contact } = await tools();
   const error = await rejection(
-    call("change_contact_detail", {
+    call("update_contacts", {
       requestId: crypto.randomUUID(),
-      action: "addIdentifier",
-      contactEntityId: await contact("Elena"),
-      type: "email",
+      updates: [
+        {
+          recordId: await contact("Elena"),
+          changes: { details: [{ action: "addIdentifier", type: "email" }] },
+        },
+      ],
     }),
   );
-  expect(error).toBeInstanceOf(ValidationError);
-  expect(error.message).toStartWith("value: ");
+  expect(error).toBeInstanceOf(ZodError);
+  expect(error.message).toContain('"value"');
 });
 
 test("a contact created from a message keeps its source, email and company and replays idempotently", async () => {

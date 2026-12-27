@@ -45,7 +45,7 @@ export async function createFollowUp(
     const { entity } = await ctx.requireAccess(input.entityId, "edit");
     if (!Object.hasOwn(contactRecordTypes, entity.entityType))
       throw new ValidationError(
-        "A follow-up's source must be a contact or company. Use sourceMessageId for a message, or link_records for any other record.",
+        "A follow-up's source must be a contact or company. Use sourceMessageId for a message, or update_record_links for any other record.",
       );
     if (previous) return taskRepository(ctx).get(previous);
     requireUnarchived(entity, "Restore the record first.");

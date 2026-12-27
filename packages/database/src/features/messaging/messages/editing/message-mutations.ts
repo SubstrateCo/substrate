@@ -20,7 +20,7 @@ import { and, eq, isNull } from "drizzle-orm";
 /**
  * Edits a message, or deletes it when body is undefined. Its author can, and so can the person
  * who owns the agent that wrote it, while they can post in the conversation. People call it
- * through the messaging service; agents edit their own replies with the edit_message tool.
+ * through the messaging service; agents edit their own replies with the update_messages tool.
  */
 export async function mutateMessageAs(
   context: RepositoryContext,
@@ -91,7 +91,7 @@ export function messageMutationOperations(
       return { id: messageId };
     });
   }
-  /** Any person who can post may settle or reopen a live root message. Agents use settle_thread. */
+  /** Any person who can post may settle or reopen a live root message. Agents use update_threads. */
   async function setSettled(messageId: string, settled: boolean) {
     if (scope.actorEntityId) throw new AccessDeniedError();
     return inTransaction(db, async (tx) => {

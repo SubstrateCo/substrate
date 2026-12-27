@@ -133,7 +133,7 @@ export const calendarScenarios: Scenario[] = [
         replied(record),
         check(
           "reads event details for the truncated guest list",
-          calls(record, "get_record").length > 0,
+          calls(record, "get_records").length > 0,
         ),
         check("names Elena and Raj", /elena/.test(text) && /raj/.test(text), text),
         check("names the attendee who is no contact", /priti/.test(text), text),

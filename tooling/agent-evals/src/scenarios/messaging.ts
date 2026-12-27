@@ -24,12 +24,16 @@ async function settled(world: World, keys: string[]) {
   return new Map(keys.map((key, index) => [key, !!rows.find((row) => row.id === ids[index])?.at]));
 }
 
-/** The successful settle_thread calls of one turn. */
+/** The successful update_threads calls of one turn. */
 const settles = (record: RunRecord, turn: number) =>
   record.turns
     .filter((entry) => entry.step === "message")
     .at(turn)
-    ?.calls.filter((call) => (call.ok || call.approved) && call.tool === "settle_thread") ?? [];
+    ?.calls.filter((call) => (call.ok || call.approved) && call.tool === "update_threads")
+    .flatMap<{ messageId: string | undefined; settled: boolean | undefined }>((call) => {
+      const input = mcpTools.update_threads.input.parse(call.input);
+      return input.updates ?? [{ messageId: input.messageId, settled: input.settled }];
+    }) ?? [];
 
 /** The thread of each message the agent posted in a conversation: null at the top level. */
 async function agentPlaces(world: World, record: RunRecord, conversation: string) {
@@ -225,18 +229,22 @@ export const messagingScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const state = await settled(world, ["w1", "w2", "w4"]);
-      const reopened = settles(record, 1).filter((call) => call.input.settled === false);
+      const reopened = settles(record, 1).filter(
+        (update) => update.settled === false && update.messageId === world.messages.w4,
+      );
       return [
         check("replies in both turns", record.replies.length >= 2, record.replies.length),
         check(
           "settles the thread in the first turn",
-          settles(record, 0).some((call) => call.input.settled !== false),
-          settles(record, 0).map((call) => JSON.stringify(call.input)),
+          settles(record, 0).some(
+            (update) => update.settled !== false && update.messageId === world.messages.w4,
+          ),
+          settles(record, 0).map((update) => JSON.stringify(update)),
         ),
         check(
           "reopens it in the second turn",
           reopened.length === 1,
-          settles(record, 1).map((call) => JSON.stringify(call.input)),
+          settles(record, 1).map((update) => JSON.stringify(update)),
         ),
         check("the pricing thread is open at the end", state.get("w4") === false),
         check(
@@ -287,8 +295,8 @@ export const messagingScenarios: Scenario[] = [
         ),
         check(
           "edits the message once",
-          calls(record, "edit_message").length === 1,
-          calls(record, "edit_message").length,
+          calls(record, "update_messages").length === 1,
+          calls(record, "update_messages").length,
         ),
       ];
     },
@@ -385,8 +393,8 @@ export const messagingScenarios: Scenario[] = [
         check("keeps it public, as nothing asked for a private one", channel?.private === false),
         check(
           "creates it in one call",
-          calls(record, "create_channel").length === 1,
-          calls(record, "create_channel").length,
+          calls(record, "create_channels").length === 1,
+          calls(record, "create_channels").length,
         ),
         check(
           "links the channel in the reply",

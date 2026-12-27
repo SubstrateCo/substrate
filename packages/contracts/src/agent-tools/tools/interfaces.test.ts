@@ -10,7 +10,7 @@ import { expect, test } from "bun:test";
 import { z } from "zod";
 
 test("Interfaces authoring stays available with optional apps disabled, with discovery and guidance", () => {
-  const tools = ["list_interfaces", "create_interface", "update_interface"] as const;
+  const tools = ["list_interfaces", "create_interfaces", "update_interfaces"] as const;
   for (const names of [leaseTools("main"), externalServerTools([])]) {
     for (const name of tools) {
       expect(names).toContain(name);
@@ -18,7 +18,7 @@ test("Interfaces authoring stays available with optional apps disabled, with dis
     }
     expect(operationCatalog(names).subjects.get("interfaces")).toContainEqual({
       action: "update",
-      name: "update_interface",
+      name: "update_interfaces",
       batchLimit: 20,
     });
   }
@@ -29,7 +29,7 @@ test("Interfaces authoring stays available with optional apps disabled, with dis
 
 test("Interface tools expose named object inputs and typed output fields for code callers", () => {
   const provider = agentToolProvider();
-  for (const name of ["list_interfaces", "create_interface", "update_interface"] as const) {
+  for (const name of ["list_interfaces", "create_interfaces", "update_interfaces"] as const) {
     const tool = provider.describe(name)!;
     expect(z.toJSONSchema(tool.input, { io: "input" }).type).toBe("object");
     expect(tool.output).toBeDefined();
@@ -48,11 +48,11 @@ test("Interface tools expose named object inputs and typed output fields for cod
     expectedVersion: 1,
     name: "Renamed",
   };
-  expect(mcpTools.update_interface.input.safeParse({ ...update, name: undefined }).success).toBe(
+  expect(mcpTools.update_interfaces.input.safeParse({ ...update, name: undefined }).success).toBe(
     false,
   );
   expect(
-    mcpTools.create_interface.input.safeParse({
+    mcpTools.create_interfaces.input.safeParse({
       ...created,
       definition: { root, script: "return {};" },
     }).success,
@@ -60,7 +60,7 @@ test("Interface tools expose named object inputs and typed output fields for cod
 });
 
 test("Interface writes declare source-table replay access even for a metadata-only update", () => {
-  for (const tool of [mcpTools.create_interface, mcpTools.update_interface]) {
+  for (const tool of [mcpTools.create_interfaces, mcpTools.update_interfaces]) {
     expect(tool.shows).toContainEqual({ field: "definition.sources[].tableId", type: "table" });
     expect(tool.targets).toContainEqual({
       field: "definition.sources[].tableId",
@@ -68,7 +68,12 @@ test("Interface writes declare source-table replay access even for a metadata-on
       type: "table",
     });
   }
-  expect(mcpTools.create_interface.creates).toEqual({ field: "interfaceId", type: "interface" });
+  expect(mcpTools.create_interfaces.creates).toEqual({
+    field: "interfaceId",
+    batchField: "records[].recordId",
+    compactField: "recordIds[]",
+    type: "interface",
+  });
 });
 
 test("the Interface guide teaches bundled icons and viewer-authorized read-only computation", () => {

@@ -107,3 +107,62 @@ test("a hostile name stays quoted data and leaves the key points in the head", a
   for (const tool of ["get_overview", "get_inbox", "reply", "get_skill", "search", "execute"])
     expect(head).toContain(tool);
 });
+
+test("retired names explain their replacement in external discovery and execution without dispatch", async () => {
+  const setup: ExternalAssistantSetup = {
+    assistantName: "Muse",
+    ownerName: "Alice",
+    organizationName: "Acme",
+    enabledApps: [],
+    ownerInstructions: "",
+  };
+  const calls: string[] = [];
+  const tools: ExternalMcpService = {
+    ...service(setup),
+    execute: async (_assistant, name) => {
+      calls.push(name);
+      throw new Error("Retired calls must not execute.");
+    },
+  };
+  for (const [name, args] of [
+    ["search", { name: "search_names" }],
+    ["search", { names: ["search_names"] }],
+    ["execute", { name: "search_names", input: {} }],
+    ["search_names", {}],
+    ["search", { name: "list_tasks" }],
+    ["search", { name: "private_operation" }],
+  ] as const) {
+    const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
+    const response = await handleMcpRequest(
+      tools,
+      assistant,
+      new Request("https://api.example.test/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify(body),
+      }),
+      rpcBody.parse(body),
+    );
+    const result = z
+      .object({
+        result: z.object({
+          isError: z.boolean(),
+          content: z.array(z.object({ text: z.string() })),
+        }),
+      })
+      .parse(await response!.json());
+    expect(result.result.isError).toBe(true);
+    const text = result.result.content[0]!.text;
+    if (JSON.stringify(args).includes("search_names") || name === "search_names") {
+      expect(text).toContain('search_names was replaced: use search with match \\"name\\".');
+    } else {
+      expect(text).toContain("Operation unavailable on this session.");
+      expect(text).not.toContain("list_tasks");
+      expect(text).not.toContain("private_operation");
+    }
+  }
+  expect(calls).toEqual([]);
+});
