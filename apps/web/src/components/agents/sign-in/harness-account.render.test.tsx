@@ -27,7 +27,7 @@ test("cancelling before native sign-in starts cancels the eventual login without
       cancelled.push(loginId);
     },
   };
-  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  installHarnessDeviceFixture(bridge);
   const { Providers, client } = await appProviders({
     scope: { organizationId: "org", userId: "user" },
   });

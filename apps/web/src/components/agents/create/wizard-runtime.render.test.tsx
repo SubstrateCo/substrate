@@ -1,5 +1,6 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
+import { clearHarnessDeviceFixture, installHarnessDeviceFixture } from "@/api/device/test-support";
 import { appProviders } from "@/components/test-support";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
@@ -14,8 +15,9 @@ await mock.module("@/api/agents/requests", () => ({
 const { useNewAgentWizard } = await import("./new-agent-wizard");
 
 afterEach(() => {
+  clearHarnessDeviceFixture();
   cleanup();
-  Reflect.deleteProperty(window, "substrateHarness");
+  clearHarnessDeviceFixture();
 });
 
 function Wizard() {
@@ -35,24 +37,21 @@ test("late higher-priority readiness does not switch the wizard's runtime or mod
     status: "ready";
     models: { id: string; name: string }[];
   }>();
-  Object.defineProperty(window, "substrateHarness", {
-    configurable: true,
-    value: {
-      synchronize: async () => ({ connected: true, organizationId: "org" }),
-      status: async () => ({
-        connected: true,
-        organizationId: "org",
-        harnesses: ["opencode", "codex"].map((harness) => ({
-          harness,
-          available: true,
-          docsUrl: "https://example.test/setup",
-        })),
-      }),
-      listModels: async ({ harness }: { harness: HarnessKind }) =>
-        harness === "opencode"
-          ? slower.promise
-          : { harness, status: "ready", models: [{ id: "codex-model", name: "Codex model" }] },
-    },
+  installHarnessDeviceFixture({
+    synchronize: async () => ({ connected: true, organizationId: "org" }),
+    status: async () => ({
+      connected: true,
+      organizationId: "org",
+      harnesses: ["opencode", "codex"].map((harness) => ({
+        harness,
+        available: true,
+        docsUrl: "https://example.test/setup",
+      })),
+    }),
+    listModels: async ({ harness }: { harness: HarnessKind }) =>
+      harness === "opencode"
+        ? slower.promise
+        : { harness, status: "ready", models: [{ id: "codex-model", name: "Codex model" }] },
   });
   const { Providers, client } = await appProviders({
     scope: { organizationId: "org", userId: "user" },
