@@ -24,7 +24,8 @@ test("Interface batches use one atomic request and preserve sparse versioned edi
     })),
   };
   const created = await x.call("create_interface", input);
-  expect(created.records!.map((record) => record.name)).toEqual(["First", "Second"]);
+  expect("interfaceId" in created).toBe(false);
+  expect(created.records!.map((record) => record.detail.name)).toEqual(["First", "Second"]);
   expect(await x.call("create_interface", input)).toEqual(created);
   expect((await x.call("list_interfaces", {})).items).toHaveLength(2);
   expect(
@@ -37,15 +38,15 @@ test("Interface batches use one atomic request and preserve sparse versioned edi
   ).toBeInstanceOf(ConflictError);
   const update = {
     requestId: crypto.randomUUID(),
-    updates: created.records!.map((record) => ({
-      interfaceId: record.interfaceId,
-      expectedVersion: record.version,
-      name: `${record.name} revised`,
+    updates: created.records!.map(({ recordId, detail }) => ({
+      interfaceId: recordId,
+      expectedVersion: detail.version,
+      name: `${detail.name} revised`,
     })),
   };
   const changed = await x.call("update_interface", update);
   expect(
-    changed.records!.map((record) => ({
+    changed.records!.map(({ detail: record }) => ({
       name: record.name,
       version: record.version,
       description: record.description,
@@ -56,7 +57,7 @@ test("Interface batches use one atomic request and preserve sparse versioned edi
       name,
       version: 2,
       description: "Preserve me",
-      definition: changed.definition,
+      definition: created.records![0]!.detail.definition,
     })),
   );
   expect(await x.call("update_interface", update)).toEqual(changed);
@@ -77,10 +78,47 @@ test("Interface batches use one atomic request and preserve sparse versioned edi
       detail(
         "interface",
         await x.call("get_record", {
-          recordId: record.interfaceId,
+          recordId: record.recordId,
         }),
       ),
-    ).toEqual(record);
+    ).toEqual(record.detail);
+});
+
+test("compact Interface writes return stable version receipts and preserve omitted design", async () => {
+  const x = await dmToolsFixture(f);
+  const create = {
+    requestId: crypto.randomUUID(),
+    records: [{ name: "Plan", definition: staticDefinition }],
+    returning: "ids" as const,
+  };
+  const created = await x.call("create_interface", create);
+  expect(created).toEqual({
+    records: [],
+    recordIds: [expect.any(String)],
+    versions: [{ recordId: created.recordIds![0]!, version: 1 }],
+  });
+  expect(await x.call("create_interface", create)).toEqual(created);
+  const interfaceId = created.recordIds![0]!;
+  const before = detail("interface", await x.call("get_record", { recordId: interfaceId }));
+  const update = {
+    requestId: crypto.randomUUID(),
+    interfaceId,
+    expectedVersion: 1,
+    name: "Renamed",
+    returning: "ids",
+  } as const;
+  const changed = await x.call("update_interface", update);
+  expect(changed).toEqual({
+    records: [],
+    recordIds: [interfaceId],
+    versions: [{ recordId: interfaceId, version: 2 }],
+  });
+  expect(await x.call("update_interface", update)).toEqual(changed);
+  expect(detail("interface", await x.call("get_record", { recordId: interfaceId }))).toMatchObject({
+    name: "Renamed",
+    version: 2,
+    definition: before.definition,
+  });
 });
 
 test("Interface batch source failures roll back earlier creations and revoked sources block replay", async () => {
@@ -103,10 +141,10 @@ test("Interface batch source failures roll back earlier creations and revoked so
   const created = await x.call("create_interface", input);
   const update = {
     requestId: crypto.randomUUID(),
-    updates: created.records!.map((record) => ({
-      interfaceId: record.interfaceId,
+    updates: created.records!.map(({ recordId, detail }) => ({
+      interfaceId: recordId,
       expectedVersion: 1,
-      name: `${record.name} revised`,
+      name: `${detail.name} revised`,
     })),
   };
   await x.call("update_interface", update);

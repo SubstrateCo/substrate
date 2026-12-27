@@ -81,7 +81,8 @@ type BatchCapabilities = {
 const creates = { field: "records", limit: maxRecordBatch } as const;
 const updates = { field: "updates", limit: maxRecordBatch } as const;
 const byId = { field: "recordIds", limit: maxRecordBatch } as const;
-const rows = { field: "mutations", limit: maxRecordBatch } as const;
+const smallCreates = { field: "records", limit: 20 } as const;
+const smallUpdates = { field: "updates", limit: 50 } as const;
 export const toolBatches: BatchCapabilities = {
   create_tasks: creates,
   update_tasks: updates,
@@ -92,28 +93,30 @@ export const toolBatches: BatchCapabilities = {
   create_companies: creates,
   update_companies: updates,
   get_record: byId,
-  request_access: { field: "requests", limit: maxRecordBatch },
-  link_records: { field: "links", limit: maxRecordBatch },
-  unlink_records: { field: "links", limit: maxRecordBatch },
-  share_record: { field: "shares", limit: maxRecordBatch },
-  attach_file: { field: "attachments", limit: maxRecordBatch },
+  request_access: creates,
+  update_record_links: updates,
+  share_record: updates,
+  attach_file: creates,
   create_folder: creates,
   save_file: creates,
   update_file_record: updates,
-  create_interface: { field: "records", limit: 20 },
+  create_interface: smallCreates,
   update_interface: { field: "updates", limit: 20 },
-  create_custom_table: { field: "records", limit: 20 },
-  create_channel: { field: "channels", limit: 20 },
-  update_channel: { field: "updates", limit: 50 },
-  edit_message: { field: "updates", limit: 50 },
-  settle_thread: { field: "threads", limit: 50 },
-  update_sidebar_section: { field: "updates", limit: 50 },
+  create_custom_table: smallCreates,
+  configure_custom_table: { field: "updates", limit: 20 },
+  create_channel: smallCreates,
+  update_channel: smallUpdates,
+  edit_message: smallUpdates,
+  settle_thread: smallUpdates,
+  update_sidebar_sections: smallUpdates,
+  subscribe: { field: "records", limit: 50 },
+  update_subscription: smallUpdates,
+  unsubscribe: { field: "recordIds", limit: 50 },
   archive_records: byId,
   delete_records: byId,
-  mutate_custom_rows: rows,
-  delete_custom_rows: rows,
+  mutate_custom_rows: updates,
+  delete_custom_rows: updates,
   move_messages: { field: "messageIds", limit: 100 },
-  move_to_sidebar_section: { field: "conversationIds", limit: 50 },
   remove_message_attachments: { field: "attachments", limit: 100 },
 };
 
@@ -148,12 +151,11 @@ export const externalDeniedTools = {
   get_me: "get_overview returns the same identity, with the apps, guidance and receiving.",
   list_my_work:
     "Lists the agent's turns. An assistant has no turns: get_inbox with state all lists its handled items.",
-  list_routines: platformSchedules,
+  list_scheduled_work: platformSchedules,
   create_routine: platformSchedules,
   update_routine: platformSchedules,
   delete_routine: platformSchedules,
   wake_me: platformSchedules,
-  list_wakes: platformSchedules,
   cancel_wake: platformSchedules,
 } as const satisfies Partial<Record<ServerToolName, string>>;
 
@@ -220,13 +222,6 @@ export function externalServerTools(enabledApps: readonly AppId[]): McpToolName[
 }
 
 function toolEnabled(name: McpToolName, enabledApps: readonly AppId[]): boolean {
-  // Offer one contact editor. Stored proposals still resolve against the full registry.
-  if (
-    name === "change_contact_detail" ||
-    name === "set_contact_affiliation" ||
-    name === "remove_contact_affiliation"
-  )
-    return false;
   if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
   return (
     !Object.hasOwn(objectConfigurationTools, name) ||

@@ -17,7 +17,7 @@ test("a share batch shows each grant and revocation with hidden target placehold
     {
       tool: "share_record",
       input: {
-        shares: [
+        updates: [
           { recordId: id(1), actorId: id(2), level: "edit" },
           { recordId: id(3), actorId: id(4), level: null },
         ],
@@ -43,7 +43,7 @@ test("attachment batches explain expanded access but hide locators for inaccessi
     {
       tool: "attach_file",
       input: {
-        attachments: [
+        records: [
           { recordId: id(1), file: { type: "uploaded_file", fileId: id(2) } },
           {
             recordId: id(3),
