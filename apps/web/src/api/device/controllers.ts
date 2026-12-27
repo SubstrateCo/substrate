@@ -105,7 +105,13 @@ export function remoteMcpConnections(
       if (!shell && !popup) throw new Error("Allow this sign-in window, then try again.");
       if (popup) popup.opener = null;
       try {
-        const challenge = await client.mcpOAuthChallenge({ organizationId, id });
+        const challenge = await client.mcpOAuthChallenge({
+          organizationId,
+          id,
+          localCallback:
+            selected.connection.target.routes?.[0]?.kind === "local" ||
+            !!selected.connection.target.bootstrapToken,
+        });
         const abort = new AbortController();
         activeChallenges.set(id, { challengeId: challenge.challengeId, abort });
         const url = new URL(challenge.authUrl);

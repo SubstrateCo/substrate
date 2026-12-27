@@ -61,6 +61,19 @@ function setup() {
   return () => localReads;
 }
 
+test("a relay-only remote device is immediately reachable in web and Electron", () => {
+  setup();
+  syncManagedDevices("user", [
+    managedDevice({ deviceId: deviceB, directEndpoints: [], relayConnected: true, online: false }),
+  ]);
+  const selected = resolveDevice("org", deviceB);
+  expect(selected.kind).toBe("device");
+  if (selected.kind !== "device") throw new Error("Relay device unavailable");
+  expect(selected.connection.target.routes).toEqual([
+    { kind: "relay", endpoint: `http://localhost/api/v1/devices/${deviceB}/relay` },
+  ]);
+});
+
 test("remote network failures never fall back to this Electron desktop, including agent configuration", async () => {
   const localReads = setup();
   const requested: string[] = [];

@@ -69,7 +69,8 @@
         "apps/server/src/shared/{http,html-page,endpoint}.ts",
         "apps/server/src/shared/export/export.ts",
         "apps/server/src/v1/files/private-response.ts",
-        "apps/server/src/v1/meetings/partytracks-http.ts"
+        "apps/server/src/v1/meetings/partytracks-http.ts",
+        "apps/server/src/v1/devices/relay/http.ts"
       ]
     },
     {
@@ -91,6 +92,7 @@
         "apps/server/src/integrations/stripe/**",
         "apps/server/src/infrastructure/database.ts",
         "apps/server/src/v1/realtime/hub.ts",
+        "apps/server/src/v1/devices/relay/hub.ts",
         "apps/server/src/v1/realtime/fanout/{publisher,subscription}.ts",
         "apps/server/src/v1/files/images/{image,codec}.ts"
       ]

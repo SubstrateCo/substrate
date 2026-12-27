@@ -12,13 +12,16 @@ import type { RateLimiter } from "../../shared/rate-limit/types";
 import { deviceBearerToken, deviceRuntimeEpoch } from "../../shared/scope/device-bearer";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { createConnectGrantSigner } from "./connect-grant";
+import { DeviceRelayHub } from "./relay/hub";
 
 export function createDeviceService(deps: {
   db: Database;
   publish: CommittedPublisher;
   rateLimiter: RateLimiter;
   deviceGrantSecret: string;
+  relayHub?: DeviceRelayHub;
 }) {
+  const relayHub = deps.relayHub ?? new DeviceRelayHub();
   const repository = createDevicePlatformRepository(deps.db);
   const signer = createConnectGrantSigner(deps.deviceGrantSecret);
   async function publicAdmission(ip: string | null) {
@@ -38,6 +41,26 @@ export function createDeviceService(deps: {
     return device;
   }
   return {
+    relayHub,
+    tunnel: (headers: Headers) =>
+      serviceResult(async () => {
+        const generation = relayHub.generation;
+        const device = await principal(headers);
+        if (deviceRuntimeEpoch(headers) !== device.runtimeEpoch)
+          throw new ServiceError("FORBIDDEN", "A matching runtime epoch is required.");
+        return {
+          deviceId: device.id,
+          runtimeEpoch: device.runtimeEpoch,
+          generation,
+          expiresAt: device.accessExpiresAt.getTime(),
+        };
+      }),
+    relay: (userId: string, id: string) =>
+      serviceResult(async () => {
+        const device = await repository.owned(userId, id);
+        if (device.revokedAt) throw new ServiceError("FORBIDDEN", "The device has been revoked.");
+        return { runtimeEpoch: device.runtimeEpoch };
+      }),
     createPairing: (input: CreatePairingInput, ip: string | null) =>
       serviceResult(async () => {
         await publicAdmission(ip);
@@ -56,7 +79,13 @@ export function createDeviceService(deps: {
         await publicAdmission(ip);
         return { ...(await repository.refresh(token)), connectGrantPublicKey: signer.publicKey };
       }),
-    list: (userId: string) => serviceResult(() => repository.list(userId)),
+    list: (userId: string) =>
+      serviceResult(async () =>
+        (await repository.list(userId)).map((device) => ({
+          ...device,
+          relayConnected: relayHub.connected(device.deviceId),
+        })),
+      ),
     lookup: (userId: string, code: string) =>
       serviceResult(() => repository.lookupPairing(code, userId)),
     approve: (userId: string, id: string, input: ApprovePairingInput) =>
@@ -73,21 +102,28 @@ export function createDeviceService(deps: {
       })),
     organizations: (userId: string, id: string, organizationIds: string[]) =>
       serviceResult(async () => {
-        await deps.publish(await repository.replaceOrganizations(userId, id, organizationIds));
+        const committed = await repository.replaceOrganizations(userId, id, organizationIds);
+        relayHub.invalidate(id);
+        await deps.publish(committed);
         return {};
       }),
     rename: (userId: string, id: string, customName: string | null) =>
       serviceResult(async () => deps.publish(await repository.rename(userId, id, customName))),
     revoke: (userId: string, id: string) =>
       serviceResult(async () => {
-        await deps.publish(await repository.revoke(userId, id));
+        const committed = await repository.revoke(userId, id);
+        relayHub.invalidate(id);
+        await deps.publish(committed);
         return {};
       }),
     me: (headers: Headers) =>
       serviceResult(async () => {
         const device = await principal(headers);
         const views = await repository.list(device.userId);
-        return views.find((view) => view.deviceId === device.id)!;
+        return {
+          ...views.find((view) => view.deviceId === device.id)!,
+          relayConnected: relayHub.connected(device.id),
+        };
       }),
     capabilities: (headers: Headers, input: UpdateDeviceCapabilitiesInput) =>
       serviceResult(async () => {

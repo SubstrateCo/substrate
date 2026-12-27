@@ -476,7 +476,7 @@ export function createMcpConnectionService(options: {
       const connection = await required(store, organizationId, id);
       return (await connect(store, organizationId, connection, owner)).test;
     },
-    async signIn({ id }: Input<"signIn">) {
+    async signIn({ id }: Input<"signIn">, listen = options.listen) {
       const { organizationId, store, owner } = await scope();
       const key = `${organizationId}/${id}`;
       try {
@@ -489,7 +489,7 @@ export function createMcpConnectionService(options: {
             );
             yield* signIn(oauth, {
               openBrowser: options.openBrowser,
-              listen: options.listen,
+              listen,
             });
             yield* Effect.uninterruptible(
               Effect.promise(() => saveOAuthState(store, organizationId, id, oauth.state, true)),

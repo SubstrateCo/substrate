@@ -151,7 +151,7 @@ export const deviceHttpV1 = {
     output: mcpConnectionTestSchema,
   },
   mcpOAuthChallenge: {
-    input: deviceApiScope.extend({ id: z.string().min(1) }),
+    input: deviceApiScope.extend({ id: z.string().min(1), localCallback: z.boolean().optional() }),
     output: z.strictObject({
       challengeId: z.uuid(),
       authUrl: z.url(),
@@ -159,6 +159,15 @@ export const deviceHttpV1 = {
     }),
   },
   mcpOAuthCancel: { input: deviceApiScope.extend({ challengeId: z.uuid() }), output: empty },
+  mcpOAuthComplete: {
+    input: deviceApiScope.extend({
+      challengeId: z.uuid(),
+      code: z.string().min(1).max(8192),
+      state: z.string().min(1).max(512),
+      iss: z.string().max(2048).optional(),
+    }),
+    output: empty,
+  },
   mcpSignOut: { input: deviceApiScope.extend({ id: z.string().min(1) }), output: empty },
   mcpCatalogLogos: { input: deviceApiScope, output: z.record(z.string(), z.string()) },
 };

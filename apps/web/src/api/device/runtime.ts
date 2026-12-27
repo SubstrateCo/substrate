@@ -4,6 +4,7 @@ import {
   DeviceClientError,
   DeviceConnectionManager,
   type DeviceConnection,
+  type DeviceConnectionRoute,
 } from "@substrate/device-client";
 
 import { mintDeviceConnectGrant } from "../devices/requests";
@@ -215,12 +216,19 @@ export function resolveDevice(
     runtime.localDevice?.deviceId === id && runtime.localDevice.state === "running"
       ? runtime.localDevice
       : undefined;
-  const endpoint =
-    local?.endpoint ??
-    device.directEndpoints.find(
-      (candidate) => candidate.kind !== "loopback" || id === runtime.localDeviceId,
-    )?.url;
-  if (!endpoint)
+  const routes: DeviceConnectionRoute[] = [];
+  if (local?.endpoint)
+    routes.push({
+      kind: "local",
+      endpoint: local.endpoint,
+      bootstrapToken: local.bootstrapToken ?? undefined,
+    });
+  for (const candidate of device.directEndpoints) {
+    if (candidate.kind !== "loopback") routes.push({ kind: "direct", endpoint: candidate.url });
+  }
+  if (device.relayConnected)
+    routes.push({ kind: "relay", endpoint: `${platformOrigin()}/api/v1/devices/${id}/relay` });
+  if (!routes.length)
     return {
       kind: "unavailable",
       device,
@@ -230,8 +238,9 @@ export function resolveDevice(
     platformOrigin: platformOrigin(),
     userId: runtime.userId,
     deviceId: id,
-    endpoint,
+    endpoint: routes[0]!.endpoint,
     bootstrapToken: local?.bootstrapToken ?? undefined,
+    routes,
     organizationIds: device.organizationIds,
   });
   return { kind: "device", connection, device };

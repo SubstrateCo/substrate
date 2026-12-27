@@ -113,6 +113,7 @@ export const managedDeviceView = deviceDescriptor.omit({ ready: true }).extend({
   customName: z.string().trim().min(1).max(200).nullable(),
   runtimeVersion: z.string().nullable(),
   online: z.boolean(),
+  relayConnected: z.boolean().optional(),
   revokedAt: z.iso.datetime().nullable(),
   runtimeEpoch: z.number().int().positive(),
   organizationIds,

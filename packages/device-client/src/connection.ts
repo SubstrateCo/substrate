@@ -19,6 +19,12 @@ export interface DeviceConnectionTarget extends DeviceConnectionScope {
   endpoint: string;
   organizationIds: readonly string[];
   bootstrapToken?: string;
+  routes?: readonly DeviceConnectionRoute[];
+}
+export interface DeviceConnectionRoute {
+  endpoint: string;
+  kind: "local" | "direct" | "relay";
+  bootstrapToken?: string;
 }
 export type DeviceConnectionStatus =
   | "disconnected"
@@ -61,17 +67,16 @@ export class DeviceConnection {
   private readonly listeners = new Set<() => void>();
   private readonly eventListeners = new Set<(event: DeviceEvent) => void>();
   readonly client: DeviceClient;
+  private selected: DeviceTransport | undefined;
 
   constructor(
     readonly target: DeviceConnectionTarget,
     private readonly options: DeviceConnectionManagerOptions,
   ) {
-    const transport =
-      options.transport?.(target) ?? createDeviceTransport({ origin: target.endpoint });
     const owned: DeviceTransport = {
-      origin: transport.origin,
+      origin: target.endpoint,
       request: (path, init = {}) =>
-        transport.request(path, {
+        (this.selected ?? this.routeTransport(this.routes()[0]!)).request(path, {
           ...init,
           signal: init.signal
             ? AbortSignal.any([init.signal, this.abort.signal])
@@ -90,6 +95,31 @@ export class DeviceConnection {
   }
 
   getSnapshot = () => this.snapshot;
+  private routes(): readonly DeviceConnectionRoute[] {
+    return (
+      this.target.routes ?? [
+        {
+          endpoint: this.target.endpoint,
+          kind: this.target.bootstrapToken ? "local" : "direct",
+          bootstrapToken: this.target.bootstrapToken,
+        },
+      ]
+    );
+  }
+  private routeTransport(route: DeviceConnectionRoute) {
+    if (
+      route.kind === "relay" &&
+      new URL(route.endpoint).origin !== new URL(this.target.platformOrigin).origin
+    )
+      throw new DeviceClientError({ code: "protocol", message: "Relay platform mismatch." });
+    return (
+      this.options.transport?.({
+        ...this.target,
+        endpoint: route.endpoint,
+        bootstrapToken: route.bootstrapToken,
+      }) ?? createDeviceTransport({ origin: route.endpoint, relay: route.kind === "relay" })
+    );
+  }
   get activeSession() {
     return this.session;
   }
@@ -138,69 +168,85 @@ export class DeviceConnection {
 
   private async open() {
     this.update({ ...this.snapshot, status: "connecting", error: undefined });
-    const handshake = AbortSignal.any([this.abort.signal, AbortSignal.timeout(15_000)]);
     try {
       this.identity ??= await Effect.runPromise(generateClientIdentity());
       this.abort.signal.throwIfAborted();
-      const descriptor = await this.client.descriptor(handshake);
-      if (descriptor.deviceId !== this.target.deviceId || descriptor.protocolVersion !== 1)
-        throw new DeviceClientError({
-          code: "protocol",
-          message: "The endpoint belongs to a different device or protocol version.",
-        });
-      if (!descriptor.ready)
-        throw new DeviceClientError({
-          code: "offline",
-          message: "This device is still starting. It will reconnect when ready.",
-        });
-      const clientPublicKeyThumbprint = this.identity.clientPublicKeyThumbprint;
-      const redemption = this.target.bootstrapToken
-        ? {
-            kind: "local-bootstrap" as const,
-            token: this.target.bootstrapToken,
-            clientPublicKeyThumbprint,
-          }
-        : {
-            kind: "connect-grant" as const,
-            ...(await this.options.connectGrant(
-              {
-                platformOrigin: this.target.platformOrigin,
-                userId: this.target.userId,
-                deviceId: this.target.deviceId,
-                organizationIds: [...this.target.organizationIds],
-                clientPublicKeyThumbprint,
-              },
-              handshake,
-            )),
-            clientPublicKeyThumbprint,
-          };
-      // Only the redemption fields are sent: grant expiry is platform metadata.
-      const session = await this.client
-        .redeem(
-          redemption.kind === "connect-grant"
-            ? { kind: redemption.kind, grant: redemption.grant, clientPublicKeyThumbprint }
-            : redemption,
-          handshake,
-        )
-        .catch((cause: unknown) => {
-          // A new platform grant can race the daemon observing its new runtime epoch.
-          const denied = cause instanceof DeviceClientError && cause.code === "unauthorized";
-          if (redemption.kind === "connect-grant" && denied)
+      let lastError: DeviceClientError | undefined;
+      for (const route of this.routes()) {
+        const handshake = AbortSignal.any([this.abort.signal, AbortSignal.timeout(5_000)]);
+        this.selected = this.routeTransport(route);
+        try {
+          const descriptor = await this.client.descriptor(handshake);
+          if (descriptor.deviceId !== this.target.deviceId || descriptor.protocolVersion !== 1)
+            throw new DeviceClientError({
+              code: "protocol",
+              message: "The endpoint belongs to a different device or protocol version.",
+            });
+          if (!descriptor.ready)
             throw new DeviceClientError({
               code: "offline",
-              message: "This device is renewing its connection. It will reconnect shortly.",
+              message: "This device is still starting. It will reconnect when ready.",
             });
-          throw cause;
-        });
-      handshake.throwIfAborted();
-      const now = this.options.now?.() ?? DateTime.toEpochMillis(Effect.runSync(DateTime.now));
-      if (Date.parse(session.expiresAt) <= now + 5_000)
-        throw new DeviceClientError({
-          code: "unauthorized",
-          message: "The device issued an expired session. Check its clock.",
-        });
-      this.session = session;
-      this.update({ status: "connected", descriptor });
+          const clientPublicKeyThumbprint = this.identity.clientPublicKeyThumbprint;
+          const redemption =
+            route.kind === "local" && route.bootstrapToken
+              ? {
+                  kind: "local-bootstrap" as const,
+                  token: route.bootstrapToken,
+                  clientPublicKeyThumbprint,
+                }
+              : {
+                  kind: "connect-grant" as const,
+                  ...(await this.options.connectGrant(
+                    {
+                      platformOrigin: this.target.platformOrigin,
+                      userId: this.target.userId,
+                      deviceId: this.target.deviceId,
+                      organizationIds: [...this.target.organizationIds],
+                      clientPublicKeyThumbprint,
+                    },
+                    handshake,
+                  )),
+                  clientPublicKeyThumbprint,
+                };
+          // Only the redemption fields are sent: grant expiry is platform metadata.
+          const session = await this.client
+            .redeem(
+              redemption.kind === "connect-grant"
+                ? { kind: redemption.kind, grant: redemption.grant, clientPublicKeyThumbprint }
+                : redemption,
+              handshake,
+            )
+            .catch((cause: unknown) => {
+              // A new platform grant can race the daemon observing its new runtime epoch.
+              const denied = cause instanceof DeviceClientError && cause.code === "unauthorized";
+              if (redemption.kind === "connect-grant" && denied)
+                throw new DeviceClientError({
+                  code: "offline",
+                  message: "This device is renewing its connection. It will reconnect shortly.",
+                });
+              throw cause;
+            });
+          handshake.throwIfAborted();
+          const now = this.options.now?.() ?? DateTime.toEpochMillis(Effect.runSync(DateTime.now));
+          if (Date.parse(session.expiresAt) <= now + 5_000)
+            throw new DeviceClientError({
+              code: "unauthorized",
+              message: "The device issued an expired session. Check its clock.",
+            });
+          this.session = session;
+          this.update({ status: "connected", descriptor });
+          return;
+        } catch (cause) {
+          this.session = undefined;
+          lastError = deviceError(cause);
+          if (lastError.code !== "offline" || this.abort.signal.aborted) throw lastError;
+        }
+      }
+      throw (
+        lastError ??
+        new DeviceClientError({ code: "offline", message: "No device routes are available." })
+      );
     } catch (cause) {
       this.session = undefined;
       const error = deviceError(cause);
@@ -287,6 +333,7 @@ export class DeviceConnectionManager {
       (connection.isClosed ||
         connection.target.endpoint !== target.endpoint ||
         connection.target.bootstrapToken !== target.bootstrapToken ||
+        JSON.stringify(connection.target.routes) !== JSON.stringify(target.routes) ||
         JSON.stringify(connection.target.organizationIds) !==
           JSON.stringify(target.organizationIds))
     ) {

@@ -16,7 +16,8 @@ export function transcriptDeviceRoute(input: {
     device?.revokedAt ||
     input.connectionStatus === "revoked" ||
     input.connectionStatus === "unauthorized";
-  const staleHeartbeat = input.connectionStatus !== "connected" && !device?.online;
+  const staleHeartbeat =
+    input.connectionStatus !== "connected" && !device?.online && !device?.relayConnected;
   const offline = !device || staleHeartbeat || input.connectionStatus === "offline";
   let unavailable: string | undefined;
   if (inaccessible)
