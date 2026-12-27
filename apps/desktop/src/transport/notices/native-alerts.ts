@@ -15,7 +15,6 @@ export interface NativeAlert {
   flash: NotificationFlashMode;
 }
 
-/** What a notifier needs besides its own read. */
 export interface NotifierOptions {
   readPreferences(): Promise<AlertPreferences>;
   sessionKey(): string;

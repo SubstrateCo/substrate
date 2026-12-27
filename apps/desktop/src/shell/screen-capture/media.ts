@@ -118,7 +118,6 @@ export function configureScreenCapture(
       contents.removeListener("did-start-navigation", onNavigation);
       contents.removeListener("destroyed", cancel);
       contents.removeListener("render-process-gone", cancel);
-      available.length = 0;
       if (current()) frame.send(mediaIPC.screenCaptureEndedChannel, requestId);
       if (source && current()) respond({ video: source });
       else {

@@ -19,7 +19,6 @@ type App = {
   cache: ReturnType<typeof createWorkspaceCacheTransport>;
   revision: number;
   allowed: boolean;
-  authorization: number;
   identity: { account: number };
 };
 
@@ -44,7 +43,6 @@ async function act(app: App, action: Action) {
   }
   if (action.op === "authorization") {
     app.allowed = action.allowed;
-    app.authorization += 1;
     return null;
   }
   if (action.op === "clear") {
@@ -82,16 +80,14 @@ async function act(app: App, action: Action) {
 
   const url = urls[action.domain];
   // Two reads make the payload budget observable even in a one-action trial.
-  let previous: { body: string; authorization: number } | undefined;
+  let previous: string | undefined;
   for (let read = 0; read < 2; read++) {
     const calls: {
       body: string;
       allowed: boolean;
-      authorization: number;
       validator: string | null;
       etag: string;
       status: number;
-      payloadBytes: number;
     }[] = [];
     const response = await app.cache.fetch(url, {}, async (value, init) => {
       expect(value, "upstream-target-preserved").toEqual(url);
@@ -107,11 +103,9 @@ async function act(app: App, action: Action) {
       calls.push({
         body,
         allowed: app.allowed,
-        authorization: app.authorization,
         validator,
         etag,
         status,
-        payloadBytes: status === 200 ? Buffer.byteLength(body) : 0,
       });
       return status === 403
         ? Response.json({ success: false, error: "Access denied" }, { status })
@@ -136,14 +130,12 @@ async function act(app: App, action: Action) {
     if (action.disk && read === 0) {
       expect(call.validator, "reopened-disk-sends-exact-validator").toEqual(call.etag);
       expect(call.status, "reopened-disk-receives-not-modified").toEqual(304);
-      expect(call.payloadBytes, "reopened-disk-transfers-zero-payload-bytes").toEqual(0);
     }
-    if (previous?.body === call.body && previous.authorization === call.authorization) {
+    if (previous === call.body) {
       expect(call.validator, "warm-read-sends-exact-validator").toEqual(call.etag);
       expect(call.status, "warm-read-receives-not-modified").toEqual(304);
-      expect(call.payloadBytes, "warm-read-transfers-zero-payload-bytes").toEqual(0);
     }
-    previous = { body: call.body, authorization: call.authorization };
+    previous = call.body;
   }
   return null;
 }
@@ -158,7 +150,6 @@ const cache = host({
       cache: transport(directory, identity),
       revision: 0,
       allowed: true,
-      authorization: 0,
     };
     try {
       for (const domain of ["projects", "messaging"] as const) {

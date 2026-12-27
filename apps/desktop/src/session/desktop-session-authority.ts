@@ -115,9 +115,7 @@ export class DesktopSessionAuthority {
     this.lifetime = Scope.makeUnsafe();
     this.invalidated = true;
     this.verified = undefined;
-    this.cachedCatalog = undefined;
-    this.cachedOrganizationNames = undefined;
-    this.cachedApps.clear();
+    this.invalidateCatalog();
     this.identity = undefined;
     Effect.runFork(Scope.close(previous, Exit.void));
     for (const listener of this.listeners) listener();

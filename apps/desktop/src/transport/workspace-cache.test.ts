@@ -36,6 +36,16 @@ function success() {
   return new Response(body, { headers: { etag, "content-type": "application/json" } });
 }
 
+function deferredRead(cache: ReturnType<typeof createWorkspaceCacheTransport>, value = url) {
+  const started = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<Response>();
+  const pending = cache.fetch(value, {}, async () => {
+    started.resolve();
+    return reply.promise;
+  });
+  return { pending, ready: started.promise, resolve: reply.resolve };
+}
+
 test("a burst of slow responses holds at most four body copies and serves every caller", async () => {
   const { cache } = await fixture();
   const streams: ReadableStreamDefaultController<Uint8Array>[] = [];
@@ -327,17 +337,7 @@ test("reset purges previous account files and fences late 304 and successful res
   await cache.fetch(url, {}, async () => success());
   await writeFile(join(directory, "unrelated.txt"), "preserve");
   for (const response of [new Response(null, { status: 304, headers: { etag } }), success()]) {
-    let resolve!: (response: Response) => void;
-    let started!: () => void;
-    const ready = new Promise<void>((resolve) => {
-      started = resolve;
-    });
-    const pending = cache.fetch(url, {}, async () => {
-      started();
-      return new Promise<Response>((done) => {
-        resolve = done;
-      });
-    });
+    const { pending, ready, resolve } = deferredRead(cache);
     const rejected = pending.then(
       () => "unexpected success",
       (error: Error) => error.message,
@@ -391,17 +391,7 @@ test("concurrent clears both apply without fencing unrelated reads", async () =>
   const projects = `${backend}/api/v1/tasks/projects?organizationId=org`;
   const other = url.replace("organizationId=org", "organizationId=other");
   for (const value of [url, projects, other]) await cache.fetch(value, {}, async () => success());
-  let resolve!: (response: Response) => void;
-  let started!: () => void;
-  const ready = new Promise<void>((done) => {
-    started = done;
-  });
-  const pending = cache.fetch(other, {}, async () => {
-    started();
-    return new Promise<Response>((done) => {
-      resolve = done;
-    });
-  });
+  const { pending, ready, resolve } = deferredRead(cache, other);
   await ready;
   await Promise.all([cache.clear("org", "messaging"), cache.clear("org", "projects")]);
   resolve(new Response(null, { status: 304, headers: { etag } }));
@@ -413,17 +403,7 @@ test("concurrent clears both apply without fencing unrelated reads", async () =>
 test("clear fences matching late reads and oversized bodies are not persisted", async () => {
   const { cache } = await fixture();
   await cache.fetch(url, {}, async () => success());
-  let resolve!: (response: Response) => void;
-  let started!: () => void;
-  const ready = new Promise<void>((done) => {
-    started = done;
-  });
-  const pending = cache.fetch(url, {}, async () => {
-    started();
-    return new Promise<Response>((done) => {
-      resolve = done;
-    });
-  });
+  const { pending, ready, resolve } = deferredRead(cache);
   const rejected = pending.then(
     () => "unexpected success",
     (error: Error) => error.message,
@@ -450,18 +430,12 @@ test.each([200, 304])(
   async (status) => {
     const { cache } = await fixture();
     await cache.fetch(url, {}, async () => success());
-    const started = Promise.withResolvers<void>();
-    const reply = Promise.withResolvers<Response>();
-    const pending = cache
-      .fetch(url, {}, async () => {
-        started.resolve();
-        return reply.promise;
-      })
-      .then(
-        () => "unexpected success",
-        (error: Error) => error.message,
-      );
-    await started.promise;
+    const { pending, ready, resolve } = deferredRead(cache);
+    const rejected = pending.then(
+      () => "unexpected success",
+      (error: Error) => error.message,
+    );
+    await ready;
     const denied = await cache.fetch(
       `${url}&before=older`,
       {},
@@ -471,8 +445,8 @@ test.each([200, 304])(
     // An independent read after denial must check access again, not inherit the old group.
     const fresh = await cache.fetch(url, {}, async () => success());
     expect(await fresh.text()).toBe(body);
-    reply.resolve(status === 304 ? new Response(null, { status, headers: { etag } }) : success());
-    expect(await pending).toBe("Workspace cache request invalidated.");
+    resolve(status === 304 ? new Response(null, { status, headers: { etag } }) : success());
+    expect(await rejected).toBe("Workspace cache request invalidated.");
     await cache.stats("org");
     expect(cache.metrics().writes).toBe(2);
   },
@@ -482,25 +456,19 @@ test("a session change fences late bytes and stores the new session separately",
   let token = "session=one";
   const { cache, directory } = await fixture(() => token);
   await cache.fetch(url, {}, async () => success());
-  const started = Promise.withResolvers<void>();
-  const reply = Promise.withResolvers<Response>();
-  const pending = cache
-    .fetch(url, {}, async () => {
-      started.resolve();
-      return reply.promise;
-    })
-    .then(
-      () => "unexpected success",
-      (error: Error) => error.message,
-    );
-  await started.promise;
+  const { pending, ready, resolve } = deferredRead(cache);
+  const rejected = pending.then(
+    () => "unexpected success",
+    (error: Error) => error.message,
+  );
+  await ready;
   token = "session=two";
   await cache.fetch(url, {}, async (_value, init) => {
     expect(new Headers(init.headers).has("if-none-match")).toBe(false);
     return success();
   });
-  reply.resolve(success());
-  expect(await pending).toBe("Workspace cache request invalidated.");
+  resolve(success());
+  expect(await rejected).toBe("Workspace cache request invalidated.");
   await cache.stats("org");
   const accountFiles = (await readdir(directory)).filter((file) => file.endsWith(".sqlite"));
   expect(accountFiles).toHaveLength(2);
