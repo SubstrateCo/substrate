@@ -22,6 +22,7 @@ import { mcpCompanyTools } from "./contacts/companies";
 import { mcpContactTools } from "./contacts/contacts";
 import { mcpContextQueries } from "./context";
 import { chosenThread, type ServerTurn } from "./execution/turn";
+import { mcpFileLibraryTools } from "./file-library";
 import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
 import { mcpInterfaceTools, type PreparePreview } from "./interfaces";
 import { createChannel } from "./messaging/channels";
@@ -70,6 +71,7 @@ export function serverToolHandlers(
 ): ToolHandlers {
   const actor = { id: agent.entityId, name: agent.name, type: agent.type };
   const files = mcpFileTools(ctx, identity, reader);
+  const fileLibrary = mcpFileLibraryTools(ctx);
   const writes = agentWrites(ctx, identity, agent);
   const context = mcpContextQueries(ctx, identity);
   const queries = mcpTaskQueries(ctx, identity);
@@ -150,9 +152,9 @@ export function serverToolHandlers(
       };
     },
     list_file_records: (value) => libraryRepository(ctx).list(value),
-    create_folder: (value) => libraryRepository(ctx).createFolder(value),
-    save_file: (value) => libraryRepository(ctx).save(value),
-    update_file_record: (value) => libraryRepository(ctx).update(value),
+    create_folder: (value) => fileLibrary.create(value),
+    save_file: (value) => fileLibrary.save(value),
+    update_file_record: (value) => fileLibrary.update(value),
     upload_file: (value) => {
       if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
       return files.upload(value);
