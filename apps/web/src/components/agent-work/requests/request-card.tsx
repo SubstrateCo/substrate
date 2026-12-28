@@ -18,12 +18,6 @@ import { MessageCard, MessageCardBody } from "@/components/messaging/messages/me
 import { Fold } from "@/components/motion/fold";
 import { ActorKindTag } from "@/components/people/actor-avatar";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { useNow } from "@/hooks/timing/use-now";
@@ -54,7 +48,6 @@ import { tableQueryOptions } from "@/queries/tables/options";
 import { projectQueryOptions } from "@/queries/tasks/options";
 import {
   ArrowUpRight,
-  ChevronDown,
   CircleAlert,
   CircleCheck,
   CircleX,
@@ -205,15 +198,6 @@ function ApprovalRequest({
   onRespond: (optionId: string) => void;
 }) {
   const pending = pendingOptionId !== undefined;
-  const styled = [
-    ...payload.options.filter((option) => option.style === "approve"),
-    ...payload.options.filter((option) => option.style === "deny"),
-  ];
-  const primary = styled.length ? styled : payload.options.slice(0, 2);
-  const more = styled.length
-    ? payload.options.filter((option) => option.style === "neutral")
-    : payload.options.slice(2);
-  const sendingMore = more.some((option) => option.id === pendingOptionId);
   return (
     <div className="grid min-w-0 gap-2.5">
       {payload.detail && (
@@ -223,7 +207,7 @@ function ApprovalRequest({
       )}
       <DecisionActions>
         <div className="flex flex-wrap gap-2">
-          {primary.map((option) => (
+          {payload.options.map((option) => (
             <PendingButton
               key={option.id}
               type="button"
@@ -237,30 +221,6 @@ function ApprovalRequest({
               {option.label}
             </PendingButton>
           ))}
-          {more.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <PendingButton
-                  type="button"
-                  size="sm"
-                  touchTarget="coarse"
-                  variant="ghost"
-                  disabled={pending}
-                  pending={sendingMore}
-                >
-                  More
-                  <ChevronDown aria-hidden="true" data-icon="inline-end" />
-                </PendingButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                {more.map((option) => (
-                  <DropdownMenuItem key={option.id} onSelect={() => onRespond(option.id)}>
-                    {option.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
         </div>
       </DecisionActions>
     </div>
