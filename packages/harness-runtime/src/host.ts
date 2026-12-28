@@ -9,6 +9,7 @@ import {
 
 import { inspectAgent, requireAgent } from "./acp/detect/detect.ts";
 import { openAcpPeer } from "./acp/index.ts";
+import { readQuota } from "./acp/read-quota.ts";
 import { materialize } from "./agent-folder/config.ts";
 import { HarnessError } from "./errors.ts";
 import { createHostEvents } from "./host/events.ts";
@@ -124,6 +125,17 @@ export function createHarnessHost<Binding = unknown>(
 
       return {
         ...files.methods,
+        async readQuota(input) {
+          assertHarness(input);
+          const { harness } = input;
+          if (installs.running(harness)) return null;
+          return runLifecycle(
+            readQuota(harness, accountDirectory, modelDiscovery.signal).pipe(
+              Effect.orElseSucceed(() => null),
+            ),
+            modelDiscovery.signal,
+          );
+        },
         async listModels(scope) {
           assertOpen();
           return runLifecycle(

@@ -677,6 +677,7 @@ function main() {
           synchronize: () => composed.harness.run("synchronize"),
           disconnect: () => composed.shutdown(),
           listModels: (input) => composed.harness.run("listModels", input),
+          readQuota: (input) => composed.harness.run("readQuota", input),
           scanConfiguration: (input) => composed.harness.run("scanConfiguration", input),
           scanSkillPackages: (input) => composed.harness.run("scanSkillPackages", input),
           previewSkillSource: (input) => composed.harness.run("previewSkillSource", input),

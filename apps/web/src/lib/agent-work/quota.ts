@@ -1,15 +1,34 @@
 import type { QuotaMeter, QuotaPool, QuotaSnapshot } from "@substrate/contracts/harness-runtime";
 
+/** An empty credit balance can coexist with included usage. Keep spend caps separate. */
+export function separateCreditBalance(pool: QuotaPool, snapshot: QuotaSnapshot) {
+  const [balance] = pool.meters;
+  return (
+    pool.meters.length === 1 &&
+    balance?.unit === "credits" &&
+    balance.remaining === 0 &&
+    balance.limit === undefined &&
+    !balance.resetsAt &&
+    !balance.window &&
+    snapshot.pools.some(
+      (other) =>
+        other.state === "available" &&
+        other.meters.some((meter) => meter.window && meter.unit !== "credits"),
+    )
+  );
+}
+
 export function quotaWarning(snapshot: QuotaSnapshot) {
   return snapshot.pools.some(
     (pool) =>
-      pool.state === "exhausted" ||
-      pool.meters.some(
-        (meter) =>
-          meter.status === "warning" ||
-          meter.status === "exceeded" ||
-          (!meter.status && meter.usedPercent !== undefined && meter.usedPercent >= 90),
-      ),
+      !separateCreditBalance(pool, snapshot) &&
+      (pool.state === "exhausted" ||
+        pool.meters.some(
+          (meter) =>
+            meter.status === "warning" ||
+            meter.status === "exceeded" ||
+            (!meter.status && meter.usedPercent !== undefined && meter.usedPercent >= 90),
+        )),
   );
 }
 
@@ -48,6 +67,8 @@ function currencyFormat(currency: string) {
 
 export function quotaMeterLabel(meter: QuotaMeter) {
   if (meter.label) return meter.label;
+  if (meter.unit === "credits" && !meter.window && meter.remaining !== undefined)
+    return "Credit balance";
   return (meter.window && windowLabels.get(meter.window)) || "Usage";
 }
 
