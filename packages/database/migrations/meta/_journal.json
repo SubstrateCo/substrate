@@ -855,6 +855,13 @@
       "when": 1798407280550,
       "tag": "0121_inbox_zero_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1798425007254,
+      "tag": "0122_inbox_zero_runtime_privileges",
+      "breakpoints": true
     }
   ]
 }
