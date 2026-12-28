@@ -6,6 +6,7 @@ import type {
   HarnessInstallState,
   HarnessSignInState,
   HarnessKind,
+  LocalQuota,
   SkillPackages,
 } from "@substrate/contracts/harness-runtime";
 import { harnessConfigurationSchema } from "@substrate/contracts/harness-runtime";
@@ -64,6 +65,7 @@ export function fixture(
     holdExecute?: () => Promise<void>;
     localToolHandler?: LocalToolProxy;
     signInState?: Partial<HarnessSignInState>;
+    quota?: LocalQuota;
     installState?: Partial<HarnessInstallState>;
     failInstall?: HarnessErrorCode;
     accountsDirectory?: string;
@@ -230,6 +232,8 @@ export function fixture(
               ...options.installState,
             };
           }
+          if (method === "readQuota")
+            return options.quota ? { ...options.quota, stderr: "must-not-cross-ipc" } : null;
           if (method === "listModels")
             return {
               harness: "codex",

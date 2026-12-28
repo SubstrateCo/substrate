@@ -7,6 +7,7 @@ import {
   type AcpProtocolVersion,
 } from "../api.ts";
 import type { ProtocolDriver } from "../driver.ts";
+import { readPeerQuota } from "../read-quota.ts";
 import { v1Driver } from "../v1/driver.ts";
 import { openAcpPeerWith } from "./peer.ts";
 import { expect, test } from "bun:test";
@@ -15,11 +16,11 @@ import { rejects } from "node:assert/strict";
 
 const launch: AcpLaunch = { harness: "claude", command: "fake", args: [], version: "1" };
 
-async function open(script: FakeAgentScript) {
+async function open(script: FakeAgentScript, agentLaunch = launch) {
   let agent: FakeAgent | undefined;
   const peer = await runLifecycle(
     openAcpPeerWith(
-      launch,
+      agentLaunch,
       { cwd: "C:/agent", signal: AbortSignal.timeout(5000) },
       {
         spawn: () => (agent = startFakeAgent(script)),
@@ -163,6 +164,59 @@ test("v2 status retains live background IDs but drops raw metadata and usage", a
       state: { state: "idle", stopReason: "end_turn", background },
     });
     expect(methods()).toEqual(["initialize", "session/status"]);
+  } finally {
+    await runLifecycle(peer.close());
+  }
+});
+
+test("Codex refresh recovers a pending account without repeating the quota read or opening a session", async () => {
+  const quota = { pools: [{ poolId: "plan", meters: [{ meterId: "primary", usedPercent: 68 }] }] };
+  const { peer, methods } = await open(
+    { agentCapabilities: { quota: {}, auth: { status: {} } }, quota },
+    { ...launch, harness: "codex" },
+  );
+  const accounts = [{ label: "Plan", email: "owner@example.com", active: true }];
+  let pending = true;
+  try {
+    const result = await runLifecycle(
+      readPeerQuota(
+        {
+          ...peer,
+          authStatus: () => {
+            if (!pending) return Effect.succeed({ state: "authenticated" as const, accounts });
+            pending = false;
+            return Effect.succeed({ state: "unknown" as const });
+          },
+        },
+        "C:/agent",
+        AbortSignal.timeout(5000),
+      ),
+    );
+    expect(result).toEqual({ ...quota, accounts });
+    expect(methods().filter((method) => method === "quota/status")).toHaveLength(1);
+    expect(methods()).not.toContain("session/new");
+  } finally {
+    await runLifecycle(peer.close());
+  }
+});
+
+test("Claude quota uses a temporary session without prompting and releases it", async () => {
+  const quota = { pools: [{ poolId: "plan", meters: [{ meterId: "weekly", usedPercent: 32 }] }] };
+  const { peer, methods } = await open({
+    agentCapabilities: { quota: {}, sessionCapabilities: { close: {}, delete: {} } },
+    quota,
+  });
+  try {
+    expect(await runLifecycle(peer.probeQuota!("C:/agent", AbortSignal.timeout(5000)))).toEqual(
+      quota,
+    );
+    expect(methods()).toEqual([
+      "initialize",
+      "session/new",
+      "quota/status",
+      "session/close",
+      "session/delete",
+    ]);
   } finally {
     await runLifecycle(peer.close());
   }

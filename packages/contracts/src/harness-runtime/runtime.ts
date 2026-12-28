@@ -2,7 +2,7 @@ import type { HarnessConfiguration } from "./configuration.ts";
 import { harnessIdSchema, harnessKinds } from "./kinds.ts";
 import type { HarnessInspection, HarnessNativeConfiguration, HarnessSkill } from "./local.ts";
 import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp/connections.ts";
-import type { HarnessModelCatalog } from "./models.ts";
+import { harnessAuthAccountSchema, type HarnessModelCatalog } from "./models.ts";
 import { quotaFailureSchema, quotaSnapshotSchema } from "./quota.ts";
 import {
   agentRequestResponse,
@@ -303,10 +303,17 @@ export const harnessEventSchema = z.intersection(
 );
 export type HarnessEvent = z.infer<typeof harnessEventSchema>;
 
+/** Current sign-in details stay on the desktop, outside quota.updated events. */
+export const localQuotaSchema = quotaSnapshotSchema.extend({
+  accounts: z.array(harnessAuthAccountSchema).max(100).optional(),
+});
+export type LocalQuota = z.infer<typeof localQuotaSchema>;
+
 export interface HarnessHost {
   listModels(
     scope: Omit<HarnessLocalScope, "agentId"> & { agentId?: string },
   ): Promise<HarnessModelCatalog>;
+  readQuota(scope: Omit<HarnessLocalScope, "agentId">): Promise<LocalQuota | null>;
   configure(configuration: HarnessConfiguration): Promise<void>;
   /** Skills in the agent folder. MCP servers live in Substrate's local storage, not here. */
   scanConfiguration(scope: HarnessLocalScope): Promise<HarnessNativeConfiguration>;
