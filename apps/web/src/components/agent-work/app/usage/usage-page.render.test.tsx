@@ -328,10 +328,12 @@ test("reloading Limits refreshes a cached account even without a local status or
   const { view, client } = await renderUsage(true);
   try {
     expect(await view.findByText("Signed in: Current")).toBeTruthy();
-    expect(await view.findByText(/Couldn’t refresh local limits/)).toBeTruthy();
+    expect(await view.findByText("Usage limits unavailable")).toBeTruthy();
+    expect(view.queryByText(/Couldn’t refresh local limits/)).toBeNull();
+    expect(view.queryByText("No current limits from this desktop.")).toBeNull();
     expect(view.queryByText("1% left")).toBeNull();
     account = "New";
-    await act(async () => fireEvent.click(view.getByRole("button", { name: "Refresh limits" })));
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "Try again" })));
     expect(await view.findByText("Signed in: New")).toBeTruthy();
     account = "Late";
     await act(async () => fireEvent.click(view.getByRole("button", { name: "Refresh limits" })));

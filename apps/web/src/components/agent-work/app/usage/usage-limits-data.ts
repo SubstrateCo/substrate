@@ -92,10 +92,18 @@ export function limitsResetLabel(resetsAt: string | undefined, now: number): str
 
 export function limitsMeterWarning(meter: QuotaMeter, exhausted: boolean): string | null {
   if (exhausted || meter.status === "exceeded") return "Limit reached";
-  if (
-    meter.status === "warning" ||
-    (!meter.status && meter.usedPercent !== undefined && meter.usedPercent >= 90)
-  )
-    return "Near limit";
+  const remaining = limitsRemainingPercent(meter);
+  if (remaining === 0) return "Limit reached";
+  if (meter.status === "warning" || (remaining !== null && remaining <= 10)) return "Near limit";
   return null;
+}
+
+export function limitsMeterTone(
+  meter: QuotaMeter,
+  exhausted: boolean,
+): "primary" | "warning" | "destructive" {
+  const remaining = limitsRemainingPercent(meter);
+  if (exhausted || meter.status === "exceeded" || (remaining !== null && remaining <= 5))
+    return "destructive";
+  return limitsMeterWarning(meter, exhausted) ? "warning" : "primary";
 }

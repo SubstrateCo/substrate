@@ -3,6 +3,7 @@ import type { QuotaMeter } from "@substrate/contracts/harness-runtime";
 
 import {
   limitsGroups,
+  limitsMeterTone,
   limitsMeterWarning,
   limitsRemainingPercent,
   limitsResetLabel,
@@ -138,5 +139,18 @@ describe("provider limits", () => {
     expect(limitsMeterWarning(meter({}), true)).toBe("Limit reached");
     expect(limitsMeterWarning(meter({ usedPercent: 95 }), false)).toBe("Near limit");
     expect(limitsMeterWarning(meter({ usedPercent: 20 }), false)).toBeNull();
+    expect(limitsMeterWarning(meter({ used: 95, limit: 100 }), false)).toBe("Near limit");
+  });
+
+  test("colors remaining allowance at the same thresholds as file storage", () => {
+    expect(limitsMeterTone(meter({ usedPercent: 89.9 }), false)).toBe("primary");
+    expect(limitsMeterTone(meter({ usedPercent: 90 }), false)).toBe("warning");
+    expect(limitsMeterTone(meter({ remaining: 5.1, limit: 100 }), false)).toBe("warning");
+    expect(limitsMeterTone(meter({ remaining: 5, limit: 100 }), false)).toBe("destructive");
+    expect(limitsMeterTone(meter({ usedPercent: 100 }), false)).toBe("destructive");
+    expect(limitsMeterTone(meter({ status: "exceeded" }), false)).toBe("destructive");
+    expect(limitsMeterTone(meter({ usedPercent: 10 }), true)).toBe("destructive");
+    expect(limitsMeterTone(meter({ status: "warning" }), false)).toBe("warning");
+    expect(limitsMeterTone(meter({ remaining: 5 }), false)).toBe("primary");
   });
 });
