@@ -1,5 +1,6 @@
 import { withMigrationUpgrade } from "../../testing/database/migration-upgrade";
 import { rejection } from "../../testing/rejection";
+import { sharedColumns, sharedTables } from "../workspace-schema/runtime-access";
 import { expect, test } from "bun:test";
 
 test("Inbox Zero migration grants only the runtime permissions used by configuration", async () => {
@@ -30,6 +31,23 @@ test("Inbox Zero migration grants only the runtime permissions used by configura
         await tx`SET LOCAL ROLE ${role}`;
         expect([...(await tx`SELECT * FROM inbox_zero_configs LIMIT 0`)]).toEqual([]);
         expect([...(await tx`SELECT * FROM inbox_zero_sources LIMIT 0`)]).toEqual([]);
+        for (const [operations, tables] of Object.entries(sharedTables)) {
+          for (const table of tables.filter((name) => name.startsWith("inbox_zero_"))) {
+            for (const operation of operations.split(", ")) {
+              expect([
+                ...(await tx`SELECT has_table_privilege(current_user, ${`public.${table}`}, ${operation}) AS allowed`),
+              ]).toEqual([{ allowed: true }]);
+            }
+          }
+        }
+        for (const [table, operation, columns] of sharedColumns) {
+          if (!table.startsWith("inbox_zero_")) continue;
+          for (const column of columns) {
+            expect([
+              ...(await tx`SELECT has_column_privilege(current_user, ${`public.${table}`}, ${column}, ${operation}) AS allowed`),
+            ]).toEqual([{ allowed: true }]);
+          }
+        }
         expect([
           ...(await tx`SELECT
             has_table_privilege(current_user, 'public.inbox_zero_configs', 'INSERT') AS insert_config,
