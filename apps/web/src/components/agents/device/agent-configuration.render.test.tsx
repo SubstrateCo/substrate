@@ -169,6 +169,39 @@ test("managed assignment uses desktop logos away from home without exposing mana
   }
 });
 
+test.each(["Personal", "Workspace"])(
+  "Google setup uses the %s audience and server callback",
+  (scope) => {
+    const f = fixture();
+    const oauthRedirectUri =
+      "https://api.example.test/api/v1/mcp-connections/oauth/browser-callback";
+    f.client.setQueryData(queryKeys.managedMcpConnections("user", "org"), {
+      connections: [],
+      canPublish: true,
+      oauthRedirectUri,
+    });
+    const view = render(f.page("manager"));
+    if (scope === "Workspace")
+      fireEvent.mouseDown(view.getByRole("tab", { name: scope }), { button: 0, ctrlKey: false });
+    fireEvent.click(view.getByRole("button", { name: "Browse catalog" }));
+    fireEvent.click(view.getByRole("button", { name: /^Google Workspace/ }));
+    expect(view.getByDisplayValue(oauthRedirectUri)).toBeDefined();
+    const personal = view.queryByRole("link", { name: "Set up Google Personal mode" });
+    const shared = view.queryByRole("link", { name: "Create an OAuth client" });
+    if (scope === "Personal") {
+      expect(personal?.getAttribute("href")).toBe(
+        "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=web&isAgent=true",
+      );
+      expect(shared).toBeNull();
+    } else {
+      expect(personal).toBeNull();
+      expect(shared?.getAttribute("href")).toBe(
+        "https://console.cloud.google.com/auth/clients/create",
+      );
+    }
+  },
+);
+
 test("agent configuration MCP view reads connections with zero skill reads or subscriptions", async () => {
   const f = fixture();
   render(f.page("mcps"));
