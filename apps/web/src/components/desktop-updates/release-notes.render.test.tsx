@@ -57,13 +57,16 @@ test("a user without a checkpoint gets notes once and can page through four feat
     fireEvent.click(view.getByRole("button", { name: "Next" }));
     expect(view.getByText(`Announcement ${number}`)).toBeDefined();
   }
-  fireEvent.keyDown(view.getByRole("dialog"), { key: "ArrowLeft" });
+  fireEvent.click(view.getByRole("button", { name: "Previous announcement" }));
   expect(view.getByRole("dialog", { name: "Announcement 3" })).toBeDefined();
-  fireEvent.click(view.getByRole("button", { name: "Show announcement 1: Announcement 1" }));
+  fireEvent.keyDown(view.getByRole("dialog"), { key: "ArrowLeft" });
+  expect(view.getByRole("dialog", { name: "Announcement 2" })).toBeDefined();
+  fireEvent.click(view.getByRole("button", { name: "Previous announcement" }));
   expect(view.getByRole("dialog", { name: "Announcement 1" })).toBeDefined();
-  fireEvent.click(view.getByRole("button", { name: "Show announcement 4: Announcement 4" }));
-  fireEvent.click(view.getByRole("button", { name: "Get started" }));
+  for (const _ of [2, 3, 4]) fireEvent.click(view.getByRole("button", { name: "Next" }));
+  fireEvent.click(view.getByRole("button", { name: "Done" }));
   expect(view.queryByRole("dialog")).toBeNull();
+  expect(preferences.releaseNotesEnabled.read()).toBe(true);
   view.unmount();
   const reopened = render(
     <Providers>
@@ -92,8 +95,49 @@ test("a failed media preview does not hide the announcement or its navigation", 
   fireEvent.error(view.getByRole("img", { name: "Connected work" }));
   expect(view.getByText("Preview unavailable")).toBeDefined();
   expect(view.getByText("Keep the discussion beside the task.")).toBeDefined();
-  fireEvent.click(view.getByRole("button", { name: "Get started" }));
+  fireEvent.click(view.getByRole("button", { name: "Done" }));
   expect(view.queryByRole("dialog")).toBeNull();
+});
+
+test("paging resets announcement scroll without resetting it at a navigation boundary", async () => {
+  const { Providers } = await setup([
+    { version: "1.0.4", title: "First feature", description: "First description." },
+    { version: "1.0.4", title: "Second feature", description: "Second description." },
+  ]);
+  const view = render(
+    <Providers>
+      <ReleaseNotes />
+    </Providers>,
+  );
+  await waitFor(() => expect(view.getByText("First feature")).toBeDefined());
+  const body = view.getByRole("dialog").querySelector<HTMLElement>('[data-slot="dialog-body"]');
+  if (!body) throw new Error("Missing announcement body.");
+  body.scrollTop = 120;
+  fireEvent.keyDown(view.getByRole("dialog"), { key: "ArrowLeft" });
+  expect(body.scrollTop).toBe(120);
+  fireEvent.click(view.getByRole("button", { name: "Next" }));
+  expect(body.scrollTop).toBe(0);
+  expect(view.getByRole("dialog", { name: "Second feature" })).toBeDefined();
+});
+
+test("returning to the first announcement keeps keyboard navigation inside the dialog", async () => {
+  const { Providers } = await setup([
+    { version: "1.0.4", title: "First feature", description: "First description." },
+    { version: "1.0.4", title: "Second feature", description: "Second description." },
+  ]);
+  const view = render(
+    <Providers>
+      <ReleaseNotes />
+    </Providers>,
+  );
+  await waitFor(() => expect(view.getByText("First feature")).toBeDefined());
+  fireEvent.click(view.getByRole("button", { name: "Next" }));
+  const previous = view.getByRole("button", { name: "Previous announcement" });
+  previous.focus();
+  fireEvent.click(previous);
+  expect(document.activeElement).toBe(view.getByRole("dialog"));
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+  expect(view.getByRole("dialog", { name: "Second feature" })).toBeDefined();
 });
 
 test("a release with no curated notes saves the checkpoint without an empty dialog", async () => {
@@ -130,12 +174,27 @@ test("hiding future notes closes the dialog and re-enabling does not replay the 
     </Providers>,
   );
   await waitFor(() => expect(view.getByText("New features")).toBeDefined());
-  fireEvent.click(view.getByRole("button", { name: "Hide future release notes" }));
+  fireEvent.click(view.getByRole("button", { name: "Hide future notes" }));
   expect(preferences.releaseNotesEnabled.read()).toBe(false);
   expect(view.queryByRole("dialog")).toBeNull();
   await act(async () => preferences.releaseNotesEnabled.write(true));
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   expect(getReleaseNotes).toHaveBeenCalledTimes(1);
+});
+
+test("the header close action dismisses notes without disabling future announcements", async () => {
+  const { Providers } = await setup([
+    { version: "1.0.4", title: "New features", description: "Work with your team." },
+  ]);
+  const view = render(
+    <Providers>
+      <ReleaseNotes />
+    </Providers>,
+  );
+  await waitFor(() => expect(view.getByText("New features")).toBeDefined());
+  fireEvent.click(view.getByRole("button", { name: "Close" }));
+  expect(view.queryByRole("dialog")).toBeNull();
+  expect(preferences.releaseNotesEnabled.read()).toBe(true);
 });
 
 test("disabled release notes advance the checkpoint without fetching announcements", async () => {

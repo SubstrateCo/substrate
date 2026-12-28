@@ -1,13 +1,22 @@
 import type { ReleaseHighlight } from "@substrate/contracts/desktop/release-notes";
 import type { DesktopReleaseNotes } from "@substrate/contracts/desktop/updates-ipc";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
+import { usePageTransition } from "@/components/motion/use-page-transition";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Image } from "@/components/ui/image";
 import { useMediaQuery } from "@/hooks/media/use-media-query";
+import { ArrowLeft, ArrowRight, Check, EyeOff, X } from "lucide-react";
 
 function HighlightMedia({
   media,
@@ -29,7 +38,7 @@ function HighlightMedia({
         src={media.src}
         alt={media.alt ?? title}
         layout="fill"
-        fit="cover"
+        fit="contain"
         loading="eager"
         referrerPolicy="no-referrer"
         fallback={unavailable}
@@ -38,7 +47,7 @@ function HighlightMedia({
   if (failed) return unavailable;
   return (
     <video
-      className="size-full object-cover"
+      className="size-full object-contain"
       src={media.src}
       aria-label={media.alt ?? title}
       autoPlay={!reduceMotion}
@@ -62,10 +71,38 @@ export function ReleaseNotesDialog({
   onClose: () => void;
   onDisable: () => void;
 }) {
-  const [index, setIndex] = useState(0);
+  const [page, setPage] = useState<{
+    index: number;
+    direction: -1 | 1;
+    animated: boolean;
+  }>({
+    index: 0,
+    direction: 1,
+    animated: false,
+  });
+  const { index } = page;
+  const content = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const transition = {
+    step: index,
+    direction: page.direction,
+    animated: page.animated,
+    active: open,
+  };
+  const titleMotion = usePageTransition<HTMLHeadingElement>(transition);
+  const bodyMotion = usePageTransition<HTMLDivElement>(transition);
   const feature = notes[index];
   if (!feature) return null;
   const last = index === notes.length - 1;
+
+  function navigate(direction: -1 | 1, animated: boolean) {
+    const next = Math.max(0, Math.min(notes.length - 1, index + direction));
+    if (next === index) return;
+    if (body.current) body.current.scrollTop = 0;
+    if (next === 0) content.current?.focus({ preventScroll: true });
+    setPage({ index: next, direction, animated });
+  }
+
   return (
     <Dialog
       open={open}
@@ -74,86 +111,91 @@ export function ReleaseNotesDialog({
       }}
     >
       <DialogContent
-        size="lg"
+        ref={content}
         showCloseButton={false}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          content.current?.focus();
+        }}
         onKeyDown={(event) => {
           if (event.altKey || event.ctrlKey || event.metaKey) return;
           if (event.target instanceof HTMLVideoElement) return;
           if (event.key === "ArrowLeft") {
             event.preventDefault();
-            setIndex(Math.max(0, index - 1));
+            navigate(-1, false);
           }
           if (event.key === "ArrowRight") {
             event.preventDefault();
-            setIndex(Math.min(notes.length - 1, index + 1));
+            navigate(1, false);
           }
         }}
       >
-        <div
-          className={`flex min-h-0 flex-col overflow-hidden rounded-xl md:flex-row ${feature.media ? "h-144 md:h-100" : ""}`}
-        >
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 p-6 md:p-8">
-            <div key={index} className="flex min-h-0 flex-auto overflow-y-auto overscroll-contain">
-              <div className="my-auto flex min-w-0 flex-1 flex-col gap-3">
-                <p className="text-xs text-muted-foreground">What’s new in Substrate</p>
-                <DialogTitle>{feature.title}</DialogTitle>
-                <DialogDescription>{feature.description}</DialogDescription>
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-col items-start gap-4">
-              <div className="flex flex-col items-start gap-2">
-                <Button
-                  autoFocus
-                  size="lg"
-                  touchTarget="coarse"
-                  onClick={() => {
-                    if (last) onClose();
-                    else setIndex(index + 1);
-                  }}
-                >
-                  {last ? "Get started" : "Next"}
-                </Button>
-                <div className="-ml-2.5">
-                  <Button variant="ghost" size="sm" touchTarget="coarse" onClick={onDisable}>
-                    Hide future release notes
-                  </Button>
-                </div>
-              </div>
-              {notes.length > 1 && (
-                <nav
-                  aria-label="Release highlights"
-                  className="-ml-0.5 flex items-center gap-0.5 pointer-coarse:-ml-2.5"
-                >
-                  {notes.map((note, position) => {
-                    const label = `Show announcement ${position + 1}: ${note.title}`;
-                    return (
-                      <ActionTooltip key={`${note.version}:${note.title}`} label={label}>
-                        <Button
-                          variant="link"
-                          size="icon-sm"
-                          touchTarget="coarse-square"
-                          aria-label={label}
-                          aria-current={position === index ? "step" : undefined}
-                          onClick={() => setIndex(position)}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={`h-0.5 rounded-full ${position === index ? "w-6 bg-foreground" : "w-3 bg-muted-foreground/40"}`}
-                          />
-                        </Button>
-                      </ActionTooltip>
-                    );
-                  })}
-                </nav>
-              )}
+        <DialogHeader>
+          <div className="flex items-center justify-between gap-4 text-xs text-muted-foreground">
+            <span>What’s new in Substrate</span>
+            <div className="flex shrink-0 items-center gap-2">
+              <span aria-live="polite" aria-atomic="true" className="tabular-nums">
+                {index + 1} of {notes.length}
+              </span>
+              <IconAction
+                label="Close"
+                size="icon-xs"
+                touchTarget="coarse-square"
+                onClick={onClose}
+              >
+                <X aria-hidden="true" />
+              </IconAction>
             </div>
           </div>
-          {feature.media && (
-            <div className="order-first h-48 shrink-0 overflow-hidden bg-inset md:order-last md:h-auto md:w-1/2 max-md:landscape:hidden">
-              <HighlightMedia key={feature.media.src} media={feature.media} title={feature.title} />
-            </div>
-          )}
-        </div>
+          <DialogTitle ref={titleMotion}>{feature.title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody ref={body}>
+          <div ref={bodyMotion} className="grid min-w-0 gap-4">
+            {feature.media && (
+              <div className="h-48 overflow-hidden rounded-lg bg-inset max-sm:h-40 max-md:landscape:hidden">
+                <HighlightMedia
+                  key={feature.media.src}
+                  media={feature.media}
+                  title={feature.title}
+                />
+              </div>
+            )}
+            <DialogDescription>{feature.description}</DialogDescription>
+          </div>
+        </DialogBody>
+        <section
+          aria-label="Announcement controls"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-b-xl border-t bg-inset px-5 py-3 max-sm:px-4"
+        >
+          <Button variant="outline" touchTarget="coarse" onClick={onDisable}>
+            <EyeOff aria-hidden="true" />
+            Hide future notes
+          </Button>
+          <div className="flex flex-1 items-center justify-end gap-2">
+            {notes.length > 1 && (
+              <IconAction
+                label="Previous announcement"
+                variant="outline"
+                size="icon"
+                touchTarget="coarse-square"
+                disabled={index === 0}
+                onClick={(event) => navigate(-1, event.detail > 0)}
+              >
+                <ArrowLeft aria-hidden="true" />
+              </IconAction>
+            )}
+            <Button
+              touchTarget="coarse"
+              onClick={(event) => {
+                if (last) onClose();
+                else navigate(1, event.detail > 0);
+              }}
+            >
+              {last ? "Done" : "Next"}
+              {last ? <Check aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
+            </Button>
+          </div>
+        </section>
       </DialogContent>
     </Dialog>
   );
