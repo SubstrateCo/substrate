@@ -179,6 +179,8 @@ export const queryKeys = {
       desktopUpdatedAt,
     ] as const,
   mcpCatalogLogos: userKey("mcp-catalog-logos"),
+  mcpFavicon: (userId: string, organizationId: string, id: string, revision: number) =>
+    [...queryKeys.user(userId), "mcp-favicon", organizationId, id, revision] as const,
   allMcpConnectionTests: userKey("mcp-connection-test"),
   mcpConnectionTest: (userId: string, organizationId: string, connectionId: string) =>
     [...queryKeys.allMcpConnectionTests(userId), organizationId, connectionId] as const,

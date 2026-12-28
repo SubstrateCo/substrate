@@ -1,15 +1,11 @@
-import {
-  maxHarnessMcpServers,
-  mcpCatalogEntry,
-  type McpConnectionView,
-} from "@substrate/contracts/harness-runtime";
+import { maxHarnessMcpServers, type McpConnectionView } from "@substrate/contracts/harness-runtime";
 import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
 import { useQuery } from "@tanstack/react-query";
 
 import { useState, type ReactNode } from "react";
 
-import { ConnectionBadge } from "./connection-badge";
+import { ConnectionBadge, DesktopConnectionBadge } from "./connection-badge";
 import { McpSignInDialog } from "./connection-dialogs";
 import {
   agentLimitReached,
@@ -100,13 +96,7 @@ export function AgentConnections({
         key: `desktop:${connection.id}`,
         name: connection.name,
         attached: enabled,
-        picture: (
-          <ConnectionBadge
-            entry={mcpCatalogEntry(connection.catalogId)}
-            transport={connection.transport}
-            icon={view.icon ?? (connection.catalogId ? logos?.[connection.catalogId] : undefined)}
-          />
-        ),
+        picture: <DesktopConnectionBadge view={view} logos={logos} />,
         detail: `This desktop · ${status?.label ?? detail.kind} · ${detail.target}`,
         attachDisabled: full,
         onToggle: () =>

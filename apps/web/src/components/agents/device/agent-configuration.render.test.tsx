@@ -65,6 +65,7 @@ function fixture() {
     mcp: {
       list: mock(async (): Promise<McpConnectionView[]> => []),
       catalogLogos: mock(async () => ({})),
+      favicon: mock(async () => "data:image/x-icon;base64,aWNv"),
       save: mock(async (_input: Parameters<HarnessAPI["mcp"]["save"]>[0]) => ({
         id: "custom",
         signInRequired: false,
@@ -177,6 +178,42 @@ test("agent configuration MCP view reads connections with zero skill reads or su
     skillSubscriptions: f.bridge.onSkillsChange.mock.calls.length,
   }).toEqual({ configurationReads: 0, packageReads: 0, skillSubscriptions: 0 });
   expect(f.listeners.size).toBe(0);
+});
+
+test("MCP badges match custom endpoints and only request favicons for missing logos", async () => {
+  const f = fixture();
+  const logo = "data:image/png;base64,ZXhh";
+  f.bridge.mcp.catalogLogos.mockImplementation(async () => ({ exa: logo }));
+  const remote = (id: string, url: string, icon: string | null): McpConnectionView => ({
+    connection: {
+      id,
+      name: id,
+      url,
+      transport: "http",
+      headers: {},
+      secretHeaders: [],
+      auth: { type: "none" },
+    },
+    agentIds: [],
+    signIn: "not-required",
+    storedSecrets: [],
+    icon,
+    updatedAt: 7,
+  });
+  f.bridge.mcp.list.mockImplementation(async () => [
+    remote("search", "https://mcp.exa.ai/mcp?tools=search", null),
+    remote("other", "https://mcp.exa.ai.example/mcp", null),
+    remote("saved", "https://example.com/mcp", "data:image/png;base64,c2F2ZWQ="),
+  ]);
+  const view = render(f.page("mcps"));
+  await waitFor(() => {
+    const images = Array.from(view.container.querySelectorAll("img"), (image) => image.src);
+    expect(images).toContain(logo);
+    expect(images).toContain("data:image/x-icon;base64,aWNv");
+    expect(images).toContain("data:image/png;base64,c2F2ZWQ=");
+  });
+  expect(f.bridge.mcp.favicon).toHaveBeenCalledTimes(1);
+  expect(f.bridge.mcp.favicon).toHaveBeenCalledWith({ id: "other", revision: 7 });
 });
 
 test("agent assignment groups sources by attachment and exposes no management controls", async () => {

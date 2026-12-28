@@ -1,8 +1,4 @@
-import {
-  maxMcpConnections,
-  mcpCatalogEntry,
-  type McpConnectionView,
-} from "@substrate/contracts/harness-runtime";
+import { maxMcpConnections, type McpConnectionView } from "@substrate/contracts/harness-runtime";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -12,7 +8,7 @@ import { CatalogRow } from "../catalog/catalog-row";
 import { DesktopResourceBoundary } from "../device/configuration-page";
 import { matchesSearch } from "../device/configuration-sections";
 import { AddConnection } from "./add-connection-dialog";
-import { ConnectionBadge } from "./connection-badge";
+import { DesktopConnectionBadge } from "./connection-badge";
 import { McpSignIn, McpTestDialog, type CredentialChallenge } from "./connection-dialogs";
 import { McpConnectionEditor } from "./connection-editor";
 import {
@@ -184,17 +180,10 @@ export function McpConnections() {
                 const { connection } = view;
                 const detail = connectionDetail(connection);
                 const status = connectionStatus(view);
-                const logo = connection.catalogId ? logos?.[connection.catalogId] : undefined;
                 return (
                   <CatalogRow
                     key={connection.id}
-                    picture={
-                      <ConnectionBadge
-                        entry={mcpCatalogEntry(connection.catalogId)}
-                        transport={connection.transport}
-                        icon={view.icon ?? logo}
-                      />
-                    }
+                    picture={<DesktopConnectionBadge view={view} logos={logos} />}
                     name={
                       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         <span>{connection.name}</span>

@@ -114,6 +114,7 @@ export const rendererMcpSchemas = {
   signOut: z.strictObject({ id: connectionId }),
   /** The catalog's logos as data URIs, by catalog ID. Main downloads them. */
   catalogLogos: z.strictObject({}),
+  favicon: z.strictObject({ id: connectionId, revision: z.number() }),
 };
 export const methods = {
   status: {
@@ -168,6 +169,7 @@ export const methods = {
     input: rendererMcpSchemas.catalogLogos,
     output: z.record(z.string(), z.string()),
   },
+  "mcp.favicon": { input: rendererMcpSchemas.favicon, output: mcpConnectionViewSchema.shape.icon },
   chooseWorkspace: { input: rendererLocalSchemas.chooseWorkspace },
   clearWorkspace: { input: rendererLocalSchemas.clearWorkspace },
   signIn: { input: rendererSignInSchemas.signIn, output: bridgeOutput<HarnessSignInState>() },

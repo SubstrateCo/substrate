@@ -698,6 +698,7 @@ function main() {
           "mcp.cancelSignIn": (input) => composed.mcp.cancelSignIn(input),
           "mcp.signOut": (input) => composed.mcp.signOut(input),
           "mcp.catalogLogos": () => composed.mcp.catalogLogos(),
+          "mcp.favicon": (input) => composed.mcp.favicon(input),
           chooseWorkspace: (input) => composed.harness.run("chooseWorkspace", input),
           clearWorkspace: (input) => composed.harness.run("clearWorkspace", input),
           signIn: (input) => composed.harness.run("signIn", input),
