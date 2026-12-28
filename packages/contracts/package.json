@@ -59,6 +59,7 @@
     "./desktop/workspace-cache-ipc": "./src/desktop/workspace-cache-ipc.ts",
     "./desktop/shortcuts": "./src/desktop/shortcuts.ts",
     "./desktop/updates-ipc": "./src/desktop/updates-ipc.ts",
+    "./desktop/release-notes": "./src/desktop/release-notes.ts",
     "./agents": "./src/agents/index.ts",
     "./agents/marketplace": "./src/agents/marketplace.ts",
     "./agents/skill-catalog": "./src/agents/skill-catalog.ts",

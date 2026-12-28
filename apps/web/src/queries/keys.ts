@@ -89,6 +89,8 @@ export const queryKeys = {
       ...(conversationId && threadId ? [conversationId, threadId] : []),
     ] as const,
   desktopRelease: ["desktop", "release"] as const,
+  desktopReleaseNotes: (current: string, previous: string | null) =>
+    ["desktop", "release-notes", current, previous] as const,
   desktopSettings: ["desktop", "settings"] as const,
   desktopDictation: ["desktop", "dictation"] as const,
   desktopShortcuts: ["desktop", "shortcuts"] as const,
