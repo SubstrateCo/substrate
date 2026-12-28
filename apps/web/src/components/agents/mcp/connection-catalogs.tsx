@@ -79,7 +79,7 @@ export function ConnectionsManager() {
         </TabsContent>
         {capabilities.localHarness && (
           <TabsContent value="desktop">
-            <McpConnections />
+            <McpConnections mobileActions={mobileActions} />
           </TabsContent>
         )}
       </PageView>

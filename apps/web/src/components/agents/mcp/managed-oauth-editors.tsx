@@ -165,8 +165,8 @@ export function GoogleWorkspaceConnectionEditor({
             <TextLink href="https://console.cloud.google.com/auth/overview">
               consent screen
             </TextLink>
-            : Internal for your Google organization, or External with each sign-in account added as
-            a test user.
+            : choose Internal for your Google organization or External for other accounts. For
+            External apps in Testing, add each sign-in account under Audience → Test users.
           </li>
           <li>
             <TextLink href="https://console.cloud.google.com/auth/clients/create">
@@ -178,6 +178,10 @@ export function GoogleWorkspaceConnectionEditor({
           </li>
         </ul>
         <ManagedOAuthCallback id={`${f.id}-callback`} />
+        <SettingsNote icon={<Info />}>
+          Google may show the redirect domain (such as substrateco.xyz) during sign-in. The
+          connection still uses your OAuth client.
+        </SettingsNote>
       </FieldSet>
       <FieldSet>
         <FieldLegend>3. Paste app credentials</FieldLegend>

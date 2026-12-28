@@ -155,6 +155,12 @@ test("managed assignment uses desktop logos away from home without exposing mana
       });
     fireEvent.click(view.getByRole("button", { name: "Browse catalog" }));
     const catalog = view.getByRole("list", { name: "Supported connections" });
+    expect(within(catalog).queryByRole("button", { name: /^Linear/ })).toBeNull();
+    expect(within(catalog).getByRole("button", { name: /^Google Workspace/ })).toBeDefined();
+    fireEvent.change(view.getByRole("searchbox", { name: "Search providers" }), {
+      target: { value: "github" },
+    });
+    expect(within(catalog).queryByRole("button", { name: /^Google Workspace/ })).toBeNull();
     const github = within(catalog).getByRole("button", { name: /^GitHub/ });
     await waitFor(() => expect(github.querySelector("img")?.getAttribute("src")).toBe(logo));
     expect(f.bridge.mcp.list).not.toHaveBeenCalled();
@@ -277,9 +283,9 @@ test("agent assignment groups sources by attachment and exposes no management co
   ).toBe(true);
   expect(available.getByRole("button", { name: "Sign in to Workspace tools" })).toBeDefined();
   expect(view.queryByRole("tab")).toBeNull();
-  expect(view.queryByRole("button", { name: "Add connection" })).toBeNull();
+  expect(view.queryByRole("button", { name: /Add custom|Browse catalog/ })).toBeNull();
   expect(view.queryByRole("button", { name: "Tools for Personal tools" })).toBeNull();
-  expect(view.queryByRole("button", { name: "Delete Personal tools" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Actions for Personal tools" })).toBeNull();
   fireEvent.click(attached.getByRole("button", { name: "Detach Local tools" }));
   await waitFor(() =>
     expect(f.bridge.mcp.setAgent).toHaveBeenCalledWith({
@@ -322,6 +328,11 @@ test("standalone management does not require an agent and never offers assignmen
   const view = render(f.page("manager"));
   expect(view.getByRole("tab", { name: "Personal" }).getAttribute("data-state")).toBe("active");
   expect(view.getByRole("button", { name: "Tools for Personal tools" })).toBeDefined();
+  const search = view.getByRole("searchbox", { name: "Search connections" });
+  fireEvent.change(search, { target: { value: "missing" } });
+  expect(view.queryByText("Personal tools")).toBeNull();
+  fireEvent.change(search, { target: { value: "personal.example" } });
+  expect(view.getByText("Personal tools")).toBeDefined();
   expect(view.queryByRole("button", { name: /Attach|Detach/ })).toBeNull();
   fireEvent.mouseDown(view.getByRole("tab", { name: "Workspace" }), { button: 0, ctrlKey: false });
   expect(view.getByText("Workspace tools")).toBeDefined();
@@ -332,7 +343,7 @@ test("standalone management does not require an agent and never offers assignmen
     ctrlKey: false,
   });
   await waitFor(() =>
-    expect(view.getByRole("button", { name: "Add connection" }).hasAttribute("disabled")).toBe(
+    expect(view.getByRole("button", { name: "Browse catalog" }).hasAttribute("disabled")).toBe(
       false,
     ),
   );
@@ -346,10 +357,8 @@ test("desktop management creates custom connections without assigning an agent",
     button: 0,
     ctrlKey: false,
   });
-  const add = view.getByRole("button", { name: "Add connection" });
-  await waitFor(() => expect(add.hasAttribute("disabled")).toBe(false));
+  const add = await view.findByRole("button", { name: "Add custom" });
   fireEvent.click(add);
-  fireEvent.click(view.getByRole("button", { name: /Custom server/ }));
   fireEvent.click(view.getByRole("radio", { name: "Local command" }));
   await act(async () => {
     fireEvent.change(view.getByRole("textbox", { name: "Name" }), {
@@ -387,9 +396,14 @@ test("desktop management preserves provider setup without assigning an agent", a
     button: 0,
     ctrlKey: false,
   });
-  const add = view.getByRole("button", { name: "Add connection" });
-  await waitFor(() => expect(add.hasAttribute("disabled")).toBe(false));
+  const add = await view.findByRole("button", { name: "Browse catalog" });
   fireEvent.click(add);
+  expect(view.queryByRole("button", { name: /^Google Workspace/ })).toBeNull();
+  expect(view.getByRole("button", { name: /^Linear/ })).toBeDefined();
+  fireEvent.change(view.getByRole("searchbox", { name: "Search providers" }), {
+    target: { value: "exa" },
+  });
+  expect(view.queryByRole("button", { name: /^Linear/ })).toBeNull();
   fireEvent.click(view.getByRole("button", { name: /Exa Search the web/ }));
   fireEvent.click(view.getByRole("button", { name: "Add" }));
   await waitFor(() => expect(f.bridge.mcp.save).toHaveBeenCalledTimes(1));
