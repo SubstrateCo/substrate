@@ -70,11 +70,12 @@ export function InlineCellEditor({
   onSave: SaveCell;
   onClose: (direction?: number) => void;
 }) {
-  const [draft, setDraft] = useState(() => ({
+  const latestDraft = () => ({
     value: writtenCellValue(row.values[column.id]),
     version: row.version,
     schemaVersion,
-  }));
+  });
+  const [draft, setDraft] = useState(latestDraft);
   const stale = row.version !== draft.version || schemaVersion !== draft.schemaVersion;
   const save = useMutation({
     mutationFn: (_direction: number | undefined) =>
@@ -88,13 +89,11 @@ export function InlineCellEditor({
     onSuccess: (_, direction) => onClose(direction),
   });
   const complex =
-    column.type === "record" ||
-    column.type === "actor" ||
-    column.type === "multi_select" ||
-    column.type === "select" ||
-    column.type === "date" ||
-    column.type === "datetime" ||
-    (column.type === "text" && column.multiline);
+    column.type === "text" ? column.multiline : column.type !== "number" && column.type !== "url";
+  const disabled = stale || save.isPending;
+  const submit = (direction?: number) => {
+    if (!disabled) save.mutate(direction);
+  };
   const form = (
     <form
       aria-label={`Edit ${column.name}`}
@@ -102,7 +101,7 @@ export function InlineCellEditor({
       onSubmit={(event) => {
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
-        if (!stale && !save.isPending) save.mutate(undefined);
+        submit();
       }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;
@@ -113,12 +112,11 @@ export function InlineCellEditor({
         }
         if (event.key === "Tab" && !complex) {
           event.preventDefault();
-          if (stale || save.isPending) return;
-          save.mutate(event.shiftKey ? -1 : 1);
+          submit(event.shiftKey ? -1 : 1);
         }
         if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
-          if (!stale && !save.isPending) save.mutate(undefined);
+          submit();
         }
       }}
     >
@@ -145,12 +143,7 @@ export function InlineCellEditor({
         </fieldset>
         {!complex && (
           <>
-            <IconAction
-              type="submit"
-              label="Save value"
-              size="icon-xs"
-              disabled={stale || save.isPending}
-            >
+            <IconAction type="submit" label="Save value" size="icon-xs" disabled={disabled}>
               <Check aria-hidden="true" />
             </IconAction>
             <IconAction
@@ -180,11 +173,7 @@ export function InlineCellEditor({
             variant="outline"
             size="sm"
             onClick={() => {
-              setDraft({
-                value: writtenCellValue(row.values[column.id]),
-                version: row.version,
-                schemaVersion,
-              });
+              setDraft(latestDraft());
               save.reset();
             }}
           >
@@ -194,7 +183,7 @@ export function InlineCellEditor({
       )}
       {complex && (
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" size="sm" disabled={stale || save.isPending}>
+          <Button type="submit" size="sm" disabled={disabled}>
             Save value
           </Button>
           <Button
@@ -271,7 +260,7 @@ export function CellEditor({
     return (
       <DateField label={column.name} value={String(value ?? "")} onChange={onChange} errors={[]} />
     );
-  if (column.type === "actor" || (column.type === "record" && column.types.includes("actor"))) {
+  if (column.type === "actor" || column.type === "record") {
     const selected = Array.isArray(value) ? value.map(String) : [];
     if (!column.multiple) {
       return (

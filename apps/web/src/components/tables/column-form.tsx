@@ -8,7 +8,6 @@ import {
   columnDefinition,
   columnTypes,
   referenceableTypes,
-  type ReferenceableType,
   type TableColumn,
 } from "@substrate/contracts/tables/input";
 
@@ -64,6 +63,94 @@ const numberFormatOptions: { value: "number" | "currency" | "percent"; label: st
   { value: "percent", label: "Percentage" },
 ];
 
+type ColumnValues = ReturnType<typeof columnFormValues> & {
+  description: string;
+  inverseName: string;
+};
+
+function columnDefaults(column: TableColumn | undefined, newId: string): ColumnValues {
+  const values = columnFormValues(column, newId);
+  return {
+    ...values,
+    description: column?.description ?? "",
+    inverseName: column?.type === "record" ? (column.inverseName ?? "") : "",
+    targetTableId: values.targetTableId ?? "",
+    referenceFieldId: values.referenceFieldId ?? "",
+    targetFieldId: values.targetFieldId ?? "",
+  };
+}
+
+function ColumnCheckbox({
+  id,
+  label,
+  checked,
+  disabled,
+  onChange,
+  description,
+}: {
+  id: string;
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+  description?: string;
+}) {
+  return (
+    <Field orientation="horizontal">
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(value) => onChange(value === true)}
+      />
+      <FieldContent>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        {description && <FieldDescription>{description}</FieldDescription>}
+      </FieldContent>
+    </Field>
+  );
+}
+
+function RecordTypes({
+  saved,
+  value,
+  errors,
+  onChange,
+}: {
+  saved: ColumnValues["types"];
+  value: ColumnValues["types"];
+  errors: ({ message?: string } | undefined)[];
+  onChange: (types: ColumnValues["types"]) => void;
+}) {
+  const apps = useOrganizationApps();
+  const savedTypes = new Set(saved);
+  const checkedTypes = new Set(value);
+  const choices = referenceableTypes.filter(
+    (type) => apps.entityEnabled(type) || savedTypes.has(type),
+  );
+  return (
+    <FieldSet>
+      <FieldLegend>Record types</FieldLegend>
+      <div className="grid grid-cols-2 gap-3">
+        {choices.map((option) => (
+          <ColumnCheckbox
+            key={option}
+            id={`column-record-${option}`}
+            label={recordTypes[option].plural}
+            checked={checkedTypes.has(option)}
+            onChange={(checked) => {
+              if (!checked) onChange(value.filter((item) => item !== option));
+              else if (option === "table_row") onChange([option]);
+              else onChange([...value.filter((item) => item !== "table_row"), option]);
+            }}
+          />
+        ))}
+      </div>
+      <FieldError errors={errors} />
+    </FieldSet>
+  );
+}
+
 export function ColumnForm({
   column,
   columns = [],
@@ -81,26 +168,9 @@ export function ColumnForm({
   onSave: (column: TableColumn) => Promise<void>;
   onClose: () => void;
 }) {
-  const apps = useOrganizationApps();
-  const savedTypes: readonly (ReferenceableType | "actor")[] =
-    column?.type === "record" ? column.types : [];
-  const typeChoices = referenceableTypes.filter(
-    (type) => apps.entityEnabled(type) || savedTypes.includes(type),
-  );
   const [newId] = useState(() => crypto.randomUUID());
   const [lookupValid, setLookupValid] = useState(column?.type !== "lookup");
-  const initialValues = columnFormValues(column, newId);
-  const defaultValues: ReturnType<typeof columnFormValues> & {
-    description: string;
-    inverseName: string;
-  } = {
-    ...initialValues,
-    description: column?.description ?? "",
-    inverseName: column?.type === "record" ? (column.inverseName ?? "") : "",
-    targetTableId: initialValues.targetTableId ?? "",
-    referenceFieldId: initialValues.referenceFieldId ?? "",
-    targetFieldId: initialValues.targetFieldId ?? "",
-  };
+  const defaultValues = columnDefaults(column, newId);
   const form = useForm({
     defaultValues,
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
@@ -257,40 +327,15 @@ export function ColumnForm({
                   {type === "record" && (
                     <form.Field name="types">
                       {(field) => (
-                        <FieldSet>
-                          <FieldLegend>Record types</FieldLegend>
-                          <div className="grid grid-cols-2 gap-3">
-                            {typeChoices.map((option) => (
-                              <Field key={option} orientation="horizontal">
-                                <Checkbox
-                                  id={`column-record-${option}`}
-                                  checked={field.state.value.includes(option)}
-                                  onCheckedChange={(checked) => {
-                                    if (!checked) {
-                                      field.handleChange(
-                                        field.state.value.filter((item) => item !== option),
-                                      );
-                                    } else if (option === "table_row") {
-                                      field.handleChange([option]);
-                                    } else {
-                                      field.handleChange([
-                                        ...field.state.value.filter((item) => item !== "table_row"),
-                                        option,
-                                      ]);
-                                    }
-                                    form.setFieldValue("targetTableId", "");
-                                  }}
-                                />
-                                <FieldContent>
-                                  <FieldLabel htmlFor={`column-record-${option}`}>
-                                    {recordTypes[option].plural}
-                                  </FieldLabel>
-                                </FieldContent>
-                              </Field>
-                            ))}
-                          </div>
-                          <FieldError errors={field.state.meta.errors} />
-                        </FieldSet>
+                        <RecordTypes
+                          saved={defaultValues.types}
+                          value={field.state.value}
+                          errors={field.state.meta.errors}
+                          onChange={(next) => {
+                            field.handleChange(next);
+                            form.setFieldValue("targetTableId", "");
+                          }}
+                        />
                       )}
                     </form.Field>
                   )}
@@ -312,19 +357,15 @@ export function ColumnForm({
                   )}
                   <form.Field name="multiple">
                     {(field) => (
-                      <Field orientation="horizontal">
-                        <Checkbox
-                          id="column-multiple"
-                          checked={field.state.value}
-                          disabled={column?.type === type && column.multiple}
-                          onCheckedChange={(value) => field.handleChange(value === true)}
-                        />
-                        <FieldContent>
-                          <FieldLabel htmlFor="column-multiple">
-                            {type === "actor" ? "Allow multiple people" : "Allow multiple records"}
-                          </FieldLabel>
-                        </FieldContent>
-                      </Field>
+                      <ColumnCheckbox
+                        id="column-multiple"
+                        checked={field.state.value}
+                        disabled={column?.type === type && column.multiple}
+                        onChange={field.handleChange}
+                        label={
+                          type === "actor" ? "Allow multiple people" : "Allow multiple records"
+                        }
+                      />
                     )}
                   </form.Field>
                 </>
@@ -364,16 +405,12 @@ export function ColumnForm({
               {type === "text" && (
                 <form.Field name="multiline">
                   {(field) => (
-                    <Field orientation="horizontal">
-                      <Checkbox
-                        id="column-multiline"
-                        checked={field.state.value}
-                        onCheckedChange={(value) => field.handleChange(value === true)}
-                      />
-                      <FieldContent>
-                        <FieldLabel htmlFor="column-multiline">Multiline text</FieldLabel>
-                      </FieldContent>
-                    </Field>
+                    <ColumnCheckbox
+                      id="column-multiline"
+                      label="Multiline text"
+                      checked={field.state.value}
+                      onChange={field.handleChange}
+                    />
                   )}
                 </form.Field>
               )}
@@ -396,17 +433,13 @@ export function ColumnForm({
         {column && (
           <form.Field name="retired">
             {(field) => (
-              <Field orientation="horizontal">
-                <Checkbox
-                  id="column-retired"
-                  checked={field.state.value === true}
-                  onCheckedChange={(value) => field.handleChange(value === true)}
-                />
-                <FieldContent>
-                  <FieldLabel htmlFor="column-retired">Retire column</FieldLabel>
-                  <FieldDescription>Keep saved values, but stop new edits.</FieldDescription>
-                </FieldContent>
-              </Field>
+              <ColumnCheckbox
+                id="column-retired"
+                checked={field.state.value === true}
+                onChange={field.handleChange}
+                label="Retire column"
+                description="Keep saved values, but stop new edits."
+              />
             )}
           </form.Field>
         )}

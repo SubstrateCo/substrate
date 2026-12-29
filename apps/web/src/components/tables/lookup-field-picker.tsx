@@ -14,6 +14,12 @@ import { tableQueryOptions } from "@/queries/tables/options";
 
 type Source = Extract<TableColumn, { type: "record" }>;
 
+function commonLookupFields([first = [], ...others]: { id: string; label: string }[][]) {
+  return first
+    .filter((field) => others.every((catalog) => catalog.some((item) => item.id === field.id)))
+    .map((field) => ({ value: field.id, label: field.label }));
+}
+
 export function LookupFieldPicker({
   source,
   targetFieldId,
@@ -28,48 +34,42 @@ export function LookupFieldPicker({
   onValidityChange: (valid: boolean) => void;
 }) {
   const scope = useWorkspaceScope();
-  const table = useQuery(tableQueryOptions(scope.organizationId, source?.targetTableId));
-  const keys = (source?.targetTableId ? [] : (source?.types ?? [])).flatMap((type) => {
+  const tableId = source?.targetTableId;
+  const table = useQuery(tableQueryOptions(scope.organizationId, tableId));
+  const types = tableId ? [] : (source?.types ?? []);
+  const keys = types.flatMap((type) => {
     const parsed = fieldAvailabilityObject.safeParse(type);
     return parsed.success ? [parsed.data] : [];
   });
   const native = useQueries({
     queries: keys.map((objectKey) => fieldAvailabilityOptions({ ...scope, objectKey })),
   });
-  const supported = Boolean(
-    source && (source.targetTableId || (keys.length && keys.length === source.types.length)),
-  );
-  const queries = source?.targetTableId ? [table] : native;
-  const failed = queries.some((query) => query.error);
-  const loading = supported && queries.some((query) => !query.data || query.fetchStatus !== "idle");
+  const queries = tableId ? [table] : native;
   let options: { value: string; label: string }[] = [];
-  if (supported && !failed && !loading) {
-    if (source?.targetTableId) {
-      options = (table.data?.table.columns ?? [])
-        .filter((field) => !field.retired && isScalarField(field))
-        .map((field) => ({ value: field.id, label: field.name }));
-    } else {
-      const catalogs = native.map((query) => query.data?.lookupFields ?? []);
-      options = (catalogs[0] ?? [])
-        .filter((field) =>
-          catalogs.every((catalog) => catalog.some((item) => item.id === field.id)),
-        )
-        .map((field) => ({ value: field.id, label: field.label }));
-    }
+  let description: string;
+  if (!source) description = "Choose a relation field first.";
+  else if (!tableId && (!keys.length || keys.length !== types.length))
+    description = "Field choices are unavailable for this record type.";
+  else if (queries.some((query) => query.error))
+    description = queries.some((query) => isAccessFailure(query.error))
+      ? "Linked fields are unavailable."
+      : "Couldn’t load linked fields.";
+  else if (queries.some((query) => !query.data || query.fetchStatus !== "idle"))
+    description = "Loading linked fields…";
+  else {
+    options = tableId
+      ? (table.data?.table.columns ?? [])
+          .filter((field) => !field.retired && isScalarField(field))
+          .map((field) => ({ value: field.id, label: field.name }))
+      : commonLookupFields(native.map((query) => query.data?.lookupFields ?? []));
+    description = source.multiple
+      ? "Shows a read-only list of formatted values from linked records."
+      : "Shows a read-only formatted value from the linked record.";
+    if (!options.length) description = "No readable scalar fields are available.";
   }
   const valid = options.some((option) => option.value === targetFieldId);
   useEffect(() => onValidityChange(valid), [onValidityChange, valid]);
-  const unavailable = queries.some((query) => isAccessFailure(query.error));
-  let description = source?.multiple
-    ? "Shows a read-only list of formatted values from linked records."
-    : "Shows a read-only formatted value from the linked record.";
-  if (!source) description = "Choose a relation field first.";
-  else if (!supported) description = "Field choices are unavailable for this record type.";
-  else if (failed)
-    description = unavailable ? "Linked fields are unavailable." : "Couldn’t load linked fields.";
-  else if (loading) description = "Loading linked fields…";
-  else if (!options.length) description = "No readable scalar fields are available.";
-  else if (targetFieldId && !valid)
+  if (options.length && targetFieldId && !valid)
     description = "The saved field is unavailable. Choose another field.";
   return (
     <>
@@ -79,7 +79,7 @@ export function LookupFieldPicker({
         options={options}
         onChange={onChange}
         errors={errors}
-        disabled={loading || !options.length}
+        disabled={!options.length}
       />
       <Field>
         <FieldDescription>{description}</FieldDescription>

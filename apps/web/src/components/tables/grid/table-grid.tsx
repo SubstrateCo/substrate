@@ -53,20 +53,23 @@ function ColumnHeader({ column: headerColumn }: { column: { id: string } }) {
   const label = (
     <span className="inline-flex min-w-0 items-center gap-1">
       <span className="truncate">{column.name}</span>
-      {primary && <Heading1 aria-hidden="true" className="size-3.5 shrink-0" />}
-      {primary && <span className="sr-only">(row title)</span>}
+      {primary && (
+        <>
+          <Heading1 aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="sr-only">(row title)</span>
+        </>
+      )}
     </span>
   );
-  if (!column.description && !(column.type === "record" && column.inverseName)) return label;
+  const inverseName = column.type === "record" ? column.inverseName : undefined;
+  if (!column.description && !inverseName) return label;
   return (
     <Tooltip>
       <TooltipTrigger asChild>{label}</TooltipTrigger>
       <TooltipContent>
         <span className="grid gap-1">
           {column.description && <span>{column.description}</span>}
-          {column.type === "record" && column.inverseName && (
-            <span>Inverse: {column.inverseName}</span>
-          )}
+          {inverseName && <span>Inverse: {inverseName}</span>}
         </span>
       </TooltipContent>
     </Tooltip>
@@ -298,6 +301,10 @@ function EditableCell({
       />
     );
   const empty = value === undefined || (Array.isArray(value) && value.length === 0);
+  let content;
+  if (empty) content = <span aria-hidden="true">{"\u00a0"}</span>;
+  else if (column.type === "record") content = <RecordTags references={cellReferences(value)} />;
+  else content = <span className="truncate">{text}</span>;
   return (
     <div
       className={cn(
@@ -318,13 +325,7 @@ function EditableCell({
           onEditCell(row.entityId, column.id);
         }}
       >
-        {empty && <span aria-hidden="true">{"\u00a0"}</span>}
-        {!empty &&
-          (column.type === "record" ? (
-            <RecordTags references={cellReferences(value)} />
-          ) : (
-            <span className="truncate">{text}</span>
-          ))}
+        {content}
       </Button>
     </div>
   );

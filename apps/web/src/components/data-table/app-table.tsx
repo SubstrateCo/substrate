@@ -135,25 +135,56 @@ export function AppTable<TData extends RowData>({
 }: AppTableProps<TData>) {
   const table = usePagedTable({ columns, data, getRowId, pagination, rowActions });
   const rows = table.getRowModel().rows;
-  const pager = pagerProps(table, name, pagination, fetching || loading, !rows.length && !loading);
   const hasRows = rows.length > 0;
+  const pager = pagerProps(table, name, pagination, fetching || loading, !hasRows && !loading);
   const initialLoading = loading && !hasRows && !error;
   const framed = hasRows || initialLoading;
   const showLoading = useDelayedLoading(initialLoading);
-  const paginated = pagination.mode === "server" || table.getPageCount() > 1;
+  const paginated = pagination.mode === "server" || !!pager;
+  const emptyLayout = !framed && !pager;
   const results = useRef<HTMLDivElement>(null);
   useFitRows(results, pagination.mode === "server" ? pagination.onFitPageSize : undefined);
   const container = useRef<HTMLDivElement>(null);
   const narrow = useNarrowContainer(container, !!renderMobileRow);
-  const mobile = framed && narrow && renderMobileRow;
+  let content: ReactNode;
+  if (!framed) {
+    content = error ? (
+      <ErrorState title={errorTitle} onRetry={onRetry} />
+    ) : (
+      <ContentNotice {...empty} />
+    );
+  } else if (narrow && renderMobileRow) {
+    content = (
+      <MobileTableRows
+        name={name}
+        rows={rows}
+        renderRow={renderMobileRow}
+        loading={initialLoading}
+        skeleton={mobileSkeleton}
+      />
+    );
+  } else {
+    // Before measurement the container query hides the desktop layout on narrow screens.
+    content = (
+      <AppTableFrame
+        table={table}
+        rows={rows}
+        name={name}
+        loading={loading}
+        initialLoading={initialLoading}
+        desktopOnly={!!renderMobileRow && narrow === undefined}
+        onRowClick={onRowClick}
+      />
+    );
+  }
   return (
     <table.AppTable>
       <div
         ref={container}
         className={cn(
           "@container min-w-0 space-y-3",
-          paginated && (framed || pager) && "flex min-h-64 flex-1 flex-col gap-3 space-y-0",
-          !framed && !pager && "flex flex-1 flex-col space-y-0",
+          paginated && !emptyLayout && "flex min-h-64 flex-1 flex-col gap-3 space-y-0",
+          emptyLayout && "flex flex-1 flex-col space-y-0",
           initialLoading && !showLoading && "invisible",
         )}
       >
@@ -166,9 +197,7 @@ export function AppTable<TData extends RowData>({
         <div
           ref={results}
           data-slot="table-results"
-          role={paginated ? "region" : undefined}
-          aria-label={paginated ? `${name} results` : undefined}
-          tabIndex={paginated ? 0 : undefined}
+          {...(paginated && { role: "region", "aria-label": `${name} results`, tabIndex: 0 })}
           className={cn(
             "min-w-0",
             !framed && "flex flex-1 flex-col",
@@ -176,34 +205,7 @@ export function AppTable<TData extends RowData>({
             paginated && framed && "scrollbar-gutter-stable",
           )}
         >
-          {/* Only the layout the width shows is mounted; the first render, before the width is
-              known, mounts the table and lets the container query hide it. */}
-          {mobile && (
-            <MobileTableRows
-              name={name}
-              rows={rows}
-              renderRow={mobile}
-              loading={initialLoading}
-              skeleton={mobileSkeleton}
-            />
-          )}
-          {framed && !mobile && (
-            <AppTableFrame
-              table={table}
-              rows={rows}
-              name={name}
-              loading={loading}
-              initialLoading={initialLoading}
-              desktopOnly={!!renderMobileRow && narrow === undefined}
-              onRowClick={onRowClick}
-            />
-          )}
-          {!framed &&
-            (error ? (
-              <ErrorState title={errorTitle} onRetry={onRetry} />
-            ) : (
-              <ContentNotice {...empty} />
-            ))}
+          {content}
         </div>
         {pager && <Pager {...pager} />}
       </div>

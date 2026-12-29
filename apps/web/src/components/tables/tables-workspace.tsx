@@ -106,6 +106,11 @@ export function TablesWorkspace({
   const hasSelection = Boolean(selection.tableId || selection.rowId);
   const showOverview = overview ?? Boolean(query || rows);
   const allTables = overviewLink(organizationId, query, rows);
+  const sidebarLink = (tableId: string, viewId?: string) => ({
+    ...tableLink(organizationId, tableId),
+    activeOptions: { exact: true, explicitUndefined: true },
+    search: { ...allTables.search, overview: false, tableId, ...(viewId && { viewId }) },
+  });
   const groupDialog = useRecordGroupDialog();
   const tables = useQuery(tablesQueryOptions(organizationId));
   const [archived, setArchived] = useState(false);
@@ -129,6 +134,33 @@ export function TablesWorkspace({
     create.reset();
     setRequestId(crypto.randomUUID());
   };
+  let content;
+  if (relationships) {
+    content = <RelationshipsPage desktop={desktop} allTables={allTables} />;
+  } else if (hasSelection) {
+    content = (
+      <SelectedTable
+        {...selection}
+        query={query}
+        rows={rows}
+        rowState={rowState}
+        tables={state.data ?? []}
+        onRetryRow={() => void row.refetch()}
+      />
+    );
+  } else {
+    content = (
+      <TableList
+        query={query}
+        rows={rows}
+        state={state}
+        archived={archived}
+        onArchivedChange={setArchived}
+        onRetry={() => void tables.refetch()}
+        onCreate={openCreate}
+      />
+    );
+  }
   return (
     <PageLayout
       id="tables"
@@ -196,84 +228,18 @@ export function TablesWorkspace({
                 id: table.entityId,
                 name: table.name,
                 icon: <Table2 aria-hidden="true" />,
-                link: {
-                  ...tableLink(organizationId, table.entityId),
-                  activeOptions: { exact: true, explicitUndefined: true },
-                  search: { ...allTables.search, overview: false, tableId: table.entityId },
-                },
+                link: sidebarLink(table.entityId),
                 children: table.views.map((view) => ({
                   id: view.id,
                   name: view.name,
                   icon: <List aria-hidden="true" />,
-                  link: {
-                    ...tableLink(organizationId, table.entityId),
-                    activeOptions: { exact: true, explicitUndefined: true },
-                    search: {
-                      ...allTables.search,
-                      overview: false,
-                      tableId: table.entityId,
-                      viewId: view.id,
-                    },
-                  },
+                  link: sidebarLink(table.entityId, view.id),
                 })),
               }))}
           />
         </PageSidebarContent>
       </PageSidebar>
-      <PageContent>
-        {relationships && desktop && (
-          <TableRelationships
-            key={organizationId}
-            organizationId={organizationId}
-            onClose={() => void navigate(allTables)}
-          />
-        )}
-        {relationships && !desktop && (
-          <PageBody
-            variant="pane"
-            header={
-              <PageHeader
-                title="Relationships"
-                actions={
-                  <Button variant="outline" size="sm" asChild>
-                    <Link {...allTables}>
-                      <ArrowLeft aria-hidden="true" />
-                      Back to tables
-                    </Link>
-                  </Button>
-                }
-              />
-            }
-          >
-            <ContentNotice
-              icon={Monitor}
-              title="View relationships on desktop"
-              description="Open Tables on a desktop-sized window to explore the relationship map."
-            />
-          </PageBody>
-        )}
-        {!relationships && !hasSelection && (
-          <TableList
-            query={query}
-            rows={rows}
-            state={state}
-            archived={archived}
-            onArchivedChange={setArchived}
-            onRetry={() => void tables.refetch()}
-            onCreate={openCreate}
-          />
-        )}
-        {!relationships && hasSelection && (
-          <SelectedTable
-            {...selection}
-            query={query}
-            rows={rows}
-            rowState={rowState}
-            tables={state.data ?? []}
-            onRetryRow={() => void row.refetch()}
-          />
-        )}
-      </PageContent>
+      <PageContent>{content}</PageContent>
       {requestId && (
         <NameDialog
           title="New table"
@@ -289,6 +255,49 @@ export function TablesWorkspace({
         />
       )}
     </PageLayout>
+  );
+}
+
+function RelationshipsPage({
+  desktop,
+  allTables,
+}: {
+  desktop: boolean;
+  allTables: ReturnType<typeof overviewLink>;
+}) {
+  const navigate = useNavigate();
+  const { organizationId } = useWorkspaceScope();
+  if (desktop)
+    return (
+      <TableRelationships
+        key={organizationId}
+        organizationId={organizationId}
+        onClose={() => void navigate(allTables)}
+      />
+    );
+  return (
+    <PageBody
+      variant="pane"
+      header={
+        <PageHeader
+          title="Relationships"
+          actions={
+            <Button variant="outline" size="sm" asChild>
+              <Link {...allTables}>
+                <ArrowLeft aria-hidden="true" />
+                Back to tables
+              </Link>
+            </Button>
+          }
+        />
+      }
+    >
+      <ContentNotice
+        icon={Monitor}
+        title="View relationships on desktop"
+        description="Open Tables on a desktop-sized window to explore the relationship map."
+      />
+    </PageBody>
   );
 }
 

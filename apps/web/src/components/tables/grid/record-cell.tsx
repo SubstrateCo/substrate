@@ -91,42 +91,27 @@ export function RecordTags({
 
 const searchable = (type: ReferenceableType) => contextSearchKinds.some((kind) => kind === type);
 
+export type RecordPickerProps = {
+  column: RecordColumn;
+  value: string[];
+  current: RecordReference[];
+  onChange: (value: string[]) => void;
+};
+
 /**
  * Chooses the records of a record cell. Search covers the column's types whose apps are on.
  * `current` holds the references the cell had, so chosen IDs keep their labels.
  */
-export function RecordPicker({
-  column,
-  ...props
-}: {
-  column: RecordColumn;
-  value: string[];
-  current: RecordReference[];
-  onChange: (value: string[]) => void;
-}) {
-  return column.targetTableId ? (
-    <ExactTablePicker
-      key={column.targetTableId}
-      column={column}
-      tableId={column.targetTableId}
-      {...props}
-    />
+export function RecordPicker(props: RecordPickerProps) {
+  const { targetTableId } = props.column;
+  return targetTableId ? (
+    <ExactTablePicker key={targetTableId} tableId={targetTableId} {...props} />
   ) : (
-    <WorkspaceRecordPicker column={column} {...props} />
+    <WorkspaceRecordPicker {...props} />
   );
 }
 
-function WorkspaceRecordPicker({
-  column,
-  value,
-  current,
-  onChange,
-}: {
-  column: RecordColumn;
-  value: string[];
-  current: RecordReference[];
-  onChange: (value: string[]) => void;
-}) {
+function WorkspaceRecordPicker({ column, value, current, onChange }: RecordPickerProps) {
   const { organizationId } = useWorkspaceScope();
   const { entityEnabled, ready } = useOrganizationApps();
   const kinds = useMemo(
@@ -219,18 +204,16 @@ function WorkspaceRecordPicker({
                 {search.pending || results.isPending ? "Searching…" : "No records found."}
               </CommandEmpty>
             )}
-            {(search.pending ? [] : (results.data ?? [])).map((item) => (
-              <CommandItem
-                key={item.id}
-                value={item.id}
-                onSelect={() => choose({ entityType: kind, entityId: item.id, title: item.title })}
-              >
-                <ReferenceIcon
-                  reference={{ entityType: kind, entityId: item.id, title: item.title }}
-                />
-                <span className="truncate">{item.title}</span>
-              </CommandItem>
-            ))}
+            {!search.pending &&
+              results.data?.map((item) => {
+                const reference = { entityType: kind, entityId: item.id, title: item.title };
+                return (
+                  <CommandItem key={item.id} value={item.id} onSelect={() => choose(reference)}>
+                    <ReferenceIcon reference={reference} />
+                    <span className="truncate">{item.title}</span>
+                  </CommandItem>
+                );
+              })}
           </CommandList>
         </Command>
       )}

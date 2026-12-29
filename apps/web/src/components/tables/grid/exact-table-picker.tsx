@@ -1,11 +1,10 @@
-import type { RecordReference, TableColumn } from "@substrate/contracts/tables/input";
-
 import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
 import { tableFilterFields, toTableFilters } from "../filters";
 import { referenceLabel } from "./cell-value";
+import type { RecordPickerProps } from "./record-cell";
 import { useCursorPages } from "@/components/data-table";
 import { Pager } from "@/components/data-table/pagination/table-pagination";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -24,13 +23,7 @@ export function ExactTablePicker({
   value,
   current,
   onChange,
-}: {
-  tableId: string;
-  column: Extract<TableColumn, { type: "record" }>;
-  value: string[];
-  current: RecordReference[];
-  onChange: (value: string[]) => void;
-}) {
+}: RecordPickerProps & { tableId: string }) {
   const { organizationId } = useWorkspaceScope();
   const table = useQuery(tableQueryOptions(organizationId, tableId));
   const pages = useCursorPages<string>();
@@ -51,6 +44,7 @@ export function ExactTablePicker({
     enabled: Boolean(table.data),
   });
   const pager = pages.pager("target table rows", rows.data?.nextCursor, rows.isFetching);
+  const error = table.error || rows.error;
   const selectedIds = rows.data?.rows.length && value.length ? new Set(value) : null;
   return (
     <div className="grid min-w-0 gap-3">
@@ -83,7 +77,7 @@ export function ExactTablePicker({
           pages.reset();
         }}
       />
-      {(table.error || rows.error) && (
+      {error && (
         <ErrorState
           variant="inline"
           title="Could not load rows"
@@ -93,12 +87,12 @@ export function ExactTablePicker({
           }}
         />
       )}
-      {!table.error && !rows.error && (table.isPending || rows.isPending) && (
+      {!error && (table.isPending || rows.isPending) && (
         <p role="status" className="text-sm text-muted-foreground">
           Loading rows…
         </p>
       )}
-      {!table.error && !rows.error && table.data && rows.data && (
+      {!error && table.data && rows.data && (
         <ul
           aria-label={`Rows in ${table.data.table.name}`}
           className="grid max-h-64 gap-1 overflow-y-auto"
