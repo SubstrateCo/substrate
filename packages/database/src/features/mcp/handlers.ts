@@ -23,6 +23,7 @@ import { mcpContextQueries } from "./context";
 import { chosenThread, type ServerTurn } from "./execution/turn";
 import { mcpFileLibraryTools } from "./file-library";
 import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
+import { mcpInboxZeroTools, requireInboxZeroOwnerRequest } from "./inbox-zero";
 import { mcpInterfaceTools, type PreparePreview } from "./interfaces";
 import { createChannels, updateChannels } from "./messaging/channels";
 import { editOwnMessages } from "./messaging/editing";
@@ -171,6 +172,11 @@ export function serverToolHandlers(
     update_interfaces: (value) => interfaces.update(value),
     list_responsible_records: ({ cursor, ...value }) =>
       responsibleRecords(ctx, { ...value, after: cursor }),
+    list_inbox_zero: (value) => mcpInboxZeroTools(ctx).list(value),
+    configure_inbox_zero: async (value) => {
+      await requireInboxZeroOwnerRequest(ctx, identity, run.kind === "turn" ? run.turn : undefined);
+      return mcpInboxZeroTools(ctx).configure(value);
+    },
     list_calendars: () => calendar.list(),
     list_custom_tables: (value) => tables.list(value),
     list_custom_rows: (value) => tables.query(value),

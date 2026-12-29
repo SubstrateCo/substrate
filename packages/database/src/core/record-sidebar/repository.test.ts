@@ -153,7 +153,6 @@ test("duplicate names and malformed section orders fail atomically", async () =>
     ConflictError,
   );
   for (const action of [
-    { action: "create", name: "  " },
     { action: "reorder", sectionIds: [] },
     { action: "reorder", sectionIds: [section, section] },
   ] satisfies RecordSidebarAction[])

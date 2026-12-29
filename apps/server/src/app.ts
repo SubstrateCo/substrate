@@ -86,9 +86,10 @@ export function createApp({
       }),
     ),
   );
-  app.use("/api/*", ingressLimit(rateLimiter, clientIpSource));
-  app.use("/mcp/*", ingressLimit(rateLimiter, clientIpSource));
-  app.use(`${signalPath}/*`, ingressLimit(rateLimiter, clientIpSource));
+  const ingress = ingressLimit(rateLimiter);
+  app.use("/api/*", ingress);
+  app.use("/mcp/*", ingress);
+  app.use(`${signalPath}/*`, ingress);
   // Upgrade handlers must run before response-mutating middleware. Hono owns routing;
   // Bun only receives its websocket callbacks in main.ts.
   if (realtime) {

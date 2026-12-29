@@ -9,14 +9,12 @@ import {
 } from "@substrate/database/schema";
 import { ensureHumanActor, type Database } from "@substrate/database/trusted";
 
+import { fixtureDate, referenceTime, workspaceVariation } from "./variation.ts";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 
 export function day(offset: number) {
-  const value = new Date();
-  value.setDate(value.getDate() + offset);
-  const pad = (part: number) => String(part).padStart(2, "0");
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+  return fixtureDate(offset).slice(0, 10);
 }
 
 // Entirely authored synthetic fixtures: never import customer data, real chats or local files.
@@ -29,6 +27,8 @@ const people = {
 export type PersonKey = keyof typeof people;
 
 export async function seedWorld(db: Database) {
+  const variation = workspaceVariation();
+  const now = referenceTime();
   const run = crypto.randomUUID().slice(0, 8);
   const organizationId = `eval-${run}`;
   await db
@@ -86,7 +86,7 @@ export async function seedWorld(db: Database) {
     description?: string;
   };
   const addTasks = async (projectKey: string, seeds: TaskSeed[]) => {
-    for (const seed of seeds) {
+    for (const seed of variation.order(`tasks:${projectKey}`, seeds)) {
       const { result: created } = await owner.tasks.create({
         projectEntityId: projects[projectKey]!,
         title: seed.title,
@@ -367,6 +367,8 @@ export async function seedWorld(db: Database) {
     "Office is closed Friday for the building inspection. Work from home.",
   );
   await say("g2", "dana", "general", "Reminder: expense reports are due at the end of the month.");
+  for (const [index, body] of variation.messages.entries())
+    await say(`office${index}`, index % 2 === 0 ? "tom" : "dana", "general", body);
   await say(
     "w1",
     "tom",
@@ -546,6 +548,8 @@ export async function seedWorld(db: Database) {
 
   return {
     db,
+    seed: variation.seed,
+    now,
     run,
     organizationId,
     users,

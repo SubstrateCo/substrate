@@ -128,7 +128,19 @@ await mock.module("@/components/layout/page-layout", () => ({
     </>
   ),
 }));
-await mock.module("./inbox-assigned", () => ({ AssignedWork: () => null }));
+const zeroPage = {
+  config: { revision: 0, defaultView: false, sources: [] },
+  total: 4,
+  counts: {},
+  items: [],
+  nextCursor: null,
+};
+await mock.module("@/queries/inbox-zero", () => ({
+  useInboxZero: () => ({ data: { pages: [zeroPage] }, error: null }),
+  useConfigureInboxZero: () => ({ mutateAsync: mock() }),
+}));
+await mock.module("./inbox-zero", () => ({ InboxZero: () => <p>Inbox Zero queue</p> }));
+await mock.module("./inbox-zero-settings", () => ({ InboxZeroSettings: () => null }));
 type UpdatesModule = typeof import("./inbox-updates");
 await mock.module("./inbox-updates", () => ({
   InboxUpdates: ({ items, onOpen, onRead }: ComponentProps<UpdatesModule["InboxUpdates"]>) => (
@@ -223,7 +235,7 @@ await mock.module("./inbox-focus", () => ({
 const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
 const { NotificationList } = await import("./notification-list");
 
-function setup() {
+function setup(props: ComponentProps<typeof NotificationList> = {}) {
   focusResponse = focus;
   mutate.mockClear();
   success.mockClear();
@@ -244,13 +256,41 @@ function setup() {
     <QueryClientProvider client={client}>
       <WorkspaceScopeContext value={scope}>
         <TooltipProvider>
-          <NotificationList />
+          <NotificationList {...props} />
         </TooltipProvider>
       </WorkspaceScopeContext>
     </QueryClientProvider>,
   );
   return { client, view };
 }
+
+test("Inbox Zero default opens the queue, but an explicit tab wins and tab changes are navigable", () => {
+  zeroPage.config.defaultView = true;
+  const onTabChange = mock();
+  const first = setup();
+  try {
+    expect(first.view.getByText("Inbox Zero queue")).toBeTruthy();
+    expect(
+      first.view.getByRole("tab", { name: "Inbox Zero 4" }).getAttribute("aria-selected"),
+    ).toBe("true");
+  } finally {
+    first.view.unmount();
+    first.client.clear();
+  }
+  const second = setup({ tab: "updates", onTabChange });
+  try {
+    expect(second.view.queryByText("Inbox Zero queue")).toBeNull();
+    fireEvent.mouseDown(second.view.getByRole("tab", { name: "Inbox Zero 4" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(onTabChange).toHaveBeenCalledWith("zero");
+  } finally {
+    second.view.unmount();
+    second.client.clear();
+    zeroPage.config.defaultView = false;
+  }
+});
 
 for (const section of ["Focus", "Updates"] as const)
   for (const realtime of [false, true])

@@ -45,9 +45,50 @@ test("table HTTP reads retain repository projections and reject invalid query in
   expect(await response.json()).toEqual({ success: true, data: page });
   expect(inputs).toHaveLength(1);
   const { organizationId: _, ...queryInput } = input;
-  expect(inputs[0]).toMatchObject(queryInput);
+  expect(inputs[0]).toMatchObject({ ...queryInput, sort: null });
   expect(inputs[0]).not.toHaveProperty("organizationId");
   expect((await request({ ...input, columnIds: ["invalid"] })).status).toBe(400);
+  expect(inputs).toHaveLength(1);
+});
+
+test("table creation supplies defaults and rejects duplicate column IDs before the repository write", async () => {
+  const deps = appFixture();
+  const base = scopeFixture();
+  const inputs: unknown[] = [];
+  const table = { entityId: tableId, name: "Tracker", columns: [] };
+  const repositories: typeof base.repositories = {
+    ...base.repositories,
+    tables: {
+      ...base.repositories.tables,
+      create: async (input) => {
+        inputs.push(input);
+        // SAFETY: The route passes through this fixture's table projection unchanged.
+        return table as never;
+      },
+    },
+    // SAFETY: This boundary test reaches only tables.create within the transaction.
+    transaction: async (run) => ({ result: await run(repositories as never), hints: [] }),
+  };
+  deps.scopes = createTestScopes({ repositories: { forSession: async () => repositories } });
+  const app = createClientApp(deps);
+  const input: TablesWrite = {
+    organizationId: "org",
+    requestId: crypto.randomUUID(),
+    action: "createTable",
+    name: "  Tracker  ",
+  };
+  const request = (body: TablesWrite) =>
+    app.request("/api/v1/tables/mutations", {
+      method: "POST",
+      headers: { Origin: "http://localhost:3000", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const response = await request(input);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ success: true, data: table });
+  expect(inputs).toEqual([{ requestId: input.requestId, name: "Tracker", columns: [] }]);
+  const column = { id: columnId, name: "Name", type: "text" as const };
+  expect((await request({ ...input, columns: [column, column] })).status).toBe(400);
   expect(inputs).toHaveLength(1);
 });
 

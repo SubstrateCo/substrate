@@ -1,3 +1,4 @@
+import { scanFixture } from "./scanner-fixture.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -9,6 +10,49 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const scanner = join(root, ".opencode/skills/codebase-architecture/scripts/scan.ts");
 const config = JSON.parse(readFileSync(join(root, "architecture.config.json"), "utf8"));
+
+void test("server config covers app handlers, conditional seed mounts and infrastructure", () => {
+  const server = "apps/server/src";
+  const result = scanFixture(
+    {
+      [`${server}/app.ts`]: `
+        import { createSeed } from "./e2e/seed-routes";
+        app.get("/health", handler).get("/ready", handler);
+        if (e2eSeed) app.route("/api/e2e", e2eSeed);
+      `,
+      [`${server}/e2e/seed-routes.ts`]: `
+        export function createSeed() { return app.post("/seed/actor", handler); }
+      `,
+      [`${server}/shared/redis-subscription.ts`]: "export function subscribe() {}",
+      [`${server}/infrastructure/lifecycle.ts`]: "export function runServer() {}",
+      [`${server}/infrastructure/readiness.ts`]: `
+        import { sql } from "drizzle-orm";
+        export function ping(db) { return db.execute(sql\`SELECT 1\`); }
+      `,
+      [`${server}/e2e/seed-service.ts`]: `
+        import * as schema from "@substrate/database/schema";
+        export function seed(db) { return db.insert(schema.user); }
+      `,
+    },
+    config,
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const scan: {
+    entrypoints: { method: string; path: string }[];
+    layers: Record<string, number>;
+  } = JSON.parse(result.stdout);
+  assert.deepEqual(
+    Object.fromEntries(
+      ["composition", "adapter", "e2e-seed", "route"].map((layer) => [layer, scan.layers[layer]]),
+    ),
+    { composition: 2, adapter: 2, "e2e-seed": 1, route: 1 },
+  );
+  assert.deepEqual(scan.entrypoints.map(({ method, path }) => `${method} ${path}`).sort(), [
+    "GET /health",
+    "GET /ready",
+    "POST /api/e2e/seed/actor",
+  ]);
+});
 
 void test("scanner follows nested and variable mounts at both API prefixes", () => {
   const fixture = mkdtempSync(join(tmpdir(), "architecture-scanner-"));

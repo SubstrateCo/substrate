@@ -1474,7 +1474,8 @@ test("the agent's MCP servers reach the adapter, and a change reopens and resume
     expect(f.native.state.context?.mcpServers).toEqual([
       { name: "Tools", transport: "http", url: "https://tools.example/mcp", headers: {} },
     ]);
-    await f.host.execute({ ...open, nativeSessionId: "native-1", mcpServers: [server] });
+    const { url, ...rest } = server;
+    await f.host.execute({ ...open, nativeSessionId: "native-1", mcpServers: [{ url, ...rest }] });
     expect(f.native.state.resumes).toEqual(["native-1"]);
     await f.host.execute({ ...open, nativeSessionId: "native-1" });
     expect(f.native.state.resumes).toEqual(["native-1", "native-1"]);

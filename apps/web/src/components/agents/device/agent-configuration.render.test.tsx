@@ -71,6 +71,7 @@ function fixture() {
     mcp: {
       list: mock(async (): Promise<McpConnectionView[]> => []),
       catalogLogos: mock(async () => ({})),
+      favicon: mock(async () => "data:image/x-icon;base64,aWNv"),
       save: mock(async (_input: Parameters<HarnessAPI["mcp"]["save"]>[0]) => ({
         id: "custom",
         signInRequired: false,
@@ -175,6 +176,12 @@ test("managed assignment uses desktop logos away from home without exposing mana
       });
     fireEvent.click(view.getByRole("button", { name: "Browse catalog" }));
     const catalog = view.getByRole("list", { name: "Supported connections" });
+    expect(within(catalog).queryByRole("button", { name: /^Linear/ })).toBeNull();
+    expect(within(catalog).getByRole("button", { name: /^Google Workspace/ })).toBeDefined();
+    fireEvent.change(view.getByRole("searchbox", { name: "Search providers" }), {
+      target: { value: "github" },
+    });
+    expect(within(catalog).queryByRole("button", { name: /^Google Workspace/ })).toBeNull();
     const github = within(catalog).getByRole("button", { name: /^GitHub/ });
     await waitFor(() => expect(github.querySelector("img")?.getAttribute("src")).toBe(logo));
     expect(f.bridge.mcp.list).not.toHaveBeenCalled();
@@ -182,6 +189,39 @@ test("managed assignment uses desktop logos away from home without exposing mana
     f.client.clear();
   }
 });
+
+test.each(["Personal", "Workspace"])(
+  "Google setup uses the %s audience and server callback",
+  (scope) => {
+    const f = fixture();
+    const oauthRedirectUri =
+      "https://api.example.test/api/v1/mcp-connections/oauth/browser-callback";
+    f.client.setQueryData(queryKeys.managedMcpConnections("user", "org"), {
+      connections: [],
+      canPublish: true,
+      oauthRedirectUri,
+    });
+    const view = render(f.page("manager"));
+    if (scope === "Workspace")
+      fireEvent.mouseDown(view.getByRole("tab", { name: scope }), { button: 0, ctrlKey: false });
+    fireEvent.click(view.getByRole("button", { name: "Browse catalog" }));
+    fireEvent.click(view.getByRole("button", { name: /^Google Workspace/ }));
+    expect(view.getByDisplayValue(oauthRedirectUri)).toBeDefined();
+    const personal = view.queryByRole("link", { name: "Set up Google Personal mode" });
+    const shared = view.queryByRole("link", { name: "Create an OAuth client" });
+    if (scope === "Personal") {
+      expect(personal?.getAttribute("href")).toBe(
+        "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=web&isAgent=true",
+      );
+      expect(shared).toBeNull();
+    } else {
+      expect(personal).toBeNull();
+      expect(shared?.getAttribute("href")).toBe(
+        "https://console.cloud.google.com/auth/clients/create",
+      );
+    }
+  },
+);
 
 test("agent configuration MCP view reads connections with zero skill reads or subscriptions", async () => {
   const f = fixture();
@@ -198,6 +238,42 @@ test("agent configuration MCP view reads connections with zero skill reads or su
     skillSubscriptions: f.bridge.onSkillsChange.mock.calls.length,
   }).toEqual({ configurationReads: 0, packageReads: 0, skillSubscriptions: 0 });
   expect(f.listeners.size).toBe(0);
+});
+
+test("MCP badges match custom endpoints and only request favicons for missing logos", async () => {
+  const f = fixture();
+  const logo = "data:image/png;base64,ZXhh";
+  f.bridge.mcp.catalogLogos.mockImplementation(async () => ({ exa: logo }));
+  const remote = (id: string, url: string, icon: string | null): McpConnectionView => ({
+    connection: {
+      id,
+      name: id,
+      url,
+      transport: "http",
+      headers: {},
+      secretHeaders: [],
+      auth: { type: "none" },
+    },
+    agentIds: [],
+    signIn: "not-required",
+    storedSecrets: [],
+    icon,
+    updatedAt: 7,
+  });
+  f.bridge.mcp.list.mockImplementation(async () => [
+    remote("search", "https://mcp.exa.ai/mcp?tools=search", null),
+    remote("other", "https://mcp.exa.ai.example/mcp", null),
+    remote("saved", "https://example.com/mcp", "data:image/png;base64,c2F2ZWQ="),
+  ]);
+  const view = render(f.page("mcps"));
+  await waitFor(() => {
+    const images = Array.from(view.container.querySelectorAll("img"), (image) => image.src);
+    expect(images).toContain(logo);
+    expect(images).toContain("data:image/x-icon;base64,aWNv");
+    expect(images).toContain("data:image/png;base64,c2F2ZWQ=");
+  });
+  expect(f.bridge.mcp.favicon).toHaveBeenCalledTimes(1);
+  expect(f.bridge.mcp.favicon).toHaveBeenCalledWith({ id: "other", revision: 7 });
 });
 
 test("agent assignment groups sources by attachment and exposes no management controls", async () => {
@@ -261,9 +337,9 @@ test("agent assignment groups sources by attachment and exposes no management co
   ).toBe(true);
   expect(available.getByRole("button", { name: "Sign in to Workspace tools" })).toBeDefined();
   expect(view.queryByRole("tab")).toBeNull();
-  expect(view.queryByRole("button", { name: "Add connection" })).toBeNull();
+  expect(view.queryByRole("button", { name: /Add custom|Browse catalog/ })).toBeNull();
   expect(view.queryByRole("button", { name: "Tools for Personal tools" })).toBeNull();
-  expect(view.queryByRole("button", { name: "Delete Personal tools" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Actions for Personal tools" })).toBeNull();
   fireEvent.click(attached.getByRole("button", { name: "Detach Local tools" }));
   await waitFor(() =>
     expect(f.bridge.mcp.setAgent).toHaveBeenCalledWith({
@@ -306,6 +382,11 @@ test("standalone management does not require an agent and never offers assignmen
   const view = render(f.page("manager"));
   expect(view.getByRole("tab", { name: "Personal" }).getAttribute("data-state")).toBe("active");
   expect(view.getByRole("button", { name: "Tools for Personal tools" })).toBeDefined();
+  const search = view.getByRole("searchbox", { name: "Search connections" });
+  fireEvent.change(search, { target: { value: "missing" } });
+  expect(view.queryByText("Personal tools")).toBeNull();
+  fireEvent.change(search, { target: { value: "personal.example" } });
+  expect(view.getByText("Personal tools")).toBeDefined();
   expect(view.queryByRole("button", { name: /Attach|Detach/ })).toBeNull();
   fireEvent.mouseDown(view.getByRole("tab", { name: "Workspace" }), { button: 0, ctrlKey: false });
   expect(view.getByText("Workspace tools")).toBeDefined();
@@ -316,7 +397,7 @@ test("standalone management does not require an agent and never offers assignmen
     ctrlKey: false,
   });
   await waitFor(() =>
-    expect(view.getByRole("button", { name: "Add connection" }).hasAttribute("disabled")).toBe(
+    expect(view.getByRole("button", { name: "Browse catalog" }).hasAttribute("disabled")).toBe(
       false,
     ),
   );
@@ -330,10 +411,8 @@ test("desktop management creates custom connections without assigning an agent",
     button: 0,
     ctrlKey: false,
   });
-  const add = view.getByRole("button", { name: "Add connection" });
-  await waitFor(() => expect(add.hasAttribute("disabled")).toBe(false));
+  const add = await view.findByRole("button", { name: "Add custom" });
   fireEvent.click(add);
-  fireEvent.click(view.getByRole("button", { name: /Custom server/ }));
   fireEvent.click(view.getByRole("radio", { name: "Local command" }));
   await act(async () => {
     fireEvent.change(view.getByRole("textbox", { name: "Name" }), {
@@ -371,9 +450,14 @@ test("desktop management preserves provider setup without assigning an agent", a
     button: 0,
     ctrlKey: false,
   });
-  const add = view.getByRole("button", { name: "Add connection" });
-  await waitFor(() => expect(add.hasAttribute("disabled")).toBe(false));
+  const add = await view.findByRole("button", { name: "Browse catalog" });
   fireEvent.click(add);
+  expect(view.queryByRole("button", { name: /^Google Workspace/ })).toBeNull();
+  expect(view.getByRole("button", { name: /^Linear/ })).toBeDefined();
+  fireEvent.change(view.getByRole("searchbox", { name: "Search providers" }), {
+    target: { value: "exa" },
+  });
+  expect(view.queryByRole("button", { name: /^Linear/ })).toBeNull();
   fireEvent.click(view.getByRole("button", { name: /Exa Search the web/ }));
   fireEvent.click(view.getByRole("button", { name: "Add" }));
   await waitFor(() => expect(f.bridge.mcp.save).toHaveBeenCalledTimes(1));

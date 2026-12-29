@@ -152,6 +152,7 @@ export function remoteMcpConnections(
       await client.mcpSignOut({ organizationId, id });
     },
     catalogLogos: () => client.mcpCatalogLogos({ organizationId }),
+    favicon: (id, revision) => client.mcpFavicon({ organizationId, id, revision }),
   };
   return { controller };
 }

@@ -490,6 +490,7 @@ test("organization hints retain role refresh because organization deletion has n
     { queryKey: queryKeys.userInvitations },
     { queryKey: queryKeys.organizationDetail("org") },
     { queryKey: queryKeys.organizationApps("org") },
+    { queryKey: queryKeys.inboxZero("org") },
     { queryKey: [...queryKeys.tables("org"), "rows"], lookupTarget: {} },
     { queryKey: [...queryKeys.tables("org"), "row"], lookupTarget: {} },
     { queryKey: queryKeys.invitations("org") },
@@ -525,6 +526,7 @@ test("messaging targets all thread variants of one conversation, not another", (
     "user",
   );
   expect(targets).toEqual([
+    { queryKey: queryKeys.inboxZero("org") },
     { queryKey: queryKeys.messageUnread("org") },
     { queryKey: queryKeys.threadFollowing("org") },
     { queryKey: queryKeys.conversations("org") },
@@ -548,6 +550,7 @@ test("messaging targets all thread variants of one conversation, not another", (
 test("a read-position hint refreshes only unread counts", () => {
   const unread = queryKeys.messageUnread("org");
   const untouched = [
+    queryKeys.inboxZero("org"),
     queryKeys.conversations("org"),
     queryKeys.messages("org", "conversation"),
     queryKeys.messageReactions("org", "conversation", "message"),

@@ -328,6 +328,7 @@ export function createMcpConnectionService(options: {
     const icon = pickIcon(result.icons);
     const uri = icon && (await iconDataUri(icon, options.fetchIcon, signal));
     signal.throwIfAborted();
+    if (icon && !uri) console.warn("MCP server icon download failed.", { id });
     await store.setIcon(organizationId, id, revision, uri ?? null);
   }
 
@@ -374,6 +375,22 @@ export function createMcpConnectionService(options: {
           }),
       );
       return Object.fromEntries(catalogLogos);
+    },
+    async favicon({ id, revision }: Input<"favicon">) {
+      const { organizationId, store, owner } = await scope();
+      const row = await store.get(organizationId, id);
+      if (!row || row.updatedAt !== revision || row.connection.transport === "stdio") return null;
+      owner.signal.throwIfAborted();
+      const { origin } = new URL(row.connection.url);
+      // Resend only serves its favicon on the main site.
+      const site = origin === "https://mcp.resend.com" ? "https://resend.com" : origin;
+      const uri = await iconDataUri(
+        { src: `${site}/favicon.ico` },
+        options.fetchIcon,
+        owner.signal,
+      );
+      if (!uri) console.warn("MCP favicon unavailable.", { id });
+      return uri ?? null;
     },
     async list(): Promise<McpConnectionView[]> {
       const { organizationId, store } = await scope();

@@ -4,6 +4,7 @@ import type { RealtimeDomain } from "@substrate/contracts/realtime";
 import { activeActorCondition } from "../../core/actors/access";
 import { actors } from "../../core/actors/schema";
 import { user } from "../../core/authentication/schema";
+import { connectionInboxCondition } from "../../core/connections/invitations";
 import { connectionInvitations } from "../../core/connections/schema";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
@@ -176,13 +177,15 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
     WHERE ${precomputedJoinedEntityReadable(wsAccess, projectEntityCols, projectEntityCols, "view", ["project"])}
   `;
   const connectionRequestKeys = sql`
-    SELECT w.organization_id, 'sharing:' || ci.id::text AS key
+    SELECT w.organization_id, 'sharing:' || ${connectionInvitations.id}::text AS key
     FROM workspaces w
-    JOIN ${connectionInvitations} ci ON ci.organization_id <> w.organization_id
-      AND ci.status = 'pending'
-      AND ci.expires_at > now()
-      AND (ci.target_organization_id = w.organization_id OR ci.email = (SELECT email FROM account_info))
-    JOIN ${organization} co ON co.id = ci.organization_id
+    JOIN ${connectionInvitations} ON ${connectionInvitations.organizationId} <> w.organization_id
+       AND ${connectionInboxCondition({
+         userId,
+         organizationId: sql`w.organization_id`,
+         email: sql`(SELECT email FROM account_info)`,
+       })}
+    JOIN ${organization} co ON co.id = ${connectionInvitations.organizationId}
     WHERE w.is_admin
   `;
   const sets = [

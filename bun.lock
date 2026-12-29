@@ -79,7 +79,7 @@
     },
     "apps/desktop": {
       "name": "@substrate/desktop",
-      "version": "0.1.105",
+      "version": "0.1.109",
       "dependencies": {
         "@better-auth/core": "1.7.30",
         "@better-auth/electron": "catalog:auth",
@@ -349,6 +349,7 @@
       },
       "devDependencies": {
         "@types/node": "catalog:tooling",
+        "drizzle-kit": "catalog:database",
       },
     },
     "tooling/architecture-lint": {

@@ -28,6 +28,7 @@ export function fieldAvailabilityTargets(
           { queryKey: [...queryKeys.responsible(organizationId), "tasks"] },
         );
       targets.push(
+        { queryKey: queryKeys.inboxZero(organizationId) },
         { queryKey: queryKeys.attentionFocus(scope.userId, organizationId) },
         { queryKey: queryKeys.taskConfiguration(organizationId, projectEntityId) },
         { queryKey: queryKeys.contactFollowUps(organizationId) },
@@ -40,6 +41,7 @@ export function fieldAvailabilityTargets(
       break;
     case "project":
       targets.push(
+        { queryKey: queryKeys.inboxZero(organizationId) },
         { queryKey: queryKeys.projects(organizationId) },
         { queryKey: queryKeys.projectDetails(organizationId) },
       );

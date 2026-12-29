@@ -147,37 +147,60 @@ export function GoogleWorkspaceConnectionEditor({
       </FieldSet>
       <FieldSet>
         <FieldLegend>2. Set up Google Cloud</FieldLegend>
-        <ul className="grid list-disc gap-2 pl-4 text-sm text-muted-foreground">
-          <li>
-            <TextLink href="https://console.cloud.google.com/projectcreate">
-              Create or select a project
-            </TextLink>
-            .{" "}
-            {chosen.length > 0 && (
-              <>
-                <TextLink href={enableUrl}>Enable services and APIs</TextLink>:{" "}
-                {chosen.map((service) => `${service.name} MCP API + ${service.api}`).join("; ")}.
-              </>
-            )}
-          </li>
-          <li>
-            Set up the{" "}
-            <TextLink href="https://console.cloud.google.com/auth/overview">
-              consent screen
-            </TextLink>
-            : Internal for your Google organization, or External with each sign-in account added as
-            a test user.
-          </li>
-          <li>
-            <TextLink href="https://console.cloud.google.com/auth/clients/create">
-              Create an OAuth client
-            </TextLink>
-            : <strong>Web application</strong>. Select{" "}
-            <strong>Use this client for an AI-powered agent</strong>. Add this{" "}
-            <strong>Authorized redirect URI</strong>:
-          </li>
-        </ul>
+        {tier === "personal" ? (
+          <ol className="grid list-decimal gap-2 pl-4 text-sm text-muted-foreground">
+            <li>
+              <TextLink href="https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=web&isAgent=true">
+                Set up Google Personal mode
+              </TextLink>{" "}
+              with the Google account you want to connect. Only that account can sign in.
+            </li>
+            <li>
+              Create or select a Personal mode project. Keep <strong>Web application</strong> and{" "}
+              <strong>Use this client for an AI-powered agent</strong> selected.
+            </li>
+            <li>
+              Add the URL below under <strong>Authorized redirect URIs</strong>. Finish setup and
+              copy the client ID and secret.
+            </li>
+          </ol>
+        ) : (
+          <ul className="grid list-disc gap-2 pl-4 text-sm text-muted-foreground">
+            <li>
+              <TextLink href="https://console.cloud.google.com/projectcreate">
+                Create or select a project
+              </TextLink>
+              .{" "}
+              {chosen.length > 0 && (
+                <>
+                  <TextLink href={enableUrl}>Enable services and APIs</TextLink>:{" "}
+                  {chosen.map((service) => `${service.name} MCP API + ${service.api}`).join("; ")}.
+                </>
+              )}
+            </li>
+            <li>
+              Set up the{" "}
+              <TextLink href="https://console.cloud.google.com/auth/overview">
+                consent screen
+              </TextLink>
+              : choose Internal for your Google organization or External for other accounts. For
+              External apps in Testing, add each sign-in account under Audience → Test users.
+            </li>
+            <li>
+              <TextLink href="https://console.cloud.google.com/auth/clients/create">
+                Create an OAuth client
+              </TextLink>
+              : <strong>Web application</strong>. Select{" "}
+              <strong>Use this client for an AI-powered agent</strong>. Add this{" "}
+              <strong>Authorized redirect URI</strong>:
+            </li>
+          </ul>
+        )}
         <ManagedOAuthCallback id={`${f.id}-callback`} />
+        <SettingsNote icon={<Info />}>
+          Google may show the redirect domain (such as substrateco.xyz) during sign-in. The
+          connection still uses your OAuth client.
+        </SettingsNote>
       </FieldSet>
       <FieldSet>
         <FieldLegend>3. Paste app credentials</FieldLegend>
@@ -188,7 +211,8 @@ export function GoogleWorkspaceConnectionEditor({
       </FieldSet>
       <SettingsNote icon={<Info />}>
         Secrets and sign-ins stay on your workspace server. Only selected services request read
-        access. External test apps may need sign-in again after seven days.{" "}
+        access.{" "}
+        {tier === "workspace" && "External test apps may need sign-in again after seven days. "}
         <TextLink href="https://developers.google.com/workspace/guides/configure-mcp-servers">
           Google setup guide
         </TextLink>
