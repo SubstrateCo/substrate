@@ -85,6 +85,24 @@ test("failed rediscovery keeps selected tools visible and exposes cached-result 
   client.clear();
 });
 
+test("switching setup to a missing connection drops the previous tool editor", async () => {
+  canManage = true;
+  const { Providers, client } = await appProviders({
+    scope: { organizationId: "org", userId: "user" },
+  });
+  const setup = (id: string) => (
+    <Providers>
+      <ManagedMcpSetupDialog tier="workspace" connectionId={id} onClose={() => {}} />
+    </Providers>
+  );
+  const view = render(setup(connection.id));
+  await waitFor(() => expect(view.getAllByRole("checkbox")).toHaveLength(2));
+  view.rerender(setup("missing"));
+  await waitFor(() => expect(view.queryAllByRole("checkbox")).toHaveLength(0));
+  expect(await view.findByText("Couldn't load this connection")).toBeDefined();
+  client.clear();
+});
+
 test("setup does not discover or expose tool editing without management access", async () => {
   const { Providers, client } = await appProviders({
     scope: { organizationId: "org", userId: "user" },

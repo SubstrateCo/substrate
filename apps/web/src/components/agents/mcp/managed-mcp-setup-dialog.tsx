@@ -31,7 +31,7 @@ import {
   useManagedMcpSetup,
 } from "@/queries/agents/managed-mcp";
 
-export function ManagedMcpSetupDialog(props: {
+type SetupProps = {
   tier: "workspace" | "personal";
   preset?: ManagedMcpPreset;
   connectionId?: string;
@@ -39,7 +39,21 @@ export function ManagedMcpSetupDialog(props: {
   advanced?: boolean;
   onClose: () => void;
   onComplete?: (connectionId: string) => void;
-}) {
+};
+
+export function ManagedMcpSetupDialog(props: SetupProps) {
+  const { userId, organizationId } = useWorkspaceScope();
+  const key = JSON.stringify([
+    userId,
+    organizationId,
+    props.tier,
+    props.connectionId,
+    props.preset?.setup.endpoint,
+  ]);
+  return <ManagedMcpSetup key={key} {...props} />;
+}
+
+function ManagedMcpSetup(props: SetupProps) {
   const { userId, organizationId } = useWorkspaceScope();
   const [connectionId, setConnectionId] = useState(props.connectionId);
   const [openedAt, setOpenedAt] = useState<number>();
