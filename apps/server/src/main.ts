@@ -299,7 +299,11 @@ const program = runServer(
           Bun.serve({
             port: environment.port,
             websocket: realtimeRoutes.websocket,
-            fetch: app.fetch,
+            fetch(request, server) {
+              if (new URL(request.url).pathname === "/api/v1/mcp-gateway/call")
+                server.timeout(request, 60);
+              return app.fetch(request, server);
+            },
           }),
         ),
         (listener) => Effect.promise(() => listener.stop(true)),

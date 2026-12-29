@@ -36,14 +36,14 @@ function fixture() {
     headers: { Authorization: "Bearer google-secret" },
     grantVersion: 1,
   });
-  const generic = spyOn(transport, "discoverTools").mockRejectedValue(
-    new Error("No generic discovery"),
-  );
+  const generic = spyOn(transport, "discoverTools").mockResolvedValue([
+    { name: "get_message", inputSchema: { type: "object", properties: {} }, readOnly: true },
+  ]);
   const discover = spyOn(google, "discoverGoogleWorkspaceTools").mockResolvedValue([
     { name: "gmail.get_message", inputSchema: { type: "object", properties: {} }, readOnly: true },
     { name: "sheets.get_values", inputSchema: { type: "object", properties: {} }, readOnly: true },
   ]);
-  const call = spyOn(google, "callGoogleWorkspaceTool").mockImplementation(async (input) => {
+  const call = spyOn(transport, "callTool").mockImplementation(async (input) => {
     await input.beforeDispatch?.();
     return { content: [{ type: "text", text: "read result" }] };
   });
@@ -92,13 +92,14 @@ test("Google gateway list, describe, call, and management probe share the review
   });
   expect(f.call).toHaveBeenCalledWith(
     expect.objectContaining({
-      connection: f.connection,
+      endpoint: "https://gmailmcp.googleapis.com/mcp/v1",
       headers: { Authorization: "Bearer google-secret" },
-      tool: "gmail.get_message",
+      tool: "get_message",
+      elicit: expect.any(Function),
     }),
   );
   expect(f.reserve).toHaveBeenCalledTimes(1);
-  expect(f.generic).not.toHaveBeenCalled();
+  expect(f.generic).toHaveBeenCalledTimes(1);
 });
 
 test("lost settlement acknowledgement preserves the completed Google read", async () => {

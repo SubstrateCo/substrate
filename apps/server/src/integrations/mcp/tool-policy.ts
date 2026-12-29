@@ -16,7 +16,16 @@ export type RemoteTool = {
   description?: string;
   inputSchema: JsonSchemaType;
   readOnly: boolean;
+  reviewedWrite?: boolean;
 };
+
+export function isManagedTool(tool: RemoteTool) {
+  return tool.readOnly || tool.reviewedWrite === true;
+}
+
+// Only server-reviewed product endpoints may opt in. Never copy flags from tools/list.
+export type WriteCatalog = ReadonlyMap<string, ReadonlySet<string>>;
+export const providerWrites: WriteCatalog = new Map<string, ReadonlySet<string>>();
 
 export type ToolArguments = NonNullable<CallToolRequest["params"]["arguments"]>;
 
@@ -119,6 +128,12 @@ export function assertSchemaUnchanged(
 }
 
 export function validateToolArguments(schema: JsonSchemaType, args: ToolArguments): void {
+  if (
+    ["requestState", "inputResponses", "inputRequests", "_meta"].some((key) =>
+      Object.hasOwn(args, key),
+    )
+  )
+    throw new ManagedMcpTransportError("reserved_arguments");
   if (schema.type !== "object") throw new ManagedMcpTransportError("schema");
   if (Buffer.byteLength(JSON.stringify(args)) > 65_536) {
     throw new ManagedMcpTransportError("arguments_size");
