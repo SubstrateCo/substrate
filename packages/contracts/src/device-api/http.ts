@@ -13,6 +13,7 @@ import {
   mcpSecretValuesSchema,
 } from "../harness-runtime/mcp/connections";
 import { harnessModelCatalogSchema, harnessSignInStateSchema } from "../harness-runtime/models";
+import { localQuotaSchema } from "../harness-runtime/runtime";
 import {
   deviceRun,
   deviceTranscriptEntry,
@@ -63,6 +64,10 @@ export const deviceHttpV1 = {
   harnessModels: {
     input: harnessScope.extend({ agentId: z.uuid().optional() }),
     output: harnessModelCatalogSchema,
+  },
+  harnessQuota: {
+    input: harnessScope,
+    output: localQuotaSchema.nullable(),
   },
   harnessInstall: {
     input: harnessScope.extend({ action: z.enum(harnessInstallActions) }),
@@ -131,6 +136,10 @@ export const deviceHttpV1 = {
   mcpOAuthCancel: { input: deviceApiScope.extend({ challengeId: z.uuid() }), output: empty },
   mcpSignOut: { input: deviceApiScope.extend({ id: z.string().min(1) }), output: empty },
   mcpCatalogLogos: { input: deviceApiScope, output: z.record(z.string(), z.string()) },
+  mcpFavicon: {
+    input: deviceApiScope.extend({ id: z.string().min(1), revision: z.number() }),
+    output: mcpConnectionViewSchema.shape.icon,
+  },
 };
 const eventBase = { version: z.literal(1), id: z.string(), organizationId: z.string() };
 export const deviceEvent = z.discriminatedUnion("type", [
