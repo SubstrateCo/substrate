@@ -1,5 +1,6 @@
 import {
   billingAccess,
+  billingLockDays,
   openSubscriptionStatuses,
   type BillingAccess,
 } from "@substrate/contracts/billing";
@@ -8,7 +9,7 @@ import type { DatabaseExecutor } from "../executor";
 import { billingFactColumns } from "./access";
 import { organizationOwnerRows } from "./repository";
 import { organizationBilling } from "./schema";
-import { and, eq, isNull, lte, notInArray, or } from "drizzle-orm";
+import { and, eq, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 
 const minute = 60_000;
 /**
@@ -76,11 +77,34 @@ export function deletionStep(row: DeletionRow, now: Date): DeletionStep | null {
   return { ...step, at: lease ? later(step.at, lease) : step.at, access };
 }
 
-/**
- * One read selects locked organizations and trials ending by `now + horizonMs`.
- * Steps are sorted by deadline, which can fall after the horizon.
- */
-export async function deletionSchedule(db: DatabaseExecutor, now: Date, horizonMs: number) {
+// Rank only non-complimentary, closed subscriptions and trials. Match deletionStep's
+// millisecond precision and elapsed hours even across daylight saving changes.
+function deletionDeadline(now: Date) {
+  const b = organizationBilling;
+  const time = sql`${now.toISOString()}::timestamptz`;
+  const trial = sql`date_trunc('milliseconds', ${b.trialEndsAt})`;
+  const lock = sql`date_trunc('milliseconds', greatest(${b.trialEndsAt}, ${b.subscriptionEndedAt}))`;
+  const delay = sql`${lockNoticeDelayMs} * interval '1 millisecond'`;
+  const lead = sql`${finalWarningLeadMs} * interval '1 millisecond'`;
+  const due = sql`${lock} + (case when ${b.everPaid} then ${billingLockDays.paid}::int
+    else ${billingLockDays.neverPaid}::int end) * interval '24 hours'`;
+  return sql`greatest(date_trunc('milliseconds', ${b.deletionLeaseUntil}), case
+    when ${trial} > ${time} then ${trial} + ${delay}
+    when date_trunc('milliseconds', ${b.notifiedLockAt}) is distinct from ${lock}
+      and ${time} < ${due} - ${lead} then ${lock} + ${delay}
+    when date_trunc('milliseconds', ${b.notifiedLockAt}) is distinct from ${lock}
+      or ${b.finalWarningSentAt} is null then ${due} - ${lead}
+    else greatest(${due}, date_trunc('milliseconds', ${b.finalWarningSentAt}) + ${lead})
+  end)`;
+}
+
+/** Select the earliest steps, including trials ending by `now + horizonMs`. */
+export async function deletionSchedule(
+  db: DatabaseExecutor,
+  now: Date,
+  horizonMs: number,
+  limit: number,
+) {
   const rows = await db
     .select(deletionColumns)
     .from(organizationBilling)
@@ -93,13 +117,13 @@ export async function deletionSchedule(db: DatabaseExecutor, now: Date, horizonM
         ),
         lte(organizationBilling.trialEndsAt, plus(now, horizonMs)),
       ),
-    );
-  return rows
-    .flatMap((row) => {
-      const step = deletionStep(row, now);
-      return step ? [{ organizationId: row.organizationId, step }] : [];
-    })
-    .toSorted((a, b) => a.step.at.getTime() - b.step.at.getTime());
+    )
+    .orderBy(deletionDeadline(now), organizationBilling.organizationId)
+    .limit(limit);
+  return rows.flatMap((row) => {
+    const step = deletionStep(row, now);
+    return step ? [{ organizationId: row.organizationId, step }] : [];
+  });
 }
 
 /**

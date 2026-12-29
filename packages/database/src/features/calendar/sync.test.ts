@@ -83,6 +83,27 @@ test("a claim leases one due calendar until the lease expires", async () => {
   expect(reclaimed?.leaseToken).not.toBe(claim!.leaseToken);
 });
 
+test("a second worker can claim another calendar before the first claim commits", async () => {
+  const first = await connectAlice();
+  const second = await connectCalendar(f.db, {
+    userId: "alice",
+    organizationId: f.orgA,
+    credentialAccountId: first.credentialAccountId,
+    calendar: { providerCalendarId: "second" },
+  });
+  const options = { now: new Date(Date.now() + 1000), leaseMs: 60_000 };
+  await f.db.transaction(async (tx) => {
+    const a = await claimCalendarSync(tx, options);
+    const b = await f.db.transaction(async (other) => {
+      await other.execute(sql`SET LOCAL lock_timeout = '1s'`);
+      return claimCalendarSync(other, options);
+    });
+    expect([a.result?.calendarEntityId, b.result?.calendarEntityId].sort()).toEqual(
+      [first.calendar.entityId, second.calendar.entityId].sort(),
+    );
+  });
+});
+
 test("a claim skips paused calendars, disabled apps, and owners who left", async () => {
   const { calendar } = await connectAlice();
   const now = new Date(Date.now() + 1000);
@@ -111,6 +132,48 @@ function setCalendarApp(enabled: boolean) {
       and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "calendar")),
     );
 }
+
+test.each(["unlink", "disable", "leave"])(
+  "%s during a fetch prevents both sync writes",
+  async (action) => {
+    const { calendar, credentialAccountId } = await connectAlice();
+    const claim = await leaseCalendar(f.db, calendar.entityId);
+    if (action === "unlink") await f.db.delete(account).where(eq(account.id, credentialAccountId));
+    else if (action === "disable") await setCalendarApp(false);
+    else await f.db.delete(member).where(eq(member.id, "alice-a"));
+    const before = await calendarRow(calendar.entityId);
+    const saved = await commitCalendarSync(f.db, {
+      claim,
+      result: {
+        fullSync: true,
+        events: [providerEvent({ providerEventId: "late" })],
+        cancelledEventIds: [],
+        nextCursor: "late",
+      },
+    });
+    const failed = await failCalendarSync(f.db, { claim, outcome: "retry", errorCode: "late" });
+    for (const write of [saved, failed]) {
+      expect(write.result.committed).toBe(false);
+      expect(write.hints).toEqual([]);
+      expect(write.outbox).toBeUndefined();
+    }
+    expect(await eventRows(calendar.entityId)).toEqual([]);
+    expect(await calendarRow(calendar.entityId)).toEqual(before);
+  },
+);
+
+test("a reset without a cursor backs off instead of repeating the full sync", async () => {
+  const { calendar } = await connectAlice();
+  const claim = await leaseCalendar(f.db, calendar.entityId);
+  const now = new Date();
+  await failCalendarSync(f.db, { claim, now, outcome: "reset", errorCode: "gone" });
+  expect(await calendarRow(calendar.entityId)).toMatchObject({
+    syncStatus: "error",
+    syncErrorCode: "gone",
+    syncLeaseToken: null,
+    nextSyncAt: new Date(+now + 15 * 60_000),
+  });
+});
 
 test("replacing a calendar credential revokes the old sync and starts a full sync", async () => {
   const { calendar } = await connectAlice();

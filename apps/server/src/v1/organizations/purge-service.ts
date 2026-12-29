@@ -34,7 +34,7 @@ export function createOrganizationPurgeService(deps: {
    * subscription. It runs before any row goes, so it can still read them, and a failure stops the
    * purge for a retry. It must be safe to run again.
    */
-  releaseExternalAccounts: (organizationId: string) => Promise<void>;
+  releaseExternalAccounts: (organizationId: string, mode: "scheduled" | "explicit") => Promise<void>;
 }) {
   /** A successful HTTP response may still leave active tracks. */
   async function release(media: MeetingRelease) {
@@ -75,25 +75,34 @@ export function createOrganizationPurgeService(deps: {
      * Throws while the organization's rows remain, so the caller can retry. Once they are gone it
      * resolves; `objectsRemoved` is false when objects stay for the storage cleanup.
      */
-    async purge(organizationId: string) {
+    async purge(organizationId: string, checkScheduledDeletion?: () => Promise<void>) {
       const analyticsRole = deps.meetingAnalyticsRole ?? null;
+      await checkScheduledDeletion?.();
       const meetings = await endOrganizationMeetings(deps.db, organizationId, analyticsRole);
       const ended = meetings ? await deps.publish(meetings) : undefined;
       if (ended) {
         await release(ended);
-        await deps.releaseExternalAccounts(organizationId);
+        await checkScheduledDeletion?.();
+        await deps.releaseExternalAccounts(
+          organizationId,
+          checkScheduledDeletion ? "scheduled" : "explicit",
+        );
       }
       const purged = await purgeOrganization(deps.db, organizationId, {
         analyticsRole,
-        releaseMedia: (media) =>
-          release({
+        releaseMedia: async (media) => {
+          await release({
             providerSessionIds: media.providerSessionIds.filter(
               (id) => !ended?.providerSessionIds.includes(id),
             ),
             turnUsernames: media.turnUsernames.filter(
               (username) => !ended?.turnUsernames.includes(username),
             ),
-          }),
+          });
+          // Last check before the independently committed delete batches. It cannot
+          // fence payments or lease changes once those batches start.
+          await checkScheduledDeletion?.();
+        },
       });
       for (const committed of purged.committed) await deps.publish(committed);
       try {

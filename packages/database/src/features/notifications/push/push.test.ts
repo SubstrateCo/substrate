@@ -1,11 +1,13 @@
 import { session } from "../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError } from "../../../errors";
+import { measureDatabaseWork } from "../../../measurement";
 import { createRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { notificationWorkspacePreferences } from "../preferences/preferences.schema";
 import { notifications } from "../schema";
+import { createFeedService } from "../service";
 import { createPushDeliveryRepository, PushPersistenceError } from "./delivery-repository";
 import { claimPushes, finishPush, loadPushDelivery, pushAttemptLimit } from "./push";
 import { pushSubscriptions } from "./push.schema";
@@ -38,6 +40,53 @@ async function messageBob() {
   return { dm, sent };
 }
 
+test("one claim per queue retires only due stale work and still finds the next alert", async () => {
+  const { dm } = await messageBob();
+  const alice = f.messaging("alice");
+  await alice.sendMessage(dm.id, "Second");
+  await f.db
+    .update(notifications)
+    .set({ readAt: sql`now()`, pushDueAt: sql`now() - interval '1 minute'` });
+  const last = await alice.sendMessage(dm.id, "Third");
+  const [live] = await f.db
+    .select()
+    .from(notifications)
+    .where(eq(notifications.messageId, last.id));
+  const measured = await measureDatabaseWork(() => claimPushes(f.db, 1));
+  expect(measured.result).toMatchObject([{ id: live!.id, attempt: 1 }]);
+  expect(measured.statements).toBe(1);
+  const pending = await f.db.select().from(notifications);
+  expect(pending.filter((row) => row.readAt && row.pushDueAt)).toHaveLength(1);
+  const empty = await measureDatabaseWork(() => claimPushes(f.db, 1));
+  expect(empty.result).toEqual([]);
+  expect(empty.statements).toBe(2);
+  expect((await f.db.select().from(notifications)).filter((row) => row.pushDueAt)).toMatchObject([
+    { id: live!.id, pushAttempts: 1 },
+  ]);
+});
+
+test("reading a message cancels an in-flight push even if a retry arrives later", async () => {
+  const { dm, sent } = await messageBob();
+  const [claimed] = await claimPushes(f.db);
+  await f.messaging("bob").markRead(dm.id, sent.id);
+  const repository = createPushDeliveryRepository(f.db, webURL);
+  expect(await Effect.runPromise(repository.finish(claimed!, true))).toBeUndefined();
+  const [row] = await f.db.select().from(notifications).where(eq(notifications.id, claimed!.id));
+  expect(row!.readAt).not.toBeNull();
+  expect(row!.pushDueAt).toBeNull();
+});
+
+test("marking a group unread again cannot redeliver canceled alerts", async () => {
+  await messageBob();
+  const feed = createFeedService(f.db, { userId: "bob", organizationId: f.orgA });
+  const [group] = (await feed.groups({ limit: 1, filter: "unread" })).items;
+  const target = { groupKey: group!.groupKey, through: group!.newestCursor };
+  await feed.markGroupRead(target);
+  await feed.markGroupRead({ ...target, read: false });
+  expect(await feed.hasUnread()).toBe(true);
+  expect(await claimPushes(f.db)).toEqual([]);
+});
+
 test("a new unread notification is claimed for one push attempt at a time", async () => {
   const { sent } = await messageBob();
   const [claimed, ...rest] = await claimPushes(f.db);
@@ -45,6 +94,21 @@ test("a new unread notification is claimed for one push attempt at a time", asyn
   expect(claimed).toMatchObject({ attempt: 1, organizationId: f.orgA, userId: "bob" });
   const [row] = await f.db.select().from(notifications).where(eq(notifications.messageId, sent.id));
   expect(row!.id).toBe(claimed!.id);
+  expect(await claimPushes(f.db)).toEqual([]);
+});
+
+test("a competing worker skips an uncommitted claim and takes the next push", async () => {
+  const { dm } = await messageBob();
+  await f.messaging("alice").sendMessage(dm.id, "Another push");
+  await f.db.transaction(async (tx) => {
+    const [first] = await claimPushes(tx, 1);
+    const other = await f.db.transaction(async (worker) => {
+      await worker.execute(sql`SET LOCAL lock_timeout = '1s'`);
+      return claimPushes(worker, 1);
+    });
+    expect(other).toMatchObject([{ attempt: 1 }]);
+    expect(other[0]!.id).not.toBe(first!.id);
+  });
   expect(await claimPushes(f.db)).toEqual([]);
 });
 

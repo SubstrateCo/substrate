@@ -53,7 +53,7 @@ test("two writers starting the same inbox item deliver both events exactly once"
   expect(await x.reload(x.subscription.id)).toMatchObject({ eventsMatched: 2, itemSequence: 1 });
 });
 
-test("a stale writer reports a second conflict instead of silently losing events", async () => {
+test("one retry catches up with a writer that filled two items", async () => {
   const x = await watchTask();
   const tracked = recordQueries();
   for (const itemSequence of [0, 1]) {
@@ -62,11 +62,14 @@ test("a stale writer reports a second conflict instead of silently losing events
     ]);
   }
   expect(tracked.queries).toHaveLength(2);
-  expect(
-    f.db.transaction((tx) =>
-      deliverSubscriptionEventsToInbox(tx, [
-        { subscription: x.subscription, activityIds: ids(1), messageIds: [] },
-      ]),
-    ),
-  ).rejects.toThrow("subscription inbox");
+  const event = ids(1);
+  await deliverSubscriptionEventsToInbox(tracked.db, [
+    { subscription: x.subscription, activityIds: event, messageIds: [] },
+  ]);
+  expect(tracked.queries).toHaveLength(4);
+  expect((await x.items())[2]!.sourceRef.activityIds).toEqual(event);
+  expect(await x.reload(x.subscription.id)).toMatchObject({
+    eventsMatched: cap * 2 + 1,
+    itemSequence: 3,
+  });
 });
