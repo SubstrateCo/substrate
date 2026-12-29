@@ -76,7 +76,7 @@ test("competing sweeps count and hint a lost assignment only once", async () => 
   const x = await claimedTurn();
   const gone = new Date(Date.now() + leaseMs + leaseGraceMs + 60_000);
   const sweeps = await Promise.all([sweepAgentLeases(f.db, gone), sweepAgentLeases(f.db, gone)]);
-  expect(sweeps.map((sweep) => sweep.result).sort()).toEqual([0, 1]);
+  expect(sweeps.map((sweep) => sweep.result).sort((a, b) => a - b)).toEqual([0, 1]);
   expect(sweeps.find((sweep) => !sweep.result)?.hints).toEqual([]);
   expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
 });
