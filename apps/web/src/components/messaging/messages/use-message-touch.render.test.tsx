@@ -48,7 +48,7 @@ test.each(["pointercancel", "lostpointercapture"])("%s cancels a hold", (event) 
   const { row, actions } = setup();
   pointer(row, "pointerdown", 80);
   pointer(row, event, 80);
-  fireEvent.contextMenu(row);
+  expect(fireEvent.contextMenu(row)).toBe(true);
   expect(actions).not.toHaveBeenCalled();
 });
 
@@ -60,6 +60,7 @@ test.each([
   pointer(row, "pointerdown", 80);
   pointer(row, "pointermove", x, y);
   await act(() => new Promise((resolve) => setTimeout(resolve, 480)));
+  expect(fireEvent.contextMenu(row)).toBe(true);
   expect(actions).not.toHaveBeenCalled();
 });
 
@@ -67,9 +68,9 @@ test("scrolling and stopping momentum suppress long presses", () => {
   const { row, actions } = setup();
   pointer(row, "pointerdown", 80);
   fireEvent.scroll(document);
-  fireEvent.contextMenu(row);
+  expect(fireEvent.contextMenu(row)).toBe(true);
   pointer(row, "pointerdown", 80);
-  fireEvent.contextMenu(row);
+  expect(fireEvent.contextMenu(row)).toBe(true);
   expect(actions).not.toHaveBeenCalled();
 });
 
@@ -77,7 +78,7 @@ test("links, browser edges, mouse input, and multiple fingers do not open action
   const { row, getByRole, actions } = setup();
   const hold = (target: Element, x = 80, extra = {}) => {
     pointer(target, "pointerdown", x, 100, extra);
-    fireEvent.contextMenu(target);
+    expect(fireEvent.contextMenu(target)).toBe(true);
   };
   hold(getByRole("link"));
   hold(row, 5);
@@ -106,7 +107,7 @@ test("a hold opens actions once", async () => {
   await act(() => new Promise((resolve) => setTimeout(resolve, 480)));
   expect(actions).toHaveBeenCalledTimes(1);
   pointer(row, "pointermove", 170);
-  fireEvent.contextMenu(row);
+  expect(fireEvent.contextMenu(row)).toBe(false);
   pointer(row, "pointerup", 170);
   expect(actions).toHaveBeenCalledTimes(1);
 });
