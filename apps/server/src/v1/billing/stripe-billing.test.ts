@@ -15,6 +15,7 @@ import { stripeBillingFixture } from "./test-support";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
+import { rejects } from "node:assert/strict";
 
 const f = setupDatabase();
 const minute = 60_000;
@@ -292,8 +293,9 @@ test("scheduled deletion leaves a newly active Stripe subscription intact before
   const { fixture, customerId } = await setUp();
   const { stripe, work } = fixture;
   const paid = stripe.addSubscription({ customerId, seats: 2, status: "active", trialEnd: null });
-  await expect(work.releaseBillingForPurge(f.orgA, "scheduled")).rejects.toThrow(
-    "Stripe subscription is still live",
+  await rejects(
+    work.releaseBillingForPurge(f.orgA, "scheduled"),
+    /Stripe subscription is still live/,
   );
   expect(stripe.callsOf("cancel")).toEqual([]);
   expect(stripe.subscriptions.get(paid.id)?.status).toBe("active");

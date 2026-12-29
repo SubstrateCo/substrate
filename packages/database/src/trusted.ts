@@ -59,6 +59,9 @@ export const storeStripeCustomer = committedWrite(stripeBilling.storeStripeCusto
 export const storeStripeSubscription = committedWrite(stripeBilling.storeStripeSubscription);
 export {
   claimDeletion,
+  checkScheduledPurge,
+  PurgeStopped,
+  type ScheduledPurge,
   deletionSchedule,
   deletionStep,
   finalWarningLeadMs,
