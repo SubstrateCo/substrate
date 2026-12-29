@@ -79,28 +79,28 @@ export function meetingReceiverDemand(
     cameraQualities?: Record<string, CameraQuality>;
   },
 ): ReceiverDemand[] {
-  const activeScreens = (options?.activeScreenParticipantIds ?? []).filter(
-    (id) => id !== localId && participantIds.includes(id),
-  );
-  const visibleScreens = options?.visibleScreenParticipantIds;
-  return participantIds
-    .filter((id) => id !== localId)
-    .flatMap((participantId) => {
-      const demand: ReceiverDemand[] = [{ participantId, source: "microphone" }];
-      if (visible && visibleCameraIds.includes(participantId)) {
-        const quality = options?.cameraQualities?.[participantId];
-        demand.push(
-          quality
-            ? { participantId, source: "camera", quality }
-            : { participantId, source: "camera" },
-        );
-      }
-      const wantScreen = visibleScreens
-        ? visibleScreens.includes(participantId)
-        : !activeScreens.length || activeScreens.includes(participantId);
-      if (visible && wantScreen) demand.push({ participantId, source: "screen" });
-      return demand;
-    });
+  const cameras = visible ? new Set(visibleCameraIds) : undefined;
+  let screens: Set<string> | undefined;
+  if (visible && options?.visibleScreenParticipantIds) {
+    screens = new Set(options.visibleScreenParticipantIds);
+  } else if (visible && options?.activeScreenParticipantIds?.length) {
+    const active = new Set(options.activeScreenParticipantIds);
+    if (participantIds.some((id) => id !== localId && active.has(id))) screens = active;
+  }
+  const demand: ReceiverDemand[] = [];
+  for (const participantId of participantIds) {
+    if (participantId === localId) continue;
+    demand.push({ participantId, source: "microphone" });
+    if (!visible) continue;
+    if (cameras?.has(participantId)) {
+      const quality = options?.cameraQualities?.[participantId];
+      demand.push(
+        quality ? { participantId, source: "camera", quality } : { participantId, source: "camera" },
+      );
+    }
+    if (!screens || screens.has(participantId)) demand.push({ participantId, source: "screen" });
+  }
+  return demand;
 }
 
 export function cameraQuality(

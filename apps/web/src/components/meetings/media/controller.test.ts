@@ -183,6 +183,7 @@ function fixture(joined = true) {
         addEventListener: peerEvents.addEventListener.bind(peerEvents),
         removeEventListener: peerEvents.removeEventListener.bind(peerEvents),
         getSenders: (): RTCRtpSender[] => [],
+        getReceivers: () => pulls.map((pull) => pull.transceiver.receiver),
         getTransceivers: () =>
           [...pushes, ...pulls].flatMap(({ transceiver }) =>
             transceiver.currentDirection === "stopped" ? [] : [transceiver],
@@ -532,6 +533,63 @@ test("a capture mute before metadata retains the pending publication and unmute 
   expect(f.instances[0]!.pushes).toHaveLength(1);
   expect(f.instances[0]!.pushes[0]!.tracks.at(-1)).toBe(f.captures[0]!.asTrack());
   expect(f.captures).toHaveLength(1);
+});
+
+test.each([8, 32])("reconciles %i ordered pulls with linear subscription reads", async (size) => {
+  const f = fixture();
+  let reads = 0;
+  const publications = Array.from({ length: size }, (_, i) => ({
+    ...remoteCamera,
+    get id() {
+      reads++;
+      return `pub-${i}`;
+    },
+    participantId: `guest-${i}`,
+    media: { ...remoteCamera.media!, trackName: `camera-${i}` },
+  }));
+  const demand: ReceiverDemand[] = publications.map(({ participantId }) => ({
+    get participantId() {
+      reads++;
+      return participantId;
+    },
+    source: "camera",
+  }));
+  await f.controller.setSubscriptions(demand, publications);
+  await f.controller.setSubscriptions(demand, publications);
+  expect(f.instances[0]!.pulls.map((pull) => pull.metadata)).toEqual(
+    publications.map((p) => p.media),
+  );
+  expect(reads).toBeLessThanOrEqual(size * 12);
+});
+
+test("speaking samples match live microphones without rescanning receiver tracks", async () => {
+  const f = fixture();
+  const microphones = Array.from({ length: 16 }, (_, i) => ({
+    ...remoteCamera,
+    id: `mic-${i}`,
+    participantId: `guest-${i}`,
+    source: "microphone" as const,
+    media: { ...remoteCamera.media!, trackName: `audio-${i}` },
+  }));
+  await f.controller.setSubscriptions(microphones, microphones);
+  let reads = 0;
+  const tracks = f.instances[0]!.pulls.map((pull) => {
+    const track = new Track("audio").asTrack();
+    pull.output.next(track);
+    Object.defineProperties(pull.transceiver.receiver, {
+      track: {
+        get() {
+          reads++;
+          return track;
+        },
+      },
+      getStats: { value: async () => new Map<string, never>() },
+    });
+    return track.id;
+  });
+  const samples = await f.controller.sampleSpeakingSources();
+  expect(samples.map((s) => s.trackId)).toEqual(tracks);
+  expect(reads).toBeLessThanOrEqual(tracks.length * 2);
 });
 
 test("quality changes retain the existing playing subscription", async () => {

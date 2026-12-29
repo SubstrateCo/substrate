@@ -158,6 +158,7 @@ export class MeetingMediaController {
     screen: false,
   };
   private receiverDemand: ReceiverDemand[] = [];
+  private readonly demandByKey = new Map<string, ReceiverDemand>();
   private publications: RemotePublication[] = [];
   private demandVersion = 0;
   private demandDirty = true;
@@ -438,11 +439,17 @@ export class MeetingMediaController {
     const sig = (items: ReceiverDemand[]) => items.map(pubKey).sort().join("|");
     if (sig(demand) !== sig(this.receiverDemand)) this.markDemandDirty();
     this.receiverDemand = [...demand];
+    this.demandByKey.clear();
+    for (const item of demand) {
+      const key = pubKey(item);
+      if (!this.demandByKey.has(key)) this.demandByKey.set(key, item);
+    }
     this.publications = [...publications];
     const byId = new Map(publications.map((p) => [p.id, p]));
-    for (const [key, stall] of this.stalls)
-      if (!publications.some((p) => pubKey(p) === key && samePub(stall, p)))
-        this.stalls.delete(key);
+    for (const [key, stall] of this.stalls) {
+      const pub = byId.get(stall.id);
+      if (!pub || pubKey(pub) !== key || !samePub(stall, pub)) this.stalls.delete(key);
+    }
     this.state.remote = this.state.remote.map((entry) => {
       const pub = byId.get(entry.publication.id);
       if (!pub) return entry;
@@ -450,9 +457,10 @@ export class MeetingMediaController {
       return { ...entry, publication: pub };
     });
     for (const [key, slot] of this.receiving) {
-      if (!this.wants(key, slot.publication.id)) this.removeReception(key, slot);
+      const pub = byId.get(slot.publication.id);
+      if (!pub || !this.demandByKey.has(key)) this.removeReception(key, slot);
       else {
-        slot.publication = byId.get(slot.publication.id) ?? slot.publication;
+        slot.publication = pub;
         const quality = this.wantedQuality(key);
         if (slot.quality.value !== quality) slot.quality.next(quality);
       }
@@ -593,7 +601,7 @@ export class MeetingMediaController {
   private receiverTransceiver = (pc?: RTCPeerConnection, track?: MediaStreamTrack) =>
     track ? pc?.getTransceivers().find((i) => i.receiver.track === track) : undefined;
   private wantedQuality = (key: string) =>
-    this.receiverDemand.find((i) => pubKey(i) === key)?.quality === "low" ? "l" : "h";
+    this.demandByKey.get(key)?.quality === "low" ? "l" : "h";
   private disposeReception(slot: Reception, closeTransceiver: boolean) {
     this.connection?.timers.cancel(slot);
     if (slot.track) {
@@ -649,11 +657,8 @@ export class MeetingMediaController {
     const ready = this.usableCapture(source) || this.connection?.timers.has(source);
     return Boolean(this.state.local[source].intended && ready && this.demand[source]);
   }
-  private wants(key: string, publicationId?: string) {
-    const hasPub = publicationId
-      ? this.publications.some((i) => i.id === publicationId)
-      : this.publications.some((i) => pubKey(i) === key);
-    return hasPub && this.receiverDemand.some((i) => pubKey(i) === key);
+  private wants(key: string) {
+    return this.demandByKey.has(key) && this.publications.some((i) => pubKey(i) === key);
   }
   private setRemote(
     key: string,
@@ -1030,7 +1035,7 @@ export class MeetingMediaController {
     }
     for (const pub of this.publications) {
       const key = pubKey(pub);
-      if (!this.wants(key, pub.id) || this.receiving.has(key) || !pub.media) continue;
+      if (!this.demandByKey.has(key) || this.receiving.has(key) || !pub.media) continue;
       if (this.stallStage(pub) === "bad" || blockedRecovery || !demandCommitted) continue;
       if (this.reviveReception(key, pub)) continue;
       if (held || (pushed && this.connection?.pc?.connectionState !== "connected")) continue;
@@ -1161,15 +1166,21 @@ export class MeetingMediaController {
       const sender = localMic.transceiver?.sender ?? pc.getSenders().find((i) => i.track === track);
       if (sender) reads.push(read("send", track.id, () => sender.getStats()));
     }
-    let receivers: RTCRtpReceiver[] | undefined;
+    let receivers: Map<MediaStreamTrack, RTCRtpReceiver> | undefined;
     for (const slot of this.receiving.values()) {
       const track = slot.track;
       const activeMic =
         slot.publication.source === "microphone" && slot.publication.enabled !== false;
       const liveTrack = Boolean(track && track.readyState !== "ended" && track.enabled);
       if (!activeMic || !liveTrack || !track) continue;
-      receivers ??= pc.getReceivers();
-      const receiver = receivers.find((i) => i.track === track);
+      if (!receivers) {
+        receivers = new Map<MediaStreamTrack, RTCRtpReceiver>();
+        for (const receiver of pc.getReceivers()) {
+          const key = receiver.track;
+          if (!receivers.has(key)) receivers.set(key, receiver);
+        }
+      }
+      const receiver = receivers.get(track);
       if (receiver)
         reads.push(
           read("receive", track.id, () => receiver.getStats(), slot.publication.participantId),

@@ -124,6 +124,18 @@ test("a failed heartbeat rejects its caller without blocking the next demand upd
 });
 
 describe("meeting receiver demand", () => {
+  test("explicit screen visibility skips the active sharer fallback", () => {
+    let reads = 0;
+    const demand = meetingReceiverDemand(["self", "guest"], "self", [], true, {
+      visibleScreenParticipantIds: [],
+      get activeScreenParticipantIds() {
+        reads++;
+        return ["guest"];
+      },
+    });
+    expect(demand).toEqual([{ participantId: "guest", source: "microphone" }]);
+    expect(reads).toBe(0);
+  });
   test("carries tile quality only on camera demands", () => {
     expect(
       meetingReceiverDemand(["other"], "self", ["other"], true, {
