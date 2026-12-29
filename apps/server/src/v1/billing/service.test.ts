@@ -317,6 +317,20 @@ test("an organization without a Stripe customer gets one before Checkout", async
   expect(stripe.callsOf("checkout").at(-1)?.input).toMatchObject({ customerId });
 });
 
+test("complimentary access granted during Stripe sync prevents a payment session", async () => {
+  const { service, stripe, work } = await trialing();
+  await work.ensureCustomer(f.orgA, null);
+  const hold = stripe.holdNextRead();
+  const session = service.openSession(await scope("alice"));
+  await hold.reached;
+  await markComplimentary(f.db, f.orgA, { until: null, note: null });
+  hold.release();
+
+  expect(await session).toMatchObject({ success: false, error: { code: "CONFLICT" } });
+  expect(stripe.callsOf("checkout")).toHaveLength(0);
+  expect(stripe.callsOf("portal")).toHaveLength(0);
+});
+
 test("a complimentary organization, or a server without Stripe, has nothing to pay", async () => {
   await ensureOrganizationBilling(f.db, f.orgA);
   await markComplimentary(f.db, f.orgA, { until: null, note: null });
