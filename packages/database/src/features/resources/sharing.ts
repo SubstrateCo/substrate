@@ -4,8 +4,8 @@ import type { RecordTypesWith } from "@substrate/contracts/records";
 import { permissionRepository } from "../../core/permissions/repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import { ConflictError } from "../../errors";
-import { changeResourceAccess } from "../notifications/access-changes";
 import { resolveRevokedAssignments } from "../tasks/lifecycle/assignment";
+import { changeResourceAccess } from "./access-changes";
 
 export type RevocationOptions = {
   expectedAccessVersion?: number;

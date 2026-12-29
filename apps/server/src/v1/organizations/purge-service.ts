@@ -1,20 +1,24 @@
-import { previewObjectKey } from "@substrate/database/storage";
 import {
+  checkScheduledPurge,
   endOrganizationMeetings,
   endMeetingUsageSessions,
   purgeOrganization,
+  readOrganizationBilling,
   type Database,
   type MeetingRelease,
   type OrganizationPurge,
+  type ScheduledPurge,
 } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { ObjectStorage } from "../../storage/types";
+import type { FileDeletionService } from "../files/deletion";
 import type { MeetingIce } from "../meetings/ice/turn";
 import { cleanupSfuConnection } from "../meetings/sfu/cleanup";
 import type { MeetingSfu } from "../meetings/sfu/sfu";
 
 const batchSize = 500;
+export type PurgeMode = "scheduled" | "explicit";
 
 /**
  * Deletes an organization end to end: its rows, its stored objects, and the meeting media the
@@ -24,7 +28,8 @@ export function createOrganizationPurgeService(deps: {
   db: Database;
   meetingAnalyticsRole?: string;
   publish: CommittedPublisher;
-  storage: Pick<ObjectStorage, "removeMany" | "removePrefix">;
+  storage: Pick<ObjectStorage, "removePrefix">;
+  deletion: FileDeletionService;
   candidates: { forgetCandidates(objectKeys: string[]): Promise<void> };
   sfu: MeetingSfu;
   ice: MeetingIce;
@@ -33,7 +38,7 @@ export function createOrganizationPurgeService(deps: {
    * subscription. It runs before any row goes, so it can still read them, and a failure stops the
    * purge for a retry. It must be safe to run again.
    */
-  releaseExternalAccounts: (organizationId: string) => Promise<void>;
+  releaseExternalAccounts: (organizationId: string, mode: PurgeMode) => Promise<void>;
 }) {
   /** A successful HTTP response may still leave active tracks. */
   async function release(media: MeetingRelease) {
@@ -57,16 +62,13 @@ export function createOrganizationPurgeService(deps: {
   async function removeObjects({ keys, prefixes }: OrganizationPurge["objects"]) {
     for (const prefix of prefixes) await deps.storage.removePrefix(prefix);
     const outside = keys.filter((key) => !prefixes.some((prefix) => key.startsWith(prefix)));
-    const removed = new Set<string>();
-    for (let start = 0; start < outside.length; start += batchSize)
-      for (const key of await deps.storage.removeMany(
-        outside.slice(start, start + batchSize).flatMap((key) => [key, previewObjectKey(key)]),
-      ))
-        removed.add(key);
-    const failed = new Set(
-      outside.filter((key) => !removed.has(key) || !removed.has(previewObjectKey(key))),
-    );
-    const done = keys.filter((key) => !failed.has(key));
+    const failed = new Set<string>();
+    for (let start = 0; start < outside.length; start += batchSize) {
+      const batch = outside.slice(start, start + batchSize);
+      const removed = new Set(await deps.deletion.remove(batch));
+      for (const key of batch) if (!removed.has(key)) failed.add(key);
+    }
+    const done = keys.filter((key) => prefixes.some((prefix) => key.startsWith(prefix)));
     for (let start = 0; start < done.length; start += batchSize)
       await deps.candidates.forgetCandidates(done.slice(start, start + batchSize));
     if (failed.size) throw new Error("Storage did not remove every object of the organization.");
@@ -77,25 +79,32 @@ export function createOrganizationPurgeService(deps: {
      * Throws while the organization's rows remain, so the caller can retry. Once they are gone it
      * resolves; `objectsRemoved` is false when objects stay for the storage cleanup.
      */
-    async purge(organizationId: string) {
+    async purge(organizationId: string, scheduled?: ScheduledPurge) {
       const analyticsRole = deps.meetingAnalyticsRole ?? null;
+      async function checkScheduledDeletion() {
+        if (scheduled)
+          checkScheduledPurge(await readOrganizationBilling(deps.db, organizationId), scheduled);
+      }
+      await checkScheduledDeletion();
       const meetings = await endOrganizationMeetings(deps.db, organizationId, analyticsRole);
       const ended = meetings ? await deps.publish(meetings) : undefined;
       if (ended) {
         await release(ended);
-        await deps.releaseExternalAccounts(organizationId);
+        await checkScheduledDeletion();
+        await deps.releaseExternalAccounts(organizationId, scheduled ? "scheduled" : "explicit");
       }
+      const sessions = new Set(ended?.providerSessionIds);
+      const usernames = new Set(ended?.turnUsernames);
       const purged = await purgeOrganization(deps.db, organizationId, {
         analyticsRole,
-        releaseMedia: (media) =>
-          release({
-            providerSessionIds: media.providerSessionIds.filter(
-              (id) => !ended?.providerSessionIds.includes(id),
-            ),
-            turnUsernames: media.turnUsernames.filter(
-              (username) => !ended?.turnUsernames.includes(username),
-            ),
-          }),
+        scheduled,
+        releaseMedia: async (media) => {
+          await release({
+            providerSessionIds: media.providerSessionIds.filter((id) => !sessions.has(id)),
+            turnUsernames: media.turnUsernames.filter((username) => !usernames.has(username)),
+          });
+          await checkScheduledDeletion();
+        },
       });
       for (const committed of purged.committed) await deps.publish(committed);
       try {

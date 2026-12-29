@@ -7,7 +7,7 @@ import { storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { user, member } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
-import { backendOf, untilBlockedBy } from "../../../testing/locks";
+import { backendOf, raceCommit, untilBlockedBy } from "../../../testing/locks";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { createContextService } from "../../context/service";
@@ -23,6 +23,37 @@ import { and, eq } from "drizzle-orm";
 
 const fixture = setupDatabase();
 const service = fixture.messaging;
+
+test("an archived channel rejects fresh sends without claiming the conversation", async () => {
+  const alice = service("alice");
+  const channel = await alice.createConversation({ kind: "channel", name: "closed" });
+  await alice.setChannelArchived(channel.id, true);
+  const { db, queries } = recordQueries();
+  const chat = createMessagingService(db, { userId: "alice", organizationId: fixture.orgA });
+  expect(await rejection(chat.sendMessage(channel.id, "late"))).toBeInstanceOf(ValidationError);
+  expect(queries.filter((query) => query.startsWith('update "messaging_conversations"'))).toEqual(
+    [],
+  );
+});
+
+test("a channel send that wins against archive remains readable and replayable", async () => {
+  const alice = service("alice");
+  const channel = await alice.createConversation({ kind: "channel", name: "closing" });
+  const requestId = crypto.randomUUID();
+  await raceCommit(
+    (tx) =>
+      createMessagingService(tx, { userId: "alice", organizationId: fixture.orgA }).sendMessage(
+        channel.id,
+        "last",
+        undefined,
+        requestId,
+      ),
+    () => alice.setChannelArchived(channel.id, true),
+  );
+  const replay = await alice.sendMessage(channel.id, "last", undefined, requestId);
+  expect((await alice.listMessages(channel.id)).map((row) => row.id)).toEqual([replay.id]);
+  expect(await rejection(alice.sendMessage(channel.id, "late"))).toBeInstanceOf(ValidationError);
+});
 
 test("send and replay reuse the authenticated identity", async () => {
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });

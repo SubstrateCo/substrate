@@ -13,9 +13,9 @@ import { entityGrants } from "../../core/permissions/schema";
 import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { PermissionLevel, RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { changeResourceAccess } from "../notifications/access-changes";
 import { notify } from "../notifications/effects";
 import { notifications } from "../notifications/schema";
+import { changeResourceAccess } from "../resources/access-changes";
 import { accessRequests } from "./schema";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -267,7 +267,7 @@ export function accessRequestRepository(context: RepositoryContext) {
           );
         await ctx.db
           .update(notifications)
-          .set({ readAt: sql`now()` })
+          .set({ readAt: sql`now()`, pushDueAt: null })
           .where(
             and(
               eq(notifications.organizationId, ctx.scope.organizationId),

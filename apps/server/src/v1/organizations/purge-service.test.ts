@@ -14,6 +14,7 @@ import { setupPurgeRuntime } from "../../../../../packages/database/src/testing/
 import { rejection } from "../../../../../packages/database/src/testing/rejection";
 import type { CommittedPublisher } from "../../shared/committed";
 import { createBillingAccountRelease } from "../billing/purge";
+import { createFileDeletionService } from "../files/deletion";
 import { createMeetingIce, type MeetingIce } from "../meetings/ice/turn";
 import { createCloudflareSfu, createDisabledMeetingSfu } from "../meetings/sfu/sfu";
 import { createOrganizationPurgeService } from "./purge-service";
@@ -35,6 +36,7 @@ function harness(
     failPrefix: false,
     failRevoke: false,
     partialSession: "",
+    retainedKey: "",
     prefixes: removedPrefixes,
     removed,
     revoked,
@@ -64,20 +66,23 @@ function harness(
     });
   });
   const publish: CommittedPublisher = async (committed) => committed.result;
+  const storage = {
+    async removePrefix(prefix: string) {
+      if (state.failPrefix) throw new Error("Storage unavailable.");
+      state.prefixes.push(prefix);
+    },
+    async removeMany(keys: string[]) {
+      state.removed.push(...keys);
+      return keys.filter((key) => key !== state.retainedKey);
+    },
+  };
+  const repository = createStorageRepository(f.db);
   const service = createOrganizationPurgeService({
     db: runtime().db,
     publish,
-    storage: {
-      async removePrefix(prefix) {
-        if (state.failPrefix) throw new Error("Storage unavailable.");
-        state.prefixes.push(prefix);
-      },
-      async removeMany(keys) {
-        state.removed.push(...keys);
-        return keys;
-      },
-    },
-    candidates: createStorageRepository(f.db),
+    storage,
+    candidates: repository,
+    deletion: createFileDeletionService({ storage, repository }),
     sfu: missingMedia === "sfu" ? createDisabledMeetingSfu() : sfu,
     ice: missingMedia === "ice" ? createMeetingIce() : ice,
     releaseExternalAccounts: releaseExternalAccounts ?? (async () => {}),
@@ -340,8 +345,11 @@ test("disabled providers permit purging an organization without external resourc
     db: runtime().db,
     publish: async (committed) => committed.result,
     candidates: createStorageRepository(f.db),
+    deletion: createFileDeletionService({
+      storage: { removeMany: async (keys) => keys },
+      repository: createStorageRepository(f.db),
+    }),
     storage: {
-      removeMany: async (keys) => keys,
       removePrefix: async (prefix) => {
         removedPrefixes.push(prefix);
       },
@@ -371,4 +379,15 @@ test("objects that storage keeps stay recorded for the storage cleanup", async (
       ...fixture.pictureKeys,
     ]),
   );
+});
+
+test("purge retains a candidate when only its original was removed", async () => {
+  const fixture = await organizationPurgeFixture(f);
+  const { state, service } = harness();
+  const original = fixture.pictureKeys[0]!;
+  state.retainedKey = previewObjectKey(original);
+
+  expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: false });
+  expect(await organizationExists()).toBe(false);
+  expect(await candidates()).toEqual([original]);
 });

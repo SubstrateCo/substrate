@@ -1,6 +1,9 @@
 import type { AgentSourceMessage } from "@substrate/contracts/agent-work";
 import type { HostItem, HostReconcileResult } from "@substrate/contracts/agent-work/control";
-import { harnessCodesWithClassification } from "@substrate/contracts/harness-runtime";
+import {
+  harnessCodesWithClassification,
+  type HarnessMcpServer,
+} from "@substrate/contracts/harness-runtime";
 
 import type { SteerReport } from "../ports.ts";
 import { ownerInputSources } from "../tools/memory-sources.ts";
@@ -19,6 +22,14 @@ import { Effect, Exit, Result } from "effect";
 const undeliveredSteerCodes = harnessCodesWithClassification("undelivered");
 
 const wrapUpNote = "Your owner is waiting. Wrap up and hand off.";
+
+function sameMcpServers(revisions: LiveTurn["mcpRevisions"], servers: HarnessMcpServer[]) {
+  return (
+    revisions !== null &&
+    revisions.size === servers.length &&
+    servers.every(({ id, revision }) => revisions.has(id) && revisions.get(id) === revision)
+  );
+}
 
 export function createSteering(
   context: RuntimeContext,
@@ -100,6 +111,16 @@ export function createSteering(
     items: HostItem[],
   ) {
     for (const item of items) state.steered.add(item.id);
+    // Only check when input arrives. A changed list takes effect when the session reopens.
+    const servers = yield* Effect.result(
+      runtimeCall(() => context.store.mcpConnections.forAgent(org, state.userAgentId)),
+    );
+    if (Result.isFailure(servers) || !sameMcpServers(state.mcpRevisions, servers.success)) {
+      if (Result.isSuccess(servers)) state.mcpRevisions = null;
+      else context.log("Could not check MCP connections for the live turn.");
+      for (const item of items) yield* reportSteer(state, item.id, "undelivered");
+      return;
+    }
     const sources = yield* Effect.result(
       runtimeCall(() => context.server.sources(org, sourceRequest(items))),
     );
@@ -234,7 +255,7 @@ export function createSteering(
               {
                 turnId: state.turnId,
                 attempt: state.attempt,
-                harnessCanSteer: state.capabilities.steer,
+                harnessCanSteer: state.capabilities.steer && state.mcpRevisions !== null,
                 awaitingRequestIds: [...state.approvals.keys()],
               },
             ]

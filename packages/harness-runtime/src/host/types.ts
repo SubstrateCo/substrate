@@ -4,6 +4,7 @@ import type {
   HarnessEventBody,
   HarnessHost,
   HarnessKind,
+  HarnessMcpServer,
   HarnessSessionRef,
   ToolProvider,
   TurnResult,
@@ -124,7 +125,7 @@ export interface LiveSession extends SessionLifecycle {
   agent: HarnessAgent;
   adapter: SessionAdapter;
   epoch: number;
-  mcpServers: string;
+  mcpServers: readonly HarnessMcpServer[];
   workspace?: string;
   turn?: LiveTurn;
   idleSince: number;

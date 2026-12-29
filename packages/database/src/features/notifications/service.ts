@@ -12,7 +12,6 @@ import {
   joinedActorPicture,
 } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
-import { effectsFor } from "../../core/effects";
 import { displayTitle } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
@@ -303,6 +302,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
       );
     },
     async markAllRead() {
+      const effects = ctx.effects;
       const results = await db.execute<{
         changed: boolean;
         conversationId: string | null;
@@ -310,7 +310,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         threadId: string | null;
       }>(sql`
         WITH updated AS (
-          UPDATE ${notifications} SET read_at = now()
+          UPDATE ${notifications} SET read_at = now(), push_due_at = NULL
           WHERE ${notifications.organizationId} = ${scope.organizationId}
             AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
             AND ${notifications.readAt} IS NULL
@@ -334,7 +334,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         FROM (SELECT 1) anchor LEFT JOIN newest ON true
       `);
       if (results[0]?.changed)
-        effectsFor(db).hint({
+        effects.hint({
           audience: realtimeKeys.user(scope.userId),
           domain: "notifications",
           scope: "read",
@@ -353,7 +353,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         moved ||= position?.moved ?? false;
       }
       if (moved)
-        effectsFor(db).hint({
+        effects.hint({
           audience: realtimeKeys.actor(scope.organizationId, ctx.scope.actorEntityId),
           domain: "messaging",
           scope: "read",
@@ -361,9 +361,10 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
     },
     /** Reads the caller's notifications about a record, as opening the record does. */
     async markEntityRead(entityId: string) {
+      const effects = ctx.effects;
       const updated = await db
         .update(notifications)
-        .set({ readAt: sql`now()` })
+        .set({ readAt: sql`now()`, pushDueAt: null })
         .where(
           and(
             eq(notifications.organizationId, scope.organizationId),
@@ -374,7 +375,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         )
         .returning({ id: notifications.id });
       if (updated.length)
-        effectsFor(db).hint({
+        effects.hint({
           audience: realtimeKeys.user(scope.userId),
           domain: "notifications",
           scope: "read",

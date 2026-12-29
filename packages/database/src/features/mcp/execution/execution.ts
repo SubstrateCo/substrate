@@ -3,9 +3,10 @@ import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
 import { commit } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { idempotentRequests } from "../../../core/requests/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { runWorkflow, failWork } from "../../agent-work/workflow";
+import { runWorkflow, failWork, step } from "../../agent-work/workflow";
 import type { ToolServices } from "../handlers";
 import {
   executeAgentToolInTransaction,
@@ -14,6 +15,7 @@ import {
 } from "./tool-execution";
 import { decideToolCall } from "./tool-policy";
 import { requireTurnPlaces, resolveAgentCallEffect, type AgentCaller } from "./turn";
+import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
 
 /** The owner of an agent, calling for it from a desktop. */
@@ -24,8 +26,9 @@ export async function authorizeAgentFileUpload(
   db: DatabaseExecutor,
   owner: AgentOwner,
   turn: TurnContext,
+  requestId?: string,
 ) {
-  await db.transaction((tx) =>
+  return db.transaction((tx) =>
     runWorkflow(
       Effect.gen(function* () {
         const call = yield* resolveAgentCallEffect(tx, owner, turn);
@@ -33,6 +36,22 @@ export async function authorizeAgentFileUpload(
         const rule = decideToolCall(live, "upload_file");
         if (rule.type === "refuse") return yield* failWork(new ValidationError(rule.message));
         yield* requireTurnPlaces(tx, call.identity, live);
+        // This hint only skips object I/O. Execution still checks the fingerprint and file access.
+        if (!requestId) return false;
+        const [receipt] = yield* step(() =>
+          tx
+            .select({ id: idempotentRequests.requestId })
+            .from(idempotentRequests)
+            .where(
+              and(
+                eq(idempotentRequests.organizationId, owner.organizationId),
+                eq(idempotentRequests.actorEntityId, call.actor.entityId),
+                eq(idempotentRequests.operation, "upload_file"),
+                eq(idempotentRequests.requestId, requestId),
+              ),
+            ),
+        );
+        return !!receipt;
       }),
     ),
   );

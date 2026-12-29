@@ -25,8 +25,7 @@ export function sourceIp(headers: Headers, source: IpSource, peer?: string): str
   return normalizeIp(source === "railway" ? headers.get("x-real-ip") : peer);
 }
 
-export function clientIp(headers: Headers, source: IpSource, peer?: string): string | null {
-  const ip = sourceIp(headers, source, peer);
+export function admissionIp(ip: string | null): string | null {
   if (!ip || isIP(ip) !== 6) return ip;
   // Group IPv6 hosts for admission only; incident logs must retain the exact source address.
   const [left = "", right = ""] = ip.split("::");

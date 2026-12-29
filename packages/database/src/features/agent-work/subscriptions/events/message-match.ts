@@ -110,9 +110,10 @@ export const matchDiscussionCommentEffect = Effect.fn("matchDiscussionCommentEff
       subscription,
       events: [{ messageId: message.id, entityId: record.entityId, entityType: record.entityType }],
     }));
-  if (!matches.length) return [];
-  const hops = yield* eventAgentHopsEffect(db, writer, message.originTurnId);
-  return yield* admitSubscriptionMatchesEffect(db, organizationId, matches, undefined, hops);
+  return yield* admitSubscriptionMatchesEffect(db, organizationId, matches, undefined, {
+    writer,
+    turnId: message.originTurnId,
+  });
 });
 
 /** Channel replies also count as comments on tasks bound to that exact root. */
@@ -185,9 +186,10 @@ export const matchSourceThreadCommentEffect = Effect.fn("matchSourceThreadCommen
       );
       return events.length ? [{ subscription, events }] : [];
     });
-    if (!matches.length) return [];
-    const hops = yield* eventAgentHopsEffect(db, writer, primary.originTurnId);
-    return yield* admitSubscriptionMatchesEffect(db, organizationId, matches, undefined, hops);
+    return yield* admitSubscriptionMatchesEffect(db, organizationId, matches, undefined, {
+      writer,
+      turnId: primary.originTurnId,
+    });
   },
 );
 

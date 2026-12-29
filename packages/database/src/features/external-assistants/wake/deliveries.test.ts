@@ -1,10 +1,14 @@
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { setupDatabase } from "../../../testing/database/database";
+import { raceCommit } from "../../../testing/locks";
+import { recordQueries } from "../../../testing/queries";
 import { assistantSettings } from "../identity/test-support";
+import { deliverSubscriptionEventsToInbox } from "../inbox/subscription-items";
 import { asAssistant, assistantDm, inboxOf } from "../inbox/test-support";
-import { claimWakes, finishWake, loadWake, wakeAttemptLimit, type ClaimedWake } from "./deliveries";
-import { channelOf, grokAssistant, wakesOf, webhookChannel } from "./test-support";
+import { subscribedAssistant } from "../subscriptions/test-support";
+import { claimWakes as claimBatch, finishWake, loadWake, wakeAttemptLimit } from "./deliveries";
+import { channelOf, claimWakes, grokAssistant, wakesOf, webhookChannel } from "./test-support";
 import { externalWakeChannels, externalWakeDeliveries } from "./wake.schema";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
@@ -50,6 +54,36 @@ test("a wake loads with its channel and item while all still need it", async () 
   });
 });
 
+test("an append racing a successful send leaves one fresh wake for the new revision", async () => {
+  const x = await subscribedAssistant(f);
+  await webhookChannel(f, x.assistant.id);
+  const { subscriptionId } = await x.subscribe({ scope: "record", recordId: x.task.entityId });
+  const subscription = await x.reload(subscriptionId);
+  const match = (itemSequence: number) => ({
+    subscription: { ...subscription, itemSequence },
+    activityIds: [crypto.randomUUID()],
+    messageIds: [],
+  });
+  await deliverSubscriptionEventsToInbox(f.db, [match(0)]);
+  const [first] = await claimWakes(f.db);
+  const loaded = await loadWake(f.db, first!);
+  expect(loaded!.item.sourceRef).toEqual({ entityId: x.task.entityId });
+  const recorded = recordQueries();
+  await raceCommit(
+    (tx) => deliverSubscriptionEventsToInbox(tx, [match(1)]),
+    () => finishWake(recorded.db, first!, "sent", loaded!.item.revision),
+  );
+  expect(recorded.queries).toHaveLength(1);
+  const next = await claimWakes(f.db);
+  expect(next).toHaveLength(1);
+  expect(next[0]!.id).not.toBe(first!.id);
+  expect(next[0]!.itemId).toBe(first!.itemId);
+  const latest = await loadWake(f.db, next[0]!);
+  expect(latest!.item.revision).toBe(2);
+  await finishWake(f.db, next[0]!, "sent", latest!.item.revision);
+  expect(await wakesOf(f)).toEqual([]);
+});
+
 test("a wake is no longer needed for a handled item, a turned-off assistant or an ended channel", async () => {
   const { assistant, channel } = await waiting(3);
   const [first, second, third] = await claimWakes(f.db);
@@ -79,6 +113,8 @@ test("only the current unfinished attempt can load a wake", async () => {
   await waiting();
   const [first] = await claimWakes(f.db);
   await f.db.update(externalWakeDeliveries).set({ dueAt: sql`now()` });
+  expect(await loadWake(f.db, first!)).toBeNull();
+  expect(await finishWake(f.db, first!, "gone")).toBeNull();
   const [next] = await claimWakes(f.db);
   expect(await loadWake(f.db, first!)).toBeNull();
   expect(await loadWake(f.db, next!)).not.toBeNull();
@@ -104,6 +140,8 @@ test("a failed wake waits 2^attempt × 30 s, and after the last attempt it count
   const { channel } = await waiting();
   const [claimed] = await claimWakes(f.db);
   expect(await finishWake(f.db, claimed!, "retry")).toBeNull();
+  expect(await loadWake(f.db, claimed!)).toBeNull();
+  expect(await finishWake(f.db, claimed!, "gone")).toBeNull();
   const [row] = await f.db
     .select({
       wait: sql<number>`extract(epoch from ${externalWakeDeliveries.dueAt} - now())`,
@@ -113,12 +151,16 @@ test("a failed wake waits 2^attempt × 30 s, and after the last attempt it count
   const wait = Number(row!.wait);
   expect(wait).toBeGreaterThan(55);
   expect(wait).toBeLessThanOrEqual(60);
-  const last: ClaimedWake = { ...claimed!, attempt: wakeAttemptLimit };
+  const restarted = await claimBatch(f.db);
+  expect(restarted.claimed).toEqual([]);
+  expect(restarted.delay).toBeGreaterThan(55_000);
+  expect(restarted.delay).toBeLessThanOrEqual(60_000);
   await f.db
     .update(externalWakeDeliveries)
-    .set({ attempts: wakeAttemptLimit })
+    .set({ attempts: wakeAttemptLimit - 1, dueAt: sql`now()` })
     .where(eq(externalWakeDeliveries.id, claimed!.id));
-  expect(await finishWake(f.db, last, "retry")).toEqual(ownerHint);
+  const [last] = await claimWakes(f.db);
+  expect(await finishWake(f.db, last!, "retry")).toEqual(ownerHint);
   expect(await wakesOf(f)).toEqual([]);
   expect(await channelOf(f, channel.id)).toMatchObject({ lastStatus: "failed", endedAt: null });
 });

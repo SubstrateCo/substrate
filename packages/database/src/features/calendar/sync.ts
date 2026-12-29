@@ -30,6 +30,7 @@ import {
   and,
   asc,
   eq,
+  exists,
   gt,
   inArray,
   isNotNull,
@@ -148,13 +149,19 @@ function calendarChanged(db: DatabaseExecutor, organizationId: string, calendarE
   );
 }
 
-function leaseHeld(claim: CalendarSyncClaim, now: Date) {
+function leaseHeld(db: DatabaseExecutor, claim: CalendarSyncClaim, now: Date) {
   return and(
     eq(calendars.organizationId, claim.organizationId),
     eq(calendars.entityId, claim.calendarEntityId),
+    eq(calendars.credentialAccountId, claim.credentialAccountId),
     eq(calendars.syncLeaseToken, claim.leaseToken),
     gt(calendars.syncLeaseExpiresAt, now),
     inArray(calendars.syncStatus, syncableStatuses),
+    exists(
+      withCalendarOwner(db.select({ id: calendars.entityId }).from(calendars).$dynamic()).where(
+        and(eq(calendars.entityId, claim.calendarEntityId), syncableCalendar()),
+      ),
+    ),
   );
 }
 
@@ -350,7 +357,7 @@ async function writeCalendarSync(
       syncLeaseToken: null,
       syncLeaseExpiresAt: null,
     })
-    .where(leaseHeld(claim, now))
+    .where(leaseHeld(db, claim, now))
     .returning({ generation: calendars.syncGeneration });
   if (!calendar) return { committed: false };
   const { generation } = calendar;
@@ -479,16 +486,19 @@ async function writeCalendarSync(
     changed ||= written.length > 0;
   }
 
-  const attendees = [...incoming.values()].flatMap((event) =>
-    attendeeValues(organizationId, entityIds.get(event.providerEventId)!, event.attendees),
-  );
-  for (const ids of chunks([...entityIds.values()])) {
-    const chunk = new Set(ids);
-    const kept = attendees.flatMap((row) =>
-      chunk.has(row.eventEntityId)
-        ? [{ event: row.eventEntityId, email: row.normalizedEmail }]
-        : [],
-    );
+  const attendeesFor = ([providerId, entityId]: readonly [string, string]) =>
+    attendeeValues(organizationId, entityId, incoming.get(providerId)!.attendees);
+  const attendees = created.flatMap(attendeesFor);
+  // Only existing events can have stale attendees. Collect their keys one batch at a time.
+  for (const batch of chunks([...existing])) {
+    const ids = batch.map(([, id]) => id);
+    const kept = [];
+    for (const entry of batch) {
+      for (const row of attendeesFor(entry)) {
+        attendees.push(row);
+        kept.push({ event: row.eventEntityId, email: row.normalizedEmail });
+      }
+    }
     const removed = await db
       .delete(calendarEventAttendees)
       .where(
@@ -610,7 +620,7 @@ async function writeCalendarSyncFailure(
   }: { claim: CalendarSyncClaim; outcome: CalendarSyncFailure; errorCode: string; now?: Date },
 ) {
   let change: Partial<typeof calendars.$inferInsert>;
-  if (outcome === "retry")
+  if (outcome === "retry" || (outcome === "reset" && claim.syncCursor === null))
     change = {
       syncStatus: "error",
       syncErrorCode: errorCode,
@@ -624,7 +634,7 @@ async function writeCalendarSyncFailure(
   const [row] = await db
     .update(calendars)
     .set(change)
-    .where(leaseHeld(claim, now))
+    .where(leaseHeld(db, claim, now))
     .returning({ entityId: calendars.entityId });
   if (!row) return { committed: false };
   calendarChanged(db, claim.organizationId, claim.calendarEntityId);

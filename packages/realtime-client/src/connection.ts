@@ -41,7 +41,7 @@ export interface RealtimeTransportHandlers {
 }
 
 interface RealtimeTransport {
-  close(): void;
+  close(code: number): void;
   send?(text: string): void;
 }
 
@@ -188,6 +188,8 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
         let timeout: Fiber.Fiber<void> | undefined;
         let silence: Fiber.Fiber<void> | undefined;
         let heardAt = 0;
+        let awaitingPresenceHeartbeat = presence;
+        let incompatible = false;
         const live = () => currentSession() && scope.state._tag !== "Closed";
         emit({ type: "status", status: "connecting" });
         if (!live()) return;
@@ -253,7 +255,8 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
             if (views.length > 0) sendViews();
             if (!live() || state !== "connected") return;
           }
-          backoff = runSync(Schedule.toStep(reconnectBackoff));
+          // The server opens the presence lease after ready. Keep backing off if that fails.
+          if (!presence) backoff = runSync(Schedule.toStep(reconnectBackoff));
           watchSilence();
           emit(event);
           if (!live()) return;
@@ -262,6 +265,7 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
           if (state === "connected") emit({ type: "status", status: "connected" });
         }
         function failCompatibility(notify?: () => void) {
+          incompatible = true;
           stop();
           emit({ type: "status", status: "disconnected" });
           notify?.();
@@ -300,6 +304,10 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
           }
           heardAt = runSync(Clock.currentTimeMillis);
           if (event.type === "heartbeat") {
+            if (state === "connected" && awaitingPresenceHeartbeat) {
+              awaitingPresenceHeartbeat = false;
+              backoff = runSync(Schedule.toStep(reconnectBackoff));
+            }
             if (state === "connected" && event.cursor) cursor = event.cursor;
             watchSilence();
             return;
@@ -328,7 +336,9 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
             Effect.acquireRelease(
               Effect.sync(() => openTransport(url, { message, end, isCurrent: live })),
               (transport) =>
-                Effect.sync(() => transport.close()).pipe(Effect.catchDefect(() => Effect.void)),
+                Effect.sync(() =>
+                  transport.close(currentSession() || incompatible ? 4001 : 1000),
+                ).pipe(Effect.catchDefect(() => Effect.void)),
             ).pipe(Scope.provide(scope)),
           );
           if (!live()) return;

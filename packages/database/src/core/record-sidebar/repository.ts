@@ -2,7 +2,6 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import {
   compareSidebarOrder,
   placeInSidebarOrder,
-  recordSidebarMutation,
   type RecordSidebar,
   type RecordSidebarAction,
   type RecordSidebarType,
@@ -68,9 +67,6 @@ export function recordSidebarRepository(context: RepositoryContext) {
     type: RecordSidebarType,
     action: RecordSidebarAction,
   ): Promise<RecordSidebar> {
-    const parsed = recordSidebarMutation.safeParse({ ...action, organizationId, entityType: type });
-    if (!parsed.success) throw new ValidationError("Invalid sidebar change.");
-    action = parsed.data;
     void context.effects;
     await context.requireActiveActor();
     return context.transaction(async (ctx) => {

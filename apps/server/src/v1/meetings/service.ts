@@ -18,6 +18,7 @@ import { ConflictError } from "@substrate/database";
 import {
   finishMeetingCleanup,
   claimMeetingCleanup,
+  claimRetiredMeetingCleanup,
   hasMeetingWork,
   meetingCleanupWork,
   sweepMeetingState,
@@ -157,24 +158,27 @@ export function createMeetingService({
       };
     });
   }
+  let turnCursor: string | undefined;
   async function cleanupTurn(scope?: Parameters<typeof meetingTurnCleanupWork>[1]) {
     if (ice.canRevoke) {
-      const processed = new Set<string>();
+      let after = scope ? undefined : turnCursor;
       for (let batch = 0; batch < 5; batch++) {
-        const work = (await meetingTurnCleanupWork(db, scope, 50 + processed.size))
-          .filter((endpoint) => !processed.has(endpoint.endpointId))
-          .slice(0, 50);
-        if (!work.length) break;
-        for (const { endpointId, username } of work) {
-          processed.add(endpointId);
-          if (!username) continue;
-          try {
-            await ice.revoke(username);
-            await finishMeetingTurnCleanup(db, endpointId, username).then(publish);
-          } catch {
-            // Retain the username for the next cleanup pass. Never log relay credentials.
-          }
+        const work = await meetingTurnCleanupWork(db, scope, 50, after);
+        for (let i = 0; i < work.length; i += 5) {
+          await Promise.all(
+            work.slice(i, i + 5).map(async ({ endpointId, username }) => {
+              if (!username) return;
+              try {
+                await ice.revoke(username);
+                await finishMeetingTurnCleanup(db, endpointId, username).then(publish);
+              } catch {
+                // Retain the username for the next cleanup pass. Never log relay credentials.
+              }
+            }),
+          );
         }
+        after = work.at(-1)?.endpointId;
+        if (!scope) turnCursor = work.length === 50 ? after : undefined;
         if (work.length < 50) break;
       }
     }
@@ -187,10 +191,17 @@ export function createMeetingService({
         .filter(({ connection }) => !processed.has(connection.id))
         .slice(0, 50);
       if (!work.length) break;
+      const retired = scope
+        ? undefined
+        : await claimRetiredMeetingCleanup(
+            db,
+            work.flatMap(({ connection }) => (connection.retiredAt ? [connection.id] : [])),
+          );
       const results = await Promise.allSettled(
         work.map(async ({ connection, tracks }) => {
           processed.add(connection.id);
           if (!connection.providerSessionId) return;
+          if (connection.retiredAt && retired && !retired.has(connection.id)) return;
           if (!connection.retiredAt && connection.operationId) return;
           const claim = await claimMeetingCleanup(db, connection);
           if (!claim) return;

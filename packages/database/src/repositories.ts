@@ -1,6 +1,6 @@
 import type { ActivityPageOptions } from "@substrate/contracts/activity";
 import { billingNotice } from "@substrate/contracts/billing";
-import type { ContactFromMessageInput } from "@substrate/contracts/contacts/from-message";
+import type { ContactFromMessage } from "@substrate/contracts/contacts/from-message";
 import type { FieldAvailabilityInput } from "@substrate/contracts/objects/availability";
 import type { ChangeObjectFieldAvailability } from "@substrate/contracts/objects/fields";
 import { realtimeKeys } from "@substrate/contracts/realtime";
@@ -8,7 +8,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { requireBillingAccess } from "./core/billing/access";
 import { billingView } from "./core/billing/repository";
 import { connectionRepository } from "./core/connections/repository";
-import { deviceOnlineMs, registerDevice, touchDevice } from "./core/devices/repository";
+import { deviceOnlineMs, registerDevice } from "./core/devices/repository";
 import {
   RepositoryEffects,
   collectedEffects,
@@ -32,7 +32,7 @@ import { AccessDeniedError } from "./errors";
 import { accessRequestRepository } from "./features/access-requests/repository";
 import { activityPage, listActivity } from "./features/activity/activity";
 import { createDeviceWorkRepository } from "./features/agent-work/device/device-repository";
-import { renewLeases } from "./features/agent-work/host/leases/lease";
+import { heartbeatDevice } from "./features/agent-work/host/leases/lease";
 import { createHostRepository } from "./features/agent-work/host/repository";
 import { createAgentWorkReadRepository } from "./features/agent-work/read-repository";
 import { createAgentRepository } from "./features/agents/repository";
@@ -41,7 +41,7 @@ import { createFocusRepository } from "./features/attention/focus";
 import { accountAttention } from "./features/attention/summary";
 import { calendarRepository } from "./features/calendar/repository";
 import { companiesRepository } from "./features/contacts/companies";
-import { createContactFromMessageInContext } from "./features/contacts/from-message";
+import { createFromMessage } from "./features/contacts/from-message";
 import { contactRecordsRepository } from "./features/contacts/records";
 import { contactApplicationRepository } from "./features/contacts/repository";
 import { createContextRepository } from "./features/context/service";
@@ -181,8 +181,7 @@ function workspaceDomainFactories(
       };
     },
     contactFromMessage: () => ({
-      create: (input: ContactFromMessageInput) =>
-        createContactFromMessageInContext(context, identity, input),
+      create: (input: ContactFromMessage) => createFromMessage(context, identity, input),
     }),
   };
 }
@@ -227,8 +226,7 @@ function deviceOnlineHint(db: DatabaseExecutor, userId: string) {
 
 async function touchHost(db: DatabaseExecutor, userId: string, installationId: string) {
   // The device as it was before this heartbeat.
-  const device = await touchDevice(db, userId, installationId);
-  await renewLeases(db, device.id);
+  const device = await heartbeatDevice(db, userId, installationId);
   if (device.lastSeenAt.getTime() <= Date.now() - deviceOnlineMs) deviceOnlineHint(db, userId);
   return device;
 }
@@ -533,10 +531,7 @@ export function createRepositories(
     forOwnerDevices(identity: OwnerSessionIdentity) {
       return {
         touch: (installationId: string) =>
-          commit(db, async (tx) => {
-            await ownerSession(tx, identity);
-            return touchHost(tx, identity.userId, installationId);
-          }),
+          commit(db, (tx) => touchHost(tx, identity.userId, installationId)),
       };
     },
     /**
