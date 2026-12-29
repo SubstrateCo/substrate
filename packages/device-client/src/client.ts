@@ -64,6 +64,30 @@ export class DeviceClient {
     private readonly refresh?: (signal?: AbortSignal) => Effect.Effect<void, DeviceClientError>,
   ) {}
 
+  private readonly sendAuthorized = Effect.fnUntraced(
+    { self: this },
+    function* (
+      send: (token: string) => Effect.Effect<Response, DeviceClientError>,
+      signal: AbortSignal | undefined,
+      retryable: boolean,
+    ) {
+      if (this.authorize) yield* this.authorize(signal);
+      const session = this.session();
+      if (!session)
+        return yield* new DeviceClientError({
+          code: "unauthorized",
+          message: "Connect to this device first.",
+        });
+      const response = yield* send(session.token);
+      if (response.status !== 401 || !retryable || !this.refresh) return response;
+      if (this.session()?.token === session.token) yield* this.refresh(signal);
+      else if (this.authorize) yield* this.authorize(signal);
+      const renewed = this.session();
+      if (!renewed) return yield* responseError(response);
+      return yield* send(renewed.token);
+    },
+  );
+
   readonly effect = {
     descriptor: (signal?: AbortSignal) =>
       this.transport
@@ -84,50 +108,33 @@ export class DeviceClient {
       signal?: AbortSignal,
     ): Effect.Effect<DeviceOutput<K>, DeviceClientError> =>
       Effect.gen({ self: this }, function* () {
-        if (this.authorize) yield* this.authorize(signal);
-        const send = Effect.suspend(() => {
-          const session = this.session();
-          if (!session)
-            return Effect.fail(
-              new DeviceClientError({
-                code: "unauthorized",
-                message: "Connect to this device first.",
-              }),
-            );
-          const contract = deviceHttpV1[operation];
-          const parsed = contract.input.safeParse(input);
-          if (!parsed.success)
-            return Effect.fail(
-              new DeviceClientError({ code: "protocol", message: "Invalid device request." }),
-            );
-          return this.transport
-            .request(`/v1/${operation}`, {
+        const contract = deviceHttpV1[operation];
+        const response = yield* this.sendAuthorized(
+          (token) => {
+            const parsed = contract.input.safeParse(input);
+            if (!parsed.success)
+              return Effect.fail(
+                new DeviceClientError({ code: "protocol", message: "Invalid device request." }),
+              );
+            return this.transport.request(`/v1/${operation}`, {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
-                Authorization: `Bearer ${session.token}`,
+                Authorization: `Bearer ${token}`,
               },
               body: JSON.stringify(parsed.data),
               signal,
-            })
-            .pipe(
-              Effect.flatMap((response) =>
-                decode(
-                  {
-                    // SAFETY: the same closed operation key chooses both the input and output contract.
-                    parse: (value) => contract.output.parse(value) as DeviceOutput<K>,
-                  },
-                  response,
-                ),
-              ),
-            );
-        });
-        return yield* send.pipe(
-          Effect.catchTag("DeviceClientError", (error) =>
-            error.code === "unauthorized" && retryableOperations.has(operation) && this.refresh
-              ? this.refresh(signal).pipe(Effect.andThen(send))
-              : Effect.fail(error),
-          ),
+            });
+          },
+          signal,
+          retryableOperations.has(operation),
+        );
+        return yield* decode(
+          {
+            // SAFETY: the same closed operation key chooses both the input and output contract.
+            parse: (value) => contract.output.parse(value) as DeviceOutput<K>,
+          },
+          response,
         );
       }),
   };
@@ -144,13 +151,6 @@ export class DeviceClient {
   events(signal?: AbortSignal, onOpen?: () => void) {
     return Stream.unwrap(
       Effect.gen({ self: this }, function* () {
-        if (this.authorize) yield* this.authorize(signal);
-        const session = this.session();
-        if (!session)
-          return yield* new DeviceClientError({
-            code: "unauthorized",
-            message: "Connect to this device first.",
-          });
         const abort = yield* Effect.acquireRelease(
           Effect.sync(() => new AbortController()),
           (controller) => Effect.sync(() => controller.abort()),
@@ -160,13 +160,7 @@ export class DeviceClient {
             headers: { Accept: "text/event-stream", Authorization: `Bearer ${token}` },
             signal: signal ? AbortSignal.any([signal, abort.signal]) : abort.signal,
           });
-        let response = yield* openEvents(session.token);
-        if (response.status === 401 && this.refresh) {
-          yield* this.refresh(signal);
-          const renewed = this.session();
-          if (!renewed) return yield* responseError(response);
-          response = yield* openEvents(renewed.token);
-        }
+        const response = yield* this.sendAuthorized(openEvents, signal, true);
         if (!response.ok) return yield* responseError(response);
         if (
           !response.body ||

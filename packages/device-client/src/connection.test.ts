@@ -43,6 +43,95 @@ test("expired sessions and server 401s obtain a fresh grant, including concurren
   }
 });
 
+test("cancelling one waiter rejects before the shared handshake finishes for another", async () => {
+  const fixture = deviceFixture();
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  let grants = 0;
+  const manager = new DeviceConnectionManager({
+    transport: () => fixture.transport,
+    connectGrant: async ({ clientPublicKeyThumbprint }) => {
+      grants++;
+      entered.resolve();
+      await release.promise;
+      return {
+        grant: fixture.issue({ clientPublicKeyThumbprint }),
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      };
+    },
+  });
+  try {
+    const { client } = manager.connection(fixture.target);
+    const abort = new AbortController();
+    const input = { organizationId: "org-a" };
+    const cancelled = rejects(client.homedAgents(input, abort.signal), { code: "cancelled" });
+    const other = client.homedAgents(input);
+    await entered.promise;
+    abort.abort();
+    const cancelledWhileBlocked = await Promise.race([
+      cancelled.then(() => true),
+      new Promise<boolean>((resolve) => setImmediate(() => resolve(false))),
+    ]);
+    release.resolve();
+    await cancelled;
+    expect(await other).toEqual([]);
+    expect(grants).toBe(1);
+    expect(cancelledWhileBlocked).toBe(true);
+  } finally {
+    release.resolve();
+    manager.disconnectAll();
+    fixture.close();
+  }
+});
+
+test("a late 401 for the old session reuses the renewal completed by another read", async () => {
+  const fixture = deviceFixture();
+  const held = deferred<void>();
+  const release = deferred<void>();
+  let grants = 0;
+  let holdFirst401 = true;
+  const manager = new DeviceConnectionManager({
+    transport: () =>
+      createDeviceTransport({
+        origin: fixture.transport.origin,
+        fetch: async (request) => {
+          const response = await fixture.app.fetch(request);
+          if (response.status === 401 && holdFirst401) {
+            holdFirst401 = false;
+            held.resolve();
+            await release.promise;
+          }
+          return response;
+        },
+      }),
+    connectGrant: async ({ clientPublicKeyThumbprint }) => {
+      grants++;
+      return {
+        grant: fixture.issue({ clientPublicKeyThumbprint }),
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      };
+    },
+  });
+  try {
+    const connection = manager.connection(fixture.target);
+    const input = { organizationId: "org-a" };
+    await connection.client.homedAgents(input);
+    fixture.sessions.revokeAll();
+    const late = connection.client.homedAgents(input);
+    await held.promise;
+    await connection.client.homedAgents(input);
+    const renewed = connection.activeSession?.token;
+    release.resolve();
+    expect(await late).toEqual([]);
+    expect(grants).toBe(2);
+    expect(connection.activeSession?.token).toBe(renewed);
+  } finally {
+    release.resolve();
+    manager.disconnectAll();
+    fixture.close();
+  }
+});
+
 test("reconnect uses the supplied schedule and revocation aborts SSE and clears session immediately", async () => {
   const fixture = deviceFixture();
   let requests = 0;

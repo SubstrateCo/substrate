@@ -145,24 +145,33 @@ export class DeviceConnection {
   }
 
   ensure(signal?: AbortSignal): Effect.Effect<void, DeviceClientError> {
-    return Effect.tryPromise({
-      try: async (effectSignal) => {
-        if (this.abort.signal.aborted)
-          throw new DeviceClientError({
+    return Effect.callback<void, DeviceClientError>((resume, interrupted) => {
+      if (this.abort.signal.aborted)
+        return resume(
+          new DeviceClientError({
             code: this.snapshot.status === "revoked" ? "revoked" : "cancelled",
             message: "This device connection has closed.",
-          });
-        const now = this.options.now?.() ?? DateTime.toEpochMillis(Effect.runSync(DateTime.now));
-        if (this.session && Date.parse(this.session.expiresAt) > now + 5_000) return;
-        this.pending ??= this.open().finally(() => {
-          this.pending = undefined;
-        });
-        // The shared handshake belongs to the connection. Cancelling one read must not cancel other observers.
-        const requestSignal = signal ? AbortSignal.any([effectSignal, signal]) : effectSignal;
-        await this.pending;
-        requestSignal.throwIfAborted();
-      },
-      catch: deviceError,
+          }),
+        );
+      const onAbort = () =>
+        resume(new DeviceClientError({ code: "cancelled", message: "Device request cancelled." }));
+      if (signal?.aborted) return onAbort();
+      const now = this.options.now?.() ?? DateTime.toEpochMillis(Effect.runSync(DateTime.now));
+      if (this.session && Date.parse(this.session.expiresAt) > now + 5_000)
+        return resume(Effect.void);
+      const waiting = signal ? AbortSignal.any([signal, this.abort.signal]) : this.abort.signal;
+      waiting.addEventListener("abort", onAbort, { once: true, signal: interrupted });
+      this.pending ??= this.open().finally(() => {
+        this.pending = undefined;
+      });
+      const finish = (result: Effect.Effect<void, DeviceClientError>) => {
+        waiting.removeEventListener("abort", onAbort);
+        if (!waiting.aborted && !interrupted.aborted) resume(result);
+      };
+      void this.pending.then(
+        () => finish(Effect.void),
+        (cause) => finish(deviceError(cause)),
+      );
     });
   }
 
