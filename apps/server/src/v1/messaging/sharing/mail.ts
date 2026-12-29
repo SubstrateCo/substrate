@@ -29,7 +29,7 @@ export const createSharingMail = Effect.fn("createSharingMail")(function* (deps:
       finish: (invitation, sent) =>
         Effect.tryPromise({
           try: async () => {
-            await publish(await finishSharingMail(db, invitation.id, invitation.attempt, sent));
+            return publish(await finishSharingMail(db, invitation.id, invitation.attempt, sent));
           },
           catch: (cause) => new SharingMailPersistenceError({ cause }),
         }),

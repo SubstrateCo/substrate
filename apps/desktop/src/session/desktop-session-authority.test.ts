@@ -1,8 +1,69 @@
 import { DesktopSessionAuthority, HarnessAccessDenied } from "./desktop-session-authority.ts";
 import { afterEach, expect, jest, test } from "bun:test";
+import { Deferred, Effect, ManagedRuntime } from "effect";
+import { TestClock } from "effect/testing";
 import { rejects } from "node:assert/strict";
 
 afterEach(() => jest.useRealTimers());
+
+test("session and configuration deadlines abort stuck reads and allow fresh requests", async () => {
+  const runtime = ManagedRuntime.make(TestClock.layer());
+  const started = Deferred.makeUnsafe<void>();
+  const signals: AbortSignal[] = [];
+  let stalled = true;
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    clock: await runtime.runPromise(TestClock.testClockWith(Effect.succeed)),
+    fetchAPI: async (url, init) => {
+      if (stalled) {
+        if (init.signal) signals.push(init.signal);
+        if (signals.length === 4) Deferred.doneUnsafe(started, Effect.void);
+        return new Promise<Response>(() => {});
+      }
+      if (url.includes("get-session"))
+        return Response.json({
+          user: { id: "user", emailVerified: true },
+          session: { activeOrganizationId: "org" },
+        });
+      if (url.includes("get-active-member-role")) return Response.json({ role: "member" });
+      if (url.includes("organization/list")) return Response.json([{ id: "org", name: "Acme" }]);
+      if (url.includes("host/apps"))
+        return Response.json({
+          success: true,
+          data: { organizationId: "org", enabledApps: ["agents"] },
+        });
+      return Response.json({
+        success: true,
+        data: { agents: [], runSettings: [], serverUrl: "https://api.example.com" },
+      });
+    },
+  });
+  try {
+    const read = () =>
+      [
+        authority.verify(),
+        authority.catalog(),
+        authority.appSettings("org"),
+        authority.organizationNames(),
+      ] as const;
+    const pending = read().map((request) => rejects(request, { _tag: "TimeoutError" }));
+    await runtime.runPromise(Deferred.await(started));
+    await runtime.runPromise(TestClock.adjust("10 seconds"));
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false, false, false]);
+    await runtime.runPromise(TestClock.adjust("20 seconds"));
+    await Promise.all(pending);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+    stalled = false;
+    const [auth, catalog, settings, names] = await Promise.all(read());
+    expect(auth.userId).toBe("user");
+    expect(catalog.agents).toEqual([]);
+    expect(settings.enabledApps).toEqual(["agents"]);
+    expect(names[0]?.name).toBe("Acme");
+  } finally {
+    authority.invalidate();
+    await runtime.dispose();
+  }
+});
 
 test("workspace names are shared until invalidation and do not survive an account change", async () => {
   let calls = 0;
