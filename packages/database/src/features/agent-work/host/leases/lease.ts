@@ -1,5 +1,8 @@
 import { userAgents } from "../../../../core/actors/user-agents.schema";
+import { user } from "../../../../core/authentication/schema";
+import { deviceTouch } from "../../../../core/devices/repository";
 import type { DatabaseExecutor } from "../../../../core/executor";
+import { AccessDeniedError } from "../../../../errors";
 import { hintAgentWork } from "../../hints";
 import { inStates } from "../../machine-sql";
 import { hintTurnPresence, isPresent } from "../../presence/presence";
@@ -8,23 +11,41 @@ import { step, runWorkflow } from "../../workflow";
 import { liveStatuses } from "../held-turn";
 import { endLostTurnEffect } from "../lifecycle/recovery";
 import { leaseGraceMs, leaseUntil } from "./lease-time";
-import { and, eq, gt, isNotNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNotNull, lte, or, sql } from "drizzle-orm";
 import { Effect, DateTime } from "effect";
 
-export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {
-  await db
-    .update(agentTurns)
-    .set({ leaseExpiresAt: leaseUntil(now) })
-    .from(userAgents)
-    .where(
-      and(
-        turnAgent,
-        eq(userAgents.homeDeviceId, deviceId),
-        eq(agentTurns.leaseDeviceId, deviceId),
-        inStates(agentTurns.status, liveStatuses),
-        gt(agentTurns.leaseExpiresAt, new Date(now.getTime() - leaseGraceMs)),
-      ),
-    );
+export async function heartbeatDevice(
+  db: DatabaseExecutor,
+  userId: string,
+  installationId: string,
+  now = new Date(),
+) {
+  const verified = db
+    .select({ id: user.id })
+    .from(user)
+    .where(and(eq(user.id, userId), eq(user.emailVerified, true)));
+  const { owned, touched } = deviceTouch(db, userId, installationId, exists(verified));
+  const deviceId = sql`(select id from ${owned})`;
+  const renewed = db.$with("renewed_leases").as(
+    db
+      .update(agentTurns)
+      .set({ leaseExpiresAt: leaseUntil(now) })
+      .from(userAgents)
+      .where(
+        and(
+          turnAgent,
+          eq(userAgents.homeDeviceId, deviceId),
+          eq(agentTurns.leaseDeviceId, deviceId),
+          inStates(agentTurns.status, liveStatuses),
+          gt(agentTurns.leaseExpiresAt, new Date(now.getTime() - leaseGraceMs)),
+        ),
+      )
+      .returning({ id: agentTurns.id }),
+  );
+  // Both writes depend on the verified registration. Return its pre-heartbeat online state.
+  const [device] = await db.with(owned, touched, renewed).select().from(owned);
+  if (!device) throw new AccessDeniedError();
+  return device;
 }
 
 function hint(

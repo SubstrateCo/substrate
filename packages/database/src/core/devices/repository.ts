@@ -1,7 +1,7 @@
 import { AccessDeniedError } from "../../errors";
 import type { DatabaseExecutor } from "../executor";
 import { desktopDevices } from "./schema";
-import { and, eq, gt, lte, sql } from "drizzle-orm";
+import { and, eq, gt, lte, sql, type SQL } from "drizzle-orm";
 
 /** A desktop is online while it was seen within this window. */
 export const deviceOnlineMs = 90_000;
@@ -43,10 +43,10 @@ export async function registerDevice(
 const ownedDevice = (userId: string, installationId: string) =>
   and(eq(desktopDevices.userId, userId), eq(desktopDevices.installationId, installationId));
 
-export async function touchDevice(db: DatabaseExecutor, userId: string, installationId: string) {
+export function deviceTouch(db: DatabaseExecutor, userId: string, installationId: string, guard?: SQL) {
   const owned = db
     .$with("owned_device")
-    .as(db.select().from(desktopDevices).where(ownedDevice(userId, installationId)));
+    .as(db.select().from(desktopDevices).where(and(ownedDevice(userId, installationId), guard)));
   const touched = db.$with("touched_device").as(
     db
       .update(desktopDevices)
@@ -64,6 +64,11 @@ export async function touchDevice(db: DatabaseExecutor, userId: string, installa
   );
   // The data-changing CTE runs even when the final select only reads the owned device.
   // Keep its current-row predicate: another heartbeat may refresh it while this write waits.
+  return { owned, touched };
+}
+
+export async function touchDevice(db: DatabaseExecutor, userId: string, installationId: string) {
+  const { owned, touched } = deviceTouch(db, userId, installationId);
   const [device] = await db.with(owned, touched).select().from(owned);
   if (!device) throw new AccessDeniedError();
   return device;
