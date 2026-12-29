@@ -787,10 +787,12 @@ export function createRealtimeCache({
         }),
       );
     const reaction = reactionMessage(event);
-    const reactionPages = targets.filter(
-      (target) => !!target.withReactionMessage && messageHistoryCache.owns(target.queryKey),
-    );
-    if (reaction && canPatchReactions(queryClient, reactionPages)) {
+    const reactionPages =
+      reaction &&
+      targets.filter(
+        (target) => !!target.withReactionMessage && messageHistoryCache.owns(target.queryKey),
+      );
+    if (reaction && reactionPages && canPatchReactions(queryClient, reactionPages)) {
       targets = targets.filter((target) => !reactionPages.includes(target));
       void patchMessageReactions(queryClient, reaction, reactionPages, {
         load: loadSummary,
@@ -802,30 +804,27 @@ export function createRealtimeCache({
       });
     }
     const unread = unreadConversation(event);
-    const unreadKey = unread && hashKey(queryKeys.messageUnread(unread.organizationId));
-    const unreadTargets = targets.filter((target) => hashKey(target.queryKey) === unreadKey);
-    const patchable =
-      !!unread &&
-      canPatchUnread(queryClient, unread.organizationId) &&
-      !holds.holders().has(unreadKey!);
-    if (unread && unreadTargets.length && patchable) {
-      targets = targets.filter((target) => !unreadTargets.includes(target));
-      unreadPatcher.patch(unread, {
-        shouldApply: () => trusted(epoch),
-        fallback: () => {
-          batch.add(unreadTargets, at);
-          schedule();
-        },
-      });
+    if (unread && canPatchUnread(queryClient, unread.organizationId)) {
+      const unreadKey = hashKey(queryKeys.messageUnread(unread.organizationId));
+      const unreadTargets = targets.filter((target) => hashKey(target.queryKey) === unreadKey);
+      if (unreadTargets.length && !holds.holders().has(unreadKey)) {
+        targets = targets.filter((target) => !unreadTargets.includes(target));
+        unreadPatcher.patch(unread, {
+          shouldApply: () => trusted(epoch),
+          fallback: () => {
+            batch.add(unreadTargets, at);
+            schedule();
+          },
+        });
+      }
     }
     const member = membershipChange(event);
     const listKey = member && hashKey(queryKeys.conversationList(member.organizationId));
-    const listTargets = targets.filter(
-      (target) => target.exact && hashKey(target.queryKey) === listKey,
-    );
+    const listTargets =
+      member && targets.filter((target) => target.exact && hashKey(target.queryKey) === listKey);
     if (
       member &&
-      listTargets.length &&
+      listTargets?.length &&
       canPatchConversationList(queryClient, member.organizationId)
     ) {
       targets = targets.filter((target) => !listTargets.includes(target));
@@ -839,19 +838,20 @@ export function createRealtimeCache({
       });
     }
     const work = changedWork(event);
-    const projectKey = work && hashKey(queryKeys.project(work.organizationId, work.projectId));
-    const projectTargets = targets.filter((target) => hashKey(target.queryKey) === projectKey);
-    const projectPatchable =
-      !!work &&
-      projectTargets.length > 0 &&
-      canPatchProject(queryClient, work.organizationId, work.projectId);
-    if (work && projects && projectPatchable) {
-      targets = targets.filter((target) => !projectTargets.includes(target));
-      void projects.patch(work.projectId, work.taskIds, at).then((applied) => {
-        if (applied || !trusted(epoch)) return;
-        batch.add(projectTargets, at);
-        schedule();
-      });
+    if (work && projects) {
+      const projectKey = hashKey(queryKeys.project(work.organizationId, work.projectId));
+      const projectTargets = targets.filter((target) => hashKey(target.queryKey) === projectKey);
+      if (
+        projectTargets.length &&
+        canPatchProject(queryClient, work.organizationId, work.projectId)
+      ) {
+        targets = targets.filter((target) => !projectTargets.includes(target));
+        void projects.patch(work.projectId, work.taskIds, at).then((applied) => {
+          if (applied || !trusted(epoch)) return;
+          batch.add(projectTargets, at);
+          schedule();
+        });
+      }
     }
     const replyUpdate = location?.threadId && replyCountUpdate(queryClient, location);
     if (replyUpdate === "none") narrow(undefined);
