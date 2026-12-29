@@ -4,7 +4,7 @@ import {
   type PermissionLevel,
 } from "@substrate/contracts/access/levels";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
@@ -81,6 +81,10 @@ export function InterfaceShareSheet({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [status, setStatus] = useState("");
   const share = useShareInterface(organizationId, interfaceId);
+  function resetShare() {
+    setStatus("");
+    share.reset();
+  }
 
   const actors = (peopleQuery.data ?? []).map((person) => ({
     entityId: person.entityId,
@@ -98,12 +102,8 @@ export function InterfaceShareSheet({
     enabled: Boolean(recipientId) && !removing,
   });
 
-  const missing = preview.data?.missing ?? [];
-  const requiredMissing = missing.filter((source) => !source.optional);
-  const optionalMissing = missing.filter((source) => source.optional);
-  const orderedMissing = [...requiredMissing, ...optionalMissing];
-  const ready = preview.status === "success" && preview.data.ready;
-  const limitedReady = ready && optionalMissing.length > 0;
+  const ready = preview.isSuccess && preview.data.ready;
+  const limitedReady = ready && preview.data.missing.some((source) => source.optional);
   const canSubmit = Boolean(recipient) && !share.isPending && (removing || ready);
 
   const submitLabel = shareSubmitLabel(removing, limitedReady);
@@ -117,11 +117,12 @@ export function InterfaceShareSheet({
       })
     : "";
 
+  const initialLoad = !peopleSearch && !recipient;
   let peopleStatus: ReactNode;
   if (peopleQuery.error) {
     peopleStatus = (
       <ErrorState
-        title="Couldn’t search workspace people"
+        title={initialLoad ? "Couldn’t load workspace people" : "Couldn’t search workspace people"}
         variant="compact"
         onRetry={isAccessFailure(peopleQuery.error) ? undefined : () => void peopleQuery.refetch()}
       />
@@ -133,16 +134,10 @@ export function InterfaceShareSheet({
   }
 
   let body: ReactNode;
-  if (peopleQuery.isPending && !peopleSearch && !recipient) {
+  if (peopleQuery.isPending && initialLoad) {
     body = <LoadingState label="Loading workspace people" variant="compact" rows={2} />;
-  } else if (peopleQuery.error && !peopleSearch && !recipient) {
-    body = (
-      <ErrorState
-        title="Couldn’t load workspace people"
-        variant="compact"
-        onRetry={isAccessFailure(peopleQuery.error) ? undefined : () => void peopleQuery.refetch()}
-      />
-    );
+  } else if (peopleQuery.error && initialLoad) {
+    body = peopleStatus;
   } else {
     body = (
       <div className="flex min-w-0 flex-col gap-6">
@@ -161,8 +156,7 @@ export function InterfaceShareSheet({
             onChange={(value) => {
               setRecipient(selectableActors.find((actor) => actor.entityId === value) ?? null);
               setPeopleSearch("");
-              setStatus("");
-              share.reset();
+              resetShare();
             }}
           />
           <SelectField
@@ -172,8 +166,7 @@ export function InterfaceShareSheet({
             disabled={share.isPending}
             onChange={(value) => {
               setAction(value);
-              setStatus("");
-              share.reset();
+              resetShare();
             }}
           />
         </div>
@@ -189,12 +182,7 @@ export function InterfaceShareSheet({
           <SharePreviewSection
             organizationId={organizationId}
             recipientName={recipient.name}
-            pending={preview.isPending}
-            fetching={preview.isFetching}
-            error={preview.error}
-            data={preview.data}
-            orderedMissing={orderedMissing}
-            onRecheck={() => void preview.refetch()}
+            preview={preview}
             onNavigate={onClose}
           />
         )}
@@ -206,8 +194,7 @@ export function InterfaceShareSheet({
             pending={share.isPending}
             disabled={!canSubmit}
             onClick={() => {
-              share.reset();
-              setStatus("");
+              resetShare();
               setConfirmOpen(true);
             }}
           >
@@ -275,26 +262,18 @@ export function InterfaceShareSheet({
 function SharePreviewSection({
   organizationId,
   recipientName,
-  pending,
-  fetching,
-  error,
-  data,
-  orderedMissing,
-  onRecheck,
+  preview,
   onNavigate,
 }: {
   organizationId: string;
   recipientName: string;
-  pending: boolean;
-  fetching: boolean;
-  error: Error | null;
-  data: InterfaceSharePreview | undefined;
-  orderedMissing: readonly InterfaceShareMissingSource[];
-  onRecheck: () => void;
+  preview: UseQueryResult<InterfaceSharePreview>;
   onNavigate: () => void;
 }) {
+  const { data, error, isPending, isFetching } = preview;
+  const onRecheck = () => void preview.refetch();
   let content: ReactNode;
-  if (pending) {
+  if (isPending) {
     content = <LoadingState label="Checking source access" variant="compact" rows={2} />;
   } else if (error) {
     content = isAccessFailure(error) ? (
@@ -306,13 +285,14 @@ function SharePreviewSection({
     ) : (
       <ErrorState variant="compact" title="Couldn’t check source access" onRetry={onRecheck} />
     );
-  } else if (data?.ready && orderedMissing.length === 0) {
+  } else if (data.ready && data.missing.length === 0) {
     content = (
       <InlineNotice icon={Check}>
         {recipientName} can already view every data source this interface reads.
       </InlineNotice>
     );
-  } else if (data) {
+  } else {
+    const orderedMissing = data.missing.toSorted((a, b) => Number(a.optional) - Number(b.optional));
     content = (
       <div className="flex min-w-0 flex-col gap-3">
         <InlineNotice icon={TriangleAlert} tone="warning">
@@ -343,8 +323,14 @@ function SharePreviewSection({
         <Heading level={3} variant="label">
           Source access check
         </Heading>
-        {!pending && !isAccessFailure(error) && (
-          <Button type="button" variant="outline" size="xs" disabled={fetching} onClick={onRecheck}>
+        {!isPending && !isAccessFailure(error) && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={isFetching}
+            onClick={onRecheck}
+          >
             <RefreshCw aria-hidden="true" />
             Recheck access
           </Button>
