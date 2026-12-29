@@ -18,7 +18,7 @@ import {
   type TurnInterruption,
 } from "@substrate/contracts/agent-work";
 import { interruptionNote, type HostTurn } from "@substrate/contracts/agent-work/control";
-import type { HarnessEvent, TurnResult, Usage } from "@substrate/contracts/harness-runtime";
+import type { HarnessEvent, TurnResult } from "@substrate/contracts/harness-runtime";
 
 import type { CatalogAgent, HostFinish, HostProgress } from "../ports.ts";
 import { availableLocalTools } from "../tools/available-local-tools.ts";
@@ -83,13 +83,6 @@ interface StartingTurn {
   released?: boolean;
 }
 
-interface PendingReport {
-  cancel: () => void;
-  activity?: string;
-  usage?: Usage;
-  consumed: Set<string>;
-}
-
 export function createTurnExecutor(
   context: RuntimeContext,
   deps: {
@@ -112,7 +105,6 @@ export function createTurnExecutor(
     { attempt: number; failures: number; due: number; cancel: () => void }
   >();
   const unreported = new Map<string, { attempt: number; input: HostFinish }>();
-  const reports = new Map<string, PendingReport>();
   let synchronized = false;
   const org = context.organizationId;
 
@@ -149,34 +141,31 @@ export function createTurnExecutor(
     }
   });
 
+  function takeReport(state: LiveTurn) {
+    if (!state.pendingReport) return;
+    const { cancel, ...pending } = state.pendingReport;
+    delete state.pendingReport;
+    cancel();
+    return pending;
+  }
+
   const flush = Effect.fnUntraced(function* (state: LiveTurn) {
-    const pending = reports.get(state.turnId);
+    const pending = takeReport(state);
     if (!pending) return;
-    reports.delete(state.turnId);
-    pending.cancel();
-    const input: HostProgress = { attempt: state.attempt, consumedItemIds: [...pending.consumed] };
-    if (pending.activity !== undefined) input.activity = pending.activity;
-    if (pending.usage) input.usage = pending.usage;
-    yield* progress(state, input);
+    const { consumed, ...fields } = pending;
+    yield* progress(state, { attempt: state.attempt, consumedItemIds: [...consumed], ...fields });
   });
 
-  function report(
-    state: LiveTurn,
-    fields: { activity?: string; usage?: Usage; consumed?: string },
-  ) {
-    let pending = reports.get(state.turnId);
-    if (!pending) {
-      const created: PendingReport = { cancel: () => {}, consumed: new Set() };
-      created.cancel = context.later(() => {
-        if (reports.get(state.turnId) === created && live.get(state.turnId) === state)
-          return flush(state);
-      }, reportDelayMs);
-      reports.set(state.turnId, created);
-      pending = created;
-    }
-    if (fields.activity !== undefined) pending.activity = fields.activity;
-    if (fields.usage) pending.usage = fields.usage;
-    if (fields.consumed) pending.consumed.add(fields.consumed);
+  function report(state: LiveTurn) {
+    if (state.pendingReport) return state.pendingReport;
+    const pending: NonNullable<LiveTurn["pendingReport"]> = {
+      consumed: new Set(),
+      cancel: context.later(() => {
+        if (state.pendingReport === pending && live.get(state.turnId) === state) return flush(state);
+      }, reportDelayMs),
+    };
+    state.pendingReport = pending;
+    return pending;
   }
 
   const reportEnd = Effect.fn("agentHost.reportEnd")(function* (
@@ -915,9 +904,7 @@ export function createTurnExecutor(
     const capacity =
       status === "failed" && !state.reflection?.committed ? state.reflection?.capacity : undefined;
     const usage = result.usage ?? state.usage;
-    const pending = reports.get(state.turnId);
-    pending?.cancel();
-    reports.delete(state.turnId);
+    takeReport(state);
     yield* deps.requests.closeTurn(state.turnId);
     const reusable = !state.isolated && !state.handoff && state.session.kind !== "memory";
     if (options.close || !reusable) yield* closeNative(state.sessionId);
@@ -1102,7 +1089,7 @@ export function createTurnExecutor(
             },
           },
         ]);
-        report(state, { activity: event.title.slice(0, agentActivityMaxLength) });
+        report(state).activity = event.title.slice(0, agentActivityMaxLength);
         context.progressed({ turnId: state.turnId });
         return;
       case "item.completed":
@@ -1123,7 +1110,7 @@ export function createTurnExecutor(
           event.status !== "completed" && event.status !== "failed" && event.status !== "cancelled";
         if (ongoing && event.title !== state.activity) {
           state.activity = event.title;
-          report(state, { activity: event.title.slice(0, agentActivityMaxLength) });
+          report(state).activity = event.title.slice(0, agentActivityMaxLength);
         }
         context.progressed({ turnId: state.turnId });
         return;
@@ -1141,13 +1128,13 @@ export function createTurnExecutor(
       case "input.consumed":
         state.consumed.add(event.inputId);
         yield* append(state, [{ kind: "input_consumed", data: { inputId: event.inputId } }]);
-        if (state.steered.has(event.inputId)) report(state, { consumed: event.inputId });
+        if (state.steered.has(event.inputId)) report(state).consumed.add(event.inputId);
         context.progressed({ turnId: state.turnId });
         return;
       case "usage.updated":
         // Owner decision D9: no row per update; turn_finished keeps the attempt's last usage.
         state.usage = event.usage;
-        report(state, { usage: event.usage });
+        report(state).usage = event.usage;
         return;
       case "quota.updated":
         // Connection-scoped quota is handled before turn event routing.

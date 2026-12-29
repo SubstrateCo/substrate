@@ -87,6 +87,12 @@ export interface LiveTurn {
   wrappedUp: boolean;
   usage: Usage | null;
   activity: string | null;
+  pendingReport?: {
+    cancel: () => void;
+    activity?: string;
+    usage?: Usage;
+    consumed: Set<string>;
+  };
   conversationId: string | null;
   threadId: string | null;
   sourceMessages: TurnSourceMessage[];
