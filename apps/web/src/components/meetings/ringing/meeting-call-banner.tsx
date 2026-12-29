@@ -39,11 +39,7 @@ export function MeetingCallBanner({
     </>
   );
   return card ? (
-    <section
-      role="region"
-      aria-label={ariaLabel}
-      className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3"
-    >
+    <section aria-label={ariaLabel} className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3">
       {content}
     </section>
   ) : (

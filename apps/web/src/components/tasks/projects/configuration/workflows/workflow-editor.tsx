@@ -79,11 +79,11 @@ export function WorkflowEditor({
     (field) => isScalarTaskField(field) && !unavailable.has(field.id),
   );
   const issues = workflowIssues(workflow, fields);
-  const editWorkflow = (next: Lifecycle, positions = value.positions) => {
+  const editWorkflow = (next: Lifecycle, positions?: ProjectTaskConfiguration["positions"]) => {
     if (!value.canEdit) return;
     onChange({
       ...value,
-      positions,
+      positions: positions ?? value.positions,
       catalog: {
         ...value.catalog,
         lifecycles: value.catalog.lifecycles.map((item) => (item.id === next.id ? next : item)),

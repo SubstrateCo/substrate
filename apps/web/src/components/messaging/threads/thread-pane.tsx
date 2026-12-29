@@ -98,7 +98,7 @@ export function ThreadPane({
   const replyRows = rows.filter((message) => message.id !== threadId);
   const [replyId, setReplyId] = useState<string>();
   const rootIds = root && !root.deletedAt ? [root.id] : [];
-  const reuseContext = rootIds.some((id) => contextMessageIds.includes(id));
+  const reuseContext = rootIds[0] !== undefined && contextMessageIds.includes(rootIds[0]);
   const rootContext = useMessageContexts({
     conversationId,
     messageIds: reuseContext ? contextMessageIds : rootIds,
