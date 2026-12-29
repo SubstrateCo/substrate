@@ -219,6 +219,26 @@ test("detach waits for authenticated capability withdrawal before closing previe
   child.emit("exit", 0);
 });
 
+test("failure to record a detached child stops it before it can block a later update", async () => {
+  const child = new Child();
+  const device = superviseDeviceChild(child, {
+    bootstrapToken: runtime.bootstrapToken,
+    discover: async () => runtime,
+    closePreview: async () => {},
+    request: async (url) => {
+      if (url.endsWith("/shutdown")) child.emit("exit", 0);
+      return { ok: true };
+    },
+    recordDetach: async () => {
+      throw new Error("Cannot save ownership");
+    },
+  });
+  await device.runtime;
+  await rejects(device.detach(), /Cannot save ownership/);
+  expect(child.detached).toBe(false);
+  expect(device.alive()).toBe(false);
+});
+
 test("a daemon that cannot withdraw preview capability is stopped instead of detached", async () => {
   const child = new Child();
   const device = superviseDeviceChild(child, {
