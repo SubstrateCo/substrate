@@ -63,39 +63,45 @@ export function TranscriptText({ text }: { text: string }) {
                 Open full transcript
               </Button>
             </DialogTrigger>
-            <DialogContent
-              size="lg"
-              showCloseButton={false}
-              aria-describedby={undefined}
-              onOpenAutoFocus={(event) => {
-                event.preventDefault();
-                if (event.target instanceof HTMLElement) event.target.focus();
-              }}
-            >
-              <DialogHeader>
-                <div className="flex items-center justify-between gap-2">
-                  <DialogTitle>Voice note transcript</DialogTitle>
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <CopyButton
-                      label="Copy transcript"
-                      size="icon-sm"
-                      onCopy={() => navigator.clipboard.writeText(text)}
-                    />
-                    <DialogClose asChild>
-                      <IconAction label="Close" type="button">
-                        <X aria-hidden="true" />
-                      </IconAction>
-                    </DialogClose>
-                  </div>
-                </div>
-              </DialogHeader>
-              <DialogBody>
-                <p className="text-sm/relaxed break-words whitespace-pre-wrap">{text}</p>
-              </DialogBody>
-            </DialogContent>
+            <TranscriptDialogContent text={text} />
           </Dialog>
         </div>
       )}
     </>
+  );
+}
+
+export function TranscriptDialogContent({ text }: { text: string }) {
+  return (
+    <DialogContent
+      size="lg"
+      showCloseButton={false}
+      aria-describedby={undefined}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLElement) event.target.focus();
+      }}
+    >
+      <DialogHeader>
+        <div className="flex items-center justify-between gap-2">
+          <DialogTitle>Voice note transcript</DialogTitle>
+          <div className="flex shrink-0 items-center gap-0.5">
+            <CopyButton
+              label="Copy transcript"
+              size="icon-sm"
+              onCopy={() => navigator.clipboard.writeText(text)}
+            />
+            <DialogClose asChild>
+              <IconAction label="Close" type="button">
+                <X aria-hidden="true" />
+              </IconAction>
+            </DialogClose>
+          </div>
+        </div>
+      </DialogHeader>
+      <DialogBody>
+        <p className="text-sm/relaxed break-words whitespace-pre-wrap">{text}</p>
+      </DialogBody>
+    </DialogContent>
   );
 }

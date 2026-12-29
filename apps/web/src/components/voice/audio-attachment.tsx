@@ -2,9 +2,9 @@ import type { DictationAPI } from "@substrate/contracts/desktop/dictation-ipc";
 import type { Attachment } from "@substrate/contracts/files/attachments";
 import { transcriptionLeaseMs } from "@substrate/contracts/files/transcription";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
-import { TranscriptText } from "./transcript-text";
+import { TranscriptDialogContent, TranscriptText } from "./transcript-text";
 import { MediaPlayer } from "@/components/attachments/media-player";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/components/layout/actions/menu-kit";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent } from "@/components/ui/context-menu";
+import { Dialog } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -23,10 +24,21 @@ import { Item, ItemContent } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import { useMobilePwa } from "@/hooks/media/use-mobile-pwa";
 import { dictationBridge } from "@/lib/desktop/bridges";
+import { preferences } from "@/lib/device-preferences";
 import { formatFileSize } from "@/lib/files/format-size";
 import { useDictationStatus } from "@/queries/desktop/dictation";
 import { useTranscribeAttachment, type TranscriptionTarget } from "@/queries/files/transcription";
-import { AudioLines, Download, Ellipsis, FileText, RefreshCw } from "lucide-react";
+import { cn } from "cn";
+import {
+  AudioLines,
+  Copy,
+  Download,
+  Ellipsis,
+  FileText,
+  RefreshCw,
+  TextAlignStart,
+} from "lucide-react";
+import { toast } from "sonner";
 
 type AudioAttachmentProps = {
   attachment: Attachment;
@@ -75,6 +87,10 @@ function AudioAttachmentView({
   const { processing, expired } = useTranscriptionLease(transcript);
   const pending = busy || processing;
   const completed = transcript?.status === "completed";
+  const voiceText = isVoiceNote && completed ? transcript.text : null;
+  const transcriptId = useId();
+  const [expanded, setExpanded] = useState(preferences.voiceTranscriptExpanded.read);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const mobilePwa = useMobilePwa();
   const showTranscribe = !completed && !(isVoiceNote && mobilePwa);
   const download = () => {
@@ -87,6 +103,28 @@ function AudioAttachmentView({
     const { Sub, SubTrigger, SubContent, Item, Separator } = kit;
     return (
       <>
+        {voiceText && (
+          <>
+            <Item onSelect={() => setDialogOpen(true)}>
+              <FileText aria-hidden="true" />
+              Open full transcript
+            </Item>
+            <Item
+              onSelect={async () => {
+                try {
+                  await navigator.clipboard.writeText(voiceText);
+                  toast.success("Transcript copied");
+                } catch {
+                  toast.error("Couldn't copy transcript");
+                }
+              }}
+            >
+              <Copy aria-hidden="true" />
+              Copy transcript
+            </Item>
+            <Separator />
+          </>
+        )}
         {showTranscribe && (
           <>
             <Sub>
@@ -118,7 +156,7 @@ function AudioAttachmentView({
         <Item variant="outline" asChild>
           <section
             aria-label={`Audio attachment ${attachment.filename}`}
-            className="group/row w-full max-w-2xl min-w-0"
+            className={cn("group/row w-full max-w-2xl min-w-0", isVoiceNote && "bg-card")}
           >
             <ItemContent>
               <div className="flex min-w-0 items-center gap-2">
@@ -127,11 +165,31 @@ function AudioAttachmentView({
                     src={playbackHref}
                     filename={attachment.filename}
                     contentType={attachment.contentType}
+                    voiceNote={isVoiceNote}
                   />
                 </div>
+                {voiceText && (
+                  <IconAction
+                    type="button"
+                    label={expanded ? "Hide transcript" : "Show transcript"}
+                    hitSlop="coarse"
+                    variant={expanded ? "accent" : "ghost"}
+                    aria-expanded={expanded}
+                    aria-controls={transcriptId}
+                    onClick={() => {
+                      setExpanded(!expanded);
+                      preferences.voiceTranscriptExpanded.write(!expanded);
+                    }}
+                  >
+                    <TextAlignStart
+                      aria-hidden="true"
+                      className={expanded ? "text-primary" : undefined}
+                    />
+                  </IconAction>
+                )}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <IconAction label="Audio actions">
+                    <IconAction label="Audio actions" hitSlop={isVoiceNote ? "coarse" : undefined}>
                       <Ellipsis aria-hidden="true" />
                     </IconAction>
                   </DropdownMenuTrigger>
@@ -155,17 +213,35 @@ function AudioAttachmentView({
                   )}
                 </div>
               )}
-              <TranscriptionResult
-                transcript={transcript}
-                pending={pending}
-                expired={expired}
-                retry={onTranscribe}
-              />
+              {voiceText ? (
+                <div id={transcriptId} hidden={!expanded} className="mt-1 border-t pt-3">
+                  {expanded && (
+                    <p
+                      tabIndex={0}
+                      className="max-h-42 overflow-y-auto pr-3 text-sm/6 wrap-anywhere whitespace-pre-wrap text-foreground/90"
+                    >
+                      {voiceText}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <TranscriptionResult
+                  transcript={transcript}
+                  pending={pending}
+                  expired={expired}
+                  retry={onTranscribe}
+                />
+              )}
             </ItemContent>
           </section>
         </Item>
       </ContextMenuTrigger>
       <ContextMenuContent>{menuItems(contextMenuKit)}</ContextMenuContent>
+      {voiceText && dialogOpen && (
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <TranscriptDialogContent text={voiceText} />
+        </Dialog>
+      )}
     </ContextMenu>
   );
 }

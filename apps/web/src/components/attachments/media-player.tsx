@@ -13,13 +13,21 @@ type MediaPlayerProps = {
   contentType: string;
   autoPlay?: boolean;
   fill?: boolean;
+  voiceNote?: boolean;
 };
 
 export function MediaPlayer(props: MediaPlayerProps) {
   return <MediaPlayback key={props.src} {...props} />;
 }
 
-function MediaPlayback({ src, filename, contentType, autoPlay, fill }: MediaPlayerProps) {
+function MediaPlayback({
+  src,
+  filename,
+  contentType,
+  autoPlay,
+  fill,
+  voiceNote,
+}: MediaPlayerProps) {
   const [failed, setFailed] = useState(false);
   const attachPlayer = useCallback(
     (element: HTMLMediaElement | null) => {
@@ -61,6 +69,7 @@ function MediaPlayback({ src, filename, contentType, autoPlay, fill }: MediaPlay
     <AudioPlayer
       src={src}
       filename={filename}
+      voiceNote={voiceNote}
       autoPlay={autoPlay}
       onError={() => setFailed(true)}
     />

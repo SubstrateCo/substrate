@@ -32,6 +32,10 @@ export const preferences = {
     schema: z.string().nullable(),
     fallback: null,
   }),
+  voiceTranscriptExpanded: definePreference("substrate:voice:transcript-expanded", {
+    schema: z.boolean(),
+    fallback: false,
+  }),
   transcriptionProvider: definePreference("substrate:voice:transcription-provider", {
     schema: transcriptionProvider,
     fallback: "hex" as const,
