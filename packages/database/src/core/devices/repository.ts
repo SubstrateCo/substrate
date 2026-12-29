@@ -1,11 +1,13 @@
 import { AccessDeniedError } from "../../errors";
 import type { DatabaseExecutor } from "../executor";
 import { desktopDevices } from "./schema";
-import { and, eq, gt, lte, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, sql, type SQL } from "drizzle-orm";
 
 /** A desktop is online while it was seen within this window. */
 export const deviceOnlineMs = 90_000;
-export const deviceOnline = sql<boolean>`${desktopDevices.lastSeenAt} > now() - interval '90 seconds'`;
+export const deviceOnline = sql<boolean>`(${desktopDevices.revokedAt} is null and ${desktopDevices.lastSeenAt} > now() - interval '90 seconds')`;
+/** User-configured name when set, otherwise the device's reported name. */
+export const deviceDisplayName = sql<string>`coalesce(${desktopDevices.customName}, ${desktopDevices.name})`;
 
 /**
  * The owners of desktops whose online window ended in `(from, to]`: their agent status changed
@@ -17,6 +19,7 @@ export async function devicesWentOffline(db: DatabaseExecutor, from: Date, to: D
     .from(desktopDevices)
     .where(
       and(
+        isNull(desktopDevices.revokedAt),
         gt(desktopDevices.lastSeenAt, new Date(from.getTime() - deviceOnlineMs)),
         lte(desktopDevices.lastSeenAt, new Date(to.getTime() - deviceOnlineMs)),
       ),
@@ -35,13 +38,19 @@ export async function registerDevice(
     .onConflictDoUpdate({
       target: [desktopDevices.userId, desktopDevices.installationId],
       set: { name: input.name, platform: input.platform, lastSeenAt: sql`now()` },
+      setWhere: isNull(desktopDevices.revokedAt),
     })
     .returning();
-  return device!;
+  if (!device) throw new AccessDeniedError();
+  return device;
 }
 
 const ownedDevice = (userId: string, installationId: string) =>
-  and(eq(desktopDevices.userId, userId), eq(desktopDevices.installationId, installationId));
+  and(
+    eq(desktopDevices.userId, userId),
+    eq(desktopDevices.installationId, installationId),
+    isNull(desktopDevices.revokedAt),
+  );
 
 export function deviceTouch(
   db: DatabaseExecutor,

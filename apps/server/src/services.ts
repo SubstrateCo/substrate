@@ -27,6 +27,7 @@ import { createBillingAccountRelease } from "./v1/billing/purge";
 import { createBillingService } from "./v1/billing/service";
 import type { StripeBillingWorkService } from "./v1/billing/stripe-billing";
 import { createCalendarService, type CalendarServiceDependencies } from "./v1/calendar/service";
+import { createDeviceService } from "./v1/devices/service";
 import type { ExternalKeyIssuer } from "./v1/external-assistants/keys";
 import { createExternalAssistantOAuthService } from "./v1/external-assistants/oauth-service";
 import { createExternalAssistantService } from "./v1/external-assistants/service";
@@ -65,6 +66,7 @@ export function createServices(deps: {
   externalOAuth: ExternalOAuthGateway;
   /** Seals third-party credentials the server sends again, such as webhook sender keys. */
   secretBox: SecretBox;
+  deviceGrantSecret: string;
   /** Sends assistant wakes to public HTTPS hosts only. */
   sendWake: SendWake;
   /** POSTs and reads the answer: the challenge to a new MCP event callback. */
@@ -102,6 +104,7 @@ export function createServices(deps: {
     releaseExternalAccounts: createBillingAccountRelease(deps.db, stripeWork),
   });
   return {
+    devices: createDeviceService(deps),
     operator: createOperatorService({ ...deps, organizationPurge }),
     billing: createBillingService({ db: deps.db, apiURL: deps.apiURL, stripe: deps.stripe }),
     presence: createPresenceService(deps),

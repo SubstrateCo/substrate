@@ -103,7 +103,7 @@ test("finishing consumes the batch, requeues steered items still queued, and nee
     attentionReason: "uncertain_input",
     outcome: "replied",
     usage: { inputTokens: 10 },
-    leaseDeviceId: null,
+    leaseDeviceId: x.agent.device.id,
   });
   expect(await x.itemRow(queued)).toMatchObject({
     status: "confirmed_unconsumed",

@@ -1,10 +1,16 @@
 import { presenceReconnectGraceMs } from "@substrate/contracts/presence";
 import { audienceRecipients, resolveReceivers } from "@substrate/database/realtime";
-import { endHeldViews, extendHeldViews, type Database } from "@substrate/database/trusted";
+import {
+  createDevicePlatformRepository,
+  endHeldViews,
+  extendHeldViews,
+  type Database,
+} from "@substrate/database/trusted";
 
 import { createRealtimeAuthenticator } from "../../auth/realtime/session";
 import type { Auth } from "../../auth/server";
 import { tryBackgroundWork } from "../../shared/background-work-error";
+import { deviceBearerToken, deviceRuntimeEpoch } from "../../shared/scope/device-bearer";
 import { createWakeLoop } from "../../shared/wake-loop";
 import {
   changesPresenceVisibility,
@@ -71,7 +77,30 @@ export function createRealtimeService({
       extend: (views) => extendHeldViews(db, views),
       end: (views) => endHeldViews(db, views),
     },
-    authenticate: createRealtimeAuthenticator(auth.api, (identity) => resolveReceiver(identity)),
+    authenticate: createRealtimeAuthenticator(
+      auth.api,
+      (identity) => resolveReceiver(identity),
+      async (headers, organizationId) => {
+        try {
+          const repository = createDevicePlatformRepository(db);
+          const token = deviceBearerToken(headers);
+          if (!token) return null;
+          const principal = await repository.authenticate(token);
+          const epoch = deviceRuntimeEpoch(headers);
+          if (epoch !== undefined && epoch !== principal.runtimeEpoch) return null;
+          const organizationIds = await repository.organizations(principal.id);
+          if (organizationId && !organizationIds.includes(organizationId)) return null;
+          return {
+            userId: principal.userId,
+            deviceId: principal.id,
+            organizationIds,
+            expiresAt: principal.accessExpiresAt.getTime(),
+          };
+        } catch {
+          return null;
+        }
+      },
+    ),
     recipients: (audience, candidates) => audienceRecipients(db, audience, candidates),
     reportFailure: () => {
       failures++;

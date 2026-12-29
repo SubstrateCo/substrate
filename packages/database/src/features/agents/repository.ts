@@ -16,7 +16,7 @@ import { newId } from "@substrate/contracts/ids";
 
 import { createActor } from "../../core/actors/provisioning/provisioning";
 import { harnessAgent, userAgents } from "../../core/actors/user-agents.schema";
-import { deviceOnline, findDevice } from "../../core/devices/repository";
+import { deviceDisplayName, deviceOnline, findDevice } from "../../core/devices/repository";
 import { desktopDevices } from "../../core/devices/schema";
 import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
@@ -248,7 +248,7 @@ export function createAgentRepository(
           organizationName: organization.name,
           device: {
             id: desktopDevices.id,
-            name: desktopDevices.name,
+            name: deviceDisplayName,
             online: deviceOnline,
             backgroundPaused: desktopDevices.backgroundPaused,
             oneTaskAtATime: desktopDevices.oneTaskAtATime,
@@ -371,7 +371,7 @@ export function createAgentRepository(
       const rows = await db
         .select({
           id: desktopDevices.id,
-          name: desktopDevices.name,
+          name: deviceDisplayName,
           platform: desktopDevices.platform,
           lastSeenAt: desktopDevices.lastSeenAt,
           online: deviceOnline,

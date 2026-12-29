@@ -208,6 +208,7 @@ const program = runServer(
       // Only API scopes use this cache; realtime and Better Auth's own routes read sessions themselves.
       const sessions = cacheSessions(createSessionApi(auth.api), { ttlMs: 60_000 });
       const services = createServices({
+        deviceGrantSecret: environment.authSecret,
         rateLimiter,
         db,
         readOnlyDb,
