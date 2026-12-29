@@ -127,7 +127,7 @@ export function OrganizationSwitcher({
               </div>
             </div>
           )}
-          {orgState.status === "loading" && !organizations.length && (
+          {orgState.status === "loading" && (
             <div role="status" aria-label="Loading workspaces">
               <div aria-hidden="true">
                 {[0, 1].map((key) => (

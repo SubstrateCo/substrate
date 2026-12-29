@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-type WorkspaceApp = {
+export type WorkspaceApp = {
   label: string;
   icon: LucideIcon;
   to: NonNullable<LinkProps["to"]>;

@@ -2,7 +2,7 @@ import { Link, useLocation, type LinkProps } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
 
-import { notificationsApp, workspaceApps } from "./apps/workspace-apps";
+import { notificationsApp, type WorkspaceApp } from "./apps/workspace-apps";
 import type { AppBadge, WorkspaceNavigationProps } from "./workspace-navigation";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
 import { ButtonContent } from "@/components/feedback/actions/button-content";
@@ -19,8 +19,6 @@ import {
 import { cn } from "cn";
 import { ChevronRight, Hand, LayoutGrid, Search, Settings } from "lucide-react";
 
-type App = (typeof workspaceApps)[number];
-
 function Destination({
   app,
   label: labelProp,
@@ -28,11 +26,7 @@ function Destination({
   onSelect,
   search,
 }: {
-  app: {
-    label: string;
-    to: NonNullable<LinkProps["to"]>;
-    icon: App["icon"];
-  };
+  app: WorkspaceApp;
   label?: string;
   badge?: AppBadge;
   onSelect?: () => void;
@@ -116,7 +110,7 @@ export function MobileWorkspaceNav({
     <Destination
       key={app.id}
       app={app}
-      label={app.id === "messages" ? "Chat" : app.label}
+      label={app.id === "messages" ? "Chat" : undefined}
       badge={badges[app.id]}
       search={searchFor(app.to)}
       onSelect={onSelect}
@@ -127,17 +121,6 @@ export function MobileWorkspaceNav({
     setOpen(false);
     workspaceSearch.openSearch("all");
   };
-  const searchButton = () =>
-    searchable && (
-      <div className="grid min-w-0 grid-cols-1">
-        <Button variant="rail" size="selection" aria-label="Search workspace" onClick={openSearch}>
-          <ButtonContent orientation="column">
-            <Search aria-hidden="true" className="size-5" />
-            <span className="mt-1 text-xs">Search</span>
-          </ButtonContent>
-        </Button>
-      </div>
-    );
   const secondaryActive =
     !primary.some((app) => pathname.startsWith(app.to)) &&
     !pathname.startsWith(notificationsApp.to);
@@ -151,7 +134,6 @@ export function MobileWorkspaceNav({
 
       <Destination
         app={notificationsApp}
-        label="Inbox"
         badge={inboxBadge}
         search={searchFor(notificationsApp.to)}
       />
@@ -225,8 +207,21 @@ export function MobileWorkspaceNav({
                 aria-label="All workspace apps"
                 className="grid grid-cols-2 gap-2 @xs:grid-cols-3"
               >
-                {searchButton()}
-
+                {searchable && (
+                  <div className="grid min-w-0 grid-cols-1">
+                    <Button
+                      variant="rail"
+                      size="selection"
+                      aria-label="Search workspace"
+                      onClick={openSearch}
+                    >
+                      <ButtonContent orientation="column">
+                        <Search aria-hidden="true" className="size-5" />
+                        <span className="mt-1 text-xs">Search</span>
+                      </ButtonContent>
+                    </Button>
+                  </div>
+                )}
                 {apps.map((app) => appDestination(app, () => setOpen(false)))}
                 <Destination
                   app={notificationsApp}

@@ -1,8 +1,6 @@
-import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
+import { Link } from "@tanstack/react-router";
 
-import { Link, type LinkProps } from "@tanstack/react-router";
-
-import { notificationsApp } from "./apps/workspace-apps";
+import { notificationsApp, type WorkspaceApp } from "./apps/workspace-apps";
 import type { AppBadge, WorkspaceNavigationProps } from "./workspace-navigation";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -11,7 +9,6 @@ import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
 import { ariaKeyShortcuts, useShortcut } from "@/components/shortcuts/use-shortcut";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
-import type { LucideIcon } from "lucide-react";
 import { Search } from "lucide-react";
 
 export function DesktopWorkspaceNav({
@@ -51,15 +48,7 @@ function WorkspaceAppButton({
   unread = false,
   unreadLabel = "unread notifications",
   dotTone = "primary",
-}: {
-  label: string;
-  icon: LucideIcon;
-  to: NonNullable<LinkProps["to"]>;
-  shortcut: ShortcutId;
-  unread?: boolean;
-  unreadLabel?: string;
-  dotTone?: AppBadge["dotTone"];
-}) {
+}: WorkspaceApp & Partial<AppBadge>) {
   const hotkey = useShortcut(shortcut);
   return (
     <ActionTooltip

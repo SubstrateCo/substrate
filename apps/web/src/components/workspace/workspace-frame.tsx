@@ -105,7 +105,8 @@ export function WorkspaceFrame({
   useAppShortcuts();
   const attention = useDesktopAttention(userId, organizationId ?? null);
   useAccountTimeZone(userId, attention?.timeZone);
-  const hasWorkspaceAccess = !!organizationId && !isAccessFailure(organization.error);
+  const accessDenied = isAccessFailure(organization.error);
+  const hasWorkspaceAccess = !!organizationId && !accessDenied;
   const realtimeContainerRef = useContext(RealtimeContainerContext);
   const [noticeLayer, setNoticeLayer] = useState<HTMLDivElement | null>(null);
   const [agentPresence, setAgentPresence] = useState<readonly HeaderAgentActivity[]>([]);
@@ -116,6 +117,7 @@ export function WorkspaceFrame({
     select: (settings) => calendarHealth(settings, false) !== null,
   });
   const desktop = useMinWidth("md");
+  const WorkspaceNav = desktop ? DesktopWorkspaceNav : MobileWorkspaceNav;
   useEffect(() => setBrowserChromeSurface(desktop ? "background" : "surface"), [desktop]);
   const [chatPosition] = useState(createChatPositions);
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null);
@@ -139,10 +141,10 @@ export function WorkspaceFrame({
   const visibleApps = workspaceApps.filter(({ id }) => !isOptionalApp(id) || apps.enabled(id));
   const focusCount =
     attention?.organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
-  const inboxBadge = {
+  const inboxBadge: AppBadge = {
     unread: focusCount > 0,
     unreadLabel: agentsNeedYou ? "needs your action" : "needs your attention",
-    dotTone: agentsNeedYou ? ("warning" as const) : ("primary" as const),
+    dotTone: agentsNeedYou ? "warning" : "primary",
   };
   const switcher = organizationId ? (
     <OrganizationSwitcher
@@ -193,25 +195,14 @@ export function WorkspaceFrame({
                   browserDesktop ? "flex-1" : "h-(--app-height)",
                 )}
               >
-                {desktop ? (
-                  <DesktopWorkspaceNav
-                    apps={visibleApps}
-                    badges={badges}
-                    inboxBadge={inboxBadge}
-                    switcher={switcher}
-                    userMenu={userMenu}
-                    searchable={hasWorkspaceAccess}
-                  />
-                ) : (
-                  <MobileWorkspaceNav
-                    apps={visibleApps}
-                    badges={badges}
-                    inboxBadge={inboxBadge}
-                    switcher={switcher}
-                    userMenu={userMenu}
-                    searchable={hasWorkspaceAccess}
-                  />
-                )}
+                <WorkspaceNav
+                  apps={visibleApps}
+                  badges={badges}
+                  inboxBadge={inboxBadge}
+                  switcher={switcher}
+                  userMenu={userMenu}
+                  searchable={hasWorkspaceAccess}
+                />
                 <div
                   ref={realtimeContainerRef}
                   data-workspace-surface
@@ -227,7 +218,7 @@ export function WorkspaceFrame({
                       />
                     )}
                     {organizationId && <MeetingRingInbox organizationId={organizationId} />}
-                    {organizationId && !isAccessFailure(organization.error) && (
+                    {hasWorkspaceAccess && (
                       <WorkspaceActivity
                         desktopTarget={browserDesktop ? desktopActivity : undefined}
                         mobileTarget={desktop ? undefined : (workspace ?? thread ?? conversation)}
@@ -263,14 +254,14 @@ export function WorkspaceFrame({
                               switcher: desktop ? null : switcher,
                             }}
                           >
-                            {!isAccessFailure(organization.error) && children}
+                            {!accessDenied && children}
                           </MobileWorkspaceControls>
                         </MobileActivityTargets>
                       </MobileChatPosition>
                       <WorkspaceSheetLayer />
                       <FloatingNoticeLayer ref={setNoticeLayer} />
                     </div>
-                    {organizationId && !isAccessFailure(organization.error) && (
+                    {hasWorkspaceAccess && (
                       <WorkspaceAttentionDock
                         key={`attention:${userId}:${organizationId}`}
                         userId={userId}
@@ -314,7 +305,8 @@ function useDesktopAttention(userId: string, organizationId: string | null) {
   const bridge = attentionBridge();
   const live = useRealtimeLive(organizationId);
   const summary = useQuery(attentionOptions(userId, organizationId, live));
-  const count = isAccessFailure(summary.error) ? 0 : summary.data?.count;
+  const accessDenied = isAccessFailure(summary.error);
+  const count = accessDenied ? 0 : summary.data?.count;
   useEffect(() => {
     if (count === undefined) return;
     // The installed web app has no desktop bridge, so it badges its own icon.
@@ -328,7 +320,7 @@ function useDesktopAttention(userId: string, organizationId: string | null) {
     },
     [bridge, userId],
   );
-  return isAccessFailure(summary.error) ? undefined : summary.data;
+  return accessDenied ? undefined : summary.data;
 }
 
 /**

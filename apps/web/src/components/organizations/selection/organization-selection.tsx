@@ -41,7 +41,8 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
   });
   const meetingOrganizationId = useMeetingWorkspace()?.selection?.organizationId;
   const workspaces = resourceState(organizations);
-  const loading = workspaces.status === "loading" || invitations.isPending;
+  const loadingWorkspaces = workspaces.status === "loading";
+  const loading = loadingWorkspaces || invitations.isPending;
   const retryOrigin = useRef<Element | null>(null);
   const firstChoice = useRef<HTMLButtonElement | null>(null);
   const creationHeading = useRef<HTMLHeadingElement | null>(null);
@@ -180,16 +181,16 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
           }}
         />
       )}
-      {(workspaces.status === "loading" || listed.length > 0) && (
+      {(loadingWorkspaces || listed.length > 0) && (
         <section
           className="space-y-2"
           aria-labelledby="your-workspaces-title"
-          aria-busy={workspaces.status === "loading"}
+          aria-busy={loadingWorkspaces}
         >
           <Heading level={2} variant="label" id="your-workspaces-title">
             Your workspaces
           </Heading>
-          {workspaces.status === "loading" && (
+          {loadingWorkspaces && (
             <span role="status" className="sr-only">
               Loading workspaces
             </span>
@@ -198,44 +199,40 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
             aria-labelledby="your-workspaces-title"
             className="-mx-2.5 max-h-72 space-y-0.5 overflow-y-auto"
           >
-            {(workspaces.status === "loading" ? [undefined, undefined] : listed).map(
-              (organization, index) => {
-                const opening = organization !== undefined && openingId === organization.id;
-                const blocked =
-                  Boolean(meetingOrganizationId) && organization?.id !== meetingOrganizationId;
-                return (
-                  <li key={organization?.id ?? index}>
-                    <Button
-                      type="button"
-                      variant="row"
-                      size="row"
-                      ref={index === 0 ? firstChoice : undefined}
-                      disabled={
-                        workspaces.status === "loading" || openingId !== undefined || blocked
-                      }
-                      aria-label={workspaces.status === "loading" ? "Loading workspace" : undefined}
-                      aria-busy={opening}
-                      onClick={() => organization && select.mutate(organization.id)}
-                    >
-                      <span className="flex w-full items-center gap-2 font-medium">
-                        <WorkspaceTile
-                          name={organization?.name}
-                          logo={organization?.logo}
-                          opening={opening}
-                        />
-                        <span className="min-w-0 flex-1 truncate" title={organization?.name}>
-                          {organization?.name ?? <SkeletonText width="9rem" />}
-                        </span>
-                        <ChevronRight
-                          aria-hidden="true"
-                          className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/button:opacity-100"
-                        />
+            {(loadingWorkspaces ? [undefined, undefined] : listed).map((organization, index) => {
+              const opening = organization !== undefined && openingId === organization.id;
+              const blocked =
+                Boolean(meetingOrganizationId) && organization?.id !== meetingOrganizationId;
+              return (
+                <li key={organization?.id ?? index}>
+                  <Button
+                    type="button"
+                    variant="row"
+                    size="row"
+                    ref={index === 0 ? firstChoice : undefined}
+                    disabled={loadingWorkspaces || openingId !== undefined || blocked}
+                    aria-label={loadingWorkspaces ? "Loading workspace" : undefined}
+                    aria-busy={opening}
+                    onClick={() => organization && select.mutate(organization.id)}
+                  >
+                    <span className="flex w-full items-center gap-2 font-medium">
+                      <WorkspaceTile
+                        name={organization?.name}
+                        logo={organization?.logo}
+                        opening={opening}
+                      />
+                      <span className="min-w-0 flex-1 truncate" title={organization?.name}>
+                        {organization?.name ?? <SkeletonText width="9rem" />}
                       </span>
-                    </Button>
-                  </li>
-                );
-              },
-            )}
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/button:opacity-100"
+                      />
+                    </span>
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
