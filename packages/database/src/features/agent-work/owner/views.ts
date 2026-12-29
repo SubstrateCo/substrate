@@ -170,12 +170,10 @@ export async function turnOutputs(
     [...messages.map((row) => row.conversationId), ...requests.map((row) => row.conversationId)],
     known,
   );
-  const found: (TurnOutputView & { turnId: string })[] = [];
   for (const row of messages)
     if (row.turnId && visible.has(row.conversationId))
-      found.push({
+      outputs.get(row.turnId)?.push({
         kind: "message",
-        turnId: row.turnId,
         id: row.id,
         conversationId: row.conversationId,
         threadId: row.threadId,
@@ -183,23 +181,20 @@ export async function turnOutputs(
       });
   for (const row of requests)
     if (row.turnId && (row.conversationId === null || visible.has(row.conversationId)))
-      found.push({
+      outputs.get(row.turnId)?.push({
         kind: "request",
-        turnId: row.turnId,
         id: row.id,
         createdAt: row.createdAt.toISOString(),
       });
   for (const row of records)
     if (row.turnId)
-      found.push({
+      outputs.get(row.turnId)?.push({
         kind: "record",
-        turnId: row.turnId,
         entityType: row.entityType,
         id: row.id,
         createdAt: row.createdAt.toISOString(),
       });
-  found.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  for (const { turnId, ...output } of found) outputs.get(turnId)?.push(output);
+  for (const rows of outputs.values()) rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return outputs;
 }
 
@@ -249,9 +244,10 @@ async function turnViews(
     [...sources.values()].flat().map((row) => row.conversationId),
     visible.conversations,
   );
+  const inputsByTurn = Map.groupBy(items, (item) => item.turnId);
   return turns.map((turn) => {
     const session = sessions.get(turn.sessionId)!;
-    const inputs = items.filter((item) => item.turnId === turn.id);
+    const inputs = inputsByTurn.get(turn.id) ?? [];
     const shown = visible(session) && inputs.every(visible.canRead);
     const subscriptions = inputs.flatMap(({ sourceRef: ref }) =>
       ref.source === "subscription_event" ? [ref.subscriptionId] : [],
@@ -329,7 +325,6 @@ export async function requireOwnedAgent(
         eq(userAgents.userId, identity.userId),
         eq(userAgents.organizationId, identity.organizationId),
         isNull(userAgents.deletedAt),
-        // Agent work exists only for harness agents.
         harnessAgent,
       ),
     );
@@ -535,50 +530,28 @@ export async function agentActivity(
     ...queued.map((item) => item.sessionId),
   ]);
   const turns = [...current, ...page];
-  const turnItems = turns.length
+  const turnIds = turns.map((turn) => turn.id);
+  const turnItems = turnIds.length
     ? await db
         .select()
         .from(agentWorkItems)
-        .where(
-          inArray(
-            agentWorkItems.turnId,
-            turns.map((turn) => turn.id),
-          ),
-        )
+        .where(inArray(agentWorkItems.turnId, turnIds))
         .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id))
     : [];
-  const visible = await sourceFacts(
-    db,
-    identity,
-    [...sessions.values()],
-    [...queued, ...turnItems],
+  const allItems = [...queued, ...turnItems];
+  const visible = await sourceFacts(db, identity, [...sessions.values()], allItems);
+  const sources = await turnSourceMessages(db, turnIds);
+  const subjects = await activitySubjects(db, identity, allItems, turns, sessions, visible, sources);
+  const visibleQueue = queued.filter(
+    (item) =>
+      item.source !== "thread_context" &&
+      visible(sessions.get(item.sessionId)!) &&
+      visible.canRead(item),
   );
-  const sources = await turnSourceMessages(
-    db,
-    turns.map((turn) => turn.id),
+  const groups = Map.groupBy(
+    visibleQueue,
+    (item) => `${item.sessionId}:${item.goalTurnId ?? ""}:${item.attentionHold ?? ""}`,
   );
-  const subjects = await activitySubjects(
-    db,
-    identity,
-    [...queued, ...turnItems],
-    turns,
-    sessions,
-    visible,
-    sources,
-  );
-  const groups = new Map<string, typeof queued>();
-  for (const item of queued) {
-    if (
-      item.source === "thread_context" ||
-      !visible(sessions.get(item.sessionId)!) ||
-      !visible.canRead(item)
-    )
-      continue;
-    const key = `${item.sessionId}:${item.goalTurnId ?? ""}:${item.attentionHold ?? ""}`;
-    const items = groups.get(key) ?? [];
-    items.push(item);
-    groups.set(key, items);
-  }
   const device = home[0] ?? null;
   const deviceBusy =
     device?.oneTaskAtATime && deviceTurns.some((turn) => turn.leaseDeviceId === device.id);
@@ -600,7 +573,7 @@ export async function agentActivity(
     return {
       sessionId,
       subject: preview ?? subjects[sessionId] ?? null,
-      items: items.map((item) => itemView(item, visible(session))),
+      items: items.map((item) => itemView(item, true)),
       wakeReasons: visible.reasons(items),
       matchedMessages: visible.matchedMessages(items),
       ...queueBlocker({
@@ -628,7 +601,7 @@ export async function agentActivity(
             liveTurnStatuses.includes(turn.status) &&
             views[index]?.placeVisible,
         ).length,
-        waiting: queue.reduce((count, entry) => count + entry.items.length, 0),
+        waiting: visibleQueue.length,
       }),
     }),
     sessions: [...sessions.values()].map((session) => sessionView(session, visible(session))),
