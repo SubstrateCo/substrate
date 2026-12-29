@@ -19,6 +19,14 @@ import { z } from "zod";
 type Connection = { endpoint: string; headers: Record<string, string>; googleWorkspace?: boolean };
 let activeOperations = 0;
 
+const statelessCall = z.object({
+  method: z.literal("tools/call"),
+  params: z.object({
+    name: z.string(),
+    _meta: z.object({ "io.modelcontextprotocol/protocolVersion": z.string() }),
+  }),
+});
+
 class DispatchDenied extends Error {
   constructor(readonly denial: Error) {
     super("Dispatch denied.");
@@ -57,19 +65,28 @@ async function withClient<T>(
       }
       // Request-scoped streams only. Never open a background server notification stream.
       if ((init?.method ?? "GET") === "GET") return new Response(null, { status: 405 });
+      const call =
+        invocation?.elicit && init?.method === "POST"
+          ? statelessCall.safeParse(JSON.parse(z.string().parse(init.body))).data
+          : undefined;
+      const headers = new Headers(init?.headers);
+      // SDK v1 sends the initialize version. Google validates each stateless call against its body.
+      if (connection.googleWorkspace && call) {
+        headers.set(
+          "mcp-protocol-version",
+          call.params._meta["io.modelcontextprotocol/protocolVersion"],
+        );
+        headers.set("mcp-method", call.method);
+        headers.set("mcp-name", call.params.name);
+      }
       return fetchUpstream(
         String(url),
         {
           ...init,
+          headers,
           signal: AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]),
         },
-        Boolean(
-          invocation?.elicit &&
-          init?.method === "POST" &&
-          z
-            .object({ method: z.literal("tools/call") })
-            .safeParse(JSON.parse(z.string().parse(init.body))).success,
-        ),
+        Boolean(call),
       );
     },
   });
