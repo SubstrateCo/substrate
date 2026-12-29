@@ -2,6 +2,7 @@ import { createExcelOAuthPreset } from "@substrate/contracts/mcp-connections/exc
 import { googleWorkspaceConnection } from "@substrate/contracts/mcp-connections/google";
 import type { Database } from "@substrate/database";
 
+import { mcpBrowserCallbackPath } from "./browser-handoff";
 import { createManagedOAuth } from "./oauth";
 import { failure } from "./test-support";
 import { openSecret, sealSecret } from "./vault";
@@ -203,6 +204,31 @@ test("Google registered-client consent uses PKCE and one session-bound state, wi
     await failure(f.client.completeOAuth(db, { ...browser, state, code: "replay" })),
   ).toMatchObject({ code: "invalid_oauth_state" });
   expect(f.calls).toBe(1);
+});
+
+test("personal Google Workspace keeps the supplied client and browser callback through token exchange", async () => {
+  const f = fixture();
+  const clientId = "personal.apps.googleusercontent.com";
+  const preset = googleWorkspaceConnection({
+    tier: "personal",
+    clientId,
+    secret: "personal-secret",
+    services: ["sheets"],
+  });
+  Object.assign(f.connection, preset);
+  f.connection.encryptedSecret = sealSecret("org", "sheets", "credential", preset.secret!);
+  f.respond(async () => tokenResponse({ access_token: "personal-access" }));
+
+  const redirectUri = `https://api.example.test${mcpBrowserCallbackPath}`;
+  const session = { ...browser, redirectUri };
+  const params = new URL((await f.client.startOAuth(db, session)).url).searchParams;
+  expect(params.get("client_id")).toBe(clientId);
+  expect(params.get("redirect_uri")).toBe(redirectUri);
+
+  await f.client.completeOAuth(db, { ...session, state: params.get("state")!, code: "code" });
+  expect(f.exchangeBody.get("client_id")).toBe(clientId);
+  expect(f.exchangeBody.get("redirect_uri")).toBe(redirectUri);
+  expect(f.exchangeBody.get("client_secret")).toBe("personal-secret");
 });
 
 test("Workspace uses one consent and confidential-client exchange for all selected read services", async () => {

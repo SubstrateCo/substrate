@@ -187,6 +187,7 @@ export class DeviceClient {
   harnessStatus = this.method("harnessStatus");
   harnessSync = this.method("harnessSync");
   harnessModels = this.method("harnessModels");
+  harnessQuota = this.method("harnessQuota");
   harnessInstall = this.method("harnessInstall");
   harnessInstallRead = this.method("harnessInstallRead");
   harnessInstallCancel = this.method("harnessInstallCancel");
@@ -218,6 +219,7 @@ export class DeviceClient {
   mcpOAuthCancel = this.method("mcpOAuthCancel");
   mcpSignOut = this.method("mcpSignOut");
   mcpCatalogLogos = this.method("mcpCatalogLogos");
+  mcpFavicon = this.method("mcpFavicon");
 
   private method<K extends DeviceOperation>(operation: K) {
     return (input: DeviceInput<K>, signal?: AbortSignal) =>

@@ -47,6 +47,7 @@ import { messageChangeHints } from "../../realtime/routing";
 import { editableSubscription } from "../agent-work/agent-work";
 import type { ToolServices } from "../handlers";
 import { serverToolHandlers } from "../handlers";
+import { requireInboxZeroOwnerRequest } from "../inbox-zero";
 import { hasExtensionInput, requireScalarFields } from "../record-extensions";
 import { planTableConfiguration } from "../tables/configuration";
 import { requireConfigurationReplay } from "./configuration-replay";
@@ -188,6 +189,8 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     reader,
   );
   const existing = key ? yield* claimToolCallEffect(tx, key, input) : undefined;
+  if (existing && tool === "configure_inbox_zero")
+    yield* step(() => requireInboxZeroOwnerRequest(ctx, identity, live));
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) {
     yield* step(() => requirePendingRecordAccess(ctx, tool, input));

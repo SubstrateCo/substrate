@@ -2,7 +2,6 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 
 import { useState, type ReactNode } from "react";
 
-import { AssignedWork } from "./inbox-assigned";
 import { FocusDetail, InboxFocus } from "./inbox-focus";
 import {
   focusItemId,
@@ -13,8 +12,12 @@ import {
   type NotificationFilters,
 } from "./inbox-model";
 import { InboxUpdates } from "./inbox-updates";
+import { InboxZero } from "./inbox-zero";
+import { InboxZeroSettings } from "./inbox-zero-settings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { CountBadge } from "@/components/feedback/badges/count-badge";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { PageTabBar, PageToolbar, WorkConsoleLayout } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
@@ -40,6 +43,7 @@ import {
   useReadNotifications,
   useSetNotificationRead,
 } from "@/queries/context/notifications/mutations";
+import { useConfigureInboxZero, useInboxZero } from "@/queries/inbox-zero";
 import { queryKeys } from "@/queries/keys";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { useRealtimeLive } from "@/queries/realtime/health";
@@ -47,6 +51,14 @@ import { CheckCheck, ListFilter, Mail } from "lucide-react";
 import { toast } from "sonner";
 
 const unreadFilters: NotificationFilters = { status: { operator: "is", values: ["unread"] } };
+
+function InboxCount({ count }: { count: number }) {
+  return (
+    <CountBadge className={count ? "px-1" : "bg-muted px-1 text-muted-foreground"}>
+      {count}
+    </CountBadge>
+  );
+}
 
 const updateFields: readonly FilterField<"status" | "type">[] = [
   {
@@ -79,14 +91,30 @@ const updateFields: readonly FilterField<"status" | "type">[] = [
   },
 ];
 
-type InboxSection = "focus" | "updates" | "assigned";
+export type InboxSection = "focus" | "updates" | "zero";
 
-export function NotificationList() {
+export function NotificationList({
+  tab,
+  onTabChange,
+}: {
+  tab?: InboxSection;
+  onTabChange?: (tab: InboxSection) => void;
+} = {}) {
   const { userId, organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
   const desktop = useMinWidth("md");
   const client = useQueryClient();
-  const [section, setSection] = useState<InboxSection>("focus");
+  const [chosenSection, setChosenSection] = useState<InboxSection>();
+  const zero = useInboxZero(organizationId, true);
+  useFirstPageOnLeave(queryKeys.inboxZero(organizationId));
+  const zeroState = resourceState(zero);
+  const zeroPage = zeroState.data?.pages[0];
+  const configureZero = useConfigureInboxZero(organizationId);
+  const section = tab ?? chosenSection ?? (zeroPage?.config.defaultView ? "zero" : "focus");
+  const setSection = (next: InboxSection) => {
+    if (onTabChange) onTabChange(next);
+    else setChosenSection(next);
+  };
   const [selectedId, setSelectedId] = useState<string>();
   const [filters, setFilters] = useState<NotificationFilters>(unreadFilters);
   const { filter, kinds } = notificationFilterInput(filters);
@@ -180,7 +208,9 @@ export function NotificationList() {
   const count =
     attention.data?.organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
   let list: ReactNode;
-  if (section === "updates") {
+  if (!tab && !chosenSection && zero.isPending) {
+    list = <LoadingState label="Loading your inbox" variant="compact" />;
+  } else if (section === "updates") {
     list = (
       <InboxUpdates
         items={present(groups)}
@@ -225,21 +255,37 @@ export function NotificationList() {
       />
     );
   } else {
-    list = <AssignedWork today={today} />;
+    list = <InboxZero key={organizationId} query={zero} />;
   }
   return (
     <WorkConsoleLayout
       label="Inbox queue"
       header={
         <>
-          <PageHeader variant="pane" title="Inbox" mobileSearch />
+          <PageHeader
+            variant="pane"
+            title="Inbox"
+            mobileSearch={section !== "zero"}
+            actions={
+              section === "zero" &&
+              zeroPage && (
+                <InboxZeroSettings
+                  key={`${organizationId}:${zeroPage.config.sources.map((source) => source.id).join(",")}`}
+                  config={zeroPage.config}
+                  onSave={async (config) => {
+                    await configureZero.mutateAsync(config);
+                  }}
+                />
+              )
+            }
+          />
           {!desktop ? (
             <div role="group" aria-label="Inbox views" className="grid grid-cols-3 gap-1 px-3 py-1">
               {(
                 [
                   ["focus", "Focus"],
                   ["updates", "Updates"],
-                  ["assigned", "Assigned"],
+                  ["zero", "Inbox Zero"],
                 ] as const
               ).map(([view, label]) => (
                 <Button
@@ -253,11 +299,10 @@ export function NotificationList() {
                     back();
                   }}
                 >
-                  <span className="text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-xs">
                     {label}
-                    {view === "focus" && count > 0 && (
-                      <span className="tabular-nums"> {count}</span>
-                    )}
+                    {view === "focus" && count > 0 && <InboxCount count={count} />}
+                    {view === "zero" && zeroPage && <InboxCount count={zeroPage.total} />}
                   </span>
                   {view === "updates" && !unread.error && (unread.data?.unread ?? false) && (
                     <span
@@ -275,7 +320,7 @@ export function NotificationList() {
               listLayout="fill"
               value={section}
               onValueChange={(value) => {
-                if (value === "focus" || value === "updates" || value === "assigned") {
+                if (value === "focus" || value === "updates" || value === "zero") {
                   setSection(value);
                   back();
                 }
@@ -284,7 +329,7 @@ export function NotificationList() {
               <PageTabBar>
                 <TabsList aria-label="Inbox views">
                   <TabsTrigger value="focus">
-                    Focus {count > 0 && <span className="tabular-nums">{count}</span>}
+                    Focus {count > 0 && <InboxCount count={count} />}
                   </TabsTrigger>
                   <TabsTrigger value="updates" aria-label="Updates">
                     Updates
@@ -296,7 +341,9 @@ export function NotificationList() {
                       />
                     )}
                   </TabsTrigger>
-                  <TabsTrigger value="assigned">Assigned</TabsTrigger>
+                  <TabsTrigger value="zero">
+                    Inbox Zero {zeroPage && <InboxCount count={zeroPage.total} />}
+                  </TabsTrigger>
                 </TabsList>
               </PageTabBar>
             </Tabs>

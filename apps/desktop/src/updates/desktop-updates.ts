@@ -6,6 +6,7 @@ import { trustedSender } from "../shell/trusted-sender.ts";
 import { emitToRenderer } from "../transport/realtime/events.ts";
 import { createInstallPreparation } from "./install-preparation.ts";
 import { removeInstalledDownload } from "./installer-cache.ts";
+import { loadReleaseNotes } from "./release-notes.ts";
 import { releasePageURL, releaseRepositorySchema } from "./release-repository.ts";
 import { createDesktopUpdater, updateInstallMode } from "./updater.ts";
 import {
@@ -14,6 +15,7 @@ import {
   type WebContents,
   ipcMain,
   Notification,
+  net,
   powerMonitor,
   shell,
 } from "electron";
@@ -146,6 +148,15 @@ export function setupDesktopUpdates(options: {
   });
   const dispatch = handleBridge(updatesIPC.channel, updatesIPC.methods, {
     get: () => updater.status(),
+    getReleaseNotes: ({ previous }) =>
+      repository
+        ? loadReleaseNotes({
+            repository,
+            current: app.getVersion(),
+            previous,
+            fetch: (url, init) => net.fetch(url, init),
+          })
+        : [],
     checkForUpdates: () => updater.checkForUpdates(),
     installNow: () => updater.installNow(),
     openDownloadPage: () => updater.openDownloadPage(),

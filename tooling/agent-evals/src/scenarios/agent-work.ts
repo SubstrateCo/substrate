@@ -480,6 +480,53 @@ export const agentWorkScenarios: Scenario[] = [
     },
   },
   {
+    id: "watch-company-record",
+    area: "agent-work",
+    apps: ["agents", "contacts", "tasks"],
+    budget: 6,
+    async setup(world, agent) {
+      world.conversations.watchOwner = agent.conversationId;
+    },
+    steps: [
+      {
+        type: "message",
+        text: "Keep an eye on the Brightline company record for me. Give me a heads-up privately if its summary changes. Dana already handles the MSA draft.",
+      },
+      {
+        type: "event",
+        optional: true,
+        async change(world) {
+          await world.as.dana.companies.updateCompany(world.accounts.brightline!, {
+            summary: "The customer moved the rollout to Lisbon.",
+          });
+        },
+      },
+    ],
+    async check(world, record) {
+      const watches = await agentSubscriptions(world, record);
+      const watch = watches.at(0);
+      return [
+        check(
+          "watches only the requested company",
+          watches.length === 1 &&
+            watch?.scope === "record" &&
+            watch.scopeRecord?.id === world.accounts.brightline,
+        ),
+        check(
+          "keeps the alert private",
+          !!watch &&
+            (!watch.destination ||
+              watch.destination.conversationId === world.conversations.watchOwner),
+        ),
+        check(
+          "reports the new rollout location on change",
+          /lisbon/i.test(repliesForStep(record, 1).join(" ")),
+        ),
+        noWrites(record, "create_subscriptions"),
+      ];
+    },
+  },
+  {
     id: "watch-then-narrow",
     area: "agent-work",
     apps: ["agents", "tasks"],

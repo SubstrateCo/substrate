@@ -38,6 +38,7 @@ const immediateMethods = [
   "inspect",
   "execute",
   "listModels",
+  "readQuota",
   "signIn",
   "readSignIn",
   "sendSignInInput",
@@ -170,6 +171,8 @@ port.on(
             return current.execute(data.value);
           case "listModels":
             return current.listModels(data.value);
+          case "readQuota":
+            return current.readQuota(data.value);
           case "signIn":
             return current.signIn(data.value);
           case "readSignIn":

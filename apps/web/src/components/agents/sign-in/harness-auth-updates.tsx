@@ -21,6 +21,9 @@ export function HarnessAuthUpdates({
     if (!bridge) return;
     const auth = bridge.onAuthChange((change) => {
       if (change.organizationId !== organizationId) return;
+      void client.resetQueries({
+        queryKey: queryKeys.harnessQuota(userId, organizationId, change.harness),
+      });
       void invalidateTargets(client, [
         {
           queryKey: queryKeys

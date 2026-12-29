@@ -1,6 +1,24 @@
 import { quotaManageUrl, quotaMeterLabel, quotaWarning, quotaResetPassed } from "./quota";
 import { expect, test } from "bun:test";
 
+test("zero credits do not warn about an available weekly allowance", () => {
+  const weekly = { meterId: "weekly", window: "P7D", usedPercent: 66 };
+  const plan = { poolId: "plan", state: "available", meters: [weekly] };
+  const credits = {
+    poolId: "other",
+    state: "exhausted",
+    meters: [{ meterId: "balance", unit: "credits", remaining: 0, status: "exceeded" }],
+  };
+  expect(quotaWarning({ pools: [plan, credits] })).toBe(false);
+  expect(quotaWarning({ pools: [credits] })).toBe(true);
+  const cap = { meterId: "cap", unit: "credits", remaining: 0, limit: 100, status: "exceeded" };
+  expect(quotaWarning({ pools: [plan, { ...credits, meters: [cap] }] })).toBe(true);
+  expect(quotaWarning({ pools: [{ ...plan, state: "exhausted" }, credits] })).toBe(true);
+  expect(
+    quotaWarning({ pools: [{ ...plan, meters: [{ ...weekly, status: "warning" }] }, credits] }),
+  ).toBe(true);
+});
+
 test("meter IDs do not imply window length and unknown status stays neutral", () => {
   expect(quotaMeterLabel({ meterId: "primary", window: "P7D" })).toBe("Weekly limit");
   expect(

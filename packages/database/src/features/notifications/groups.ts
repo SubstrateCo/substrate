@@ -4,7 +4,6 @@ import {
 } from "@substrate/contracts/context/notification-groups";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
-import { effectsFor } from "../../core/effects";
 import { disabledEntityTypesQuery } from "../../core/permissions/app-visibility";
 import { viewerAccessQuery } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
@@ -356,6 +355,7 @@ export function createNotificationGroups(
       through: string;
       read?: boolean;
     }) {
+      const effects = ctx.effects;
       const { at, id } = notificationPosition(through);
       const [result] = await db.execute<{
         allowed: boolean;
@@ -392,7 +392,7 @@ export function createNotificationGroups(
         };
         if (read) hint.scope = "read";
         if (result.conversationId) hint.conversationId = result.conversationId;
-        effectsFor(db).hint(hint);
+        effects.hint(hint);
       }
       const threadId =
         read && groupKey.startsWith("thread:") ? groupKey.slice("thread:".length) : null;
@@ -406,7 +406,7 @@ export function createNotificationGroups(
         { threadId },
       );
       if (position?.moved)
-        effectsFor(db).hint({
+        effects.hint({
           audience: realtimeKeys.actor(scope.organizationId, ctx.scope.actorEntityId),
           domain: "messaging",
           scope: "read",

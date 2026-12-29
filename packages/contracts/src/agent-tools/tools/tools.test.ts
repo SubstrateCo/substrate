@@ -131,6 +131,7 @@ const externalTable = {
     "list_custom_tables",
     "list_file_records",
     "list_files",
+    "list_inbox_zero",
     "list_interfaces",
     "list_notifications",
     "list_projects",
@@ -173,6 +174,7 @@ const externalTable = {
   ],
   denied: [
     "cancel_wake",
+    "configure_inbox_zero",
     "create_agent",
     "create_routine",
     "delete_routine",

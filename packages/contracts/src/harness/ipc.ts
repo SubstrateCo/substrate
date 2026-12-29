@@ -10,6 +10,7 @@ import {
   mcpSecretValuesSchema,
 } from "../harness-runtime/mcp/connections.ts";
 import type { HarnessModelCatalog, HarnessSignInState } from "../harness-runtime/models.ts";
+import { localQuotaSchema } from "../harness-runtime/runtime.ts";
 import {
   skillRepositorySchema,
   packageSkillNameSchema,
@@ -41,6 +42,7 @@ const harness = z.enum(harnessKinds);
 const agent = { harness, agentId: id };
 export const rendererLocalSchemas = {
   listModels: z.strictObject({ harness, agentId: id.optional() }),
+  readQuota: z.strictObject({ harness }),
   scanConfiguration: z.strictObject(agent),
   scanSkillPackages: z.strictObject(agent),
   previewSkillSource: z.strictObject({ ...agent, source: skillRepositorySchema }),
@@ -112,6 +114,7 @@ export const rendererMcpSchemas = {
   signOut: z.strictObject({ id: connectionId }),
   /** The catalog's logos as data URIs, by catalog ID. Main downloads them. */
   catalogLogos: z.strictObject({}),
+  favicon: z.strictObject({ id: connectionId, revision: z.number() }),
 };
 export const methods = {
   status: {
@@ -131,6 +134,7 @@ export const methods = {
     input: rendererLocalSchemas.listModels,
     output: bridgeOutput<HarnessModelCatalog>(),
   },
+  readQuota: { input: rendererLocalSchemas.readQuota, output: localQuotaSchema.nullable() },
   scanConfiguration: {
     input: rendererLocalSchemas.scanConfiguration,
     output: bridgeOutput<HarnessLocalConfiguration>(),
@@ -165,6 +169,7 @@ export const methods = {
     input: rendererMcpSchemas.catalogLogos,
     output: z.record(z.string(), z.string()),
   },
+  "mcp.favicon": { input: rendererMcpSchemas.favicon, output: mcpConnectionViewSchema.shape.icon },
   chooseWorkspace: { input: rendererLocalSchemas.chooseWorkspace },
   clearWorkspace: { input: rendererLocalSchemas.clearWorkspace },
   signIn: { input: rendererSignInSchemas.signIn, output: bridgeOutput<HarnessSignInState>() },

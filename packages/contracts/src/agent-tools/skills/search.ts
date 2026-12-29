@@ -4,7 +4,7 @@ export const searchSkill: HarnessSkill = {
   id: "substrate-search",
   name: "substrate-search",
   description:
-    "Use when a search finds nothing, to catch up on recent activity, or to read, download and send files. Covers how search matches, name search, following links from a result, files and access limits. One plain search needs no skill.",
+    "Use when a search finds nothing, to resolve the right record for a change or watch, to catch up on recent activity, or to read, download and send files. Covers how search matches, name search, following links from a result, files and access limits. One plain search needs no skill.",
   content: `# Substrate search
 
 ## Choose the right tool
@@ -45,6 +45,8 @@ export const searchSkill: HarnessSkill = {
 - Message: call \`read_thread\` with its \`id\`. This works for a reply too, and returns the whole thread. Each message lists the records it references in \`records\`.
 - A record: call \`get_records { recordId }\`. The common header wraps the full type-specific payload in \`detail\`.
 - Follow the IDs in \`records\` and \`detail.linked\` to read connected work. Use \`list_related\` for structure, contextual links and messages; page each group with its own cursor.
+- Before a write or watch, match the record's type and identity to the owner's subject. A title that mentions the subject is insufficient. Resolve the subject with its own search or list tool.
+- When the owner asks you to maintain a record, read it and update the relevant fields. Preserve unrelated facts. A status question or private FYI alone does not authorize sharing new details.
 
 ## Catching up
 

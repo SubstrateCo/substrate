@@ -10,6 +10,8 @@ const imageTypes = new Map([
   ["image/jpg", "image/jpeg"],
   ["image/webp", "image/webp"],
   ["image/svg+xml", "image/svg+xml"],
+  ["image/vnd.microsoft.icon", "image/x-icon"],
+  ["image/x-icon", "image/x-icon"],
 ]);
 const maxIconBytes = 100_000;
 const fetchTimeoutMs = 5_000;

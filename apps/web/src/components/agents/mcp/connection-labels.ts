@@ -19,6 +19,12 @@ import {
 import { toast } from "sonner";
 import { z } from "zod";
 
+export const scopeDescription = {
+  personal: "Only your agents in this workspace can use these connections.",
+  workspace: "Workspace members can use these connections with their agents.",
+  desktop: "Only agents running on this desktop can use these connections.",
+};
+
 export function useCatalogLogos() {
   const { userId, organizationId } = useWorkspaceScope();
   return useQuery(mcpCatalogLogosOptions(userId, desktopMcpConnections(organizationId))).data;
