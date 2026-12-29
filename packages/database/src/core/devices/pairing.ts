@@ -27,6 +27,7 @@ async function pair(
   input: CreatePairingInput,
   approval: ApprovePairingInput,
   lifecycle: DeviceLifecycle,
+  preserveLegacyIdentity = false,
 ) {
   const [owner] = await db
     .select({ id: user.id })
@@ -36,6 +37,52 @@ async function pair(
   const source = approval.adoptAgentsFromDeviceId
     ? await ownedManagedDevice(db, userId, approval.adoptAgentsFromDeviceId)
     : null;
+  const legacySource =
+    source?.deviceKind === "desktop_bundled" &&
+    source.publicKeyThumbprint === null &&
+    source.revokedAt === null;
+  const legacyReplacement = legacySource && input.deviceKind === "desktop_bundled";
+  if (
+    preserveLegacyIdentity &&
+    legacyReplacement &&
+    source.installationId !== input.installationId
+  ) {
+    const relocated = await db
+      .update(desktopDevices)
+      .set({ installationId: input.installationId })
+      .where(
+        and(
+          eq(desktopDevices.id, source.id),
+          eq(desktopDevices.userId, userId),
+          eq(desktopDevices.installationId, source.installationId),
+          eq(desktopDevices.deviceKind, "desktop_bundled"),
+          isNull(desktopDevices.publicKeyThumbprint),
+          isNull(desktopDevices.revokedAt),
+          notExists(
+            db
+              .select({ id: desktopDevices.id })
+              .from(desktopDevices)
+              .where(
+                and(
+                  eq(desktopDevices.userId, userId),
+                  eq(desktopDevices.installationId, input.installationId),
+                ),
+              ),
+          ),
+        ),
+      )
+      .returning({ id: desktopDevices.id });
+    if (!relocated.length) {
+      // A concurrent identical upgrade may already have paired the preserved row.
+      const current = await ownedManagedDevice(db, userId, source.id);
+      if (
+        current.installationId !== input.installationId ||
+        current.publicKeyThumbprint !== input.publicKeyThumbprint ||
+        current.revokedAt !== null
+      )
+        throw new AccessDeniedError();
+    }
+  }
   const values = {
     name: input.name,
     platform: input.platform,
@@ -79,28 +126,24 @@ async function pair(
     await lifecycle.organizationsRemoved(db, device.id, removedOrganizations);
   if (source) {
     // A verified replacement of the sole legacy desktop also carries its homeless agents.
-    const homeless =
-      source.deviceKind === "desktop_bundled" &&
-      source.publicKeyThumbprint === null &&
-      source.revokedAt === null &&
-      device.deviceKind === "desktop_bundled"
-        ? and(
-            harnessAgent,
-            isNull(userAgents.homeDeviceId),
-            notExists(
-              db
-                .select({ id: desktopDevices.id })
-                .from(desktopDevices)
-                .where(
-                  and(
-                    eq(desktopDevices.userId, userId),
-                    isNull(desktopDevices.revokedAt),
-                    notInArray(desktopDevices.id, [source.id, device.id]),
-                  ),
+    const homeless = legacyReplacement
+      ? and(
+          harnessAgent,
+          isNull(userAgents.homeDeviceId),
+          notExists(
+            db
+              .select({ id: desktopDevices.id })
+              .from(desktopDevices)
+              .where(
+                and(
+                  eq(desktopDevices.userId, userId),
+                  isNull(desktopDevices.revokedAt),
+                  notInArray(desktopDevices.id, [source.id, device.id]),
                 ),
-            ),
-          )
-        : undefined;
+              ),
+          ),
+        )
+      : undefined;
     const moved = approval.organizationIds.length
       ? await db
           .update(userAgents)
@@ -137,6 +180,7 @@ export function localPairDevice(
         adoptAgentsFromDeviceId: input.adoptAgentsFromDeviceId,
       },
       lifecycle,
+      true,
     );
     return issueDeviceCredential(tx, device);
   });
