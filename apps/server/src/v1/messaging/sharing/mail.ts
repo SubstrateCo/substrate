@@ -1,3 +1,4 @@
+import type { Committed } from "@substrate/database";
 import { claimSharingMail, finishSharingMail } from "@substrate/database/messaging";
 import type { Database } from "@substrate/database/trusted";
 
@@ -14,25 +15,21 @@ export const createSharingMail = Effect.fn("createSharingMail")(function* (deps:
   publish: CommittedPublisher;
 }) {
   const { db, mail, publish } = deps;
+  const persist = <T>(work: () => Promise<Committed<T>>) =>
+    Effect.tryPromise({
+      try: async () => publish(await work()),
+      catch: (cause) => new SharingMailPersistenceError({ cause }),
+    });
   return yield* startSharingMailLoop(
     createSharingMailWorker({
-      claim: () =>
-        Effect.tryPromise({
-          try: async () => publish(await claimSharingMail(db)),
-          catch: (cause) => new SharingMailPersistenceError({ cause }),
-        }),
+      claim: () => persist(() => claimSharingMail(db)),
       send: (invitation) =>
         mail.sharingInvitation(invitation.email, {
           id: invitation.id,
           organizationName: invitation.organizationName,
         }),
       finish: (invitation, sent) =>
-        Effect.tryPromise({
-          try: async () => {
-            return publish(await finishSharingMail(db, invitation.id, invitation.attempt, sent));
-          },
-          catch: (cause) => new SharingMailPersistenceError({ cause }),
-        }),
+        persist(() => finishSharingMail(db, invitation.id, invitation.attempt, sent)),
       reportFailure: (message) => console.warn(message),
     }),
   );

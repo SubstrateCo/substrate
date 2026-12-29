@@ -24,10 +24,7 @@ export function createWakeDelivery(deps: {
     claim: () => claimWakes(db),
     load: (claimed) => loadWake(db, claimed),
     build: async (claimed, wake) =>
-      wakeRequest(wake, await deps.box.open(wake.secretCiphertext), deps.apiURL, {
-        id: claimed.id,
-        attempt: claimed.attempt,
-      }),
+      wakeRequest(wake, await deps.box.open(wake.secretCiphertext), deps.apiURL, claimed),
     send: deps.send,
     async finish(claimed, outcome, subscriptionRevision) {
       const hint = await finishWake(db, claimed, outcome, subscriptionRevision);

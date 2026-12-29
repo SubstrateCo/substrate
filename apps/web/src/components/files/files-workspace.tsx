@@ -6,7 +6,13 @@ import {
   type ListLibrary,
 } from "@substrate/contracts/files/library";
 
-import { partialMatchKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  hashKey,
+  partialMatchKey,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
@@ -94,7 +100,7 @@ export function FilesWorkspace({
   const text = query.trim();
   const searching = !!text;
   const globalSearch = searching && (allFolders || !folderId);
-  const scope = JSON.stringify([organizationId, folderId, view, text, kind, allFolders]);
+  const scope = hashKey([organizationId, folderId, view, text, kind, allFolders]);
   const pages = useCursorPages<string>(scope);
   const filter = (next: Filters) => {
     void navigate({

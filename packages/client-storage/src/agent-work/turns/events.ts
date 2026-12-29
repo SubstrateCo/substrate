@@ -2,6 +2,7 @@ import type { TurnEventData, TurnEventKind, TurnEventView } from "@substrate/con
 
 import type { RunTransaction } from "../../database.ts";
 import { nativeSessions, turnEvents, turnRuns } from "../../schema/index.ts";
+import { cacheKey } from "../cache-key.ts";
 import {
   and,
   asc,
@@ -67,8 +68,6 @@ const ofAgent = (organizationId: string, userAgentId: string) =>
 export function eventRepository(run: RunTransaction) {
   /** Cache the latest append position for each agent in each organization. */
   const newest = new Map<string, number>();
-  const agentKey = (organizationId: string, userAgentId: string) =>
-    JSON.stringify([organizationId, userAgentId]);
   /** Each turn's last event number, once read. Only append numbers events, one at a time. */
   const lastSeq = new Map<string, number>();
   // One report window per store. Callers read these rows immutably.
@@ -172,7 +171,7 @@ export function eventRepository(run: RunTransaction) {
       }),
     /** Newest local append position of this agent, or "0" before its first event. */
     cursor: async (organizationId: string, userAgentId: string) => {
-      const key = agentKey(organizationId, userAgentId);
+      const key = cacheKey(organizationId, userAgentId);
       const known = newest.get(key);
       if (known !== undefined) return String(known);
       return run(async (tx) => {
@@ -290,7 +289,7 @@ export function eventRepository(run: RunTransaction) {
       now: number,
     ) => {
       if (!events.length) return Promise.resolve([]);
-      const turnKey = JSON.stringify([organizationId, turn.turnId]);
+      const turnKey = cacheKey(organizationId, turn.turnId);
       const appended = run(async (tx) => {
         if (events.some((event) => event.kind === "turn_finished"))
           invalidateUsage(organizationId, now);
@@ -337,7 +336,7 @@ export function eventRepository(run: RunTransaction) {
           .returning({ position: sql<number>`rowid` })
           .all();
         return {
-          key: agentKey(organizationId, runRow.userAgentId),
+          key: cacheKey(organizationId, runRow.userAgentId),
           position: Math.max(...inserted.map((row) => row.position)),
           views: rows.map(eventView),
         };
@@ -414,7 +413,7 @@ export function eventRepository(run: RunTransaction) {
               sql`DELETE FROM turn_runs WHERE (organization_id, turn_id) IN (VALUES ${pairs})`,
             );
             for (const [organizationId, turnId] of turns)
-              lastSeq.delete(JSON.stringify([organizationId, turnId]));
+              lastSeq.delete(cacheKey(organizationId, turnId));
             for (const [organizationId] of turns) invalidateUsage(organizationId);
           }
           if (turns.length === batchTurns) return { count: turns.length, next: undefined };

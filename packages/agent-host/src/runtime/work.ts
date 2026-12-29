@@ -19,7 +19,6 @@ export async function runRuntime<A>(task: RuntimeTask<A>): Promise<A> {
 export function runtimeCall<A>(task: () => Promise<A>) {
   return Effect.tryPromise({
     try: task,
-    // Typed agent-work failures keep their code; only unknown causes become defects.
     catch: (cause) => (isAgentWorkFailure(cause) ? cause : new RuntimeWorkError({ cause })),
   });
 }
@@ -27,9 +26,7 @@ export function runtimeCall<A>(task: () => Promise<A>) {
 /** Promise-backed work must drain: fiber interruption cannot cancel a store write. */
 export function createRuntimeWork(log: (message: string) => void, clock?: Clock.Clock) {
   const scope = Scope.makeUnsafe();
-  const tasks = Effect.runSync(
-    FiberSet.make<void, never>().pipe(Effect.provideService(Scope.Scope, scope)),
-  );
+  const tasks = Effect.runSync(FiberSet.make<void, never>().pipe(Scope.provide(scope)));
   const runner = FiberSet.runtime(tasks)();
   const launch = Effect.runSync(clock ? Effect.provideService(runner, Clock.Clock, clock) : runner);
   let accepting = true;

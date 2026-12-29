@@ -2,17 +2,19 @@ import type { HostReconcileResult } from "@substrate/contracts/agent-work/contro
 
 import type { RuntimeContext } from "../context.ts";
 import { runtimeCall } from "../work.ts";
-import { Effect } from "effect";
+import { Effect, MutableHashSet } from "effect";
 
 const cleanupIntervalMs = 10 * 60_000;
 
+type ScopedMemoryRef = NonNullable<HostReconcileResult["removedMemoryScopes"]>[number];
+
 export function createMemoryCleanup(context: RuntimeContext) {
-  let checked = new Set<string>();
+  let checked = MutableHashSet.empty<ScopedMemoryRef>();
   let lastCheckedAt: number | null = null;
   return {
     invalidate() {
       lastCheckedAt = null;
-      checked = new Set();
+      checked = MutableHashSet.empty();
     },
     scopes: Effect.fnUntraced(function* () {
       const now = context.now();
@@ -26,8 +28,8 @@ export function createMemoryCleanup(context: RuntimeContext) {
           now,
         ),
       );
-      const pending = pass.size
-        ? scopes.filter((scope) => !pass.has(JSON.stringify(scope)))
+      const pending = MutableHashSet.size(pass)
+        ? scopes.filter((scope) => !MutableHashSet.has(pass, scope))
         : scopes;
       const batch = pending.slice(0, 1000);
       return {
@@ -35,9 +37,9 @@ export function createMemoryCleanup(context: RuntimeContext) {
         markChecked() {
           if (pass !== checked) return;
           if (batch.length < pending.length) {
-            for (const scope of batch) pass.add(JSON.stringify(scope));
+            for (const scope of batch) MutableHashSet.add(pass, scope);
           } else {
-            checked.clear();
+            MutableHashSet.clear(checked);
             lastCheckedAt = context.now();
           }
         },

@@ -7,7 +7,7 @@ import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 export function useRecordCollectionState(kind: ContactKind, filters: RecordCollectionFilters) {
   const { organizationId } = useWorkspaceScope();
   const { search = "", archived = false } = filters;
-  const debounced = useSearchDebounce(search, JSON.stringify([organizationId, kind, archived]));
+  const debounced = useSearchDebounce(search, [organizationId, kind, archived]);
   const pages = useCursorPages<string>();
   return { organizationId, debounced, pages };
 }

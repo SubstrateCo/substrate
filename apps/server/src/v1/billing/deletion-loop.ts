@@ -1,4 +1,4 @@
-import { BackgroundWorkError } from "../../shared/background-work-error";
+import { tryBackgroundWork } from "../../shared/background-work-error";
 import { createWakeLoop } from "../../shared/wake-loop";
 import { deletionBatchSize, type OrganizationDeletion } from "./deletion";
 import { Clock, Effect } from "effect";
@@ -22,35 +22,30 @@ export const createOrganizationDeletionLoop = Effect.fn("createOrganizationDelet
     const { deletion } = deps;
     const clock = yield* Clock.Clock;
     const loop = yield* createWakeLoop(
-      Effect.tryPromise({
-        try: async () => {
-          await deletion.retryDeletedMails(clock.currentTimeMillisUnsafe());
-          const { organizationIds, next } = await deletion.due(
-            clock.currentTimeMillisUnsafe(),
-            backstopMs,
-          );
-          for (const organizationId of organizationIds.slice(0, deletionBatchSize)) {
-            try {
-              await deletion.process(organizationId);
-            } catch (error) {
-              console.error(
-                `Organization deletion failed: ${organizationId}`,
-                error instanceof Error ? error.name : "Unknown error",
-              );
-            }
+      tryBackgroundWork(async () => {
+        await deletion.retryDeletedMails(clock.currentTimeMillisUnsafe());
+        const { organizationIds, next } = await deletion.due(
+          clock.currentTimeMillisUnsafe(),
+          backstopMs,
+        );
+        for (const organizationId of organizationIds.slice(0, deletionBatchSize)) {
+          try {
+            await deletion.process(organizationId);
+          } catch (error) {
+            console.error(
+              `Organization deletion failed: ${organizationId}`,
+              error instanceof Error ? error.name : "Unknown error",
+            );
           }
-          if (organizationIds.length > deletionBatchSize) return clock.currentTimeMillisUnsafe();
-          return Math.min(next ?? Infinity, deletion.nextRetry() ?? Infinity);
-        },
-        catch: (cause) => new BackgroundWorkError({ cause }),
+        }
+        if (organizationIds.length > deletionBatchSize) return clock.currentTimeMillisUnsafe();
+        return Math.min(next ?? Infinity, deletion.nextRetry() ?? Infinity);
       }),
       {
         backstopMs,
         reportFailure: () => console.error("Organization deletion failed"),
       },
     );
-    return {
-      idle: loop.idle,
-    };
+    return { idle: loop.idle };
   },
 );

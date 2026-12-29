@@ -3,7 +3,7 @@ import { Clock, Duration, Effect, Exit, Scope } from "effect";
 
 /** Keep the host's clock and timer boundary, including its deterministic test clock. */
 export function createRuntimeClock(host: HostClock, timers: RuntimeTimers): Clock.Clock {
-  const live = Effect.runSync(Clock.clockWith((clock) => Effect.succeed(clock)));
+  const live = Effect.runSync(Clock.Clock);
   return {
     currentTimeMillisUnsafe: () => host.now(),
     currentTimeMillis: Effect.sync(() => host.now()),
@@ -21,10 +21,9 @@ export function createRuntimeClock(host: HostClock, timers: RuntimeTimers): Cloc
 
 export function createRuntimeTimers(clock: Clock.Clock, timers: RuntimeTimers) {
   const scope = Scope.makeUnsafe();
-  let closed = false;
   return {
     schedule(task: Effect.Effect<void>) {
-      if (closed) return () => {};
+      if (scope.state._tag === "Closed") return () => {};
       const fiber = Effect.runSync(
         task.pipe(
           Effect.provideService(Clock.Clock, clock),
@@ -34,17 +33,14 @@ export function createRuntimeTimers(clock: Clock.Clock, timers: RuntimeTimers) {
       return () => fiber.interruptUnsafe();
     },
     every(callback: () => void, milliseconds: number) {
-      if (closed) return;
+      if (scope.state._tag === "Closed") return;
       Effect.runSync(
         Effect.acquireRelease(
           Effect.sync(() => timers.every(callback, milliseconds)),
           (cancel) => Effect.sync(cancel),
-        ).pipe(Effect.provideService(Scope.Scope, scope)),
+        ).pipe(Scope.provide(scope)),
       );
     },
-    close: Effect.suspend(() => {
-      closed = true;
-      return Scope.close(scope, Exit.void);
-    }),
+    close: Scope.close(scope, Exit.void),
   };
 }

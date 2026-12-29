@@ -1,7 +1,7 @@
 import type { RealtimeHintTarget } from "@substrate/contracts/realtime";
 import { stripeBillingWork, type Database } from "@substrate/database/trusted";
 
-import { BackgroundWorkError } from "../../shared/background-work-error";
+import { tryBackgroundWork } from "../../shared/background-work-error";
 import { createWakeLoop } from "../../shared/wake-loop";
 import { createRetryBackoffMap } from "./retry-backoff";
 import type { StripeBillingWorkService } from "./stripe-billing";
@@ -30,31 +30,28 @@ export const createStripeBillingLoop = Effect.fn("createStripeBillingLoop")(func
   const retries = createRetryBackoffMap({ firstRetryMs, maxRetryMs: backstopMs });
 
   const loop = yield* createWakeLoop(
-    Effect.tryPromise({
-      try: async () => {
-        const now = clock.currentTimeMillisUnsafe();
-        const rows = await stripeBillingWork(db, new Date(now), {
-          limit: batchSize,
-          skip: retries.waiting(now),
-        });
-        retries.prune(now, new Set(rows.map((row) => row.organizationId)));
-        for (const row of rows) {
-          try {
-            if (await work.provision(row))
-              retries.defer(row.organizationId, clock.currentTimeMillisUnsafe() + backstopMs);
-            else retries.clear(row.organizationId);
-          } catch (error) {
-            retries.scheduleFailure(row.organizationId, clock.currentTimeMillisUnsafe());
-            console.error(
-              "Stripe billing sync failed",
-              error instanceof Error ? error.name : "Unknown error",
-            );
-          }
+    tryBackgroundWork(async () => {
+      const now = clock.currentTimeMillisUnsafe();
+      const rows = await stripeBillingWork(db, new Date(now), {
+        limit: batchSize,
+        skip: retries.waiting(now),
+      });
+      retries.prune(now, new Set(rows.map((row) => row.organizationId)));
+      for (const row of rows) {
+        try {
+          if (await work.provision(row))
+            retries.defer(row.organizationId, clock.currentTimeMillisUnsafe() + backstopMs);
+          else retries.clear(row.organizationId);
+        } catch (error) {
+          retries.scheduleFailure(row.organizationId, clock.currentTimeMillisUnsafe());
+          console.error(
+            "Stripe billing sync failed",
+            error instanceof Error ? error.name : "Unknown error",
+          );
         }
-        if (rows.length === batchSize) return clock.currentTimeMillisUnsafe();
-        return retries.nextAt();
-      },
-      catch: (cause) => new BackgroundWorkError({ cause }),
+      }
+      if (rows.length === batchSize) return clock.currentTimeMillisUnsafe();
+      return retries.nextAt();
     }),
     {
       backstopMs,
@@ -63,7 +60,6 @@ export const createStripeBillingLoop = Effect.fn("createStripeBillingLoop")(func
   );
 
   return {
-    /** Runs when a hint may have changed an organization's members or billing row. */
     changed(hints: RealtimeHintTarget[]) {
       return hints.some(
         (hint) =>
