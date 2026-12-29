@@ -145,18 +145,13 @@ export function tableRelationshipGraph(tables: RelationshipTable[]) {
   const roots = [...nodes.keys()].sort((a, b) => incoming.get(a)! - incoming.get(b)!);
   for (const root of roots) {
     if (visited.has(root)) continue;
-    const connected = [root];
-    visited.add(root);
-    for (const id of connected) {
-      for (const neighbor of adjacent.get(id)!) {
-        if (visited.has(neighbor)) continue;
-        visited.add(neighbor);
-        connected.push(neighbor);
-      }
+    // Set iteration visits newly added neighbors in discovery order.
+    const remaining = new Set([root]);
+    for (const id of remaining) {
+      visited.add(id);
+      for (const neighbor of adjacent.get(id)!) remaining.add(neighbor);
     }
-    const component = new Set(connected);
-    const links = edges.filter((edge) => component.has(edge.source));
-    const remaining = new Set(connected);
+    const links = edges.filter((edge) => remaining.has(edge.source));
     const layers: string[][] = [];
     while (remaining.size) {
       const blocked = new Set(
