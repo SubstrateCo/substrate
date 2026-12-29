@@ -4,6 +4,7 @@ import type { PairedState } from "../storage/state.ts";
 import { pairingFixture } from "../test-support.ts";
 import { createPlatformClient } from "./client.ts";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
 
 test("refresh, me, catalogs, apps, capabilities and MCP requests carry the platform protocol even on the forbidden probe", async () => {
@@ -94,6 +95,37 @@ test("concurrent expired-token requests rotate once and use epoch plus device be
   expect(requests.every((h) => h.get("X-Substrate-Runtime-Epoch") === "1")).toBe(true);
   await rejects(client.fetchAPI("https://attacker.example/api"), /origin mismatch/);
 });
+test("host requests during scheduled rotation wait for the replacement bearer", async () => {
+  const { state } = pairingFixture();
+  const saving = Promise.withResolvers<void>();
+  const saved = Promise.withResolvers<void>();
+  const client = createPlatformClient({
+    state,
+    onFenced: () => {},
+    save: async () => {
+      saving.resolve();
+      await saved.promise;
+    },
+    fetch: async (url, init) => {
+      if (url.endsWith("/credentials/refresh"))
+        return Response.json({
+          success: true,
+          data: { ...state.credentials, deviceAccessToken: "replacement" },
+        });
+      return new Response(null, {
+        status:
+          new Headers(init?.headers).get("authorization") === "Bearer replacement" ? 200 : 404,
+      });
+    },
+  });
+  const rotation = Effect.runPromise(client.refresh);
+  await saving.promise;
+  const catalog = client.fetchAPI(`${state.platformOrigin}/api/v1/agents/host/catalog`);
+  saved.resolve();
+  await rotation;
+  expect((await catalog).status).toBe(200);
+});
+
 test("credential revocation fences the device and tears down sessions exactly once", async () => {
   const { state } = pairingFixture();
   state.credentials.accessExpiresAt = new Date(0).toISOString();

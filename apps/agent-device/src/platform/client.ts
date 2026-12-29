@@ -97,7 +97,8 @@ export function createPlatformClient(options: {
   async function fetchAPI(input: string, init: RequestInit = {}) {
     if (new URL(input).origin !== origin) throw new Error("Credential origin mismatch.");
     if (revoked) throw new DeviceError({ code: "REVOKED", message: "Device is revoked." });
-    if (Date.parse(state.credentials.accessExpiresAt) <= Date.now() + 30_000) await refresh();
+    if (rotating) await rotating;
+    else if (Date.parse(state.credentials.accessExpiresAt) <= Date.now() + 30_000) await refresh();
     const request = () => {
       if (revoked) throw new DeviceError({ code: "REVOKED", message: "Device is stopped." });
       const headers = new Headers(init.headers);
