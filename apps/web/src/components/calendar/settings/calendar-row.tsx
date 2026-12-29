@@ -66,16 +66,36 @@ const neutralIcons: Partial<Record<CalendarSyncStatus, LucideIcon>> = {
   reauth_required: CirclePause,
 };
 
-export function CalendarRow({ calendar, now, pending, actions }: CalendarRowProps) {
-  const [open, setOpen] = useState(false);
-  const allowed = calendarActions(calendar);
-  const summary = syncSummary(calendar, now);
+function CalendarSyncStatusLabel({ calendar, text }: { calendar: CalendarView; text: string }) {
   const { label, tone } = calendar.syncing ? syncingLabel : syncStatusLabels[calendar.syncStatus];
   const StatusIcon = toneIcons[tone] ?? neutralIcons[calendar.syncStatus];
   const status =
     calendar.syncStatus === "active" && !calendar.syncing
-      ? summary.text.replace(/^Last synced/, "Synced")
+      ? text.replace(/^Last synced/, "Synced")
       : label;
+  return (
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground",
+        tone === "destructive" && "text-destructive",
+        tone === "warning" && "text-warning",
+      )}
+      title={calendar.lastSyncedAt ? formatFullTimestamp(calendar.lastSyncedAt) : undefined}
+    >
+      {calendar.syncing ? (
+        <Spinner />
+      ) : (
+        StatusIcon && <StatusIcon aria-hidden="true" className="size-3 shrink-0" />
+      )}
+      <span className="truncate">{status}</span>
+    </span>
+  );
+}
+
+export function CalendarRow({ calendar, now, pending, actions }: CalendarRowProps) {
+  const [open, setOpen] = useState(false);
+  const allowed = calendarActions(calendar);
+  const summary = syncSummary(calendar, now);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <Item asChild size="xs" wrap="never">
@@ -95,23 +115,7 @@ export function CalendarRow({ calendar, now, pending, actions }: CalendarRowProp
                       </span>
                     )}
                   </span>
-                  <span
-                    className={cn(
-                      "flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground",
-                      tone === "destructive" && "text-destructive",
-                      tone === "warning" && "text-warning",
-                    )}
-                    title={
-                      calendar.lastSyncedAt ? formatFullTimestamp(calendar.lastSyncedAt) : undefined
-                    }
-                  >
-                    {calendar.syncing ? (
-                      <Spinner />
-                    ) : (
-                      StatusIcon && <StatusIcon aria-hidden="true" className="size-3 shrink-0" />
-                    )}
-                    <span className="truncate">{status}</span>
-                  </span>
+                  <CalendarSyncStatusLabel calendar={calendar} text={summary.text} />
                 </span>
                 <ChevronRight aria-hidden="true" className="size-3 text-muted-foreground" />
               </Button>
@@ -140,8 +144,17 @@ export function CalendarRow({ calendar, now, pending, actions }: CalendarRowProp
                   <DropdownMenuItem
                     onSelect={() => actions.onUpdate(calendar, { paused: allowed.pause })}
                   >
-                    {allowed.pause ? <Pause /> : <Play />}
-                    {allowed.pause ? "Pause sync" : "Resume sync"}
+                    {allowed.pause ? (
+                      <>
+                        <Pause />
+                        Pause sync
+                      </>
+                    ) : (
+                      <>
+                        <Play />
+                        Resume sync
+                      </>
+                    )}
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />

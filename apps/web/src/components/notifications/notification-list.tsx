@@ -93,80 +93,165 @@ const updateFields: readonly FilterField<"status" | "type">[] = [
 
 export type InboxSection = "focus" | "updates" | "zero";
 
-export function NotificationList({
-  tab,
-  onTabChange,
+function InboxViews({
+  section,
+  onChange,
+  count,
+  total,
+  unread,
 }: {
-  tab?: InboxSection;
-  onTabChange?: (tab: InboxSection) => void;
-} = {}) {
-  const { userId, organizationId } = useWorkspaceScope();
-  const apps = useOrganizationApps();
+  section: InboxSection;
+  onChange: (section: InboxSection) => void;
+  count: number;
+  total?: number;
+  unread: boolean;
+}) {
   const desktop = useMinWidth("md");
-  const client = useQueryClient();
-  const [chosenSection, setChosenSection] = useState<InboxSection>();
-  const zero = useInboxZero(organizationId, true);
-  useFirstPageOnLeave(queryKeys.inboxZero(organizationId));
-  const zeroState = resourceState(zero);
-  const zeroPage = zeroState.data?.pages[0];
-  const configureZero = useConfigureInboxZero(organizationId);
-  const section = tab ?? chosenSection ?? (zeroPage?.config.defaultView ? "zero" : "focus");
-  const setSection = (next: InboxSection) => {
-    if (onTabChange) onTabChange(next);
-    else setChosenSection(next);
-  };
-  const [selectedId, setSelectedId] = useState<string>();
-  const [filters, setFilters] = useState<NotificationFilters>(unreadFilters);
-  const { filter, kinds } = notificationFilterInput(filters);
-  const options = notificationGroupsOptions(organizationId, filter, kinds);
-  const feed = useInfiniteQuery({ ...options, enabled: section === "updates" });
-  useFirstPageOnLeave(options.queryKey);
-  const unread = useQuery(notificationUnreadOptions(organizationId));
-  const live = useRealtimeLive(organizationId);
+  const views = [
+    { value: "focus", label: "Focus", badge: count > 0 && <InboxCount count={count} /> },
+    {
+      value: "updates",
+      label: "Updates",
+      badge: unread && (
+        <span
+          role="img"
+          aria-label="Unread updates"
+          className="size-1.5 shrink-0 rounded-full bg-primary"
+        />
+      ),
+    },
+    {
+      value: "zero",
+      label: "Inbox Zero",
+      badge: total !== undefined && <InboxCount count={total} />,
+    },
+  ] as const;
+  if (!desktop)
+    return (
+      <div role="group" aria-label="Inbox views" className="grid grid-cols-3 gap-1 px-3 py-1">
+        {views.map(({ value, label, badge }) => (
+          <Button
+            key={value}
+            variant="ghost"
+            size="selection"
+            aria-label={value === "updates" ? "Updates" : undefined}
+            aria-pressed={section === value}
+            onClick={() => onChange(value)}
+          >
+            <span className="inline-flex items-center gap-1.5 text-xs">
+              {label}
+              {value !== "updates" && badge}
+            </span>
+            {value === "updates" && badge}
+          </Button>
+        ))}
+      </div>
+    );
+  return (
+    <Tabs
+      variant="line"
+      listLayout="fill"
+      value={section}
+      onValueChange={(value) => {
+        const next = views.find((view) => view.value === value);
+        if (next) onChange(next.value);
+      }}
+    >
+      <PageTabBar>
+        <TabsList aria-label="Inbox views">
+          {views.map(({ value, label, badge }) => (
+            <TabsTrigger
+              key={value}
+              value={value}
+              aria-label={value === "updates" ? label : undefined}
+            >
+              {label} {badge}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </PageTabBar>
+    </Tabs>
+  );
+}
+
+function useFocusQueue(userId: string, organizationId: string, live: boolean) {
+  const apps = useOrganizationApps();
   const needsYou = useQuery(needsYouOptions(userId, organizationId, live));
   const focus = useQuery(focusOptions(userId, organizationId, live));
-  const accessDecision = useAccessRequestDecision(userId, organizationId);
-  const attention = useQuery(attentionOptions(userId, organizationId, live));
-  const today = formatDateOnly(new Date(useChangeClock().now));
-  const feedState = resourceState(feed);
   const needsState = resourceState(needsYou);
   const focusState = resourceState(focus);
   const focusData = focusState.data;
-  const work = apps.enabled("tasks") ? (focusData?.work ?? []) : [];
   const needingAgents = useNeedsYouAgents(
     needsState.data,
     useQuery(agentStatusOptions(userId, organizationId, live)),
   );
   const entries = attentionEntries(needsState.data, needingAgents);
-  const dedupe = (list: readonly NotificationGroup[]) => {
-    const shown = new Map<string, NotificationGroup>();
-    for (const item of list)
-      if (!shown.has(item.groupKey) && showsNotification(item, apps.enabled))
-        shown.set(item.groupKey, item);
-    return shown;
+  const {
+    accessRequests = [],
+    routines = [],
+    invitations = [],
+    updates = [],
+    work = [],
+  } = focusData ?? {};
+  const focusError =
+    (needsState.error !== null && needsState.data === undefined) ||
+    (focusState.error !== null && focusState.data === undefined);
+  return {
+    canComplete: focus.isSuccess && focus.fetchStatus === "idle",
+    updates,
+    queue: {
+      accessRequests,
+      routines,
+      invitations,
+      work: apps.enabled("tasks") ? work : [],
+      entries,
+      loading: needsYou.isPending || focus.isPending,
+      error: focusError,
+      onRetry: () => {
+        void needsYou.refetch();
+        void focus.refetch();
+      },
+    },
   };
-  const groups = dedupe((feedState.data?.pages ?? []).flatMap((page) => page.items));
-  const focusGroups = dedupe(focusData?.updates ?? []);
-  const activeGroups = section === "updates" ? groups : focusGroups;
-  const present = (shown: Map<string, NotificationGroup>) =>
-    [...shown.values()].map((item) => ({
-      ...notificationPresentation(organizationId, item),
-      id: item.groupKey,
-    }));
+}
+
+function selectedFocusItem(
+  {
+    accessRequests,
+    entries,
+    routines,
+    work,
+    invitations,
+  }: ReturnType<typeof useFocusQueue>["queue"],
+  selectedId?: string,
+) {
+  if (!selectedId) return;
   const focusItems: FocusItem[] = [
-    ...(focusData?.accessRequests ?? []).map((request) => ({ kind: "access" as const, request })),
+    ...accessRequests.map((request) => ({ kind: "access" as const, request })),
     ...entries.map((entry) => ({ kind: "decision" as const, entry })),
-    ...(focusData?.routines ?? []).map((routine) => ({ kind: "routine" as const, routine })),
+    ...routines.map((routine) => ({ kind: "routine" as const, routine })),
     ...work.map((work) => ({ kind: "work" as const, work })),
-    ...(focusData?.invitations ?? []).map((invitation) => ({
+    ...invitations.map((invitation) => ({
       kind: "invitation" as const,
       invitation,
     })),
   ];
-  const focused = focusItems.find((item) => focusItemId(item) === selectedId);
+  return focusItems.find((item) => focusItemId(item) === selectedId);
+}
+
+function useNotificationRead(
+  organizationId: string,
+  groups: readonly NotificationGroup[],
+  live: boolean,
+  refreshFocus: () => Promise<void>,
+) {
+  const apps = useOrganizationApps();
+  const activeGroups = new Map<string, NotificationGroup>();
+  for (const item of groups) {
+    if (!activeGroups.has(item.groupKey) && showsNotification(item, apps.enabled))
+      activeGroups.set(item.groupKey, item);
+  }
   const change = useSetNotificationRead(organizationId);
-  const readAll = useReadNotifications(organizationId);
-  const refreshFocus = () => client.invalidateQueries({ queryKey: queryKeys.attention(userId) });
   const refreshAfterRead = () => (live ? undefined : refreshFocus());
   const mark = (id: string, read: boolean, quiet = false) => {
     const group = activeGroups.get(id);
@@ -195,64 +280,129 @@ export function NotificationList({
         toast.error(actionErrorMessage(error, "Couldn’t update this notification. Try again.")),
     });
   };
-  const back = () => setSelectedId(undefined);
   const open = (id: string) => {
     if (activeGroups.get(id)?.unreadCount) mark(id, true, true);
   };
-  let filterMode: "all" | "unread" | "filtered" = "all";
-  if (filter === "unread" && !kinds) filterMode = "unread";
-  else if (filter !== "all" || !!kinds) filterMode = "filtered";
-  const focusError =
-    (needsState.error !== null && needsState.data === undefined) ||
-    (focusState.error !== null && focusState.data === undefined);
-  const count =
-    attention.data?.organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
+  return {
+    mark,
+    open,
+    pending: change.isPending,
+    items: Array.from(activeGroups.values(), (item) => ({
+      ...notificationPresentation(organizationId, item),
+      id: item.groupKey,
+    })),
+  };
+}
+
+function useUpdatesFeed(organizationId: string, enabled: boolean) {
+  const [filters, setFilters] = useState<NotificationFilters>(unreadFilters);
+  const { filter, kinds } = notificationFilterInput(filters);
+  const options = notificationGroupsOptions(organizationId, filter, kinds);
+  const feed = useInfiniteQuery({ ...options, enabled });
+  useFirstPageOnLeave(options.queryKey);
+  const { data, status } = resourceState(feed);
+  const filterMode = kinds || filter === "read" ? "filtered" : filter;
+  return {
+    filters,
+    setFilters,
+    groups: data?.pages.flatMap((page) => page.items) ?? [],
+    props: {
+      kinds,
+      filterMode,
+      state: status,
+      onShowAll: () => setFilters({}),
+      onRetry: () => void feed.refetch(),
+      paging: {
+        hasMore: feed.hasNextPage,
+        loading: feed.isFetchingNextPage,
+        disabled: feed.isFetching,
+        onMore: () => {
+          if (!feed.isFetching) void feed.fetchNextPage();
+        },
+      },
+    },
+  } as const;
+}
+
+function useInboxSections(
+  userId: string,
+  organizationId: string,
+  live: boolean,
+  tab?: InboxSection,
+) {
+  const attention = useQuery(attentionOptions(userId, organizationId, live));
+  const unread = useQuery(notificationUnreadOptions(organizationId));
+  const [chosenSection, setChosenSection] = useState<InboxSection>();
+  const zero = useInboxZero(organizationId, true);
+  useFirstPageOnLeave(queryKeys.inboxZero(organizationId));
+  const zeroPage = resourceState(zero).data?.pages[0];
+  const chosen = tab ?? chosenSection;
+  const section: InboxSection = chosen ?? (zeroPage?.config.defaultView ? "zero" : "focus");
+  const canReadAll = !!unread.data?.unread;
+  return {
+    section,
+    setChosenSection,
+    zero,
+    zeroConfig: section === "zero" ? zeroPage?.config : undefined,
+    loading: !chosen && zero.isPending,
+    canReadAll,
+    views: {
+      count:
+        attention.data?.organizations.find((row) => row.organizationId === organizationId)?.count ??
+        0,
+      total: zeroPage?.total,
+      unread: !unread.error && canReadAll,
+    },
+  };
+}
+
+export function NotificationList({
+  tab,
+  onTabChange,
+}: {
+  tab?: InboxSection;
+  onTabChange?: (tab: InboxSection) => void;
+} = {}) {
+  const { userId, organizationId } = useWorkspaceScope();
+  const client = useQueryClient();
+  const live = useRealtimeLive(organizationId);
+  const { section, setChosenSection, zero, zeroConfig, loading, views, canReadAll } =
+    useInboxSections(userId, organizationId, live, tab);
+  const configureZero = useConfigureInboxZero(organizationId);
+  const [selectedId, setSelectedId] = useState<string>();
+  const feed = useUpdatesFeed(organizationId, section === "updates");
+  const accessDecision = useAccessRequestDecision(userId, organizationId);
+  const today = formatDateOnly(new Date(useChangeClock().now));
+  const { canComplete, queue, updates } = useFocusQueue(userId, organizationId, live);
+  const focused = selectedFocusItem(queue, section === "focus" ? selectedId : undefined);
+  const readAll = useReadNotifications(organizationId);
+  const refreshFocus = () => client.invalidateQueries({ queryKey: queryKeys.attention(userId) });
+  const groups = section === "updates" ? feed.groups : updates;
+  const { items, pending, open, mark } = useNotificationRead(
+    organizationId,
+    groups,
+    live,
+    refreshFocus,
+  );
+  const back = () => setSelectedId(undefined);
   let list: ReactNode;
-  if (!tab && !chosenSection && zero.isPending) {
+  if (loading) {
     list = <LoadingState label="Loading your inbox" variant="compact" />;
   } else if (section === "updates") {
     list = (
-      <InboxUpdates
-        items={present(groups)}
-        kinds={kinds}
-        state={feedState.status}
-        filterMode={filterMode}
-        pending={change.isPending}
-        onOpen={open}
-        onRead={mark}
-        onShowAll={() => setFilters({})}
-        onRetry={() => void feed.refetch()}
-        paging={{
-          hasMore: feed.hasNextPage,
-          loading: feed.isFetchingNextPage,
-          disabled: feed.isFetching,
-          onMore: () => {
-            if (!feed.isFetching) void feed.fetchNextPage();
-          },
-        }}
-      />
+      <InboxUpdates items={items} {...feed.props} pending={pending} onOpen={open} onRead={mark} />
     );
   } else if (section === "focus") {
     list = (
       <InboxFocus
-        entries={entries}
-        routines={focusData?.routines ?? []}
-        messages={present(focusGroups)}
-        work={work}
-        invitations={focusData?.invitations ?? []}
-        accessRequests={focusData?.accessRequests ?? []}
+        {...queue}
+        messages={items}
         today={today}
         selectedId={selectedId}
         onSelect={(item) => setSelectedId(focusItemId(item))}
-        messagePending={change.isPending}
+        messagePending={pending}
         onOpenMessage={open}
         onReadMessage={mark}
-        loading={needsYou.isPending || focus.isPending}
-        error={focusError}
-        onRetry={() => {
-          void needsYou.refetch();
-          void focus.refetch();
-        }}
       />
     );
   } else {
@@ -268,94 +418,32 @@ export function NotificationList({
             title="Inbox"
             mobileSearch={section !== "zero"}
             actions={
-              section === "zero" &&
-              zeroPage && (
+              zeroConfig && (
                 <InboxZeroSettings
-                  key={`${organizationId}:${zeroPage.config.sources.map((source) => source.id).join(",")}`}
-                  config={zeroPage.config}
+                  key={`${organizationId}:${zeroConfig.sources.map((source) => source.id).join(",")}`}
+                  config={zeroConfig}
                   configure={configureZero}
                 />
               )
             }
           />
-          {!desktop ? (
-            <div role="group" aria-label="Inbox views" className="grid grid-cols-3 gap-1 px-3 py-1">
-              {(
-                [
-                  ["focus", "Focus"],
-                  ["updates", "Updates"],
-                  ["zero", "Inbox Zero"],
-                ] as const
-              ).map(([view, label]) => (
-                <Button
-                  key={view}
-                  variant="ghost"
-                  size="selection"
-                  aria-label={view === "updates" ? "Updates" : undefined}
-                  aria-pressed={section === view}
-                  onClick={() => {
-                    setSection(view);
-                    back();
-                  }}
-                >
-                  <span className="inline-flex items-center gap-1.5 text-xs">
-                    {label}
-                    {view === "focus" && count > 0 && <InboxCount count={count} />}
-                    {view === "zero" && zeroPage && <InboxCount count={zeroPage.total} />}
-                  </span>
-                  {view === "updates" && !unread.error && (unread.data?.unread ?? false) && (
-                    <span
-                      role="img"
-                      aria-label="Unread updates"
-                      className="size-1.5 shrink-0 rounded-full bg-primary"
-                    />
-                  )}
-                </Button>
-              ))}
-            </div>
-          ) : (
-            <Tabs
-              variant="line"
-              listLayout="fill"
-              value={section}
-              onValueChange={(value) => {
-                if (value === "focus" || value === "updates" || value === "zero") {
-                  setSection(value);
-                  back();
-                }
-              }}
-            >
-              <PageTabBar>
-                <TabsList aria-label="Inbox views">
-                  <TabsTrigger value="focus">
-                    Focus {count > 0 && <InboxCount count={count} />}
-                  </TabsTrigger>
-                  <TabsTrigger value="updates" aria-label="Updates">
-                    Updates
-                    {!unread.error && (unread.data?.unread ?? false) && (
-                      <span
-                        role="img"
-                        aria-label="Unread updates"
-                        className="size-1.5 shrink-0 rounded-full bg-primary"
-                      />
-                    )}
-                  </TabsTrigger>
-                  <TabsTrigger value="zero">
-                    Inbox Zero {zeroPage && <InboxCount count={zeroPage.total} />}
-                  </TabsTrigger>
-                </TabsList>
-              </PageTabBar>
-            </Tabs>
-          )}
+          <InboxViews
+            section={section}
+            {...views}
+            onChange={(next) => {
+              (onTabChange ?? setChosenSection)(next);
+              back();
+            }}
+          />
           {section === "updates" && (
             <PageToolbar variant="pane">
               <div className="min-w-0 flex-1">
                 <FilterBar
                   aria-label="Update filters"
                   fields={updateFields}
-                  value={filters}
+                  value={feed.filters}
                   onValueChange={(next) => {
-                    setFilters(next);
+                    feed.setFilters(next);
                     back();
                   }}
                   clearable={false}
@@ -367,7 +455,7 @@ export function NotificationList({
                   size="sm"
                   aria-label="Mark all as read"
                   pending={readAll.isPending}
-                  disabled={!(unread.data?.unread ?? false)}
+                  disabled={!canReadAll}
                   onClick={() => readAll.mutate(null)}
                 >
                   <CheckCheck aria-hidden="true" />
@@ -381,13 +469,12 @@ export function NotificationList({
       }
       list={list}
       detail={
-        section === "focus" &&
         focused && (
           <FocusDetail
             key={focusItemId(focused)}
             item={focused}
             onCompleted={
-              focus.isSuccess && focus.fetchStatus === "idle"
+              canComplete
                 ? () => {
                     back();
                     void refreshFocus();

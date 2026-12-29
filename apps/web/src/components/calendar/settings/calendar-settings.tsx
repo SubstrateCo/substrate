@@ -26,6 +26,7 @@ import { ResourceBoundary } from "@/components/feedback/states/resource-boundary
 import { SettingsList, SettingsPanel, SettingsSection } from "@/components/layout/settings";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
+import type { CalendarConnectionState } from "@/lib/calendar/connection-machine";
 import { calendarAccountName } from "@/lib/calendar/groups";
 import { providerLabels } from "@/lib/calendar/labels";
 import { accountAccess } from "@/lib/calendar/reconnect";
@@ -65,23 +66,21 @@ export function CalendarSettings({
   );
 }
 
-function CalendarSettingsContent({
-  organizationId,
-  outcome,
-}: {
-  organizationId: string;
-  outcome?: GoogleLinkOutcome;
-}) {
+function connectingCalendarId(
+  accounts: readonly CalendarAccountView[],
+  connect: ReturnType<typeof useConnectCalendars>,
+) {
+  if (!connect.isPending) return null;
+  const { credentialAccountId, providerCalendarIds } = connect.variables;
+  if (providerCalendarIds.length !== 1) return null;
+  return accounts
+    .find((account) => account.credentialAccountId === credentialAccountId)
+    ?.calendars.find((calendar) => calendar.providerCalendarId === providerCalendarIds[0])
+    ?.entityId;
+}
+
+function useCalendarMutations(organizationId: string, accounts: readonly CalendarAccountView[]) {
   const client = useQueryClient();
-  const navigate = useNavigate({ from: "/calendar/" });
-  const {
-    query,
-    state: connection,
-    start,
-    cancel,
-  } = useCalendarConnection(organizationId, outcome);
-  const now = useNow(true, 30_000);
-  const reconnecting = connection.phase === "opening";
   const update = useUpdateCalendar(organizationId);
   const action = useCalendarAction(organizationId);
   const sync = useSyncCalendars(organizationId);
@@ -93,6 +92,38 @@ function CalendarSettingsContent({
     },
     onSettled: () => invalidateCalendars(client, organizationId),
   });
+  const reset = () => {
+    for (const mutation of [update, action, sync, connect, unlink])
+      if (mutation.isError) mutation.reset();
+  };
+  const syncing = sync.isPending ? sync.variables : null;
+  const pendingCalendarId =
+    (update.isPending && update.variables.calendarEntityId) ||
+    (action.isPending && action.variables.calendarEntityId) ||
+    connectingCalendarId(accounts, connect) ||
+    (syncing?.kind === "calendar" ? syncing.calendarEntityId : null);
+  return { update, action, sync, connect, unlink, reset, syncing, pendingCalendarId };
+}
+
+function CalendarSettingsContent({
+  organizationId,
+  outcome,
+}: {
+  organizationId: string;
+  outcome?: GoogleLinkOutcome;
+}) {
+  const navigate = useNavigate({ from: "/calendar/" });
+  const {
+    query,
+    state: connection,
+    start,
+    cancel,
+  } = useCalendarConnection(organizationId, outcome);
+  const now = useNow(true, 30_000);
+  const reconnecting = connection.phase === "opening";
+  const accounts = query.data?.accounts ?? [];
+  const { update, action, sync, connect, unlink, reset, syncing, pendingCalendarId } =
+    useCalendarMutations(organizationId, accounts);
   const clearOutcome = () =>
     void navigate({
       to: "/calendar",
@@ -101,16 +132,11 @@ function CalendarSettingsContent({
       resetScroll: false,
     });
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const reset = () => {
-    for (const mutation of [update, action, sync, connect, unlink])
-      if (mutation.isError) mutation.reset();
-  };
   const open = (next: Dialog) => {
     reset();
     setDialog(next);
   };
   const close = () => setDialog(null);
-  const accounts = query.data?.accounts ?? [];
   const accountShowsAccess = accounts.some((account) => accountAccess(account) !== "ok");
   const showError = (error: Error) => {
     if (!isCalendarAccessRequired(error)) {
@@ -130,11 +156,7 @@ function CalendarSettingsContent({
   };
   const phase = connection.phase;
   const status: ReconnectStatusState | null =
-    query.data &&
-    !accountShowsAccess &&
-    (phase === "browser" || phase === "failed" || phase === "checking" || phase === "restored")
-      ? phase
-      : null;
+    query.data && !accountShowsAccess ? reconnectStatus(phase) : null;
   useReconnectToast(status, providerLabels.google, {
     onRetry: relink,
     onCancel: cancel,
@@ -143,20 +165,6 @@ function CalendarSettingsContent({
       clearOutcome();
     },
   });
-  const syncingAccountId =
-    sync.isPending && sync.variables.kind === "account" ? sync.variables.accountId : null;
-  const connectTarget =
-    connect.isPending && connect.variables.providerCalendarIds.length === 1
-      ? accounts
-          .find((item) => item.credentialAccountId === connect.variables.credentialAccountId)
-          ?.calendars.find((c) => c.providerCalendarId === connect.variables.providerCalendarIds[0])
-          ?.entityId
-      : null;
-  const pendingCalendarId =
-    (update.isPending && update.variables.calendarEntityId) ||
-    (action.isPending && action.variables.calendarEntityId) ||
-    connectTarget ||
-    (sync.isPending && sync.variables.kind === "calendar" ? sync.variables.calendarEntityId : null);
   const actions: CalendarAccountActions = {
     onSync: (target) => {
       reset();
@@ -173,7 +181,8 @@ function CalendarSettingsContent({
     onReconnectAccess: relink,
     onCancelReconnect: cancel,
   };
-  const confirm = dialog && dialog.kind !== "choose" ? calendarConfirmation(dialog) : null;
+  const confirm = dialog?.kind === "choose" ? null : dialog;
+  const confirming = confirm?.kind === "remove" ? unlink : action;
   return (
     <ResourceBoundary
       state={resourceState(query)}
@@ -215,7 +224,10 @@ function CalendarSettingsContent({
                       account={account}
                       now={now}
                       pendingCalendarId={pendingCalendarId}
-                      syncingAccount={syncingAccountId === account.credentialAccountId}
+                      syncingAccount={
+                        syncing?.kind === "account" &&
+                        syncing.accountId === account.credentialAccountId
+                      }
                       connectionPhase={connection.phase}
                       actions={actions}
                     />
@@ -249,18 +261,18 @@ function CalendarSettingsContent({
                 onClose={close}
               />
             )}
-            {dialog && confirm && (
+            {confirm && (
               <ConfirmDialog
-                {...confirm}
-                pending={dialog.kind === "remove" ? unlink.isPending : action.isPending}
-                error={dialog.kind === "remove" ? unlink.error : action.error}
+                {...calendarConfirmation(confirm)}
+                pending={confirming.isPending}
+                error={confirming.error}
                 onClose={close}
                 onConfirm={() => {
-                  if (dialog.kind === "remove")
-                    unlink.mutate(dialog.account.credentialAccountId, { onSuccess: close });
-                  else if (dialog.kind === "backfill" || dialog.kind === "disconnect")
+                  if (confirm.kind === "remove")
+                    unlink.mutate(confirm.account.credentialAccountId, { onSuccess: close });
+                  else
                     action.mutate(
-                      { calendarEntityId: dialog.calendar.entityId, action: dialog.kind },
+                      { calendarEntityId: confirm.calendar.entityId, action: confirm.kind },
                       { onSuccess: close },
                     );
                 }}
@@ -271,6 +283,12 @@ function CalendarSettingsContent({
       }}
     </ResourceBoundary>
   );
+}
+
+function reconnectStatus(phase: CalendarConnectionState["phase"]): ReconnectStatusState | null {
+  return phase === "browser" || phase === "failed" || phase === "checking" || phase === "restored"
+    ? phase
+    : null;
 }
 
 function calendarConfirmation(dialog: Exclude<Dialog, { kind: "choose" }>) {

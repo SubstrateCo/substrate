@@ -118,6 +118,34 @@ export function InboxZeroPage({ page, onChanged }: { page: InboxPage; onChanged:
   );
 }
 
+function InboxZeroMetadata({
+  item,
+  display,
+}: {
+  item: InboxItem;
+  display: ReturnType<typeof useTaskPreviewFields>;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground @3xl/work:gap-4">
+      <span className="truncate @3xl/work:w-48">
+        {item.kind === "task" ? display.project && item.projectName : item.authorName}
+      </span>
+      {(item.kind !== "task" || (display.project && display.dueDate)) && (
+        <span aria-hidden="true" className="@3xl/work:hidden">
+          ·
+        </span>
+      )}
+      <span className="shrink-0 @3xl/work:w-28">
+        {item.kind === "task" ? (
+          display.dueDate && <DueDate value={item.dueDate} empty="No due date" />
+        ) : (
+          <Timestamp value={item.createdAt} format="relative" />
+        )}
+      </span>
+    </div>
+  );
+}
+
 function InboxZeroRow({ item, onChanged }: { item: InboxItem; onChanged: () => void }) {
   const { organizationId } = useWorkspaceScope();
   const display = useTaskPreviewFields();
@@ -157,23 +185,7 @@ function InboxZeroRow({ item, onChanged }: { item: InboxItem; onChanged: () => v
                 </IntentLink>
               </Pressable>
             </div>
-            <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground @3xl/work:gap-4">
-              <span className="truncate @3xl/work:w-48">
-                {item.kind === "task" ? display.project && item.projectName : item.authorName}
-              </span>
-              {(!task || (display.project && display.dueDate)) && (
-                <span aria-hidden="true" className="@3xl/work:hidden">
-                  ·
-                </span>
-              )}
-              <span className="shrink-0 @3xl/work:w-28">
-                {item.kind === "task" ? (
-                  display.dueDate && <DueDate value={item.dueDate} empty="No due date" />
-                ) : (
-                  <Timestamp value={item.createdAt} format="relative" />
-                )}
-              </span>
-            </div>
+            <InboxZeroMetadata item={item} display={display} />
           </div>
         </ItemContent>
         <div className="relative z-10 flex shrink-0 justify-end @3xl/work:w-28">

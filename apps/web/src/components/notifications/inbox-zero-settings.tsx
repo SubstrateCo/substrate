@@ -110,6 +110,20 @@ function SourceEditor({
   );
 }
 
+function dialogLabels(editor: InboxSource | null, editing: boolean) {
+  if (!editor)
+    return {
+      title: "Configure Inbox Zero",
+      saveLabel: "Save",
+      description: "Each item appears under the first enabled source it matches.",
+    };
+  return {
+    title: editing ? "Edit source" : "New source",
+    saveLabel: editing ? "Save source" : "Create source",
+    description: "Give this source a name and choose the work to include.",
+  };
+}
+
 function SettingsDialog({
   config,
   configure,
@@ -129,13 +143,7 @@ function SettingsDialog({
   const saving = useRef(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const dirty = !Equal.equals(config, draft);
-  const editing = editor && draft.sources.some((source) => source.id === editor.id);
-  let title = "Configure Inbox Zero";
-  let saveLabel = "Save";
-  if (editor) {
-    title = editing ? "Edit source" : "New source";
-    saveLabel = editing ? "Save source" : "Create source";
-  }
+  const editing = draft.sources.some((source) => source.id === editor?.id);
   const clearErrors = () => {
     if (configure.isError) configure.reset();
     setValidationError(null);
@@ -183,13 +191,7 @@ function SettingsDialog({
   return (
     <>
       <FormDialog
-        title={title}
-        description={
-          editor
-            ? "Give this source a name and choose the work to include."
-            : "Each item appears under the first enabled source it matches."
-        }
-        saveLabel={saveLabel}
+        {...dialogLabels(editor, editing)}
         size="lg"
         pending={configure.isPending}
         disabled={!editor && !dirty}

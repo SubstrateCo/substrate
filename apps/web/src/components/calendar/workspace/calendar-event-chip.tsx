@@ -43,10 +43,13 @@ export function CalendarEventChip({
       style={{ "--calendar-color": event.color ?? "var(--primary)" }}
       className={cn(
         "rounded-md border-l-3 border-(--calendar-color) bg-(--calendar-color)/25 px-1.5 py-1 text-xs text-foreground transition-colors outline-none hover:bg-(--calendar-color)/35 focus-visible:ring-2 focus-visible:ring-ring",
-        !selected && "not-focus-visible:shadow-calendar-event",
+        selected
+          ? ["ring-2 ring-ring", insetRing && "ring-inset"]
+          : [
+              "not-focus-visible:shadow-calendar-event",
+              ended && "bg-(--calendar-color)/15 hover:bg-(--calendar-color)/25",
+            ],
         insetRing && "focus-visible:ring-inset",
-        ended && !selected && "bg-(--calendar-color)/15 hover:bg-(--calendar-color)/25",
-        selected && (insetRing ? "ring-2 ring-inset ring-ring" : "ring-2 ring-ring"),
         event.status === "cancelled" && "line-through opacity-60",
         className,
       )}
@@ -66,39 +69,32 @@ export function CalendarEventMeta({
   showCalendar?: boolean;
   compact?: boolean;
 }) {
-  const iconClass = compact ? "size-3.5 shrink-0" : "size-3 shrink-0";
-  const showLocation = Boolean(event.location && (!compact || !event.conferenceUrl));
+  const layout = compact
+    ? { icon: "size-3.5 shrink-0", row: "gap-1", count: "ml-auto", people: "sr-only" }
+    : { icon: "size-3 shrink-0", row: "flex-wrap gap-x-3 gap-y-0.5" };
+  const location = compact && event.conferenceUrl ? null : event.location;
   return (
-    <span
-      className={cn(
-        "flex items-center text-xs text-muted-foreground",
-        compact ? "gap-1" : "flex-wrap gap-x-3 gap-y-0.5",
-      )}
-    >
+    <span className={cn("flex items-center text-xs text-muted-foreground", layout.row)}>
       {!compact && showCalendar && <span className="truncate">{event.calendarName}</span>}
-      {showLocation && (
+      {location && (
         <span className="inline-flex max-w-full min-w-0 items-center gap-1">
-          <MapPin aria-hidden className={iconClass} />
-          <span className="truncate">{event.location}</span>
+          <MapPin aria-hidden className={layout.icon} />
+          <span className="truncate">{location}</span>
         </span>
       )}
       {event.conferenceUrl && (
         <span className="inline-flex items-center gap-1">
-          <Video aria-hidden className={iconClass} />
+          <Video aria-hidden className={layout.icon} />
           Video call
         </span>
       )}
       {event.attendeeCount > 1 && (
-        <span className={cn("inline-flex items-center gap-1", compact && "ml-auto")}>
-          <Users aria-hidden className={iconClass} />
-          {compact ? (
-            <>
-              {event.attendeeCount}
-              <span className="sr-only"> people</span>
-            </>
-          ) : (
-            `${event.attendeeCount} people`
-          )}
+        <span className={cn("inline-flex items-center gap-1", layout.count)}>
+          <Users aria-hidden className={layout.icon} />
+          <span>
+            {event.attendeeCount}
+            <span className={layout.people}> people</span>
+          </span>
         </span>
       )}
     </span>

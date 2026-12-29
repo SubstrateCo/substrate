@@ -125,30 +125,97 @@ export function InboxUpdates({
   );
 }
 
-export function InboxUpdateRow({
-  item,
-  kinds,
-  onOpen,
-  onRead,
-  pending,
-}: {
+type UpdateRowProps = {
   item: Notification;
   kinds?: string;
   onOpen: () => void;
   onRead: (read: boolean) => void;
   pending: boolean;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const count = item.count ?? 1;
+};
+
+function AccessLevel({ level }: { level: Notification["accessLevel"] }) {
+  if (!level) return null;
+  return <p className="text-xs text-muted-foreground">{permissionLabels[level]}</p>;
+}
+
+function UpdateSummary({ item, pending, onOpen, onRead }: UpdateRowProps) {
   const summary = updateSummary(item, useTaskPreviewFields());
   const place = item.source.kind === "record" ? item.title : item.source.name;
-  const PlaceIcon = item.entityType ? entityKinds[item.entityType].icon : undefined;
-  const unread = item.unreadCount ?? (item.read ? 0 : 1);
   const action = summary.place ? summary.action.replace(/ in$/, "") : summary.action;
   const label = [summary.people, summary.action, summary.place && place, summary.suffix]
     .filter(Boolean)
     .join(" ");
   const actorClass = cn("text-left font-medium text-foreground", !item.read && "font-semibold");
+  return (
+    <>
+      <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
+        <Pressable
+          asChild={!!item.link}
+          focus="stretched"
+          data-inbox-row
+          aria-label={`${label}${item.read ? "" : ", unread"}`}
+          onClick={onOpen}
+          onKeyDown={(event) => {
+            const modified = event.metaKey || event.ctrlKey || event.altKey;
+            if (pending || modified || (event.key !== "r" && event.key !== "u")) return;
+            event.preventDefault();
+            onRead(event.key === "r");
+          }}
+        >
+          {item.link ? (
+            <Link {...item.link} className={actorClass}>
+              {summary.people}
+            </Link>
+          ) : (
+            <span className={cn("block rounded-sm", actorClass)}>{summary.people}</span>
+          )}
+        </Pressable>{" "}
+        {action}
+        {summary.suffix && <> {summary.suffix}</>}
+      </p>
+      <UpdateMetadata item={item} place={summary.place ? place : undefined} />
+    </>
+  );
+}
+
+function UpdateMetadata({ item, place }: { item: Notification; place?: string }) {
+  const PlaceIcon = item.entityType ? entityKinds[item.entityType].icon : undefined;
+  const unread = item.unreadCount ?? (item.read ? 0 : 1);
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      {place !== undefined && (
+        <span className="inline-flex max-w-full min-w-0 items-center gap-1 font-medium text-foreground">
+          {PlaceIcon && <PlaceIcon aria-hidden="true" className="size-3.5 shrink-0" />}
+          {!PlaceIcon && item.source.kind !== "record" && (
+            <ConversationKindIcon
+              kind={item.source.kind}
+              private={item.source.private}
+              className="size-3.5 shrink-0"
+            />
+          )}
+          <span className="truncate">{place}</span>
+        </span>
+      )}
+      {unread > 0 && (
+        <span className="inline-flex shrink-0 items-center gap-1">
+          <CountBadge aria-label={`${unread} new ${unread === 1 ? "update" : "updates"}`}>
+            {unread}
+          </CountBadge>
+          <span>unread</span>
+        </span>
+      )}
+      <Timestamp value={item.createdAt} format="relative" />
+    </div>
+  );
+}
+
+export function InboxUpdateRow(props: UpdateRowProps) {
+  const { item, kinds, onOpen, onRead, pending } = props;
+  const [expanded, setExpanded] = useState(false);
+  const count = item.count ?? 1;
+  const toggle = item.read
+    ? { label: "Mark as unread", icon: Mail }
+    : { label: "Mark as read", icon: Check };
   return (
     <li className="min-w-0">
       <SwipeUpdate onRead={(read) => !pending && read !== item.read && onRead(read)}>
@@ -161,58 +228,8 @@ export function InboxUpdateRow({
             <ActorAvatar actor={notificationActor(item)} size="md" />
           </ItemMedia>
           <ItemContent>
-            <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
-              <Pressable
-                asChild={!!item.link}
-                focus="stretched"
-                data-inbox-row
-                aria-label={`${label}${item.read ? "" : ", unread"}`}
-                onClick={onOpen}
-                onKeyDown={(event) => {
-                  const modified = event.metaKey || event.ctrlKey || event.altKey;
-                  if (pending || modified || (event.key !== "r" && event.key !== "u")) return;
-                  event.preventDefault();
-                  onRead(event.key === "r");
-                }}
-              >
-                {item.link ? (
-                  <Link {...item.link} className={actorClass}>
-                    {summary.people}
-                  </Link>
-                ) : (
-                  <span className={cn("block rounded-sm", actorClass)}>{summary.people}</span>
-                )}
-              </Pressable>{" "}
-              {action}
-              {summary.suffix && <> {summary.suffix}</>}
-            </p>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              {summary.place && (
-                <span className="inline-flex max-w-full min-w-0 items-center gap-1 font-medium text-foreground">
-                  {PlaceIcon && <PlaceIcon aria-hidden="true" className="size-3.5 shrink-0" />}
-                  {!PlaceIcon && item.source.kind !== "record" && (
-                    <ConversationKindIcon
-                      kind={item.source.kind}
-                      private={item.source.private}
-                      className="size-3.5 shrink-0"
-                    />
-                  )}
-                  <span className="truncate">{place}</span>
-                </span>
-              )}
-              {unread > 0 && (
-                <span className="inline-flex shrink-0 items-center gap-1">
-                  <CountBadge aria-label={`${unread} new ${unread === 1 ? "update" : "updates"}`}>
-                    {unread}
-                  </CountBadge>
-                  <span>unread</span>
-                </span>
-              )}
-              <Timestamp value={item.createdAt} format="relative" />
-            </div>
-            {item.accessLevel && (
-              <p className="text-xs text-muted-foreground">{permissionLabels[item.accessLevel]}</p>
-            )}
+            <UpdateSummary {...props} />
+            <AccessLevel level={item.accessLevel} />
             {item.excerpt && (
               <p
                 className={cn(
@@ -248,11 +265,11 @@ export function InboxUpdateRow({
             <ItemActions>
               <RowActions label="Update actions">
                 <RowAction
-                  label={item.read ? "Mark as unread" : "Mark as read"}
+                  label={toggle.label}
                   disabled={pending}
                   onClick={() => onRead(!item.read)}
                 >
-                  {item.read ? <Mail aria-hidden="true" /> : <Check aria-hidden="true" />}
+                  <toggle.icon aria-hidden="true" />
                 </RowAction>
               </RowActions>
             </ItemActions>
@@ -404,11 +421,7 @@ function NotificationGroupEvents({
                         ) : (
                           <p className="text-sm leading-relaxed wrap-anywhere">{text}</p>
                         )}
-                        {item.accessLevel && (
-                          <p className="text-xs text-muted-foreground">
-                            {permissionLabels[item.accessLevel]}
-                          </p>
-                        )}
+                        <AccessLevel level={item.accessLevel} />
                       </ItemContent>
                     </Item>
                   </li>

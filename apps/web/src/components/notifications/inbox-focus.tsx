@@ -288,6 +288,73 @@ type FocusDetailProps = {
 
 type DetailSpec = { title?: string; label: string; context?: ReactNode; body: ReactNode };
 
+function decisionDetail(entry: AttentionEntry, organizationId: string): DetailSpec {
+  const agent = attentionAgent(entry);
+  const place = entry.kind === "request" ? entry.request.place : undefined;
+  return {
+    title: entry.group === "Questions" ? `${agent.name} needs your answer` : entry.subject,
+    label: reasons[entry.group],
+    context: entry.group === "Questions" ? undefined : agent.name,
+    body: (
+      <>
+        <AttentionEntryBody entry={entry} />
+        <div className="flex flex-wrap gap-2">
+          {place?.access === "visible" && (
+            <InboxLinkButton
+              link={messageLink(
+                organizationId,
+                place.conversationId,
+                place.anchorMessageId ?? undefined,
+              )}
+              label="Open conversation"
+            />
+          )}
+          <InboxLinkButton
+            link={agentLink(organizationId, agent.id, { view: "work" })}
+            label="Agent work"
+            variant="ghost"
+          />
+        </div>
+      </>
+    ),
+  };
+}
+
+function workDetail(
+  work: FocusWork,
+  organizationId: string,
+  display: ReturnType<typeof useTaskPreviewFields>,
+  onCompleted: FocusDetailProps["onCompleted"],
+): DetailSpec {
+  return {
+    title: work.title,
+    label: display.assignee ? "Assigned to you" : "Task",
+    context: display.project && work.context,
+    body: (
+      <>
+        {display.dueDate && (
+          <p className="text-sm text-muted-foreground">
+            Due <DueDate value={work.dueDate} />
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {display.status && onCompleted && (
+            <FocusCompletion work={work} onCompleted={onCompleted} />
+          )}
+          <InboxLinkButton
+            link={recordLink(organizationId, {
+              entityType: work.entityType,
+              entityId: work.entityId,
+              location: work.location,
+            })}
+            label="Open task"
+          />
+        </div>
+      </>
+    ),
+  };
+}
+
 export function FocusDetail({
   item,
   onCompleted,
@@ -332,34 +399,7 @@ export function FocusDetail({
       ),
     };
   } else if (item.kind === "work") {
-    const { work } = item;
-    spec = {
-      title: work.title,
-      label: display.assignee ? "Assigned to you" : "Task",
-      context: display.project && work.context,
-      body: (
-        <>
-          {display.dueDate && (
-            <p className="text-sm text-muted-foreground">
-              Due <DueDate value={work.dueDate} />
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {display.status && onCompleted && (
-              <FocusCompletion work={work} onCompleted={onCompleted} />
-            )}
-            <InboxLinkButton
-              link={recordLink(organizationId, {
-                entityType: work.entityType,
-                entityId: work.entityId,
-                location: work.location,
-              })}
-              label="Open task"
-            />
-          </div>
-        </>
-      ),
-    };
+    spec = workDetail(item.work, organizationId, display, onCompleted);
   } else if (item.kind === "routine") {
     const { routine } = item;
     spec = {
@@ -394,36 +434,7 @@ export function FocusDetail({
       ),
     };
   } else {
-    const { entry } = item;
-    const agent = attentionAgent(entry);
-    const place = entry.kind === "request" ? entry.request.place : undefined;
-    spec = {
-      title: entry.group === "Questions" ? `${agent.name} needs your answer` : entry.subject,
-      label: reasons[entry.group],
-      context: entry.group === "Questions" ? undefined : agent.name,
-      body: (
-        <>
-          <AttentionEntryBody entry={entry} />
-          <div className="flex flex-wrap gap-2">
-            {place?.access === "visible" && (
-              <InboxLinkButton
-                link={messageLink(
-                  organizationId,
-                  place.conversationId,
-                  place.anchorMessageId ?? undefined,
-                )}
-                label="Open conversation"
-              />
-            )}
-            <InboxLinkButton
-              link={agentLink(organizationId, agent.id, { view: "work" })}
-              label="Agent work"
-              variant="ghost"
-            />
-          </div>
-        </>
-      ),
-    };
+    spec = decisionDetail(item.entry, organizationId);
   }
   return (
     <section aria-label="Inbox detail" className="flex min-h-0 min-w-0 flex-1 flex-col">

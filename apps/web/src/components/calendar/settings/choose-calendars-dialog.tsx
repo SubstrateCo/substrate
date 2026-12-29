@@ -1,3 +1,5 @@
+import type { ProviderCalendarOption } from "@substrate/contracts/calendar";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { useId, useState } from "react";
@@ -18,6 +20,18 @@ import { resourceState } from "@/lib/resource-state";
 import type { useConnectCalendars } from "@/queries/calendar/mutations";
 import { providerCalendarsOptions } from "@/queries/calendar/options";
 import { CalendarDays, RotateCcw, TriangleAlert } from "lucide-react";
+
+function useCalendarSelection(items: readonly ProviderCalendarOption[] = []) {
+  const [chosen, setChosen] = useState<Set<string> | null>(null);
+  const selected = chosen ?? new Set<string>();
+  let available = false;
+  for (const item of items) {
+    if (item.connectedEntityId) continue;
+    available = true;
+    if (!chosen && item.isPrimary) selected.add(item.providerCalendarId);
+  }
+  return { selected, setChosen, canConnect: available && selected.size > 0 };
+}
 
 export function ChooseCalendars({
   organizationId,
@@ -43,11 +57,8 @@ export function ChooseCalendars({
   const query = useQuery(providerCalendarsOptions(organizationId, credentialAccountId));
   const accessRequired =
     isCalendarAccessRequired(query.error) || isCalendarAccessRequired(mutation.error);
-  const [chosen, setChosen] = useState<Set<string> | null>(null);
-  const available = query.data?.filter((option) => !option.connectedEntityId) ?? [];
-  const selected =
-    chosen ?? new Set(available.filter((o) => o.isPrimary).map((o) => o.providerCalendarId));
-  const disabled = accessRequired || !selected.size || !available.length;
+  const { selected, setChosen, canConnect } = useCalendarSelection(query.data);
+  const disabled = accessRequired || !canConnect;
   return (
     <FormDialog
       title="Add calendars"
