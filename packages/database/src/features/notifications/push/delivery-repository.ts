@@ -43,7 +43,7 @@ export function createPushDeliveryRepository(
           delivery.payload.kind !== "assignment" &&
           (await desktopActive?.(claimed.userId))
         ) {
-          const deferredUntil = await deferDesktopMessage(db, claimed.id);
+          const deferredUntil = await deferDesktopMessage(db, claimed);
           if (deferredUntil !== undefined) return { deferredUntil };
         }
         return delivery;
