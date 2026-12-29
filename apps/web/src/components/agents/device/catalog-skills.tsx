@@ -87,8 +87,9 @@ export function CatalogSkills(props: {
   const busy =
     mutations.install.isPending || mutations.remove.isPending || mutations.update.isPending;
 
-  let error: Error | null = mutations.install.error;
-  if (props.view === "updates") error ??= mutations.update.error || mutations.frequency.error;
+  const error =
+    mutations.install.error ??
+    (props.view === "updates" ? (mutations.update.error ?? mutations.frequency.error) : null);
 
   let searchError: string | null = null;
   if (search.error instanceof SkillSearchPaused)

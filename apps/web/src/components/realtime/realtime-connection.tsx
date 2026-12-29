@@ -160,7 +160,8 @@ function RealtimeConnectionContent({
           event.type === "change" &&
           event.domain === "access" &&
           event.organizationId === organizationId;
-        const revision = accessChange ? ++accessRevision : accessRevision;
+        if (accessChange) accessRevision += 1;
+        const revision = accessRevision;
         void cache
           .receive(event)
           .then(() => {
