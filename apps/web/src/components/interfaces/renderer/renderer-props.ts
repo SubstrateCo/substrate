@@ -22,44 +22,6 @@ const finiteNumberSchema = z.number();
 const scalarSchema = z.union([z.string(), z.number()]);
 const textAnchorSchema = z.enum(["start", "middle", "end"]);
 
-const THEME_COLORS = {
-  none: "none",
-  currentColor: "currentColor",
-  primary: "var(--primary)",
-  muted: "var(--muted)",
-  accent: "var(--accent)",
-  success: "var(--success)",
-  warning: "var(--warning)",
-  destructive: "var(--destructive)",
-  foreground: "var(--foreground)",
-  background: "var(--background)",
-  "chart-1": "var(--chart-1)",
-  "chart-2": "var(--chart-2)",
-  "chart-3": "var(--chart-3)",
-  "chart-4": "var(--chart-4)",
-  "chart-5": "var(--chart-5)",
-  "chart-6": "var(--chart-6)",
-} as const;
-
-const themeColorNameSchema = z.enum([
-  "none",
-  "currentColor",
-  "primary",
-  "muted",
-  "accent",
-  "success",
-  "warning",
-  "destructive",
-  "foreground",
-  "background",
-  "chart-1",
-  "chart-2",
-  "chart-3",
-  "chart-4",
-  "chart-5",
-  "chart-6",
-]);
-
 export const CHART_SERIES_COLORS = [
   "var(--chart-1)",
   "var(--chart-2)",
@@ -69,33 +31,40 @@ export const CHART_SERIES_COLORS = [
   "var(--chart-6)",
 ] as const;
 
+const THEME_COLORS = new Map<string, string>([
+  ["none", "none"],
+  ["currentColor", "currentColor"],
+  ["primary", "var(--primary)"],
+  ["muted", "var(--muted)"],
+  ["accent", "var(--accent)"],
+  ["success", "var(--success)"],
+  ["warning", "var(--warning)"],
+  ["destructive", "var(--destructive)"],
+  ["foreground", "var(--foreground)"],
+  ["background", "var(--background)"],
+  ...CHART_SERIES_COLORS.map((color, index) => [`chart-${index + 1}`, color] as const),
+]);
+
 export function resolveColor(value: PropValue): string | undefined {
-  const parsed = stringSchema.safeParse(value);
-  if (!parsed.success) return undefined;
-  const theme = themeColorNameSchema.safeParse(parsed.data);
-  if (theme.success) return THEME_COLORS[theme.data];
-  if (HEX_COLOR_RE.test(parsed.data)) return parsed.data;
-  return undefined;
+  const color = stringSchema.safeParse(value).data;
+  if (color === undefined) return undefined;
+  return HEX_COLOR_RE.test(color) ? color : THEME_COLORS.get(color);
 }
 
 export function stringProp(node: InterfaceNode, key: string): string | undefined {
-  const parsed = stringSchema.safeParse(node.props[key]);
-  return parsed.success ? parsed.data : undefined;
+  return stringSchema.safeParse(node.props[key]).data;
 }
 
 export function numberProp(node: InterfaceNode, key: string): number | undefined {
-  const parsed = coordSchema.safeParse(node.props[key]);
-  return parsed.success ? parsed.data : undefined;
+  return coordSchema.safeParse(node.props[key]).data;
 }
 
 export function lengthProp(node: InterfaceNode, key: string): number | undefined {
-  const parsed = lengthSchema.safeParse(node.props[key]);
-  return parsed.success ? parsed.data : undefined;
+  return lengthSchema.safeParse(node.props[key]).data;
 }
 
 export function opacityProp(node: InterfaceNode): number | undefined {
-  const parsed = opacitySchema.safeParse(node.props.opacity);
-  return parsed.success ? parsed.data : undefined;
+  return opacitySchema.safeParse(node.props.opacity).data;
 }
 
 export function booleanProp(node: InterfaceNode, key: string): boolean {
@@ -108,11 +77,13 @@ export function scalarStringProp(node: InterfaceNode, key: string): string | und
 }
 
 export function displayValue(node: InterfaceNode): string {
-  const text = stringProp(node, "text");
-  if (text !== undefined) return text;
-  const value = scalarStringProp(node, "value");
-  if (value !== undefined) return value;
-  return stringProp(node, "label") ?? stringProp(node, "title") ?? "";
+  return (
+    stringProp(node, "text") ??
+    scalarStringProp(node, "value") ??
+    stringProp(node, "label") ??
+    stringProp(node, "title") ??
+    ""
+  );
 }
 
 export function safeIconSize(node: InterfaceNode): number {
@@ -140,8 +111,7 @@ export function safePoints(node: InterfaceNode): string | undefined {
 }
 
 export function safeTextAnchor(node: InterfaceNode): "start" | "middle" | "end" | undefined {
-  const parsed = textAnchorSchema.safeParse(node.props.textAnchor);
-  return parsed.success ? parsed.data : undefined;
+  return textAnchorSchema.safeParse(node.props.textAnchor).data;
 }
 
 export function buildTransform(node: InterfaceNode): string | undefined {

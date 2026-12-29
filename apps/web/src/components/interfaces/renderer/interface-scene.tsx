@@ -21,15 +21,22 @@ import {
   stringProp,
 } from "./renderer-props";
 
-type SceneSelectableItem = InterfaceSelection & {
-  path: string;
-};
+function groupSelection(node: InterfaceNode, path: string): InterfaceSelection | undefined {
+  const label = stringProp(node, "label");
+  const detail = stringProp(node, "detail");
+  if (!label && !detail) return undefined;
+  return {
+    id: nodeSelectionId(node, path),
+    label: label ?? detail ?? "Item",
+    detail: label ? detail : undefined,
+  };
+}
 
 function collectSelectableGroups(
   nodes: InterfaceNode[],
   parentPath: string,
   depth: number,
-  out: SceneSelectableItem[],
+  out: InterfaceSelection[],
 ) {
   if (depth > MAX_RENDER_DEPTH) return;
   for (let index = 0; index < nodes.length; index++) {
@@ -37,94 +44,69 @@ function collectSelectableGroups(
     if (!child) continue;
     const key = childKey(child, parentPath, index);
     if (child.type === "Group") {
-      const label = stringProp(child, "label");
-      const detail = stringProp(child, "detail");
-      if (label || detail) {
-        out.push({
-          path: key,
-          id: nodeSelectionId(child, key),
-          label: label ?? detail ?? child.id ?? "Item",
-          detail: label ? detail : undefined,
-        });
-      }
+      const item = groupSelection(child, key);
+      if (item) out.push(item);
     }
     collectSelectableGroups(child.children, key, depth + 1, out);
   }
 }
 
-function primitiveFill(node: InterfaceNode, defaultWhenUnstyled: string): string {
-  const fill = resolveColor(node.props.fill);
-  if (fill !== undefined) return fill;
-  if (node.props.stroke !== undefined) return "none";
-  return defaultWhenUnstyled;
-}
-
-function ScenePrimitive({
-  node,
-  path,
-  depth,
-  registerGroupRef,
-  onNavigate,
-}: {
+type SceneProps = {
   node: InterfaceNode;
   path: string;
   depth: number;
   registerGroupRef: (id: string, element: SVGGElement | null) => void;
   onNavigate: (currentId: string, delta: number) => void;
-}): ReactNode {
+};
+
+function SceneChildren({ node, path, depth, registerGroupRef, onNavigate }: SceneProps) {
+  return node.children.map((child, index) => {
+    const key = childKey(child, path, index);
+    return (
+      <ScenePrimitive
+        key={key}
+        node={child}
+        path={key}
+        depth={depth + 1}
+        registerGroupRef={registerGroupRef}
+        onNavigate={onNavigate}
+      />
+    );
+  });
+}
+
+function ScenePrimitive(props: SceneProps): ReactNode {
+  const { node, path, depth, registerGroupRef, onNavigate } = props;
   const { selected, select } = useInterfaceRendererContext();
 
   if (depth > MAX_RENDER_DEPTH) return null;
 
-  const opacity = opacityProp(node);
-  const strokeWidth = lengthProp(node, "strokeWidth");
+  const paint = {
+    opacity: opacityProp(node),
+    strokeWidth: lengthProp(node, "strokeWidth"),
+    stroke: resolveColor(node.props.stroke),
+    fill: resolveColor(node.props.fill),
+  };
+  const outline = { ...paint, fill: paint.fill ?? "none" };
 
   switch (node.type) {
     case "Group": {
       const transform = buildTransform(node);
-      const label = stringProp(node, "label");
-      const detail = stringProp(node, "detail");
-      const fill = resolveColor(node.props.fill);
-      const stroke = resolveColor(node.props.stroke);
-      const isSelectable = Boolean(label || detail);
-
-      const children = node.children.map((child, index) => {
-        const key = childKey(child, path, index);
+      const item = groupSelection(node, path);
+      const children = <SceneChildren {...props} />;
+      if (!item) {
         return (
-          <ScenePrimitive
-            key={key}
-            node={child}
-            path={key}
-            depth={depth + 1}
-            registerGroupRef={registerGroupRef}
-            onNavigate={onNavigate}
-          />
-        );
-      });
-
-      if (!isSelectable) {
-        return (
-          <g
-            transform={transform}
-            fill={fill}
-            stroke={stroke}
-            strokeWidth={strokeWidth}
-            opacity={opacity}
-          >
+          <g transform={transform} {...paint}>
             {children}
           </g>
         );
       }
 
-      const itemId = nodeSelectionId(node, path);
-      const itemLabel = label ?? detail ?? node.id ?? "Item";
-      const itemDetail = label ? detail : undefined;
-      const ariaLabel = itemDetail ? `${itemLabel}, ${itemDetail}` : itemLabel;
+      const { id: itemId, label, detail } = item;
+      const ariaLabel = detail ? `${label}, ${detail}` : label;
       const isSelected = selected?.id === itemId;
 
-      const handleSelect = () => {
-        select({ id: itemId, label: itemLabel, detail: itemDetail });
-      };
+      const handleSelect = () => select(item);
 
       const handleKeyDown = (event: KeyboardEvent<SVGGElement>) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -157,11 +139,8 @@ function ScenePrimitive({
           aria-pressed={isSelected}
           data-selected={isSelected ? "true" : undefined}
           transform={transform}
-          fill={fill}
-          stroke={stroke}
-          strokeWidth={strokeWidth}
+          {...paint}
           strokeDasharray={isSelected ? "5 2" : undefined}
-          opacity={opacity}
           className="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-ring"
           onClick={handleSelect}
           onKeyDown={handleKeyDown}
@@ -174,15 +153,8 @@ function ScenePrimitive({
     case "Path": {
       const d = safePathData(node);
       if (!d) return null;
-      return (
-        <path
-          d={d}
-          fill={primitiveFill(node, "currentColor")}
-          stroke={resolveColor(node.props.stroke)}
-          strokeWidth={strokeWidth}
-          opacity={opacity}
-        />
-      );
+      const fill = paint.fill ?? (node.props.stroke === undefined ? "currentColor" : "none");
+      return <path d={d} {...paint} fill={fill} />;
     }
 
     case "Rect":
@@ -194,10 +166,7 @@ function ScenePrimitive({
           height={lengthProp(node, "height")}
           rx={lengthProp(node, "rx")}
           ry={lengthProp(node, "ry")}
-          fill={primitiveFill(node, "none")}
-          stroke={resolveColor(node.props.stroke)}
-          strokeWidth={strokeWidth}
-          opacity={opacity}
+          {...outline}
         />
       );
 
@@ -207,10 +176,7 @@ function ScenePrimitive({
           cx={numberProp(node, "cx")}
           cy={numberProp(node, "cy")}
           r={lengthProp(node, "r")}
-          fill={primitiveFill(node, "none")}
-          stroke={resolveColor(node.props.stroke)}
-          strokeWidth={strokeWidth}
-          opacity={opacity}
+          {...outline}
         />
       );
 
@@ -221,10 +187,7 @@ function ScenePrimitive({
           cy={numberProp(node, "cy")}
           rx={lengthProp(node, "rx")}
           ry={lengthProp(node, "ry")}
-          fill={primitiveFill(node, "none")}
-          stroke={resolveColor(node.props.stroke)}
-          strokeWidth={strokeWidth}
-          opacity={opacity}
+          {...outline}
         />
       );
 
@@ -235,24 +198,16 @@ function ScenePrimitive({
           y1={numberProp(node, "y1")}
           x2={numberProp(node, "x2")}
           y2={numberProp(node, "y2")}
-          stroke={resolveColor(node.props.stroke) ?? "currentColor"}
-          strokeWidth={strokeWidth}
-          opacity={opacity}
+          stroke={paint.stroke ?? "currentColor"}
+          strokeWidth={paint.strokeWidth}
+          opacity={paint.opacity}
         />
       );
 
     case "Polygon": {
       const points = safePoints(node);
       if (!points) return null;
-      return (
-        <polygon
-          points={points}
-          fill={primitiveFill(node, "none")}
-          stroke={resolveColor(node.props.stroke)}
-          strokeWidth={strokeWidth}
-          opacity={opacity}
-        />
-      );
+      return <polygon points={points} {...outline} />;
     }
 
     case "Label": {
@@ -265,7 +220,7 @@ function ScenePrimitive({
           textAnchor={safeTextAnchor(node)}
           fontSize={lengthProp(node, "fontSize") ?? 12}
           fill={resolveColor(node.props.fill ?? node.props.color) ?? "currentColor"}
-          opacity={opacity}
+          opacity={paint.opacity}
         >
           {text}
         </text>
@@ -313,7 +268,7 @@ export function InterfaceScene({
 }) {
   const { select } = useInterfaceRendererContext();
   const groupRefs = useRef<Record<string, SVGGElement | null>>({});
-  const selectables: SceneSelectableItem[] = [];
+  const selectables: InterfaceSelection[] = [];
   collectSelectableGroups(node.children, path, depth + 1, selectables);
 
   const viewBox = safeViewBox(node);
@@ -324,13 +279,12 @@ export function InterfaceScene({
   };
 
   const handleNavigate = (currentId: string, delta: number) => {
-    if (selectables.length === 0) return;
     const currentIndex = selectables.findIndex((item) => item.id === currentId);
     if (currentIndex === -1) return;
     const nextIndex = (currentIndex + delta + selectables.length) % selectables.length;
     const target = selectables[nextIndex];
     if (!target) return;
-    select({ id: target.id, label: target.label, detail: target.detail });
+    select(target);
     groupRefs.current[target.id]?.focus({ preventScroll: true });
   };
 
@@ -342,19 +296,13 @@ export function InterfaceScene({
         aria-label={label}
         className="block h-auto max-h-96 w-full text-foreground"
       >
-        {node.children.map((child, index) => {
-          const key = childKey(child, path, index);
-          return (
-            <ScenePrimitive
-              key={key}
-              node={child}
-              path={key}
-              depth={depth + 1}
-              registerGroupRef={registerGroupRef}
-              onNavigate={handleNavigate}
-            />
-          );
-        })}
+        <SceneChildren
+          node={node}
+          path={path}
+          depth={depth}
+          registerGroupRef={registerGroupRef}
+          onNavigate={handleNavigate}
+        />
       </svg>
     </div>
   );
