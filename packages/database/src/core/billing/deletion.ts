@@ -77,6 +77,55 @@ export function deletionStep(row: DeletionRow, now: Date): DeletionStep | null {
   return { ...step, at: lease ? later(step.at, lease) : step.at, access };
 }
 
+export interface ScheduledPurge {
+  leaseUntil: Date;
+  lockedAt: Date;
+  now: () => number;
+}
+
+export class PurgeStopped extends Error {
+  constructor(readonly result: "busy" | "not_due") {
+    super(result);
+  }
+}
+
+/** A scheduled deletion must still belong to the same worker and the same unpaid period. */
+export function checkScheduledPurge(row: DeletionRow | null, scheduled: ScheduledPurge) {
+  if (row?.deletionLeaseUntil?.getTime() !== scheduled.leaseUntil.getTime())
+    throw new PurgeStopped("busy");
+  requirePurgeDue(row, scheduled);
+}
+
+/** Consume the lease just before the organization delete, in the same transaction. */
+export async function consumePurgeLease(
+  db: DatabaseExecutor,
+  organizationId: string,
+  scheduled: ScheduledPurge,
+) {
+  const [current] = await db
+    .update(organizationBilling)
+    .set({ deletionLeaseUntil: null })
+    .where(
+      and(
+        eq(organizationBilling.organizationId, organizationId),
+        eq(organizationBilling.deletionLeaseUntil, scheduled.leaseUntil),
+      ),
+    )
+    .returning(deletionColumns);
+  if (!current) throw new PurgeStopped("busy");
+  requirePurgeDue(current, scheduled);
+}
+
+function requirePurgeDue(row: DeletionRow, scheduled: ScheduledPurge) {
+  const now = new Date(scheduled.now());
+  if (now >= scheduled.leaseUntil) throw new PurgeStopped("busy");
+  const step = deletionStep({ ...row, deletionLeaseUntil: null }, now);
+  if (step?.kind !== "purge" || step.at > now || step.access.state !== "deletion_due")
+    throw new PurgeStopped("not_due");
+  if (step.access.lockedAt?.getTime() !== scheduled.lockedAt.getTime())
+    throw new PurgeStopped("not_due");
+}
+
 // Rank only non-complimentary, closed subscriptions and trials. Match deletionStep's
 // millisecond precision and elapsed hours even across daylight saving changes.
 function deletionDeadline(now: Date) {

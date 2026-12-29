@@ -1,10 +1,13 @@
 import {
+  checkScheduledPurge,
   endOrganizationMeetings,
   endMeetingUsageSessions,
   purgeOrganization,
+  readOrganizationBilling,
   type Database,
   type MeetingRelease,
   type OrganizationPurge,
+  type ScheduledPurge,
 } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -15,6 +18,7 @@ import { cleanupSfuConnection } from "../meetings/sfu/cleanup";
 import type { MeetingSfu } from "../meetings/sfu/sfu";
 
 const batchSize = 500;
+export type PurgeMode = "scheduled" | "explicit";
 
 /**
  * Deletes an organization end to end: its rows, its stored objects, and the meeting media the
@@ -34,7 +38,7 @@ export function createOrganizationPurgeService(deps: {
    * subscription. It runs before any row goes, so it can still read them, and a failure stops the
    * purge for a retry. It must be safe to run again.
    */
-  releaseExternalAccounts: (organizationId: string, mode: "scheduled" | "explicit") => Promise<void>;
+  releaseExternalAccounts: (organizationId: string, mode: PurgeMode) => Promise<void>;
 }) {
   /** A successful HTTP response may still leave active tracks. */
   async function release(media: MeetingRelease) {
@@ -75,33 +79,31 @@ export function createOrganizationPurgeService(deps: {
      * Throws while the organization's rows remain, so the caller can retry. Once they are gone it
      * resolves; `objectsRemoved` is false when objects stay for the storage cleanup.
      */
-    async purge(organizationId: string, checkScheduledDeletion?: () => Promise<void>) {
+    async purge(organizationId: string, scheduled?: ScheduledPurge) {
       const analyticsRole = deps.meetingAnalyticsRole ?? null;
-      await checkScheduledDeletion?.();
+      async function checkScheduledDeletion() {
+        if (scheduled)
+          checkScheduledPurge(await readOrganizationBilling(deps.db, organizationId), scheduled);
+      }
+      await checkScheduledDeletion();
       const meetings = await endOrganizationMeetings(deps.db, organizationId, analyticsRole);
       const ended = meetings ? await deps.publish(meetings) : undefined;
       if (ended) {
         await release(ended);
-        await checkScheduledDeletion?.();
-        await deps.releaseExternalAccounts(
-          organizationId,
-          checkScheduledDeletion ? "scheduled" : "explicit",
-        );
+        await checkScheduledDeletion();
+        await deps.releaseExternalAccounts(organizationId, scheduled ? "scheduled" : "explicit");
       }
+      const sessions = new Set(ended?.providerSessionIds);
+      const usernames = new Set(ended?.turnUsernames);
       const purged = await purgeOrganization(deps.db, organizationId, {
         analyticsRole,
+        scheduled,
         releaseMedia: async (media) => {
           await release({
-            providerSessionIds: media.providerSessionIds.filter(
-              (id) => !ended?.providerSessionIds.includes(id),
-            ),
-            turnUsernames: media.turnUsernames.filter(
-              (username) => !ended?.turnUsernames.includes(username),
-            ),
+            providerSessionIds: media.providerSessionIds.filter((id) => !sessions.has(id)),
+            turnUsernames: media.turnUsernames.filter((username) => !usernames.has(username)),
           });
-          // Last check before the independently committed delete batches. It cannot
-          // fence payments or lease changes once those batches start.
-          await checkScheduledDeletion?.();
+          await checkScheduledDeletion();
         },
       });
       for (const committed of purged.committed) await deps.publish(committed);

@@ -202,24 +202,36 @@ export interface MeetingUsageStore {
 export function createMeetingUsageStore(sql: SQL): MeetingUsageStore {
   return {
     async claim(source, throughDay, now) {
-      const currentRows = await sql<{ nextDay: string; leaseUntil: Date | null }[]>`
-        SELECT to_char(next_day, 'YYYY-MM-DD') AS "nextDay", lease_until AS "leaseUntil"
-        FROM meeting_usage_sources WHERE account_id = ${source.accountId}
-          AND app_id = ${source.appId} AND turn_key_id = ${source.turnKeyId}`;
-      const current = currentRows.at(0);
-      if (
-        current &&
-        (current.nextDay > throughDay || (current.leaseUntil && current.leaseUntil > now))
-      )
-        return undefined;
-      if (!current) {
-        const firstRows = await sql<{ day: string }[]>`
-          SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day
-          FROM meeting_usage_sessions WHERE app_id = ${source.appId} ORDER BY created_at LIMIT 1`;
-        const firstDay = firstRows.at(0)?.day ?? throughDay;
-        await sql`INSERT INTO meeting_usage_sources (account_id, app_id, turn_key_id, next_day)
-          VALUES (${source.accountId}, ${source.appId}, ${source.turnKeyId},
-            ${firstDay < throughDay ? firstDay : throughDay}::date) ON CONFLICT DO NOTHING`;
+      // Attribution is pruned by app. Never start a second cursor after a TURN key change.
+      const readSource = async () => {
+        const rows = await sql<{ matches: boolean; nextDay: string; leaseUntil: Date | null }[]>`
+          SELECT account_id = ${source.accountId} AND turn_key_id = ${source.turnKeyId} AS matches,
+            to_char(next_day, 'YYYY-MM-DD') AS "nextDay", lease_until AS "leaseUntil"
+          FROM meeting_usage_sources WHERE app_id = ${source.appId} LIMIT 2`;
+        if (rows.some((row) => !row.matches)) throw new Error("Meeting usage source conflict.");
+        return rows.at(0);
+      };
+      const current = await readSource();
+      if (current) {
+        if (current.nextDay > throughDay || (current.leaseUntil && current.leaseUntil > now))
+          return undefined;
+      } else {
+        // The primary key includes the TURN key. Serialize the app-wide absence check on bootstrap.
+        try {
+          await sql.begin(async (tx) => {
+            await tx`SET TRANSACTION ISOLATION LEVEL SERIALIZABLE`;
+            await tx`INSERT INTO meeting_usage_sources (account_id, app_id, turn_key_id, next_day)
+              SELECT ${source.accountId}, ${source.appId}, ${source.turnKeyId},
+                least(${throughDay}::date, (SELECT (created_at AT TIME ZONE 'UTC')::date
+                  FROM meeting_usage_sessions WHERE app_id = ${source.appId} ORDER BY created_at LIMIT 1))
+              WHERE NOT EXISTS (SELECT 1 FROM meeting_usage_sources WHERE app_id = ${source.appId})`;
+          });
+        } catch (error) {
+          // A competing initializer may have committed while this transaction was open.
+          if (!(await readSource())) throw error;
+          return undefined;
+        }
+        await readSource();
       }
       const leaseId = crypto.randomUUID();
       const claimedRows = await sql<{ day: string }[]>`

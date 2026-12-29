@@ -3,6 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { externalAssistants } from "../../core/actors/external-assistants.schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
+import { consumePurgeLease, PurgeStopped, type ScheduledPurge } from "../../core/billing/deletion";
 import { commit, effectsFor, type Committed } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { workspaceSchemaName } from "../../core/objects/storage/names";
@@ -401,6 +402,7 @@ const leafEntities = (organizationId: string, limit: number, workspace: SQL) => 
   LIMIT ${limit}`;
 
 interface PurgeOptions {
+  scheduled?: ScheduledPurge;
   batchSize?: number;
   analyticsRole?: string | null;
   /** Runs outside transactions before deletion. Reject if any media remains unconfirmed. */
@@ -514,7 +516,7 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void | "absent">)[] = [
       ),
     );
   },
-  async ({ db, organizationId, result }) => {
+  async ({ db, organizationId, result, scheduled }) => {
     // Keep the deletion hint with the final commit, including when an operator bypasses Better Auth.
     const committed = await commit(db, async (tx) => {
       await tx.execute(
@@ -525,6 +527,7 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void | "absent">)[] = [
         sql`UPDATE session SET active_organization_id = NULL
           WHERE active_organization_id = ${organizationId}`,
       );
+      if (scheduled) await consumePurgeLease(tx, organizationId, scheduled);
       await tx.execute(sql`DELETE FROM organization WHERE id = ${organizationId}`);
       effectsFor(tx).hint({
         audience: realtimeKeys.organization(organizationId),
@@ -546,7 +549,7 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void | "absent">)[] = [
 export async function purgeOrganization(
   db: DatabaseExecutor,
   organizationId: string,
-  { batchSize = 500, analyticsRole, releaseMedia }: PurgeOptions = {},
+  { batchSize = 500, analyticsRole, releaseMedia, scheduled }: PurgeOptions = {},
 ): Promise<OrganizationPurge> {
   if (!Number.isSafeInteger(batchSize) || batchSize <= 0)
     throw new RangeError("Organization purge batch size must be a positive safe integer.");
@@ -554,6 +557,7 @@ export async function purgeOrganization(
     db,
     analyticsRole,
     releaseMedia,
+    scheduled,
     organizationId,
     batchSize,
     result: {
@@ -562,11 +566,19 @@ export async function purgeOrganization(
       objects: { keys: [], prefixes: organizationObjectPrefixes(organizationId) },
     },
   };
-  for (const step of purgeSteps) {
-    if ((await step(run)) === "absent") {
-      run.result.objects.keys.push(pictureObjectKey("organization-logo", organizationId));
-      break;
-    }
+  const [prepare, ...deletes] = purgeSteps;
+  if ((await prepare!(run)) === "absent") {
+    if (scheduled) throw new PurgeStopped("busy");
+    run.result.objects.keys.push(pictureObjectKey("organization-logo", organizationId));
+    return run.result;
   }
+  // Release provider media before opening the transaction. Only scheduled deletion
+  // must roll back all batches when payment or another lease wins at the final write.
+  async function remove(executor: DatabaseExecutor) {
+    const pending = { ...run, db: executor };
+    for (const step of deletes) await step(pending);
+  }
+  if (scheduled) await db.transaction(remove);
+  else await remove(db);
   return run.result;
 }

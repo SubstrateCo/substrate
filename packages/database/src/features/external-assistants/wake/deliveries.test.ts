@@ -4,15 +4,10 @@ import { setupDatabase } from "../../../testing/database/database";
 import { raceCommit } from "../../../testing/locks";
 import { recordQueries } from "../../../testing/queries";
 import { assistantSettings } from "../identity/test-support";
-import { asAssistant, assistantDm, inboxOf } from "../inbox/test-support";
 import { deliverSubscriptionEventsToInbox } from "../inbox/subscription-items";
+import { asAssistant, assistantDm, inboxOf } from "../inbox/test-support";
 import { subscribedAssistant } from "../subscriptions/test-support";
-import {
-  claimWakes as claimBatch,
-  finishWake,
-  loadWake,
-  wakeAttemptLimit,
-} from "./deliveries";
+import { claimWakes as claimBatch, finishWake, loadWake, wakeAttemptLimit } from "./deliveries";
 import { channelOf, claimWakes, grokAssistant, wakesOf, webhookChannel } from "./test-support";
 import { externalWakeChannels, externalWakeDeliveries } from "./wake.schema";
 import { expect, test } from "bun:test";

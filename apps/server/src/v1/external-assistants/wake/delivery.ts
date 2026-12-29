@@ -1,8 +1,4 @@
-import {
-  claimWakes,
-  finishWake,
-  loadWake,
-} from "@substrate/database/external-assistants";
+import { claimWakes, finishWake, loadWake } from "@substrate/database/external-assistants";
 import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../../shared/committed";
