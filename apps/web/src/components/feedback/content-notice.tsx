@@ -32,7 +32,6 @@ export function ContentNotice({
   align?: "center" | "start";
 } & Pick<ComponentProps<"div">, "id" | "aria-label" | "aria-description">) {
   const role = tone === "error" ? "alert" : "status";
-  const media = tone === "error" ? "error" : "icon";
   // Empty and unavailable states sit in the center of their area. Errors stay beside the
   // content they belong to.
   const centered = tone === "default" && align === "center";
@@ -51,6 +50,22 @@ export function ContentNotice({
         {action}
       </div>
     );
+  const media = (
+    <EmptyMedia variant={tone === "error" ? "error" : "icon"}>
+      <Icon aria-hidden="true" />
+    </EmptyMedia>
+  );
+  const heading = (
+    <>
+      <EmptyTitle>
+        <Heading level={2} variant="inherit">
+          {title}
+        </Heading>
+      </EmptyTitle>
+      {description && <EmptyDescription>{description}</EmptyDescription>}
+    </>
+  );
+  const actions = action && <EmptyContent>{action}</EmptyContent>;
   if (variant === "compact")
     return (
       <div
@@ -61,36 +76,20 @@ export function ContentNotice({
           centered ? "w-full flex-col items-center text-center" : "items-start",
         )}
       >
-        <EmptyMedia variant={media}>
-          <Icon aria-hidden="true" />
-        </EmptyMedia>
+        {media}
         <div className={cn("min-w-0 space-y-3", centered && "flex flex-col items-center")}>
-          <div className="space-y-1">
-            <EmptyTitle>
-              <Heading level={2} variant="inherit">
-                {title}
-              </Heading>
-            </EmptyTitle>
-            {description && <EmptyDescription>{description}</EmptyDescription>}
-          </div>
-          {action && <EmptyContent>{action}</EmptyContent>}
+          <div className="space-y-1">{heading}</div>
+          {actions}
         </div>
       </div>
     );
   return (
     <Empty {...accessibility} role={role}>
       <EmptyHeader>
-        <EmptyMedia variant={media}>
-          <Icon aria-hidden="true" />
-        </EmptyMedia>
-        <EmptyTitle>
-          <Heading level={2} variant="inherit">
-            {title}
-          </Heading>
-        </EmptyTitle>
-        {description && <EmptyDescription>{description}</EmptyDescription>}
+        {media}
+        {heading}
       </EmptyHeader>
-      {action && <EmptyContent>{action}</EmptyContent>}
+      {actions}
     </Empty>
   );
 }
