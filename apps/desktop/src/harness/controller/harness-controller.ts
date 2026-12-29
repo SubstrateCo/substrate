@@ -153,7 +153,6 @@ export function createHarnessController(options: {
   let generation = 0;
   const serial = Semaphore.makeUnsafe(1);
   let commands = Scope.makeUnsafe("parallel");
-  let host = Scope.makeUnsafe("parallel");
   let resources = Scope.makeUnsafe("parallel");
   let syncing: ReturnType<typeof perform> | undefined;
   /** Organizations the worker is configured for: each has agents homed here. */
@@ -189,11 +188,8 @@ export function createHarnessController(options: {
   }
 
   function disconnect() {
-    const previous = host;
-    host = Scope.makeUnsafe("parallel");
     cancelCommands();
     retireWorker();
-    Effect.runFork(Scope.close(previous, Exit.void));
   }
 
   function capture() {
@@ -699,9 +695,24 @@ export function createHarnessController(options: {
       result.failure.cause instanceof HarnessWorkerError
         ? result.failure.cause.code
         : "harness-error";
-    if (code === "worker-stopped") retireWorker();
     return yield* Effect.fail(new HarnessCommandError(code));
   });
+
+  // Close the scope after the reporting fiber exits so its worker-stopped error survives.
+  async function runHost<A>(task: Effect.Effect<A, HarnessCommandError>) {
+    const scope = resources;
+    try {
+      return await runScoped(scope, task);
+    } catch (error) {
+      if (
+        scope === resources &&
+        error instanceof HarnessCommandError &&
+        error.code === "worker-stopped"
+      )
+        retireWorker();
+      throw error;
+    }
+  }
 
   const closeSessions = Effect.fn("Harness.closeSessions")(function* () {
     if (!worker) return;
@@ -731,7 +742,7 @@ export function createHarnessController(options: {
 
   return {
     disconnect,
-    closeSessions: () => runScoped(host, closeSessions()),
+    closeSessions: () => runHost(closeSessions()),
     run<M extends HarnessMethod>(method: M, value?: IpcValue): Promise<HarnessResult<M>> {
       const parsed = methodSchema.safeParse(method);
       if (
@@ -765,8 +776,7 @@ export function createHarnessController(options: {
       } catch {
         throw new HarnessCommandError("invalid-command");
       }
-      const result = await runScoped(
-        host,
+      const result = await runHost(
         send(parsed.organizationId, (target) => target.request("execute", parsed)),
       );
       if (parsed.type === "open") {
@@ -786,10 +796,7 @@ export function createHarnessController(options: {
     },
     async closeOrganization(organizationId: string): Promise<void> {
       const id = harnessIdSchema.parse(organizationId);
-      await runScoped(
-        host,
-        send(undefined, (target) => target.request("closeOrganization", id)),
-      );
+      await runHost(send(undefined, (target) => target.request("closeOrganization", id)));
     },
     async resetMcpConnection(input: {
       organizationId: string;
@@ -797,8 +804,7 @@ export function createHarnessController(options: {
       agentId?: string;
     }): Promise<void> {
       if (!worker || !configured.has(input.organizationId)) return;
-      await runScoped(
-        host,
+      await runHost(
         send(input.organizationId, (target) => target.request("resetMcpConnection", input)),
       );
     },

@@ -533,6 +533,34 @@ describe("desktop harness authority", () => {
     await rejects(f.controller.execute(open), { code: "resume-failed" });
     expect(f.disposed()).toBe(0);
   });
+  test("account replacement releases old host work even when the worker ignores disposal", async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const f = fixture(undefined, [], {
+      holdExecute: () => {
+        started.resolve();
+        return release.promise;
+      },
+    });
+    try {
+      await f.controller.run("synchronize");
+      const opening = rejects(f.controller.execute(open), { code: "harness-unavailable" });
+      await started.promise;
+      f.setSession({
+        user: { id: "replacement", emailVerified: true },
+        session: { activeOrganizationId: "org-1" },
+      });
+      await f.controller.run("synchronize");
+      await opening;
+      release.resolve();
+      expect(await f.controller.execute(open)).toMatchObject({ id: "session-1" });
+      expect(f.disposed()).toBe(1);
+    } finally {
+      release.resolve();
+      f.controller.disconnect();
+    }
+  });
+
   test("disconnect releases a stalled host command before the native response arrives", async () => {
     const started = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
