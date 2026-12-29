@@ -1,6 +1,6 @@
 import type { ClaimedWake, WakeOutcome, WakeToSend } from "@substrate/database/external-assistants";
 
-import { BackgroundWorkError } from "../../../shared/background-work-error";
+import { tryBackgroundWork } from "../../../shared/background-work-error";
 import { createWakeLoop } from "../../../shared/wake-loop";
 import { wakeOutcomeOf, type WakeRequest } from "./request";
 import { Clock, Effect } from "effect";
@@ -57,15 +57,9 @@ export const createWakeWorker = Effect.fn("createWakeWorker")(function* (deps: D
     }
   }
 
-  return yield* createWakeLoop(
-    Effect.tryPromise({
-      try: flush,
-      catch: (cause) => new BackgroundWorkError({ cause }),
-    }),
-    {
-      backstopMs: 5 * 60_000,
-      reportFailure: () =>
-        deps.reportFailure("Assistant wakes are unavailable; they will be retried."),
-    },
-  );
+  return yield* createWakeLoop(tryBackgroundWork(flush), {
+    backstopMs: 5 * 60_000,
+    reportFailure: () =>
+      deps.reportFailure("Assistant wakes are unavailable; they will be retried."),
+  });
 });

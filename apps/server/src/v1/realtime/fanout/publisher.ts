@@ -2,7 +2,7 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { OutboxBatch, RealtimeChange } from "@substrate/database/trusted";
 
 import { environment } from "../../../environment";
-import { BackgroundWorkError } from "../../../shared/background-work-error";
+import { tryBackgroundWork } from "../../../shared/background-work-error";
 import { RedisClient } from "bun";
 import { Clock, Effect, Latch, Queue } from "effect";
 
@@ -57,10 +57,7 @@ export const createOutboxFinisher = Effect.fn("createOutboxFinisher")(function* 
         }
         batch.push(event);
       }
-      yield* Effect.tryPromise({
-        try: () => finish(batch),
-        catch: (cause) => new BackgroundWorkError({ cause }),
-      }).pipe(
+      yield* tryBackgroundWork(() => finish(batch)).pipe(
         Effect.catch(() => Effect.void),
         Effect.uninterruptible,
       );
