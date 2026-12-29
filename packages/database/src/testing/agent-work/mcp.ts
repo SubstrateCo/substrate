@@ -8,7 +8,6 @@ import { committedResult, executeTurnTool } from "./tool-execution";
 import { callerOf, dmTurn, type TurnSpec } from "./turns";
 
 type Fixture = ReturnType<typeof setupDatabase>;
-type AgentFixture = Awaited<ReturnType<typeof agentWorkFixture>>;
 
 type FullRecord = Extract<McpOutput<"get_records">, { detail: unknown }>;
 type RecordDetails = {
@@ -45,7 +44,8 @@ export function detail<Type extends keyof RecordDetails>(
   return record.detail as RecordDetails[Type];
 }
 
-function withTools(f: Fixture, base: AgentFixture, reader?: FileContentReader) {
+export async function mcpFixture(f: Fixture, reader?: FileContentReader) {
+  const base = await agentWorkFixture(f);
   const execute = async <K extends ServerToolName>(
     tool: K,
     input: WorkspaceApiRequest["input"],
@@ -78,10 +78,6 @@ function withTools(f: Fixture, base: AgentFixture, reader?: FileContentReader) {
     return execution.pending.requestId;
   };
   return { ...base, call, pending };
-}
-
-export async function mcpFixture(f: Fixture, reader?: FileContentReader) {
-  return withTools(f, await agentWorkFixture(f), reader);
 }
 
 /** An MCP fixture with `call` and `pending` bound to an interactive DM turn with its agent. */

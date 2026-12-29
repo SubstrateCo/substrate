@@ -131,7 +131,7 @@ export async function attentionScenario(f: Fixture) {
     { id: "alice-d", userId: "alice", organizationId: orgD, role: "member" },
     { id: "outsider-c", userId: "outsider", organizationId: orgC, role: "owner" },
   ]);
-  await ensureHumanActor(f.db, { userId: "alice", organizationId: f.orgB });
+  const aliceInB = await ensureHumanActor(f.db, { userId: "alice", organizationId: f.orgB });
   // Alice has no actor in C yet: reading attention provisions it.
   const disabled = await ensureHumanActor(f.db, { userId: "alice", organizationId: orgD });
   await f.db
@@ -207,24 +207,22 @@ export async function attentionScenario(f: Fixture) {
   await f.messaging("bob").sendMessage(dm.id, "Hello Alice");
   const bobRecords = f.forActor(f.bob);
   const project = await bobRecords.projects.create({ name: "Shared" });
-  const aliceActor = (await ensureHumanActor(f.db, { userId: "alice", organizationId: f.orgA }))
-    .entityId;
   await bobRecords.permissions.grant({
     entityId: project.entityId,
-    actorEntityId: aliceActor,
+    actorEntityId: f.alice,
     level: "edit",
   });
   // Newly assigned and overdue: one Focus row.
   const review = await bobRecords.tasks.create({
     projectEntityId: project.entityId,
     title: "Review",
-    assigneeActorEntityId: aliceActor,
+    assigneeActorEntityId: f.alice,
     dueDate: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
   });
   // A record update in the same group, which Focus does not count on its own.
   await f.db.insert(notifications).values({
     organizationId: f.orgA,
-    recipientActorEntityId: aliceActor,
+    recipientActorEntityId: f.alice,
     kind: "update",
     entityId: review.entityId,
     eventKey: "review-update",
@@ -268,19 +266,17 @@ export async function attentionScenario(f: Fixture) {
   const channelB = await outsiderB.createConversation({ kind: "channel", name: "B" });
   await outsiderB.addMembers(channelB.id, ["alice@example.com"]);
   await outsiderB.sendMessage(channelB.id, "Hello from B");
-  const aliceInB = (await ensureHumanActor(f.db, { userId: "alice", organizationId: f.orgB }))
-    .entityId;
   const outsiderRecords = f.forActor(f.outsider, f.orgB);
   const projectB = await outsiderRecords.projects.create({ name: "B work" });
   await outsiderRecords.permissions.grant({
     entityId: projectB.entityId,
-    actorEntityId: aliceInB,
+    actorEntityId: aliceInB.entityId,
     level: "edit",
   });
   await outsiderRecords.tasks.create({
     projectEntityId: projectB.entityId,
     title: "In a disabled app",
-    assigneeActorEntityId: aliceInB,
+    assigneeActorEntityId: aliceInB.entityId,
   });
   await f.db
     .update(organizationApps)

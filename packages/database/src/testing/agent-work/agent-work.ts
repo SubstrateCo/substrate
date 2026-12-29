@@ -1,15 +1,12 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
-import type { ActorType } from "@substrate/contracts/records";
 
 import type { DatabaseExecutor } from "../../core/executor";
-import type { RepositoryContext } from "../../core/repository-context";
 import type { DeviceIdentity } from "../../core/session/device";
 import type { SessionIdentity } from "../../core/session/identity";
-import { workspaceContext } from "../../core/session/workspace";
 import { proposalInput } from "../../features/agent-work/requests/proposals";
 import { proposeToolCall } from "../../features/mcp/execution/proposals";
-import { resolveAgentCall, type ServerTurn } from "../../features/mcp/execution/turn";
+import { resolveAgentCall, type AgentCall, type ServerTurn } from "../../features/mcp/execution/turn";
 import { publishingTools } from "../../features/mcp/messaging/publishing";
 import { createMessagingService } from "../../features/messaging/service";
 import { createRepositories } from "../../repositories";
@@ -42,32 +39,28 @@ export async function agentWorkFixture(f: Fixture, name = "Research") {
   const inTurn = async <T>(
     spec: TurnSpec,
     work: (
-      context: RepositoryContext,
-      actor: { entityId: string; name: string; type: ActorType },
+      context: AgentCall["context"],
+      actor: AgentCall["actor"] & { userAgentId: string },
       live: ServerTurn,
     ) => Promise<T>,
   ) => {
     const context = await turn(spec);
     return f.db.transaction(async (tx) => {
-      const resolved = await workspaceContext(tx, agentIdentity);
       const installationId = callerOf(spec, agent.identity.installationId);
-      const live = (
-        await resolveAgentCall(tx, { ...agentIdentity, installationId }, context)
-      ).live();
-      return work(resolved.context, resolved.actor, live);
+      const resolved = await resolveAgentCall(tx, { ...agentIdentity, installationId }, context);
+      const live = resolved.live();
+      return work(resolved.context, { ...resolved.actor, userAgentId: live.userAgentId }, live);
     });
   };
   const call = async (tool: "reply", input: WorkspaceApiRequest["input"], spec: TurnSpec) => {
     const output = await inTurn(spec, (context, actor, live) =>
-      publishingTools(context, agentIdentity, { ...actor, userAgentId: agent.agentId }, live).reply(
-        mcpTools[tool].input.parse(input),
-      ),
+      publishingTools(context, agentIdentity, actor, live).reply(mcpTools[tool].input.parse(input)),
     );
     return mcpTools[tool].output.parse(output);
   };
   const propose = (tool: ServerToolName, input: WorkspaceApiRequest["input"], spec: TurnSpec) =>
     inTurn(spec, (context, actor, live) =>
-      proposeToolCall(context, agentIdentity, { ...actor, userAgentId: agent.agentId }, live, {
+      proposeToolCall(context, agentIdentity, actor, live, {
         tool,
         input: proposalInput(mcpTools[tool].input.parse(input)),
       }),

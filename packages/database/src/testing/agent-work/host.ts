@@ -10,7 +10,11 @@ import { commit } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../core/session/device";
 import { claimTurns, type ClaimOptions } from "../../features/agent-work/host/claims/claim";
-import { ensureSession, type EnsureSessionInput } from "../../features/agent-work/queue/sessions";
+import {
+  agentColumns,
+  ensureSession,
+  type EnsureSessionInput,
+} from "../../features/agent-work/queue/sessions";
 import { agentRoutines, agentTurns, agentWorkItems } from "../../schema";
 import type { setupDatabase } from "../database/database";
 import { agentWorkFixture } from "./agent-work";
@@ -72,10 +76,7 @@ export async function hostFixture(f: Fixture, name = "Research") {
         .insert(agentRoutines)
         .values({
           id: sourceRef.routineId,
-          organizationId: target.organizationId,
-          userAgentId: target.userAgentId,
-          agentActorEntityId: target.agentActorEntityId,
-          ownerUserId: target.ownerUserId,
+          ...agentColumns(target),
           name: "Test routine",
           prompt: "Run",
           cron: "* * * * *",
@@ -88,10 +89,7 @@ export async function hostFixture(f: Fixture, name = "Research") {
     const [row] = await f.db
       .insert(agentWorkItems)
       .values({
-        organizationId: target.organizationId,
-        userAgentId: target.userAgentId,
-        agentActorEntityId: target.agentActorEntityId,
-        ownerUserId: target.ownerUserId,
+        ...agentColumns(target),
         sessionId: target.id,
         source,
         sourceRef,
