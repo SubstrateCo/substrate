@@ -1,4 +1,5 @@
 import {
+  claimDeletion,
   createStorageRepository,
   measureDatabaseWork,
   markComplimentary,
@@ -67,7 +68,11 @@ function fakeMail(now: () => number) {
   return { mail, sent, state };
 }
 
-async function harness(options: { enabled?: boolean; failPurge?: Set<string> } = {}) {
+async function harness(options: {
+  enabled?: boolean;
+  failPurge?: Set<string>;
+  release?: () => Promise<void>;
+} = {}) {
   let idle = Effect.void;
   const clock = await effectClock(start, () => idle);
   const { mail, sent, state } = fakeMail(clock.now);
@@ -83,12 +88,12 @@ async function harness(options: { enabled?: boolean; failPurge?: Set<string> } =
     candidates: createStorageRepository(f.db),
     sfu: createDisabledMeetingSfu(),
     ice: createMeetingIce(),
-    releaseExternalAccounts: async () => {},
+    releaseExternalAccounts: options.release ?? (async () => {}),
   });
   const purge = {
-    async purge(organizationId: string) {
+    async purge(organizationId: string, guard?: () => Promise<void>) {
       if (options.failPurge?.has(organizationId)) throw new Error("Storage unavailable.");
-      const result = await purgeService.purge(organizationId);
+      const result = await purgeService.purge(organizationId, guard);
       purged.push(organizationId);
       return result;
     },
@@ -220,6 +225,41 @@ test("a complimentary mark that lands after the schedule found the organization 
   expect(await h.deletion.process(f.orgA)).toBe("not_due");
   expect(await exists()).toBe(true);
   expect(h.purged).toEqual([]);
+});
+
+test("payment during external cleanup stops row deletion and deleted mail", async () => {
+  await warned(f.orgA, at(-7 * day));
+  await using h = await harness({
+    release: async () => {
+      await f.db.update(organizationBilling).set({ subscriptionStatus: "active" });
+    },
+  });
+  expect(await h.deletion.process(f.orgA)).toBe("not_due");
+  expect(await exists()).toBe(true);
+  expect((await billing())!.deletionLeaseUntil).toBeNull();
+  expect(h.sent).toEqual([]);
+});
+
+test("lease takeover during external cleanup preserves the new owner's lease and rows", async () => {
+  await warned(f.orgA, at(-7 * day));
+  await using h = await harness({
+    release: async () => {
+      await claimDeletion(f.db, f.orgA, at(hour), at(2 * hour));
+    },
+  });
+  expect(await h.deletion.process(f.orgA)).toBe("busy");
+  expect((await billing())!.deletionLeaseUntil).toEqual(at(2 * hour));
+  expect(h.sent).toEqual([]);
+});
+
+test("a sender that lost its lease cannot report a recorded notice", async () => {
+  await f.db.insert(organizationBilling).values({ organizationId: f.orgA, trialEndsAt: at(-day) });
+  await using h = await harness();
+  h.state.onSend = async () => {
+    await claimDeletion(f.db, f.orgA, at(hour), at(2 * hour));
+  };
+  expect(await h.deletion.process(f.orgA)).toBe("busy");
+  expect(await billing()).toMatchObject({ notifiedLockAt: null, deletionLeaseUntil: at(2 * hour) });
 });
 
 test("an organization without an owner is neither mailed nor purged", async () => {
