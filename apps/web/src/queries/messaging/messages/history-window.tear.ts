@@ -82,7 +82,7 @@ export default test<Action, null, { timeline: typeof timeline }>({
     );
     expect(timeline.seeded, "seed-preserves-revisions").toEqual(server);
     for (const row of server) {
-      const shown = visible.find((item) => item.id === row.id);
+      const shown = visible[Number(row.id) - start];
       expect(shown, row.deletedAt ? "deleted-body-hidden" : "latest-edit-visible").toEqual(row);
     }
   },
