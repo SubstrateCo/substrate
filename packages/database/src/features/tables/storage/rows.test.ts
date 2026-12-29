@@ -140,6 +140,59 @@ test("catalog DDL is trigger-only and a rename preserves physical values", async
   expect(physical?.empty).toBe(true);
 });
 
+test("a blocked scalar addition hits the DDL lock cap, rolls back and permits retry", async () => {
+  const { table, columns, storage, repo } = await tracker();
+  const added = columnDefinition.parse({ id: crypto.randomUUID(), name: "Cost", type: "number" });
+  const input = updateTable.parse({
+    requestId: crypto.randomUUID(),
+    tableId: table.entityId,
+    expectedSchemaVersion: 1,
+    columns: [...columns, added],
+  });
+  const ctx = new RepositoryContext(discardEffects(runtime().db), {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+  });
+  await f.db.transaction(async (reader) => {
+    await reader.execute(sql`SELECT * FROM ${storage.table} LIMIT 1`);
+    const error = await rejection(
+      ctx.transaction(async (tx) => {
+        await tx.db.execute(sql`SET LOCAL lock_timeout = '0'`);
+        await tx.db.execute(sql`SET LOCAL statement_timeout = '2s'`);
+        await tablesRepository(tx).update(input);
+      }),
+    );
+    expect(error).toMatchObject({ cause: { code: "55P03" } });
+  });
+  expect(await repo.get(table.entityId)).toMatchObject({ schemaVersion: 1, columns });
+  expect(await repo.update(input)).toMatchObject({ schemaVersion: 2, columns: input.columns });
+  await f.db.execute(sql`SELECT ${storage.cell(added)} FROM ${storage.table}`);
+});
+
+test("renaming one of six columns rewrites only that definition", async () => {
+  const { table, columns, repo } = await tracker();
+  const versions = async () =>
+    new Map(
+      (await f.db.execute<{ id: string; version: string }>(sql`
+        SELECT id, xmin::text AS version FROM table_columns
+        WHERE organization_id = ${f.orgA} AND table_entity_id = ${table.entityId}
+      `)).map(({ id, version }) => [id, version]),
+    );
+  const before = await versions();
+  const renamed = { ...columns[1]!, name: "Amount" };
+  await repo.update(
+    updateTable.parse({
+      requestId: crypto.randomUUID(),
+      tableId: table.entityId,
+      expectedSchemaVersion: 1,
+      columns: columns.map((column) => (column.id === renamed.id ? renamed : column)),
+    }),
+  );
+  expect((await repo.get(table.entityId)).columns[1]).toEqual(renamed);
+  const after = await versions();
+  expect([...before.keys()].filter((id) => before.get(id) !== after.get(id))).toEqual([renamed.id]);
+});
+
 test("typed writes roll back with failed row version claims", async () => {
   const { columns, write, storage } = await tracker();
   const text = columns[0]!;

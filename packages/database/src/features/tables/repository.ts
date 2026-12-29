@@ -29,6 +29,7 @@ import {
   validateColumnChanges,
   validateValues,
 } from "../../core/objects/dynamic/values";
+import { withWorkspaceDdlTimeouts } from "../../core/objects/storage/migrations/apply";
 import { containerGrants } from "../../core/permissions/repository";
 import {
   RepositoryContext,
@@ -67,6 +68,7 @@ import {
   type VariantRowsWrite,
 } from "./variants";
 import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
+import { isDeepStrictEqual } from "node:util";
 
 type TableChange =
   | RowValues
@@ -706,18 +708,29 @@ function tableOperations(ctx: RepositoryContext) {
         })
         .where(tableWhere(input.tableId));
       await tx.updateHeader(input.tableId, { title: input.name ?? before.name });
-      if (input.columns && columns.length) {
-        await tx.db
-          .insert(tableColumns)
-          .values(columnRows(scope.organizationId, input.tableId, columns))
-          .onConflictDoUpdate({
-            target: [tableColumns.organizationId, tableColumns.tableEntityId, tableColumns.id],
-            set: {
-              definition: sql`excluded.definition`,
-              referenceTargetTableId: sql`excluded.reference_target_table_id`,
-              position: sql`excluded.position`,
-            },
-          });
+      const changed = input.columns
+        ? columnRows(scope.organizationId, input.tableId, columns).filter(
+            ({ definition, position }) => !isDeepStrictEqual(before.columns[position], definition),
+          )
+        : [];
+      if (changed.length) {
+        const added = changed.flatMap(({ definition }) =>
+          catalog.referenceTargets.has(definition.id) ? [] : [definition],
+        );
+        const write = () =>
+          tx.db
+            .insert(tableColumns)
+            .values(changed)
+            .onConflictDoUpdate({
+              target: [tableColumns.organizationId, tableColumns.tableEntityId, tableColumns.id],
+              set: {
+                definition: sql`excluded.definition`,
+                referenceTargetTableId: sql`excluded.reference_target_table_id`,
+                position: sql`excluded.position`,
+              },
+            });
+        if (scalarColumns(added).length) await withWorkspaceDdlTimeouts(tx.db, write);
+        else await write();
       }
       if (primaryColumnId !== before.primaryColumnId)
         await tx.db.update(dataTables).set({ primaryColumnId }).where(tableWhere(input.tableId));
