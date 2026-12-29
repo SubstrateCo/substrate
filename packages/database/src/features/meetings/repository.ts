@@ -52,6 +52,7 @@ import {
   eq,
   exists,
   getTableColumns,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -1761,6 +1762,7 @@ export async function meetingTurnCleanupWork(
   db: DatabaseExecutor,
   scope?: { endpointId?: string; callId?: string },
   limit = 50,
+  after?: string,
 ) {
   return db
     .select({ endpointId: meetingEndpoints.id, username: meetingEndpoints.turnUsername })
@@ -1768,6 +1770,7 @@ export async function meetingTurnCleanupWork(
     .where(
       and(
         turnCleanupPending,
+        after ? gt(meetingEndpoints.id, after) : undefined,
         scope?.endpointId ? eq(meetingEndpoints.id, scope.endpointId) : undefined,
         scope?.callId ? eq(meetingEndpoints.callId, scope.callId) : undefined,
       ),
@@ -1833,6 +1836,25 @@ export async function meetingCleanupWork(
     connection,
     tracks: byConnection.get(connection.id) ?? [],
   }));
+}
+
+// Keep operationUntil intact: a late allocation can still appear in a retired session.
+// Scoped revocations must still be able to force immediate, idempotent cleanup.
+export async function claimRetiredMeetingCleanup(db: DatabaseExecutor, ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const claimed = await db
+    .update(meetingConnections)
+    .set({ cleanupAt: sql`now() + interval '90 seconds'` })
+    .where(
+      and(
+        inArray(meetingConnections.id, ids),
+        isNotNull(meetingConnections.retiredAt),
+        isNotNull(meetingConnections.providerSessionId),
+        mediaCleanupDue,
+      ),
+    )
+    .returning({ id: meetingConnections.id });
+  return new Set(claimed.map(({ id }) => id));
 }
 
 export async function claimMeetingCleanup(db: DatabaseExecutor, connection: Connection) {
