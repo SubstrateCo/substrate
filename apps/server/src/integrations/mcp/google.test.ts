@@ -6,7 +6,7 @@ import {
 import { createGoogleWorkspaceAdapter } from "./google";
 import { failure } from "./test-support";
 import { isReadOnlyTool } from "./tool-policy";
-import type { callTool } from "./transport";
+import type { callTool, discoverTools } from "./transport";
 import { expect, mock, test } from "bun:test";
 
 const schema = { type: "object" as const, properties: {} };
@@ -41,18 +41,17 @@ test("write discovery requires both reviewed classification and write consent", 
 });
 
 function fixture() {
-  const discoverTools = mock(
-    async ({ endpoint }: { endpoint: string; headers: Record<string, string> }) =>
-      (endpoint === googleWorkspaceProducts.gmail.endpoint
-        ? ["get_message", "send_message", "drive.search_files", "new_tool"]
-        : ["sheets.get_values", "update_values"]
-      ).map((name) => ({ name, inputSchema: schema, readOnly: true })),
+  const discover = mock(async ({ endpoint }: Parameters<typeof discoverTools>[0]) =>
+    (endpoint === googleWorkspaceProducts.gmail.endpoint
+      ? ["get_message", "send_message", "drive.search_files", "new_tool"]
+      : ["sheets.get_values", "update_values"]
+    ).map((name) => ({ name, inputSchema: schema, readOnly: true })),
   );
   const call = mock(async (_input: Parameters<typeof callTool>[0]) => ({ content: [] }));
   return {
-    discoverTools,
+    discoverTools: discover,
     callTool: call,
-    ...createGoogleWorkspaceAdapter({ discoverTools, callTool: call }),
+    ...createGoogleWorkspaceAdapter({ discoverTools: discover, callTool: call }),
   };
 }
 
@@ -63,8 +62,8 @@ test("catalog namespaces reviewed reads and sends one grant only to selected ser
     { name: "sheets.get_values", inputSchema: schema, readOnly: true },
   ]);
   expect(f.discoverTools.mock.calls.map(([input]) => input)).toEqual([
-    { endpoint: googleWorkspaceProducts.gmail.endpoint, headers },
-    { endpoint: googleWorkspaceProducts.sheets.endpoint, headers },
+    { endpoint: googleWorkspaceProducts.gmail.endpoint, headers, googleWorkspace: true },
+    { endpoint: googleWorkspaceProducts.sheets.endpoint, headers, googleWorkspace: true },
   ]);
 });
 
@@ -81,6 +80,7 @@ test("calls resolve the remote name on its approved product and preserve dispatc
   });
   expect(f.callTool).toHaveBeenCalledWith({
     endpoint: googleWorkspaceProducts.sheets.endpoint,
+    googleWorkspace: true,
     headers,
     tool: "sheets.get_values",
     arguments: {},

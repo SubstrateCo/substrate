@@ -130,11 +130,11 @@ export function ManagedMcpConnections({
           title={
             dialog.kind === "remove"
               ? `Delete ${dialog.connection.name}?`
-              : `Disconnect ${dialog.connection.name}?`
+              : `Disconnect ${dialog.connection.googleAccount?.email ?? dialog.connection.name}?`
           }
           description={
             dialog.kind === "remove"
-              ? "All attached agents will lose access."
+              ? `${dialog.connection.googleAccount?.email ? `${dialog.connection.googleAccount.email} · ` : ""}All attached agents will lose access.`
               : "Only your account will be disconnected."
           }
           confirmLabel={dialog.kind === "remove" ? "Delete connection" : "Disconnect my account"}

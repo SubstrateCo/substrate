@@ -67,8 +67,10 @@ export function ManagedToolsDialog(props: {
   if (confirm) {
     return (
       <ConfirmDialog
-        title="Expand access for all attached agents?"
-        description={`${added.length} new ${added.length === 1 ? "tool" : "tools"} on ${connection.name}`}
+        title={
+          props.hasAssignedAgents ? "Expand access for all attached agents?" : "Allow these tools?"
+        }
+        description={`${added.length} new ${added.length === 1 ? "tool" : "tools"} on ${connection.googleAccount?.email ?? connection.name}`}
         confirmLabel="Allow tools"
         pending={props.pending}
         error={

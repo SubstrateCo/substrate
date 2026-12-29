@@ -1,6 +1,11 @@
 import type { JsonValue } from "@substrate/contracts/json";
+import {
+  googleWorkspaceConnection,
+  googleWorkspaceProducts,
+} from "@substrate/contracts/mcp-connections/google";
 import { managedMcp } from "@substrate/database";
 
+import * as oauth from "../../integrations/mcp/oauth";
 import * as transport from "../../integrations/mcp/transport";
 import { gatewayFixture } from "./test-support";
 import { JSONRPCMessageSchema, type JSONRPCRequest } from "@modelcontextprotocol/sdk/types.js";
@@ -36,9 +41,9 @@ const challenge = (key: string, state: string) => ({
   inputRequests: { [key]: prompt },
 });
 
-function fixture(results: JsonValue[], choices: string[], write = false) {
+function fixture(results: JsonValue[], choices: string[], write = false, qualified = false) {
   const endpoint = "https://tools.example.com/mcp";
-  const connection = {
+  const connection: Awaited<ReturnType<typeof managedMcp.resolve>> = {
     id: "connection-a",
     name: "Work",
     endpoint,
@@ -55,37 +60,60 @@ function fixture(results: JsonValue[], choices: string[], write = false) {
     headerName: undefined,
     oauth: undefined,
   };
+  const wireName = qualified ? "gmail.send_message" : "send_message";
+  if (write) {
+    Object.assign(
+      connection,
+      googleWorkspaceConnection({
+        services: ["gmail"],
+        tier: "workspace",
+        clientId: "client",
+        secret: "secret",
+        access: "write",
+      }),
+    );
+    connection.googleAccount = {
+      email: "maya@example.test",
+      alias: "Work",
+      access: "write",
+      services: ["gmail"],
+      revision: 1,
+    };
+    connection.tools = ["gmail.send_message"];
+    spyOn(oauth, "oauthHeaders").mockResolvedValue({
+      headers: { Authorization: "Bearer test-grant" },
+      grantVersion: 1,
+    });
+  }
   const base = gatewayFixture(connection);
   const calls: JSONRPCRequest[] = [];
-  const remote = transport.createRemoteTransport(
-    async (_url, init) => {
-      const message = JSONRPCMessageSchema.parse(JSON.parse(z.string().parse(init.body)));
-      if (!("method" in message) || !("id" in message)) return new Response(null, { status: 202 });
-      const reply = (result: JsonValue) =>
-        Response.json({ jsonrpc: "2.0", id: message.id, result });
-      if (message.method === "initialize")
-        return reply({
-          protocolVersion: "2025-11-25",
-          capabilities: { tools: {} },
-          serverInfo: { name: "test", version: "1" },
-        });
-      if (message.method === "tools/list")
-        return reply({
-          tools: [
-            {
-              name: "share",
-              annotations: { readOnlyHint: true },
-              inputSchema: { type: "object", properties: {} },
-            },
-          ],
-        });
-      calls.push(message);
-      const next = results.shift();
-      if (!next) throw new Error("lost response");
-      return reply(next);
-    },
-    new Map(write ? [[endpoint, new Set(["share"])]] : []),
-  );
+  const remote = transport.createRemoteTransport(async (url, init) => {
+    if (write && url !== googleWorkspaceProducts.gmail.endpoint)
+      throw new Error("Wrong Google product");
+    const message = JSONRPCMessageSchema.parse(JSON.parse(z.string().parse(init.body)));
+    if (!("method" in message) || !("id" in message)) return new Response(null, { status: 202 });
+    const reply = (result: JsonValue) => Response.json({ jsonrpc: "2.0", id: message.id, result });
+    if (message.method === "initialize")
+      return reply({
+        protocolVersion: "2025-11-25",
+        capabilities: { tools: {} },
+        serverInfo: { name: "test", version: "1" },
+      });
+    if (message.method === "tools/list")
+      return reply({
+        tools: [
+          {
+            name: write ? wireName : "share",
+            annotations: { readOnlyHint: true },
+            inputSchema: { type: "object", properties: {} },
+          },
+        ],
+      });
+    calls.push(message);
+    const next = results.shift();
+    if (!next) throw new Error("lost response");
+    return reply(next);
+  });
   spyOn(transport, "discoverTools").mockImplementation(remote.discoverTools);
   spyOn(transport, "callTool").mockImplementation(remote.callTool);
   const open = spyOn(managedMcp, "openPrompt").mockImplementation(async () => ({
@@ -97,7 +125,11 @@ function fixture(results: JsonValue[], choices: string[], write = false) {
   );
   const close = mock(async () => ({ result: { changed: true }, hints: [] }));
   Object.assign(base.scope, { device: { agentWork: { closeRequest: close } } });
-  const input = { ...base.input, tool: "share", arguments: { target: ["one", 2] } };
+  const input = {
+    ...base.input,
+    tool: write ? "gmail.send_message" : "share",
+    arguments: { target: ["one", 2] },
+  };
   return {
     ...base,
     connection,
@@ -109,6 +141,59 @@ function fixture(results: JsonValue[], choices: string[], write = false) {
     run: () => base.gateway.call(base.scope, input),
   };
 }
+
+test.each([false, true])(
+  "Google write binds both approvals to the assigned email and resumes the original wire name (qualified: %s)",
+  async (qualified) => {
+    const f = fixture(
+      [challenge("consent", "opaque-state"), complete],
+      ["choice-0", "choice-0"],
+      true,
+      qualified,
+    );
+    spyOn(managedMcp, "assigned").mockResolvedValue([f.connection]);
+    expect(
+      await f.gateway.list(f.scope, { ...f.input, connectionId: undefined, tool: undefined }),
+    ).toMatchObject({
+      success: true,
+      data: {
+        result: [
+          { id: f.connection.id, googleAccount: { email: "maya@example.test", alias: "Work" } },
+        ],
+      },
+    });
+    expect(await f.run()).toMatchObject({ success: true });
+    expect(f.open).toHaveBeenCalledTimes(2);
+    for (const [, input] of f.open.mock.calls) {
+      expect(input.payload.detail).toContain('"email":"maya@example.test"');
+      expect(input.payload.detail).toContain('"alias":"Work"');
+    }
+    expect(f.calls[1]?.params).toMatchObject({
+      name: qualified ? "gmail.send_message" : "send_message",
+      arguments: f.input.arguments,
+      requestState: "opaque-state",
+      inputResponses: { consent: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } } },
+    });
+    expect(f.settle.mock.calls[0]![1].outcome).toBe("succeeded");
+  },
+);
+
+test("a custom connection to the product endpoint cannot acquire Google writes", async () => {
+  const f = fixture([complete], ["choice-0"], true);
+  Object.assign(f.connection, {
+    endpoint: googleWorkspaceProducts.gmail.endpoint,
+    auth: "none",
+    oauth: undefined,
+    googleAccount: undefined,
+    tools: ["send_message"],
+  });
+  expect(await f.gateway.call(f.scope, { ...f.input, tool: "send_message" })).toMatchObject({
+    success: false,
+    error: { code: "FORBIDDEN" },
+  });
+  expect(f.open).not.toHaveBeenCalled();
+  expect(f.calls).toHaveLength(0);
+});
 
 test("one admitted call accumulates only owner choices across opaque Google-style rounds", async () => {
   const state = ' { "binding": "x\\ny" } ';

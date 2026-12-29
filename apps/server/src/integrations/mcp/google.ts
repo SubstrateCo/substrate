@@ -5,12 +5,18 @@ import {
 } from "@substrate/contracts/mcp-connections/google";
 
 import { ManagedMcpTransportError } from "./egress";
+import type { Invocation } from "./elicitation";
 import { assertSchemaUnchanged, type RemoteTool } from "./tool-policy";
 import { callTool, discoverTools } from "./transport";
 
 type GoogleConnection = Parameters<typeof googleWorkspaceSelection>[0];
 
-export function createGoogleWorkspaceAdapter(transport = { discoverTools, callTool }) {
+export function createGoogleWorkspaceAdapter(
+  transport: { discoverTools: typeof discoverTools; callTool: typeof callTool } = {
+    discoverTools: (input) => discoverTools(input),
+    callTool: (input) => callTool(input),
+  },
+) {
   async function catalog(
     connection: GoogleConnection,
     headers: Record<string, string>,
@@ -24,7 +30,11 @@ export function createGoogleWorkspaceAdapter(transport = { discoverTools, callTo
     const entries = await Promise.all(
       selected.map(async (service) => {
         const product = googleWorkspaceProducts[service];
-        const tools = await transport.discoverTools({ endpoint: product.endpoint, headers });
+        const tools = await transport.discoverTools({
+          endpoint: product.endpoint,
+          headers,
+          googleWorkspace: true,
+        });
         const names = new Set<string>();
         return tools.flatMap((remote) => {
           const bare = remote.name.startsWith(`${service}.`)
@@ -36,7 +46,6 @@ export function createGoogleWorkspaceAdapter(transport = { discoverTools, callTo
             kind === "write" &&
             access === "write" &&
             !remote.readOnly &&
-            "reviewedWrite" in remote &&
             remote.reviewedWrite === true;
           if (!read && !write) return [];
           const name = `${service}.${bare}`;
@@ -60,7 +69,7 @@ export function createGoogleWorkspaceAdapter(transport = { discoverTools, callTo
     },
     async callGoogleWorkspaceTool(
       this: void,
-      input: {
+      input: Invocation & {
         connection: GoogleConnection;
         headers: Record<string, string>;
         tool: string;
@@ -72,10 +81,15 @@ export function createGoogleWorkspaceAdapter(transport = { discoverTools, callTo
       const entry = (await catalog(input.connection, input.headers, input.tool)).find(
         ({ tool }) => tool.name === input.tool,
       );
-      if (!entry) throw new ManagedMcpTransportError("google_tool");
+      if (!entry || !!entry.tool.reviewedWrite !== !!input.reviewedWrite)
+        throw new ManagedMcpTransportError("google_tool");
       assertSchemaUnchanged(input.expectedInputSchema, entry.tool.inputSchema);
       return transport.callTool({
         endpoint: entry.endpoint,
+        googleWorkspace: true,
+        ...(input.elicit && { elicit: input.elicit }),
+        ...(input.signal && { signal: input.signal }),
+        ...(input.reviewedWrite && { reviewedWrite: true }),
         headers: input.headers,
         tool: entry.remote.name,
         arguments: input.arguments,

@@ -125,6 +125,10 @@ export function createManagedGatewayService({
       await assertCurrent();
       const detail = JSON.stringify({
         connection: connection.name,
+        account: connection.googleAccount && {
+          email: connection.googleAccount.email,
+          alias: connection.googleAccount.alias,
+        },
         connectionId: connection.id,
         tool: tool.name,
         arguments: args,

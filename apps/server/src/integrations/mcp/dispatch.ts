@@ -3,7 +3,7 @@ import { selectedGoogleWorkspaceServices } from "@substrate/contracts/mcp-connec
 
 import type { Invocation } from "./elicitation";
 import { callExcelTool, discoverExcelTools } from "./excel";
-import { createGoogleWorkspaceAdapter, discoverGoogleWorkspaceTools } from "./google";
+import { callGoogleWorkspaceTool, discoverGoogleWorkspaceTools } from "./google";
 import type { RemoteTool, ToolArguments } from "./tool-policy";
 import { callTool, discoverTools } from "./transport";
 import type { JsonSchemaType } from "@modelcontextprotocol/sdk/validation/types.js";
@@ -36,15 +36,6 @@ export function callManagedTool(input: ManagedToolCall): Promise<unknown> {
   const { connection, ...rest } = input;
   if (excelOAuthTenant(connection))
     return callExcelTool({ endpoint: connection.endpoint, ...rest });
-  if (selectedGoogleWorkspaceServices(connection)) {
-    // The adapter resolves the product endpoint and wire name. Bind the same
-    // invocation to that final hop without sharing callbacks across clients.
-    const { elicit, signal, reviewedWrite } = input;
-    const adapter = createGoogleWorkspaceAdapter({
-      discoverTools,
-      callTool: (target) => callTool({ ...target, elicit, signal, reviewedWrite }),
-    });
-    return adapter.callGoogleWorkspaceTool(input);
-  }
+  if (selectedGoogleWorkspaceServices(connection)) return callGoogleWorkspaceTool(input);
   return callTool({ endpoint: connection.endpoint, ...rest });
 }

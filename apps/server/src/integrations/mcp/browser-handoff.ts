@@ -30,7 +30,9 @@ export function createMcpBrowserHandoff(
   options: {
     apiURL: string;
     authorize(identity: Identity): Promise<void>;
-    start(identity: Identity & { redirectUri: string }): Promise<{ url: string }>;
+    start(
+      identity: Identity & { redirectUri: string; google?: GoogleConsent },
+    ): Promise<{ url: string }>;
     complete(input: Identity & Callback & { redirectUri: string }): Promise<void>;
   },
 ) {

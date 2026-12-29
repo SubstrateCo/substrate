@@ -252,6 +252,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     const connection = await repository.resolve(db, input);
     if (connection.auth !== "oauth") throw new ManagedOAuthError("oauth_unavailable");
     const config = oauthRegistration(connection, input.google);
+    if (config.googleWorkspace && !input.google) throw new ManagedOAuthError("invalid_oauth_state");
     if ((config.excelTenant || config.googleWorkspace) && !connection.encryptedSecret)
       throw new ManagedOAuthError("oauth_unavailable");
     const redirect = new URL(input.redirectUri);
@@ -346,6 +347,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     )
       throw new ManagedOAuthError("invalid_oauth_state");
     const config = oauthRegistration(connection, state.google);
+    if (config.googleWorkspace && !state.google) throw new ManagedOAuthError("invalid_oauth_state");
     const issuer = config.excelTenant
       ? `https://login.microsoftonline.com/${config.excelTenant}/v2.0`
       : new URL(config.authorizationUrl).origin;
@@ -362,13 +364,11 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     const token = await exchange(config, body, clientSecret(identity, connection.encryptedSecret));
     const grant = makeGrant(token, config);
     let googleAccount: GoogleAccount | undefined;
-    if (config.googleWorkspace) {
+    if (state.google) {
       const { sub, email } = await googleIdentity(grant.accessToken);
       if (connection.googleSubject && connection.googleSubject !== sub)
         throw new ManagedOAuthError("invalid_oauth_state");
-      const selection = state.google ?? connection.googleAccount ?? connection.googleLimit;
-      if (!selection) throw new ManagedOAuthError("invalid_oauth_state");
-      const { services, access } = selection;
+      const { services, access } = state.google;
       const previous = connection.googleAccount;
       const prior = previous
         ? googleWorkspacePolicy({ services: previous.services, access: previous.access }).tools
@@ -382,7 +382,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
         services,
         access,
         tools,
-        alias: state.google ? state.google.alias || undefined : previous?.alias,
+        alias: state.google.alias || undefined,
         revision: connection.grantVersion + 1,
       };
       grant.googleSubject = sub;

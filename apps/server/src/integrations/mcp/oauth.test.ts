@@ -234,7 +234,11 @@ test("personal Google Workspace keeps the supplied client and browser callback t
   );
 
   const redirectUri = `https://api.example.test${mcpBrowserCallbackPath}`;
-  const session = { ...browser, redirectUri };
+  const session = {
+    ...browser,
+    redirectUri,
+    google: { ...f.connection.googleLimit, revision: 1, confirmExpansion: false },
+  };
   const params = new URL((await f.client.startOAuth(db, session)).url).searchParams;
   expect(params.get("client_id")).toBe(clientId);
   expect(params.get("prompt")).toContain("select_account");
@@ -262,7 +266,15 @@ test("Google expansion keeps the active grant on cancellation, unverified email 
   f.respond(async () =>
     tokenResponse({ access_token: "first", scope: preset.oauth!.scopes.join(" ") }),
   );
-  const start = async () => new URL((await f.client.startOAuth(db, browser)).url).searchParams;
+  const start = async () =>
+    new URL(
+      (
+        await f.client.startOAuth(db, {
+          ...browser,
+          google: { ...f.connection.googleLimit!, revision: 1, confirmExpansion: false },
+        })
+      ).url,
+    ).searchParams;
   await f.client.completeOAuth(db, {
     ...browser,
     state: (await start()).get("state")!,
@@ -327,7 +339,14 @@ test("Workspace uses one consent and confidential-client exchange for all select
       scope: preset.oauth!.scopes.join(" "),
     }),
   );
-  const params = new URL((await f.client.startOAuth(db, browser)).url).searchParams;
+  const params = new URL(
+    (
+      await f.client.startOAuth(db, {
+        ...browser,
+        google: { ...f.connection.googleLimit, revision: 1, confirmExpansion: false },
+      })
+    ).url,
+  ).searchParams;
   expect(params.get("scope")?.split(" ")).toEqual(preset.oauth!.scopes);
   expect(params.get("access_type")).toBe("offline");
   expect(params.has("resource")).toBe(false);
@@ -348,6 +367,7 @@ test("Workspace uses one consent and confidential-client exchange for all select
 
 test("Workspace rejects partial consent rather than silently dropping selected services", async () => {
   const f = fixture();
+  f.connection.googleLimit = { services: ["gmail", "sheets"], access: "read" };
   Object.assign(
     f.connection,
     googleWorkspaceConnection({
@@ -364,7 +384,14 @@ test("Workspace rejects partial consent rather than silently dropping selected s
       scope: "https://www.googleapis.com/auth/gmail.readonly",
     }),
   );
-  const params = new URL((await f.client.startOAuth(db, browser)).url).searchParams;
+  const params = new URL(
+    (
+      await f.client.startOAuth(db, {
+        ...browser,
+        google: { ...f.connection.googleLimit, revision: 1, confirmExpansion: false },
+      })
+    ).url,
+  ).searchParams;
   expect(
     await failure(
       f.client.completeOAuth(db, { ...browser, state: params.get("state")!, code: "code" }),

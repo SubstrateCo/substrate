@@ -148,9 +148,7 @@ export function createManagedConnectionService({
       .filter(
         (tool) =>
           (tool.readOnly ||
-            (connection.endpoint === GOOGLE_WORKSPACE_ENDPOINT &&
-              "reviewedWrite" in tool &&
-              tool.reviewedWrite === true)) &&
+            (connection.endpoint === GOOGLE_WORKSPACE_ENDPOINT && tool.reviewedWrite === true)) &&
           redactText(tool.name, secrets) === tool.name,
       )
       .map(({ name, description }) => ({
@@ -303,7 +301,9 @@ export function createManagedConnectionService({
         return {
           tools: tools.map((tool) => tool.name),
           descriptions: Object.fromEntries(tools.map((tool) => [tool.name, tool.description])),
-          revision: connection.googleAccount ? connection.grantVersion : connection.revision,
+          revision: selection?.connection.googleAccount
+            ? selection.connection.grantVersion
+            : connection.revision,
           hasAssignedAgents: selection?.hasAssignedAgents ?? false,
         };
       });

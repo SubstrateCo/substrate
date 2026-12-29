@@ -24,8 +24,12 @@ export function isManagedTool(tool: RemoteTool) {
 }
 
 // Only server-reviewed product endpoints may opt in. Never copy flags from tools/list.
-export type WriteCatalog = ReadonlyMap<string, ReadonlySet<string>>;
-export const providerWrites: WriteCatalog = new Map<string, ReadonlySet<string>>();
+export const providerWrites: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  Object.entries(googleWorkspaceProducts).map(([service, product]) => [
+    product.endpoint,
+    new Set(product.writes.flatMap((name) => [name, `${service}.${name}`])),
+  ]),
+);
 
 export type ToolArguments = NonNullable<CallToolRequest["params"]["arguments"]>;
 
@@ -41,6 +45,9 @@ const providerReads = new Map([
     ]),
   ],
 ]);
+const googleHosts = new Set(
+  Object.values(googleWorkspaceProducts).map((product) => new URL(product.endpoint).hostname),
+);
 
 for (const [service, product] of Object.entries(googleWorkspaceProducts)) {
   providerReads.set(
@@ -59,6 +66,8 @@ export function isReadOnlyTool(
   if (!tool.name || tool.name.length > 200) return false;
   const reviewed = providerReads.get(endpoint);
   if (reviewed) return reviewed.has(tool.name);
+  // A custom URL with different casing or path must not fall back to provider hints.
+  if (googleHosts.has(new URL(endpoint).hostname)) return false;
   // Generic dispatch and code execution cannot be classified by an outer read-only hint.
   if (
     /(^|[_./-])(execute|eval|run|proxy|dispatch|request|batch|call|script|sql|shell|code|http|fetch)([_./-]|$)/i.test(

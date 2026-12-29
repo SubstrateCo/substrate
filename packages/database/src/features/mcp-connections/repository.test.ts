@@ -155,6 +155,19 @@ test("Google consent expands one account atomically and keeps other members' too
   const serialized = JSON.stringify(result);
   expect(serialized).not.toContain("alice");
   expect(serialized).not.toContain('"sub"');
+  await managedMcp.updateTools(f.db, { ...other, revision: 1, tools: [], confirmExpansion: false });
+  expect((await managedMcp.resolve(f.db, other)).tools).toEqual([]);
+  expect((await managedMcp.resolve(f.db, alice)).tools).toContain("docs.update_doc");
+  expect(
+    await rejection(
+      managedMcp.updateTools(f.db, {
+        ...other,
+        revision: 1,
+        tools: ["gmail.get_message"],
+        confirmExpansion: true,
+      }),
+    ),
+  ).toBeInstanceOf(ConflictError);
   await managedMcp.disconnect(f.db, alice);
   expect((await managedMcp.resolve(f.db, alice)).googleSubject).toBe("alice");
   expect((await managedMcp.resolve(f.db, other)).connected).toBe(true);
