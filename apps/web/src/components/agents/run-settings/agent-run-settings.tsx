@@ -23,7 +23,7 @@ import { localDeviceBridge } from "@/lib/desktop/bridges";
 import { resourceState } from "@/lib/resource-state";
 import { agentActivityOptions, agentWorkRefetch } from "@/queries/agent-work/server";
 import { agentDevicesOptions } from "@/queries/agents/catalog";
-import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
+import { useAgentWorkspaceMutations } from "@/queries/agents/configuration-mutations";
 import {
   localAgentConfiguration,
   localConfigurationOptions,
@@ -202,7 +202,7 @@ export function AgentWorkingFolder({
     !!homeDevice?.current,
   );
   const configuration = useQuery(localConfigurationOptions(userId, local));
-  const { chooseWorkspace, clearWorkspace } = useAgentConfigurationMutations(local);
+  const { chooseWorkspace, clearWorkspace } = useAgentWorkspaceMutations(local);
   const state = resourceState(configuration);
   const path = state.data?.workspace ?? null;
   const reading = !state.data;

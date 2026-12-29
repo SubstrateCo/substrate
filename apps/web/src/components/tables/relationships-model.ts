@@ -93,7 +93,7 @@ export function tableRelationshipGraph(tables: RelationshipTable[]) {
           });
         }
         const target = nodes.get(targetId)!;
-        const id = JSON.stringify([table.entityId, column.id, targetId]);
+        const id = `${table.entityId}:${column.id}:${targetId}`;
         const sourceHandle = `${id}:source`;
         const targetHandle = `${id}:target`;
         source.rows.push({
