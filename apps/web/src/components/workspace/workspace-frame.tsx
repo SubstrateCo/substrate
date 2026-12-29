@@ -57,19 +57,7 @@ import { trialExpiryDelay } from "@/queries/organizations/trial-expiry";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 
-export function WorkspaceFrame({
-  userId,
-  organizationId,
-  name,
-  image,
-  children,
-}: {
-  userId: string;
-  organizationId?: string | null;
-  name: string;
-  image?: string | null;
-  children: ReactNode;
-}) {
+function useWorkspaceOrganization(organizationId?: string | null) {
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
   const queryClient = useQueryClient();
   useEffect(() => {
@@ -88,8 +76,18 @@ export function WorkspaceFrame({
     organization.error,
     queryClient,
   ]);
-  const actorId = organization.data?.actorId;
-  const presence = useActorPresence(actorId ? [actorId] : [], "self");
+  return organization;
+}
+
+function showBadge(query: { error: unknown; data: boolean | undefined }) {
+  return !query.error && !!query.data;
+}
+
+function useWorkspaceNavigation(
+  userId: string,
+  organizationId: string | null | undefined,
+  hasWorkspaceAccess: boolean,
+) {
   // The rail shows only whether there is any; the frame re-renders when that flips.
   const unreadMessages = useQuery({
     ...unreadCountsOptions(organizationId),
@@ -101,21 +99,66 @@ export function WorkspaceFrame({
     ...needsYouOptions(userId, organizationId),
     select: (needs) => needsYouCount(needs, undefined) > 0,
   });
-  useAgentWorkBridgeSync(userId, organizationId);
-  useAppShortcuts();
   const attention = useDesktopAttention(userId, organizationId ?? null);
   useAccountTimeZone(userId, attention?.timeZone);
-  const accessDenied = isAccessFailure(organization.error);
-  const hasWorkspaceAccess = !!organizationId && !accessDenied;
-  const realtimeContainerRef = useContext(RealtimeContainerContext);
-  const [noticeLayer, setNoticeLayer] = useState<HTMLDivElement | null>(null);
-  const [agentPresence, setAgentPresence] = useState<readonly HeaderAgentActivity[]>([]);
   const apps = useOrganizationApps();
   const calendarIssue = useQuery({
     ...calendarSettingsOptions(organizationId ?? ""),
     enabled: hasWorkspaceAccess && apps.enabled("calendar"),
     select: (settings) => calendarHealth(settings, false) !== null,
   });
+  const agentsNeedYou = showBadge(needsYou);
+  const badges: Partial<Record<WorkspaceAppId, AppBadge>> = {
+    messages: {
+      unread: showBadge(unreadMessages),
+      unreadLabel: "unread messages",
+    },
+    agents: { unread: agentsNeedYou, unreadLabel: "needs you", dotTone: "warning" },
+    calendar: {
+      unread: showBadge(calendarIssue),
+      unreadLabel: "sync needs attention",
+      dotTone: "warning",
+    },
+  };
+  const visibleApps = workspaceApps.filter(({ id }) => !isOptionalApp(id) || apps.enabled(id));
+  const organizations = attention?.organizations ?? [];
+  const focusCount = organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
+  const inboxBadge: AppBadge = {
+    unread: focusCount > 0,
+    unreadLabel: agentsNeedYou ? "needs your action" : "needs your attention",
+    dotTone: agentsNeedYou ? "warning" : "primary",
+  };
+  return { visibleApps, badges, inboxBadge, organizations };
+}
+
+export function WorkspaceFrame({
+  userId,
+  organizationId,
+  name,
+  image,
+  children,
+}: {
+  userId: string;
+  organizationId?: string | null;
+  name: string;
+  image?: string | null;
+  children: ReactNode;
+}) {
+  const organization = useWorkspaceOrganization(organizationId);
+  const accessDenied = isAccessFailure(organization.error);
+  const hasWorkspaceAccess = !!organizationId && !accessDenied;
+  const actorId = organization.data?.actorId;
+  const presence = useActorPresence(actorId ? [actorId] : [], "self");
+  useAgentWorkBridgeSync(userId, organizationId);
+  useAppShortcuts();
+  const { visibleApps, badges, inboxBadge, organizations } = useWorkspaceNavigation(
+    userId,
+    organizationId,
+    hasWorkspaceAccess,
+  );
+  const realtimeContainerRef = useContext(RealtimeContainerContext);
+  const [noticeLayer, setNoticeLayer] = useState<HTMLDivElement | null>(null);
+  const [agentPresence, setAgentPresence] = useState<readonly HeaderAgentActivity[]>([]);
   const desktop = useMinWidth("md");
   const WorkspaceNav = desktop ? DesktopWorkspaceNav : MobileWorkspaceNav;
   useEffect(() => setBrowserChromeSurface(desktop ? "background" : "surface"), [desktop]);
@@ -125,39 +168,18 @@ export function WorkspaceFrame({
   const browserDesktop = desktop && !windowBridge();
   const [conversation, setConversation] = useState<HTMLDivElement | null>(null);
   const [thread, setThread] = useState<HTMLDivElement | null>(null);
-  const agentsNeedYou = !needsYou.error && !!needsYou.data;
-  const badges: Partial<Record<WorkspaceAppId, AppBadge>> = {
-    messages: {
-      unread: !unreadMessages.error && !!unreadMessages.data,
-      unreadLabel: "unread messages",
-    },
-    agents: { unread: agentsNeedYou, unreadLabel: "needs you", dotTone: "warning" },
-    calendar: {
-      unread: !calendarIssue.error && !!calendarIssue.data,
-      unreadLabel: "sync needs attention",
-      dotTone: "warning",
-    },
-  };
-  const visibleApps = workspaceApps.filter(({ id }) => !isOptionalApp(id) || apps.enabled(id));
-  const focusCount =
-    attention?.organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
-  const inboxBadge: AppBadge = {
-    unread: focusCount > 0,
-    unreadLabel: agentsNeedYou ? "needs your action" : "needs your attention",
-    dotTone: agentsNeedYou ? "warning" : "primary",
-  };
+  if (isBillingRequired(organization.error)) return <Navigate to="/billing-locked" replace />;
   const switcher = organizationId ? (
     <OrganizationSwitcher
       userId={userId}
       organizationId={organizationId}
-      attention={attention?.organizations ?? []}
+      attention={organizations}
     />
   ) : (
     <Link to="/organizations" aria-label="Workspaces">
       OS
     </Link>
   );
-  if (isBillingRequired(organization.error)) return <Navigate to="/billing-locked" replace />;
   const userMenu = (
     <UserMenu
       name={name}

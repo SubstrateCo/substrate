@@ -68,24 +68,8 @@ export type SheetLayoutGridProps<S extends LayoutSection> = {
   onMoveToSection?: (id: string, targetSectionId: string) => void;
 };
 
-export function SheetLayoutGrid<S extends LayoutSection>({
-  section,
-  renderItem,
-  editing = false,
-  selectedId,
-  onSelect,
-  onChange,
-  onInsert,
-  onMoveToSection,
-}: SheetLayoutGridProps<S>) {
+function useGridWidth() {
   const root = useRef<HTMLDivElement>(null);
-  const grid = useRef<HTMLDivElement>(null);
-  const gesture = useRef<Gesture<S> | null>(null);
-  const dropTarget = useRef<HTMLElement | null>(null);
-  const [preview, setPreview] = useState<S | null>(null);
-  const [external, setExternal] = useState(false);
-  const [drag, setDrag] = useState<{ id: string; mode: Gesture<S>["mode"] } | null>(null);
-  const activeId = drag?.id;
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const element = root.current;
@@ -100,24 +84,31 @@ export function SheetLayoutGrid<S extends LayoutSection>({
     return () => observer.disconnect();
   }, []);
 
-  const narrow = width < 560;
-  const visible = preview ?? section;
-  const placements = initialLayoutPlacements(visible);
-  const explicit = editing || !!section.placements;
+  return { root, narrow: width < 560 };
+}
+
+const gridColumnWidth = (width: number) => (width + layoutGridGap) / 12;
+
+function readRows(grid: HTMLElement) {
+  return getComputedStyle(grid)
+    .gridTemplateRows.split(" ")
+    .map(Number.parseFloat)
+    .filter(Number.isFinite);
+}
+
+function useGridInteraction<S extends LayoutSection>(
+  { section, editing = false, onSelect, onChange, onMoveToSection }: SheetLayoutGridProps<S>,
+  narrow: boolean,
+) {
   const canArrange = editing && !!onChange && !narrow;
   const canSelect = editing && !!onSelect;
-  const interactive = canArrange || canSelect;
-  const blockRole = canArrange ? "group" : "button";
-  const blockAction = canArrange ? "Arrange" : "Select";
-  const insert = editing && !narrow ? onInsert : undefined;
-  const gap = layoutGridGap;
-  const readRows = () =>
-    grid.current
-      ? getComputedStyle(grid.current)
-          .gridTemplateRows.split(" ")
-          .map(Number.parseFloat)
-          .filter(Number.isFinite)
-      : [];
+  const grid = useRef<HTMLDivElement>(null);
+  const gesture = useRef<Gesture<S> | null>(null);
+  const dropTarget = useRef<HTMLElement | null>(null);
+  const [preview, setPreview] = useState<S | null>(null);
+  const [drag, setDrag] = useState<Pick<Gesture<S>, "id" | "mode"> | null>(null);
+  const visible = preview ?? section;
+  const placements = initialLayoutPlacements(visible);
   const clearDropTarget = () => {
     dropTarget.current?.removeAttribute("data-task-layout-drop-active");
     dropTarget.current = null;
@@ -215,12 +206,12 @@ export function SheetLayoutGrid<S extends LayoutSection>({
     onSelect?.(id);
     event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture(event.pointerId);
-    const rows = readRows();
+    const rows = readRows(grid.current);
     const rect = grid.current.getBoundingClientRect();
     const placement = placements[id]!;
     const originRow = mode === "move" ? placement.y : placement.y + placement.h;
     const originColumn = mode === "move" ? placement.x : placement.x + placement.w;
-    const columnWidth = (rect.width + gap) / 12;
+    const columnWidth = gridColumnWidth(rect.width);
     const block = event.currentTarget.closest<HTMLElement>("[data-sheet-block]")!;
     animations.current.get(block)?.cancel();
     gesture.current = {
@@ -233,8 +224,8 @@ export function SheetLayoutGrid<S extends LayoutSection>({
       columnWidth,
       mode,
       grabX: event.clientX - rect.left - originColumn * columnWidth,
-      grabY: event.clientY - rect.top - layoutRowOffset(rows, originRow, gap),
-      original: placements[id]!,
+      grabY: event.clientY - rect.top - layoutRowOffset(rows, originRow, layoutGridGap),
+      original: placement,
       section,
     };
   };
@@ -275,7 +266,7 @@ export function SheetLayoutGrid<S extends LayoutSection>({
       return;
     }
     const targetColumn = Math.round(left / columnWidth);
-    const targetRow = layoutNearestRow(rows, top, gap);
+    const targetRow = layoutNearestRow(rows, top, layoutGridGap);
     const destination = `${targetColumn}:${targetRow}`;
     if (active.destination === destination) return;
     active.destination = destination;
@@ -308,12 +299,68 @@ export function SheetLayoutGrid<S extends LayoutSection>({
     if (active.draft && next && (next.x !== x || next.y !== y || next.w !== w || next.h !== h))
       onChange?.(active.draft);
   };
+  const cancelPointer = (event: PointerEvent<HTMLElement>) => {
+    if (gesture.current?.pointerId === event.pointerId) cancel();
+  };
+  const arrangeByKey = (event: React.KeyboardEvent, id: string, handle = false) => {
+    if (gesture.current) return;
+    if (!handle && canSelect && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      onSelect(id);
+      return;
+    }
+    if (!canArrange || (!handle && event.target !== event.currentTarget)) return;
+    const direction = arrowDirections.get(event.key);
+    if (!direction) return;
+    event.preventDefault();
+    if (handle) event.stopPropagation();
+    onSelect?.(id);
+    const [dx, dy] = direction;
+    const placement = placements[id]!;
+    const { x, y, w, h } = placement;
+    const next =
+      handle || event.shiftKey
+        ? { ...placement, w: Math.min(12 - x, w + dx), h: h + dy }
+        : { ...placement, x: x + dx, y: y + dy };
+    onChange(changeLayoutPlacement(section, id, next));
+  };
+  return {
+    grid,
+    placements,
+    drag,
+    preview,
+    canArrange,
+    canSelect,
+    begin,
+    arrangeByKey,
+    pointerHandlers: {
+      onPointerMove: move,
+      onPointerUp: finish,
+      onPointerCancel: cancelPointer,
+      onLostPointerCapture: cancelPointer,
+    },
+  };
+}
+
+export function SheetLayoutGrid<S extends LayoutSection>(props: SheetLayoutGridProps<S>) {
+  const { section, renderItem, editing = false, selectedId, onSelect, onInsert } = props;
+  const { root, narrow } = useGridWidth();
+  const [external, setExternal] = useState(false);
+  const interaction = useGridInteraction(props, narrow);
+  const { grid, placements, drag, preview, canArrange, canSelect } = interaction;
+  const visible = preview ?? section;
+  const activeId = drag?.id;
+  const explicit = editing || !!section.placements;
+  const interactive = canArrange || canSelect;
+  const blockRole = canArrange ? "group" : "button";
+  const blockAction = canArrange ? "Arrange" : "Select";
+  const insert = editing && !narrow ? onInsert : undefined;
   const itemStyle = (placement: LayoutPlacement): GridItemStyle => {
     if (!explicit) return {};
     return {
       "--task-grid-column": narrow ? "auto" : `${placement.x + 1} / span ${placement.w}`,
       "--task-grid-row": narrow ? "auto" : `${placement.y + 1} / span ${placement.h}`,
-      "--task-grid-min-height": `${placement.h * layoutGridRowHeight + (placement.h - 1) * gap}px`,
+      "--task-grid-min-height": `${placement.h * layoutGridRowHeight + (placement.h - 1) * layoutGridGap}px`,
     };
   };
   const positionClass = explicit
@@ -367,11 +414,11 @@ export function SheetLayoutGrid<S extends LayoutSection>({
         const id = event.dataTransfer.getData(sheetBlockType);
         if (!id) return;
         const rect = grid.current.getBoundingClientRect();
-        const column = Math.floor((event.clientX - rect.left) / ((rect.width + gap) / 12));
+        const column = Math.floor((event.clientX - rect.left) / gridColumnWidth(rect.width));
         insert(
           id,
           Math.max(0, Math.min(11, column)),
-          layoutNearestRow(readRows(), event.clientY - rect.top, gap),
+          layoutNearestRow(readRows(grid.current), event.clientY - rect.top, layoutGridGap),
         );
       }}
     >
@@ -420,8 +467,7 @@ export function SheetLayoutGrid<S extends LayoutSection>({
                 positionClass,
                 editing &&
                   "group/layout-block rounded-md bg-surface outline outline-1 outline-transparent",
-                canArrange && "pr-2 pl-6",
-                canArrange && "cursor-grab touch-none",
+                canArrange && "cursor-grab touch-none pr-2 pl-6",
                 interactive && "focus-visible:outline-2 focus-visible:outline-ring",
                 editing &&
                   (selectedId === id
@@ -438,46 +484,11 @@ export function SheetLayoutGrid<S extends LayoutSection>({
               aria-label={interactive ? `${blockAction} ${id}` : undefined}
               aria-pressed={canSelect && !canArrange ? selectedId === id : undefined}
               onClick={editing ? () => onSelect?.(id) : undefined}
-              onPointerDown={canArrange ? (event) => begin(event, id, "move") : undefined}
-              onPointerMove={move}
-              onPointerUp={finish}
-              onPointerCancel={(event) => {
-                if (gesture.current?.pointerId === event.pointerId) cancel();
-              }}
-              onLostPointerCapture={(event) => {
-                if (gesture.current?.pointerId === event.pointerId) cancel();
-              }}
-              onKeyDown={(event) => {
-                if (gesture.current) return;
-                if (canSelect && (event.key === "Enter" || event.key === " ")) {
-                  event.preventDefault();
-                  onSelect(id);
-                  return;
-                }
-                if (!canArrange || event.target !== event.currentTarget) return;
-                const direction = arrowDirections.get(event.key);
-                if (!direction) return;
-                event.preventDefault();
-                onSelect?.(id);
-                const placement = placements[id]!;
-                onChange(
-                  changeLayoutPlacement(
-                    section,
-                    id,
-                    event.shiftKey
-                      ? {
-                          ...placement,
-                          w: Math.min(12 - placement.x, placement.w + direction[0]),
-                          h: placement.h + direction[1],
-                        }
-                      : {
-                          ...placement,
-                          x: placement.x + direction[0],
-                          y: placement.y + direction[1],
-                        },
-                  ),
-                );
-              }}
+              onPointerDown={
+                canArrange ? (event) => interaction.begin(event, id, "move") : undefined
+              }
+              {...interaction.pointerHandlers}
+              onKeyDown={(event) => interaction.arrangeByKey(event, id)}
             >
               {editing ? (
                 <div inert className="pointer-events-none min-w-0 select-none">
@@ -508,23 +519,8 @@ export function SheetLayoutGrid<S extends LayoutSection>({
                   <Pressable
                     aria-label={`Resize ${id}`}
                     title="Drag to resize; use arrow keys"
-                    onPointerDown={(event) => begin(event, id, "resize")}
-                    onKeyDown={(event) => {
-                      if (gesture.current) return;
-                      const direction = arrowDirections.get(event.key);
-                      if (!direction) return;
-                      event.preventDefault();
-                      event.stopPropagation();
-                      onSelect?.(id);
-                      const placement = placements[id]!;
-                      onChange(
-                        changeLayoutPlacement(section, id, {
-                          ...placement,
-                          w: Math.min(12 - placement.x, placement.w + direction[0]),
-                          h: placement.h + direction[1],
-                        }),
-                      );
-                    }}
+                    onPointerDown={(event) => interaction.begin(event, id, "resize")}
+                    onKeyDown={(event) => interaction.arrangeByKey(event, id, true)}
                   >
                     <span
                       className={cn(

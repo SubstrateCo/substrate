@@ -57,6 +57,7 @@ function UpdateNoticeToast({ bridge }: { bridge: DesktopUpdatesAPI }) {
   const [dismissedKey, setDismissedKey] = useState<string>();
   const content = status && updateNoticeContent(status);
   const shown = content && content.key !== dismissedKey ? content : null;
+  const action = shown?.action;
   usePersistentToast(
     toastId,
     shown ? (
@@ -79,18 +80,16 @@ function UpdateNoticeToast({ bridge }: { bridge: DesktopUpdatesAPI }) {
               <span className="text-xs text-muted-foreground tabular-nums">{shown.progress}%</span>
             </div>
           )}
-          {shown.action && (
+          {action && (
             <div className="mt-3 flex gap-2">
               <PendingButton
                 type="button"
                 size="sm"
                 variant={shown.tone === "error" ? "outline" : "default"}
                 pending={pending}
-                onClick={() => {
-                  if (shown.action) run(commands[shown.action.kind]);
-                }}
+                onClick={() => run(commands[action.kind])}
               >
-                {shown.action.label}
+                {action.label}
               </PendingButton>
             </div>
           )}
@@ -210,26 +209,26 @@ export function DesktopUpdateSettings() {
   );
 }
 
+function recoveryDescription(status: DesktopUpdateStatus | undefined, error: boolean) {
+  if (error) return "Couldn’t read update status. Try again.";
+  if (!status) return "Reading update status…";
+  if (status.install === "unavailable")
+    return "Automatic updates aren’t available. Install the latest Substrate release, then reopen the app.";
+  if (status.state.status === "ready")
+    return `Version ${status.state.version} is ready to install.`;
+  return updateDescription(status) ?? "Check for a current Substrate release.";
+}
+
 /** Also available before sign-in and while ordinary application work is blocked. */
 export function DesktopUpdateRecovery({ children }: { children: ReactNode }) {
   const bridge = updatesBridge();
   const status = useDesktopUpdates(bridge);
   const read = useDesktopUpdatesRead(bridge);
-  let description = "Reading update status…";
-  if (bridge && status) {
-    description = updateDescription(status) ?? "Check for a current Substrate release.";
-    if (status.install === "unavailable")
-      description =
-        "Automatic updates aren’t available. Install the latest Substrate release, then reopen the app.";
-    else if (status.state.status === "ready")
-      description = `Version ${status.state.version} is ready to install.`;
-  }
-  if (read.error) description = "Couldn’t read update status. Try again.";
   return (
     <>
       <DialogBody>
         <p role="status" className="text-sm text-muted-foreground">
-          {description}
+          {recoveryDescription(status, read.error)}
         </p>
       </DialogBody>
       <DialogFooter>

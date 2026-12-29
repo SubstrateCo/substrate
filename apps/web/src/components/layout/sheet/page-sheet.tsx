@@ -36,21 +36,21 @@ const selectedTabInsteadOfUnselected = (element: HTMLElement) =>
         ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
     : element;
 
-export function PageSheet({
-  open: requestedOpen,
-  onOpenChange,
-  label,
-  children,
-  size = "default",
-  transient = false,
-}: {
+type PageSheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   label: string;
   children: ReactNode;
   size?: "default" | "wide";
   transient?: boolean;
-}) {
+};
+
+function useSheetRegistration({
+  open: requestedOpen,
+  onOpenChange,
+  label,
+  transient = false,
+}: PageSheetProps) {
   const id = useId();
   const workspace = useWorkspaceSheets();
   const sheets = workspace?.sheets;
@@ -59,17 +59,29 @@ export function PageSheet({
     sheets?.snapshot ?? fallbackSnapshot,
   );
   const suspended = useContext(PageSheetSuspendedContext) && !transient;
+  const requested = requestedOpen && !suspended;
   const change = useRef(onOpenChange);
   useLayoutEffect(() => {
     change.current = onOpenChange;
   });
   useLayoutEffect(() => {
-    if (!sheets || !requestedOpen || suspended) return;
+    if (!sheets || !requested) return;
     void sheets.open(id, { label, transient, dismiss: () => change.current(false) });
     return () => sheets.remove(id);
-  }, [sheets, id, requestedOpen, suspended, label, transient]);
+  }, [sheets, id, requested, label, transient]);
   const active = !sheets || state.active === id;
-  const open = requestedOpen && !suspended && active;
+  return {
+    id,
+    workspace,
+    returnLabel: state.returnLabel,
+    open: requested && active,
+    mounted: !suspended && (active || (!requestedOpen && !state.active)),
+  };
+}
+
+export function PageSheet(props: PageSheetProps) {
+  const { open: requestedOpen, onOpenChange, label, children, size, transient } = props;
+  const { id, workspace, returnLabel, open, mounted } = useSheetRegistration(props);
   const wide = useMinWidth("lg");
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [previous, setPrevious] = useState(children);
@@ -79,16 +91,16 @@ export function PageSheet({
     if (requestedOpen) opener.current = launcherOf(document.activeElement);
   }, [requestedOpen]);
   const outside = useRef(false);
-  const returnLabel = state.returnLabel;
+  const close = () => onOpenChange(false);
   let back = workspace?.back;
-  if (transient) back = returnLabel ? () => onOpenChange(false) : undefined;
+  if (transient) back = returnLabel ? close : undefined;
   const layer = workspace?.container ?? container;
   return (
-    <PageSheetContext.Provider value={{ onClose: () => onOpenChange(false), label }}>
+    <PageSheetContext.Provider value={{ onClose: close, label }}>
       {!workspace && (
         <div ref={setContainer} className="pointer-events-none absolute inset-0 z-20" />
       )}
-      {layer && !suspended && (active || (!requestedOpen && !state.active)) && (
+      {layer && mounted && (
         <Sheet open={open} onOpenChange={onOpenChange} modal={!wide}>
           <SheetContent
             container={layer}
@@ -106,19 +118,19 @@ export function PageSheet({
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               if (outside.current) return;
-              const current = sheets?.snapshot().active;
+              const current = workspace?.sheets.snapshot().active;
               if (current && current !== id) return;
               if (opener.current instanceof HTMLElement && opener.current.isConnected) {
                 selectedTabInsteadOfUnselected(opener.current)?.focus({ preventScroll: true });
               }
             }}
             onInteractOutside={(event) => {
-              if (wide || event.detail.originalEvent.type === "focusin") {
-                event.preventDefault();
-                return;
-              }
               const original = event.detail.originalEvent;
-              if ("button" in original && original.button !== 0) {
+              if (
+                wide ||
+                original.type === "focusin" ||
+                ("button" in original && original.button !== 0)
+              ) {
                 event.preventDefault();
                 return;
               }

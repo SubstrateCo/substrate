@@ -65,7 +65,8 @@ export function PageHeader({
   const page = variant === "page";
   const desktop = useMinWidth("md");
   const hasSectionBar = usePageMobileSectionActions();
-  const search = useContext(MobileWorkspaceControls).search;
+  const controls = useContext(MobileWorkspaceControls);
+  const search = mobileSearch && controls.search;
   if (collapseToMobileNav && !desktop && hasSectionBar) {
     return (
       <>
@@ -90,9 +91,9 @@ export function PageHeader({
             </span>
           </Heading>
         </div>
-        {(actions || (mobileSearch && search)) && (
+        {(actions || search) && (
           <div className={actionsVariants({ variant })}>
-            {mobileSearch && search}
+            {search}
             {actions}
           </div>
         )}

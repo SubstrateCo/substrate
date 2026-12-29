@@ -28,9 +28,12 @@ export function RecordSheetContent({ record }: { record: SheetRecord }) {
   if (record.kind === "company") return <CompanyDetail entityId={record.id} />;
   if (record.kind === "calendar_event")
     return <CalendarEventSheetContent eventId={record.id} now={now} />;
-  if (record.kind === "task" && record.location)
-    return <TaskRecordContent projectEntityId={record.location} taskEntityId={record.id} />;
-  if (record.kind === "task") return <RecordUnavailable />;
+  if (record.kind === "task")
+    return record.location ? (
+      <TaskRecordContent projectEntityId={record.location} taskEntityId={record.id} />
+    ) : (
+      <RecordUnavailable />
+    );
   if (record.kind === "table_row")
     return <RowSheetContent rowId={record.id} tableId={record.location ?? undefined} />;
   return (

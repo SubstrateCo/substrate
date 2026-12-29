@@ -18,11 +18,6 @@ import { recordLabelsOptions } from "@/queries/context/links";
 
 export type SheetRecord = { kind: ContextEntityType; id: string; location?: string | null };
 
-function sheetRecord(contactId?: string): SheetRecord | null {
-  if (contactId) return { kind: "contact", id: contactId };
-  return null;
-}
-
 export function WorkspaceRecordSheet({
   contactId,
   recordId,
@@ -38,17 +33,20 @@ export function WorkspaceRecordSheet({
   const state = resourceState(query);
   const label = state.data?.find((item) => item.id === recordId);
   const kind = contextEntityTypes.find((type) => type === label?.type);
-  let record: SheetRecord | null = sheetRecord(contactId);
-  if (recordId) record = kind && label ? { kind, id: recordId, location: label.location } : null;
-  const open = !!(recordId || record);
+  let record: SheetRecord | undefined;
+  if (recordId) {
+    if (kind && label) record = { kind, id: recordId, location: label.location };
+  } else if (contactId) record = { kind: "contact", id: contactId };
+  const open = !!(recordId || contactId);
+  const loading = <RecordDetailLoading label="record" />;
   let content;
   if (record)
     content = (
-      <Suspense fallback={<RecordDetailLoading label="record" />}>
+      <Suspense fallback={loading}>
         <LazyRecordSheetContent key={record.id} record={record} />
       </Suspense>
     );
-  else if (state.status === "loading") content = <RecordDetailLoading label="record" />;
+  else if (state.status === "loading") content = loading;
   else
     content = (
       <RecordUnavailable

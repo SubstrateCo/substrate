@@ -84,6 +84,58 @@ function CopyMessageDrafts() {
 }
 
 /** Runtime blocking changes interaction, not the lifetime of the router or its draft stores. */
+const blockedMessages = {
+  desktop: {
+    title: "Desktop safety checks are unavailable",
+    description: "Restart or update the desktop app before opening your workspace.",
+  },
+  incompatible: {
+    title: "Update Substrate to continue",
+    description: "Install the latest version to keep using your workspace.",
+  },
+  unavailable: {
+    title: "Couldn’t connect to Substrate",
+    description: "Check your connection and try again. Your workspace will stay open.",
+  },
+};
+
+function UpdateRecovery({
+  update,
+  children,
+}: {
+  update: ReturnType<typeof browserUpdates.getSnapshot>;
+  children: ReactNode;
+}) {
+  if (isDesktop()) return <DesktopUpdateRecovery>{children}</DesktopUpdateRecovery>;
+  let description = "Load the current app version to continue.";
+  if (update === "unavailable")
+    description = "No newer app loaded. Try again when a new release is available.";
+  else if (update === "ready") description = "A new app version is ready.";
+  const updating = update === "updating";
+  return (
+    <>
+      <DialogBody>
+        <p role="status" className="text-sm text-muted-foreground">
+          {description}
+        </p>
+      </DialogBody>
+      <DialogFooter>
+        {children}
+        <Button
+          disabled={updating}
+          onClick={() =>
+            void updateBrowser().catch(() =>
+              toast.error("Couldn’t update. Keep this page open and try again."),
+            )
+          }
+        >
+          {updating ? "Updating…" : "Update and reload"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
 export function CompatibilityGate({
   children,
   controller = compatibility,
@@ -96,21 +148,8 @@ export function CompatibilityGate({
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const update = useSyncExternalStore(browserUpdates.subscribe, browserUpdates.getSnapshot);
   const [checking, setChecking] = useState(false);
-  const blocked =
-    desktopUnavailable || state.status === "incompatible" || state.status === "unavailable";
-  const incompatible = state.status === "incompatible";
-  let title = "Couldn’t connect to Substrate";
-  let description = "Check your connection and try again. Your workspace will stay open.";
-  if (incompatible) title = "Update Substrate to continue";
-  if (incompatible) description = "Install the latest version to keep using your workspace.";
-  if (desktopUnavailable) {
-    title = "Desktop safety checks are unavailable";
-    description = "Restart or update the desktop app before opening your workspace.";
-  }
-  let updateDescription = "Load the current app version to continue.";
-  if (update === "unavailable")
-    updateDescription = "No newer app loaded. Try again when a new release is available.";
-  else if (update === "ready") updateDescription = "A new app version is ready.";
+  const reason = desktopUnavailable ? "desktop" : state.status;
+  const blocked = reason === "desktop" || reason === "incompatible" || reason === "unavailable";
   usePersistentToast(
     "browser-update",
     !isDesktop() && !blocked && update === "ready" ? (
@@ -128,7 +167,7 @@ export function CompatibilityGate({
     ) : null,
     () => {},
   );
-  const recoveryActions = !desktopUnavailable && (
+  const retry = (
     <Button
       variant="outline"
       disabled={checking}
@@ -153,39 +192,11 @@ export function CompatibilityGate({
             onInteractOutside={(event) => event.preventDefault()}
           >
             <DialogHeader>
-              <DialogTitle>{title}</DialogTitle>
-              <DialogDescription>{description}</DialogDescription>
+              <DialogTitle>{blockedMessages[reason].title}</DialogTitle>
+              <DialogDescription>{blockedMessages[reason].description}</DialogDescription>
             </DialogHeader>
-            {incompatible && !desktopUnavailable && isDesktop() ? (
-              <DesktopUpdateRecovery>{recoveryActions}</DesktopUpdateRecovery>
-            ) : (
-              <>
-                {incompatible && !desktopUnavailable && (
-                  <DialogBody>
-                    <p role="status" className="text-sm text-muted-foreground">
-                      {updateDescription}
-                    </p>
-                  </DialogBody>
-                )}
-                {!desktopUnavailable && (
-                  <DialogFooter>
-                    {recoveryActions}
-                    {incompatible && (
-                      <Button
-                        disabled={update === "updating"}
-                        onClick={() =>
-                          void updateBrowser().catch(() =>
-                            toast.error("Couldn’t update. Keep this page open and try again."),
-                          )
-                        }
-                      >
-                        {update === "updating" ? "Updating…" : "Update and reload"}
-                      </Button>
-                    )}
-                  </DialogFooter>
-                )}
-              </>
-            )}
+            {reason === "incompatible" && <UpdateRecovery update={update}>{retry}</UpdateRecovery>}
+            {reason === "unavailable" && <DialogFooter>{retry}</DialogFooter>}
           </DialogContent>
         </Dialog>
       )}

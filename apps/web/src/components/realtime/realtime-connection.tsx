@@ -227,6 +227,17 @@ const statusText = {
   forbidden: "Live updates unavailable. Check workspace access.",
 };
 
+function useRealtimeMessage(status: RealtimeStatus, leaving: boolean) {
+  // A normal launch or quick resume should not flash a warning over the composer.
+  const online = useOnline();
+  const state = !online && status !== "forbidden" ? "offline" : status;
+  const delayed = state === "offline" || state === "connecting";
+  const visible = useDelayedLoading(delayed, 500);
+  if (delayed && !visible) return null;
+  if (state === "connected" || (leaving && online)) return null;
+  return statusText[state];
+}
+
 function RealtimeStatusNotice({
   status,
   container,
@@ -236,15 +247,9 @@ function RealtimeStatusNotice({
   container: HTMLDivElement | null;
   leaving: boolean;
 }) {
-  // A normal launch or quick resume should not flash a warning over the composer.
-  const online = useOnline();
+  const message = useRealtimeMessage(status, leaving);
   const narrow = !useMinWidth("md");
-  const state = !online && status !== "forbidden" ? "offline" : status;
-  const delayed = state === "offline" || state === "connecting";
-  const visible = useDelayedLoading(delayed, 500);
-  if (delayed && !visible) return null;
-  if (state === "connected" || (leaving && online)) return null;
-  const message = statusText[state];
+  if (!message) return null;
   if (narrow && container)
     return createPortal(
       <div
