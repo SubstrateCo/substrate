@@ -121,27 +121,17 @@ export async function boundObjectEvents(
   });
   if (!hits.length) return [];
   const actorEntityId = subscription.agentActorEntityId;
-  const ids = [
-    ...new Set(
-      hits.flatMap((event) => [
-        event.entityId,
-        ...(binding.definitionEntityId ? [binding.definitionEntityId] : []),
-      ]),
-    ),
-  ];
-  const readable = await readablePairs(
-    db,
-    binding.organizationId,
-    ids.map((entityId) => ({ actorEntityId, entityId })),
-  );
-  if (
-    subscription.scope !== "type" &&
-    ids.some((entityId) => !readable.has(pairKey({ actorEntityId, entityId })))
-  ) {
+  const pairs = hits.map(({ entityId }) => ({ actorEntityId, entityId }));
+  if (binding.definitionEntityId)
+    pairs.push({ actorEntityId, entityId: binding.definitionEntityId });
+  const readable = await readablePairs(db, binding.organizationId, pairs);
+  let visible = hits;
+  if (subscription.scope === "type") {
+    visible = hits.filter(({ entityId }) => readable.has(pairKey({ actorEntityId, entityId })));
+  } else if (pairs.some((pair) => !readable.has(pairKey(pair)))) {
     await disableObjectBinding(db, binding, "owner_access_lost");
     return [];
   }
-  const visible = hits.filter(({ entityId }) => readable.has(pairKey({ actorEntityId, entityId })));
   const matching = current.length
     ? await filterCurrentValues(reader, binding.definitionId, current, visible)
     : undefined;

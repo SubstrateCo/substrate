@@ -173,6 +173,14 @@ function inReferenceOrder<T extends { id: string }>(rows: T[]) {
   return (ids: string[]) => [...new Set(ids)].flatMap((id) => byId.get(id) ?? []);
 }
 
+type EventRecords = { entityId: string | null; relatedEntityId?: string | null };
+
+function eventRecordIds({ entityId, relatedEntityId }: EventRecords) {
+  const ids = entityId === null ? [] : [entityId];
+  if (relatedEntityId) ids.push(relatedEntityId);
+  return ids;
+}
+
 /**
  * The text of each subscription_event item, built when the host reads it: the subscription, its
  * instructions and one line per event the owner can read now. Record titles and values are left out.
@@ -261,32 +269,19 @@ const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")
       messages: messagesFor(entry.ref.messageIds),
     }));
     const pairs = batches.flatMap(({ activities, messages, subscription }) =>
-      [...activities, ...messages].flatMap((row) =>
-        row.entityId === null
-          ? []
-          : [{ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }],
-      ),
+      [...activities, ...messages]
+        .flatMap(eventRecordIds)
+        .map((entityId) => ({ actorEntityId: subscription.agentActorEntityId, entityId })),
     );
-    for (const { activities, subscription } of batches)
-      for (const activity of activities)
-        if (activity.relatedEntityId)
-          pairs.push({
-            actorEntityId: subscription.agentActorEntityId,
-            entityId: activity.relatedEntityId,
-          });
     const readable = yield* step(() => readablePairs(db, subscription.organizationId, pairs));
     for (const { item, ref, subscription, activities, messages } of batches) {
-      const visible = (row: { entityId: string | null }) =>
-        row.entityId === null ||
-        readable.has(
-          pairKey({ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }),
+      const visible = (row: EventRecords) =>
+        eventRecordIds(row).every((entityId) =>
+          readable.has(pairKey({ actorEntityId: subscription.agentActorEntityId, entityId })),
         );
       const lines = [
         ...activities
-          .filter(
-            (row) =>
-              visible(row) && (!row.relatedEntityId || visible({ entityId: row.relatedEntityId })),
-          )
+          .filter(visible)
           .map((row) => {
             const fields = row.changedFields.length
               ? ` (${row.changedFields.map((field) => activityFieldLabels[field]).join(", ")})`

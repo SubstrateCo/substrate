@@ -11,10 +11,18 @@ import { sql, type SQLWrapper } from "drizzle-orm";
 
 export function appEnabledCondition(organizationId: string | SQLWrapper, app: AppId) {
   if (coreAppIds.some((core) => core === app)) return sql`true`;
+  return enabledOptionalApp(organizationId, app);
+}
+
+function enabledOptionalApp(
+  organizationId: string | SQLWrapper,
+  app: AppId | SQLWrapper,
+  disabled?: DisabledApps,
+) {
   return sql`EXISTS (
     SELECT 1 FROM ${organizationApps} app_access
     WHERE app_access.organization_id = ${organizationId}
-      AND app_access.app_id = ${app} AND app_access.enabled
+      AND app_access.app_id = ${app} AND app_access.enabled ${callerAppFilter(disabled)}
   )`;
 }
 
@@ -64,11 +72,7 @@ export function disabledEntityTypesQuery(
   if (!gatedTypes.length) return sql`SELECT NULL::entity_type AS entity_type WHERE false`;
   return sql`SELECT DISTINCT gated.entity_type
     FROM (VALUES ${gatedTypeList}) gated(entity_type, app_id)
-    WHERE NOT EXISTS (
-      SELECT 1 FROM ${organizationApps} app_access
-      WHERE app_access.organization_id = ${organizationId}
-        AND app_access.app_id = gated.app_id AND app_access.enabled ${callerAppFilter(disabled)}
-    )`;
+    WHERE NOT ${enabledOptionalApp(organizationId, sql`gated.app_id`, disabled)}`;
 }
 
 /**
@@ -80,9 +84,5 @@ export function workspacesDisabledEntityTypesQuery(workspacesTable: SQLWrapper) 
   return sql`SELECT DISTINCT w.organization_id, gated.entity_type
     FROM ${workspacesTable} w
     CROSS JOIN (VALUES ${gatedTypeList}) gated(entity_type, app_id)
-    WHERE NOT EXISTS (
-      SELECT 1 FROM ${organizationApps} app_access
-      WHERE app_access.organization_id = w.organization_id
-        AND app_access.app_id = gated.app_id AND app_access.enabled
-    )`;
+    WHERE NOT ${enabledOptionalApp(sql`w.organization_id`, sql`gated.app_id`)}`;
 }
