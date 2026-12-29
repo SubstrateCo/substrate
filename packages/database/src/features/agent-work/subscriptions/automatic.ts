@@ -9,7 +9,7 @@ import type { AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { runWorkflow, step, failWork } from "../workflow";
+import { runWorkflow, workflow, step, failWork } from "../workflow";
 import { conversationPairKey, visibleConversationPairs } from "./access";
 import { insertSubscription } from "./creation";
 import type { SubscriptionRow } from "./subscriptions";
@@ -52,14 +52,6 @@ const dropQueued = Effect.fn("dropQueued")(function* (
     { reason: "automatic_follow_ended" },
   );
 });
-
-/**
- * Called for an admitted owner mention or a revalidated proactive selection.
- * Slots and target uniqueness arbitrate concurrent mentions without locks or an unbounded history.
- */
-export function ensureThreadFollow(...args: Parameters<typeof ensureThreadFollowEffect>) {
-  return runWorkflow(ensureThreadFollowEffect(...args));
-}
 
 export const ensureThreadFollowEffect = Effect.fn("ensureThreadFollowEffect")(function* (
   db: DatabaseExecutor,
@@ -168,6 +160,12 @@ export const ensureThreadFollowEffect = Effect.fn("ensureThreadFollowEffect")(fu
     return created;
   }
 });
+
+/**
+ * Called for an admitted owner mention or a revalidated proactive selection.
+ * Slots and target uniqueness arbitrate concurrent mentions without locks or an unbounded history.
+ */
+export const ensureThreadFollow = workflow(ensureThreadFollowEffect);
 
 /** A scoped human reply is activity; no text classifier or extra model call is needed. */
 export async function renewThreadFollows(db: DatabaseExecutor, ids: string[], now = new Date()) {

@@ -8,7 +8,7 @@ import { inStates } from "../../machine-sql";
 import { hintTurnPresence, isPresent } from "../../presence/presence";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { step, runWorkflow } from "../../workflow";
+import { step, workflow } from "../../workflow";
 import { liveStatuses, type TurnRow } from "../held-turn";
 import { endLostTurnEffect } from "../lifecycle/recovery";
 import { leaseGraceMs, leaseUntil } from "./lease-time";
@@ -107,9 +107,7 @@ export const sweepExpiredLeasesEffect = Effect.fn("AgentWork.sweepExpiredLeases"
   return ended.length;
 });
 
-export function sweepExpiredLeases(...args: Parameters<typeof sweepExpiredLeasesEffect>) {
-  return runWorkflow(sweepExpiredLeasesEffect(...args));
-}
+export const sweepExpiredLeases = workflow(sweepExpiredLeasesEffect);
 
 export const endMovedLeasesEffect = Effect.fn("AgentWork.endMovedLeases")(function* (
   db: DatabaseExecutor,

@@ -16,7 +16,7 @@ import { setItemStatusEffect } from "../../queue/items";
 import { setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { step, runWorkflow, failWork, type WorkFailure } from "../../workflow";
+import { step, workflow, failWork, type WorkFailure } from "../../workflow";
 import type { TurnRow } from "../held-turn";
 import { leaseUntil } from "../leases/lease-time";
 import { finishTurnEffect, noLease, type FinishTurnInput } from "./finish";
@@ -92,9 +92,7 @@ export const requeueTurnEffect = Effect.fn("AgentWork.requeueTurn")(function* (
   return true;
 });
 
-export function requeueTurn(...args: Parameters<typeof requeueTurnEffect>) {
-  return runWorkflow(requeueTurnEffect(...args));
-}
+export const requeueTurn = workflow(requeueTurnEffect);
 
 export const endLostTurnEffect = Effect.fn("AgentWork.endLostTurn")(function* (
   db: DatabaseExecutor,

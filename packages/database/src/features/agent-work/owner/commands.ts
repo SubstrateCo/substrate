@@ -34,7 +34,7 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { visibleAmong } from "../status/status";
 import { stopTurnsWorkflow } from "../turns/stop";
 import { agentTurns } from "../turns/turns.schema";
-import { failWork, runWorkflow, step, WorkFailure } from "../workflow";
+import { failWork, workflow, step, WorkFailure } from "../workflow";
 import { heldReplies } from "./execution-limits";
 import { ownedBy } from "./views";
 import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
@@ -68,10 +68,6 @@ const attentionTurn = Effect.fn("attentionTurn")(function* (
   return turn;
 });
 
-export function ownedItem(...args: Parameters<typeof ownedItemEffect>) {
-  return runWorkflow(ownedItemEffect(...args));
-}
-
 const ownedItemEffect = Effect.fn("ownedItem")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
@@ -87,9 +83,7 @@ const ownedItemEffect = Effect.fn("ownedItem")(function* (
   return item;
 });
 
-export function stopTurn(...args: Parameters<typeof stopTurnEffect>) {
-  return runWorkflow(stopTurnEffect(...args));
-}
+export const ownedItem = workflow(ownedItemEffect);
 
 const stopTurnEffect = Effect.fn("stopTurn")(function* (
   db: DatabaseExecutor,
@@ -102,6 +96,8 @@ const stopTurnEffect = Effect.fn("stopTurn")(function* (
   yield* stopTurnsWorkflow(db, eq(agentTurns.id, turn.id), "stop");
   hintAgentWork(db, identity);
 });
+
+export const stopTurn = workflow(stopTurnEffect);
 
 export const rerun = Effect.fn("rerun")(function* (
   db: DatabaseExecutor,
@@ -230,10 +226,6 @@ function resendItems(db: DatabaseExecutor, target: SQL, now: Date) {
     .returning({ id: agentWorkItems.id });
 }
 
-export function retryTurn(...args: Parameters<typeof retryTurnEffect>) {
-  return runWorkflow(retryTurnEffect(...args));
-}
-
 const retryTurnEffect = Effect.fn("retryTurn")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
@@ -261,9 +253,7 @@ const retryTurnEffect = Effect.fn("retryTurn")(function* (
   hintAgentWork(db, identity);
 });
 
-export function dismissTurn(...args: Parameters<typeof dismissTurnEffect>) {
-  return runWorkflow(dismissTurnEffect(...args));
-}
+export const retryTurn = workflow(retryTurnEffect);
 
 const dismissTurnEffect = Effect.fn("dismissTurn")(function* (
   db: DatabaseExecutor,
@@ -302,6 +292,8 @@ const dismissTurnEffect = Effect.fn("dismissTurn")(function* (
   hintAgentWork(db, identity);
 });
 
+export const dismissTurn = workflow(dismissTurnEffect);
+
 function resetSessions(
   db: DatabaseExecutor,
   ids: string[],
@@ -319,10 +311,6 @@ function resetSessions(
     .returning({ id: agentSessions.id, resetGeneration: agentSessions.resetGeneration });
 }
 
-export function startFresh(...args: Parameters<typeof startFreshEffect>) {
-  return runWorkflow(startFreshEffect(...args));
-}
-
 const startFreshEffect = Effect.fn("startFresh")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
@@ -335,9 +323,7 @@ const startFreshEffect = Effect.fn("startFresh")(function* (
   hintAgentWork(db, identity);
 });
 
-export function sendNow(...args: Parameters<typeof sendNowEffect>) {
-  return runWorkflow(sendNowEffect(...args));
-}
+export const startFresh = workflow(startFreshEffect);
 
 const sendNowEffect = Effect.fn("sendNow")(function* (
   db: DatabaseExecutor,
@@ -365,6 +351,8 @@ const sendNowEffect = Effect.fn("sendNow")(function* (
   hintAgentWork(db, identity);
   return stopped?.id ?? null;
 });
+
+export const sendNow = workflow(sendNowEffect);
 
 export async function continueItem(
   db: DatabaseExecutor,
@@ -402,10 +390,6 @@ export async function continueItem(
   hintPresence(db, [session]);
 }
 
-export function resendItem(...args: Parameters<typeof resendItemEffect>) {
-  return runWorkflow(resendItemEffect(...args));
-}
-
 const resendItemEffect = Effect.fn("resendItem")(function* (
   db: DatabaseExecutor,
   identity: SessionIdentity,
@@ -419,9 +403,7 @@ const resendItemEffect = Effect.fn("resendItem")(function* (
   hintAgentWork(db, identity);
 });
 
-export function discardItem(...args: Parameters<typeof discardItemEffect>) {
-  return runWorkflow(discardItemEffect(...args));
-}
+export const resendItem = workflow(resendItemEffect);
 
 const discardItemEffect = Effect.fn("discardItem")(function* (
   db: DatabaseExecutor,
@@ -449,10 +431,7 @@ const discardItemEffect = Effect.fn("discardItem")(function* (
   hintAgentWork(db, identity);
 });
 
-/** The owner cancels a wake their agent set for itself, before it runs. */
-export function cancelWakeItem(...args: Parameters<typeof cancelWakeItemEffect>) {
-  return runWorkflow(cancelWakeItemEffect(...args));
-}
+export const discardItem = workflow(discardItemEffect);
 
 const cancelWakeItemEffect = Effect.fn("cancelWakeItem")(function* (
   db: DatabaseExecutor,
@@ -465,9 +444,8 @@ const cancelWakeItemEffect = Effect.fn("cancelWakeItem")(function* (
   hintAgentWork(db, identity);
 });
 
-export function newTopic(...args: Parameters<typeof newTopicEffect>) {
-  return runWorkflow(newTopicEffect(...args));
-}
+/** The owner cancels a wake their agent set for itself, before it runs. */
+export const cancelWakeItem = workflow(cancelWakeItemEffect);
 
 const newTopicEffect = Effect.fn("newTopic")(function* (
   db: DatabaseExecutor,
@@ -502,3 +480,5 @@ const newTopicEffect = Effect.fn("newTopic")(function* (
   hintAgentWork(db, identity);
   return reset.map((session) => session.id);
 });
+
+export const newTopic = workflow(newTopicEffect);

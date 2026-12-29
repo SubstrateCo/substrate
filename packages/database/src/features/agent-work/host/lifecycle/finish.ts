@@ -24,7 +24,7 @@ import { agentRequests } from "../../requests/requests.schema";
 import { retireReportedWatch } from "../../subscriptions/subscriptions";
 import { dropContinuationsEffect } from "../../turns/stop";
 import { agentTurns } from "../../turns/turns.schema";
-import { step, runWorkflow, type WorkFailure } from "../../workflow";
+import { step, workflow, type WorkFailure } from "../../workflow";
 import { liveStatuses, type TurnRow } from "../held-turn";
 import { and, desc, eq, inArray, ne, isNotNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
@@ -327,6 +327,4 @@ export const finishTurnEffect = Effect.fn("AgentWork.finishTurn")(function* (
   return { status, ...settle };
 });
 
-export function finishTurn(...args: Parameters<typeof finishTurnEffect>) {
-  return runWorkflow(finishTurnEffect(...args));
-}
+export const finishTurn = workflow(finishTurnEffect);

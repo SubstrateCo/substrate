@@ -11,7 +11,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { refundDelivery, reserveDelivery } from "../admission/collaboration-budget";
 import { trackWorkAdmitted } from "../analytics";
 import { inStates } from "../machine-sql";
-import { runWorkflow, step } from "../workflow";
+import { workflow, step } from "../workflow";
 import {
   initialItemTiming,
   mergeSubscriptionEventsEffect,
@@ -60,9 +60,7 @@ export const setItemStatusEffect = Effect.fn("setItemStatusEffect")(function* (
   );
 });
 
-export function setItemStatus(...args: Parameters<typeof setItemStatusEffect>) {
-  return runWorkflow(setItemStatusEffect(...args));
-}
+export const setItemStatus = workflow(setItemStatusEffect);
 
 export interface NewWorkItem {
   session: SessionRow;
