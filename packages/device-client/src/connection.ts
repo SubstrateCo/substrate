@@ -1,0 +1,314 @@
+import type {
+  DeviceConnectGrantOutput,
+  DeviceDescriptor,
+  DeviceEvent,
+} from "@substrate/contracts/device-api";
+
+import { DeviceClient, type DeviceSession } from "./client";
+import { deviceError, DeviceClientError } from "./errors";
+import { generateClientIdentity, type DeviceClientIdentity } from "./identity";
+import { createDeviceTransport, type DeviceTransport } from "./transport";
+import { DateTime, Effect, Schedule, Stream } from "effect";
+
+export interface DeviceConnectionScope {
+  platformOrigin: string;
+  userId: string;
+  deviceId: string;
+}
+export interface DeviceConnectionTarget extends DeviceConnectionScope {
+  endpoint: string;
+  organizationIds: readonly string[];
+  bootstrapToken?: string;
+}
+export type DeviceConnectionStatus =
+  | "disconnected"
+  | "connecting"
+  | "connected"
+  | "offline"
+  | "revoked"
+  | "unauthorized";
+export interface DeviceConnectionSnapshot {
+  readonly status: DeviceConnectionStatus;
+  readonly descriptor?: DeviceDescriptor;
+  readonly error?: DeviceClientError;
+}
+export interface DeviceConnectionManagerOptions {
+  connectGrant(
+    input: DeviceConnectionScope & { clientPublicKeyThumbprint: string; organizationIds: string[] },
+    signal: AbortSignal,
+  ): Promise<DeviceConnectGrantOutput>;
+  transport?: (target: DeviceConnectionTarget) => DeviceTransport;
+  reconnectSchedule?: Schedule.Schedule<unknown, DeviceClientError>;
+  now?: () => number;
+}
+export const deviceConnectionKey = (scope: DeviceConnectionScope) =>
+  JSON.stringify([new URL(scope.platformOrigin).origin, scope.userId, scope.deviceId]);
+
+function errorStatus(error: DeviceClientError): DeviceConnectionStatus {
+  if (error.code === "revoked") return "revoked";
+  if (error.code === "unauthorized" || error.code === "forbidden") return "unauthorized";
+  return "offline";
+}
+
+/** A connection owns all requests and streams for exactly one account and device. */
+export class DeviceConnection {
+  private snapshot: DeviceConnectionSnapshot = { status: "disconnected" };
+  private session: DeviceSession | undefined;
+  private identity: DeviceClientIdentity | undefined;
+  private pending: Promise<void> | undefined;
+  private readonly abort = new AbortController();
+  private watching = false;
+  private readonly listeners = new Set<() => void>();
+  private readonly eventListeners = new Set<(event: DeviceEvent) => void>();
+  readonly client: DeviceClient;
+
+  constructor(
+    readonly target: DeviceConnectionTarget,
+    private readonly options: DeviceConnectionManagerOptions,
+  ) {
+    const transport =
+      options.transport?.(target) ?? createDeviceTransport({ origin: target.endpoint });
+    const owned: DeviceTransport = {
+      origin: transport.origin,
+      request: (path, init = {}) =>
+        transport.request(path, {
+          ...init,
+          signal: init.signal
+            ? AbortSignal.any([init.signal, this.abort.signal])
+            : this.abort.signal,
+        }),
+    };
+    this.client = new DeviceClient(
+      owned,
+      () => this.session,
+      (signal) => this.ensure(signal),
+      (signal) => {
+        this.session = undefined;
+        return this.ensure(signal);
+      },
+    );
+  }
+
+  getSnapshot = () => this.snapshot;
+  get activeSession() {
+    return this.session;
+  }
+  get isClosed() {
+    return this.abort.signal.aborted;
+  }
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  subscribeEvents = (listener: (event: DeviceEvent) => void) => {
+    this.eventListeners.add(listener);
+    return () => {
+      this.eventListeners.delete(listener);
+    };
+  };
+
+  private update(snapshot: DeviceConnectionSnapshot) {
+    this.snapshot = snapshot;
+    for (const listener of this.listeners) listener();
+  }
+
+  ensure(signal?: AbortSignal): Effect.Effect<void, DeviceClientError> {
+    return Effect.tryPromise({
+      try: async (effectSignal) => {
+        if (this.abort.signal.aborted)
+          throw new DeviceClientError({
+            code: this.snapshot.status === "revoked" ? "revoked" : "cancelled",
+            message: "This device connection has closed.",
+          });
+        const now = this.options.now?.() ?? DateTime.toEpochMillis(Effect.runSync(DateTime.now));
+        if (this.session && Date.parse(this.session.expiresAt) > now + 5_000) return;
+        this.pending ??= this.open().finally(() => {
+          this.pending = undefined;
+        });
+        // The shared handshake belongs to the connection. Cancelling one read must not cancel other observers.
+        const requestSignal = signal ? AbortSignal.any([effectSignal, signal]) : effectSignal;
+        await this.pending;
+        requestSignal.throwIfAborted();
+      },
+      catch: deviceError,
+    });
+  }
+
+  private async open() {
+    this.update({ ...this.snapshot, status: "connecting", error: undefined });
+    const handshake = AbortSignal.any([this.abort.signal, AbortSignal.timeout(15_000)]);
+    try {
+      this.identity ??= await Effect.runPromise(generateClientIdentity());
+      this.abort.signal.throwIfAborted();
+      const descriptor = await this.client.descriptor(handshake);
+      if (descriptor.deviceId !== this.target.deviceId || descriptor.protocolVersion !== 1)
+        throw new DeviceClientError({
+          code: "protocol",
+          message: "The endpoint belongs to a different device or protocol version.",
+        });
+      if (!descriptor.ready)
+        throw new DeviceClientError({
+          code: "offline",
+          message: "This device is still starting. It will reconnect when ready.",
+        });
+      const clientPublicKeyThumbprint = this.identity.clientPublicKeyThumbprint;
+      const redemption = this.target.bootstrapToken
+        ? {
+            kind: "local-bootstrap" as const,
+            token: this.target.bootstrapToken,
+            clientPublicKeyThumbprint,
+          }
+        : {
+            kind: "connect-grant" as const,
+            ...(await this.options.connectGrant(
+              {
+                platformOrigin: this.target.platformOrigin,
+                userId: this.target.userId,
+                deviceId: this.target.deviceId,
+                organizationIds: [...this.target.organizationIds],
+                clientPublicKeyThumbprint,
+              },
+              handshake,
+            )),
+            clientPublicKeyThumbprint,
+          };
+      // Only the redemption fields are sent: grant expiry is platform metadata.
+      const session = await this.client
+        .redeem(
+          redemption.kind === "connect-grant"
+            ? { kind: redemption.kind, grant: redemption.grant, clientPublicKeyThumbprint }
+            : redemption,
+          handshake,
+        )
+        .catch((cause: unknown) => {
+          // A new platform grant can race the daemon observing its new runtime epoch.
+          const denied = cause instanceof DeviceClientError && cause.code === "unauthorized";
+          if (redemption.kind === "connect-grant" && denied)
+            throw new DeviceClientError({
+              code: "offline",
+              message: "This device is renewing its connection. It will reconnect shortly.",
+            });
+          throw cause;
+        });
+      handshake.throwIfAborted();
+      const now = this.options.now?.() ?? DateTime.toEpochMillis(Effect.runSync(DateTime.now));
+      if (Date.parse(session.expiresAt) <= now + 5_000)
+        throw new DeviceClientError({
+          code: "unauthorized",
+          message: "The device issued an expired session. Check its clock.",
+        });
+      this.session = session;
+      this.update({ status: "connected", descriptor });
+    } catch (cause) {
+      this.session = undefined;
+      const error = deviceError(cause);
+      if (!this.abort.signal.aborted)
+        this.update({ ...this.snapshot, status: errorStatus(error), error });
+      throw error;
+    }
+  }
+
+  /** One Effect retry schedule owns reconnection; stopping interrupts both backoff and SSE. */
+  start() {
+    if (this.watching || this.abort.signal.aborted) return;
+    this.watching = true;
+    const watch = Effect.gen({ self: this }, function* () {
+      yield* this.ensure();
+      // Events may be missed during a disconnect; observers refresh only this connection's grants.
+      for (const organizationId of this.target.organizationIds)
+        this.publish({ version: 1, id: "reconnected", type: "resync", organizationId });
+      yield* Stream.runForEach(this.client.events(this.abort.signal), (event) =>
+        Effect.sync(() => this.publish(event)),
+      );
+      this.session = undefined;
+      return yield* new DeviceClientError({
+        code: "offline",
+        message: "The device disconnected. Reconnecting…",
+      });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (this.abort.signal.aborted) return;
+          this.session = undefined;
+          this.update({ ...this.snapshot, status: errorStatus(error), error });
+        }),
+      ),
+      Effect.retry(
+        (
+          this.options.reconnectSchedule ??
+          Schedule.min([Schedule.exponential("500 millis"), Schedule.spaced("30 seconds")])
+        ).pipe(
+          Schedule.while(({ input }) => input.code === "offline" && !this.abort.signal.aborted),
+        ),
+      ),
+    );
+    void Effect.runPromise(watch, { signal: this.abort.signal })
+      .catch(() => {})
+      .finally(() => {
+        this.watching = false;
+      });
+  }
+
+  private publish(event: DeviceEvent) {
+    if (this.abort.signal.aborted || !this.target.organizationIds.includes(event.organizationId))
+      return;
+    for (const listener of this.eventListeners) listener(event);
+  }
+
+  close(status: "disconnected" | "revoked" | "unauthorized" = "disconnected") {
+    this.abort.abort();
+    this.session = undefined;
+    this.identity = undefined;
+    this.update({ status });
+    this.eventListeners.clear();
+  }
+}
+
+export class DeviceConnectionManager {
+  private readonly connections = new Map<string, DeviceConnection>();
+  private principal: string | undefined;
+  constructor(private readonly options: DeviceConnectionManagerOptions) {}
+
+  setIdentity(platformOrigin: string, userId: string) {
+    const principal = JSON.stringify([new URL(platformOrigin).origin, userId]);
+    if (principal !== this.principal) this.disconnectAll();
+    this.principal = principal;
+  }
+
+  connection(target: DeviceConnectionTarget): DeviceConnection {
+    this.setIdentity(target.platformOrigin, target.userId);
+    const key = deviceConnectionKey(target);
+    let connection = this.connections.get(key);
+    if (connection?.getSnapshot().status === "revoked") return connection;
+    if (
+      connection &&
+      (connection.isClosed ||
+        connection.target.endpoint !== target.endpoint ||
+        JSON.stringify(connection.target.organizationIds) !==
+          JSON.stringify(target.organizationIds))
+    ) {
+      connection.close();
+      this.connections.delete(key);
+      connection = undefined;
+    }
+    if (!connection) {
+      connection = new DeviceConnection(target, this.options);
+      this.connections.set(key, connection);
+    }
+    return connection;
+  }
+
+  get(scope: DeviceConnectionScope) {
+    return this.connections.get(deviceConnectionKey(scope));
+  }
+  revoke(scope: DeviceConnectionScope) {
+    this.get(scope)?.close("revoked");
+  }
+  disconnectAll() {
+    for (const connection of this.connections.values()) connection.close();
+    this.connections.clear();
+    this.principal = undefined;
+  }
+}

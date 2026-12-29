@@ -16,6 +16,7 @@ import {
   turnRunsOptions,
 } from "@/queries/agent-work/bridge/local";
 import { useItemCommand, useStop } from "@/queries/agent-work/mutations";
+import { useTranscriptDevice } from "@/queries/device/transcript";
 import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
@@ -47,14 +48,25 @@ export function useLocalTranscript(
   organizationId: string,
   turn?: AgentWorkTurnView,
 ) {
-  const enabled = localWorkEnabled(userId) && !!turn?.placeVisible;
+  const remote = useTranscriptDevice(organizationId, turn);
+  const enabled = remote.legacy && localWorkEnabled(userId) && !!turn?.placeVisible;
   const homed = useQuery({ ...homedAgentsOptions(userId, organizationId), enabled });
   const home = homed.data?.some((agent) => agent.userAgentId === turn?.userAgentId);
   const runs = useQuery({
-    ...turnRunsOptions(userId, organizationId, turn?.id ?? ""),
+    ...turnRunsOptions(
+      userId,
+      organizationId,
+      turn?.id ?? "",
+      turn?.executionDeviceId ?? undefined,
+      turn?.userAgentId,
+    ),
     enabled: enabled && !home && !homed.isPending,
   });
   if (!turn) return undefined;
+  if (!remote.legacy) {
+    if (remote.unavailable || remote.target.kind !== "device") return false;
+    return remote.state?.status === "connected" ? true : undefined;
+  }
   if (!enabled) return false;
   if (home || runs.data?.length) return true;
   if (homed.isPending || runs.isPending) return undefined;

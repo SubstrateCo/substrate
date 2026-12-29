@@ -65,6 +65,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
   const canAssign = devices.isSuccess && !!target;
   const { readiness, harness, model, models, setModel, selectHarness } = useRuntimeSelection({
     local: desktop,
+    deviceId: target?.id,
   });
   const [step, setStep] = useState(0);
   const [finishing, setFinishing] = useState(false);
@@ -150,6 +151,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
               <div className="grid min-w-0 gap-2">
                 <ModelList
                   local={desktop}
+                  deviceId={target?.id}
                   inline
                   label={`${label} models`}
                   harness={harness}

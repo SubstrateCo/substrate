@@ -8,11 +8,14 @@ import { UsageLimits, type LimitsSource } from "./usage-limits";
 import { UsageOverview } from "./usage-overview";
 import type { UsageDays, UsageFilters, UsageMode } from "./usage-summary";
 import { useUsageLimits } from "./use-usage-limits";
+import { DevicePicker } from "@/components/devices/device-picker";
 import { PageBody, PageTabBar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useDeviceTarget } from "@/queries/device/hooks";
 import { RefreshCw } from "lucide-react";
 
 export function UsagePage({
@@ -24,6 +27,9 @@ export function UsagePage({
   initialAgentId?: string;
   limits: LimitsSource;
 }) {
+  const { organizationId } = useWorkspaceScope();
+  const target = useDeviceTarget(organizationId, undefined, initialAgentId);
+  const targetId = target.kind === "device" ? target.device.deviceId : undefined;
   const tab = useSearch({ strict: false, select: (search) => search.usageTab ?? "overview" });
   const navigate = useNavigate({ from: "/agents" });
   const limits = useUsageLimits(agents, server, tab === "limits");
@@ -56,21 +62,24 @@ export function UsagePage({
         variant="page"
         title="Usage"
         actions={
-          tab === "limits" && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={limits.onRefresh}
-              disabled={limits.refreshing}
-              aria-busy={limits.refreshing}
-            >
-              <RefreshCw
-                aria-hidden="true"
-                className={limits.refreshing ? "motion-safe:animate-spin" : undefined}
-              />
-              Refresh limits
-            </Button>
-          )
+          <div className="flex items-center gap-2">
+            {!initialAgentId && <DevicePicker organizationId={organizationId} />}
+            {tab === "limits" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={limits.onRefresh}
+                disabled={limits.refreshing}
+                aria-busy={limits.refreshing}
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={limits.refreshing ? "motion-safe:animate-spin" : undefined}
+                />
+                Refresh limits
+              </Button>
+            )}
+          </div>
         }
         bordered={false}
         leading={<PageMobileBackButton label="Back to agents" />}
@@ -85,6 +94,8 @@ export function UsagePage({
         <PageBody scroll="content">
           <UsageOverview
             agents={agents}
+            deviceId={targetId}
+            initialAgentId={initialAgentId}
             days={days}
             mode={mode}
             filters={filters}

@@ -11,8 +11,8 @@ import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel, harnessSetupState } from "@/lib/agents/harness/harness-meta";
 import type { ModelCatalogState } from "@/lib/agents/harness/model-catalog-state";
-import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessStatusQueryOptions, useHarnessRecheck } from "@/queries/agents/harness/status";
+import { useHarnessTarget } from "@/queries/device/harness";
 import { ArrowUpRight, CircleAlert, Laptop, RefreshCw } from "lucide-react";
 
 type Described = {
@@ -84,17 +84,20 @@ function describeSetup(
 export function HarnessAvailability({
   harness,
   onUpdate,
+  agentId,
 }: {
   harness: HarnessKind;
   onUpdate?: StartUpdate;
+  agentId?: string;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = !!harnessBridge();
+  const target = useHarnessTarget(organizationId, agentId);
+  const desktop = target.available;
   const status = useQuery({
-    ...harnessStatusQueryOptions(userId, organizationId),
+    ...harnessStatusQueryOptions(userId, organizationId, target.deviceId),
     enabled: desktop,
   });
-  const recheck = useHarnessRecheck(userId, organizationId);
+  const recheck = useHarnessRecheck(userId, organizationId, target.deviceId);
   const entry = status.data?.find((item) => item.harness === harness);
   const label = harnessLabel(harness);
   const checking = desktop && !entry && !status.isError && !recheck.isError;

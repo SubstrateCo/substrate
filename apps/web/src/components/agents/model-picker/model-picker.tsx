@@ -11,8 +11,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { withSavedModel } from "@/lib/agents/harness/model-choices";
-import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
+import { useHarnessTarget } from "@/queries/device/harness";
 import { ChevronDown } from "lucide-react";
 
 /** Picks a model of the agent's harness. The harness itself is chosen on its own. */
@@ -28,11 +28,12 @@ export function ModelPicker(props: {
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const [open, setOpen] = useState(false);
+  const target = useHarnessTarget(organizationId, props.agentId, props.local);
   const catalog = useQuery({
     ...harnessModelsQueryOptions(userId, organizationId, props.harness, props.agentId),
-    enabled: props.local && !!harnessBridge(),
+    enabled: target.available,
   });
-  const { saved } = withSavedModel((props.local && catalog.data?.models) || [], props.model);
+  const { saved } = withSavedModel((target.available && catalog.data?.models) || [], props.model);
   const modelName = saved?.name ?? (props.memory ? sameModelLabel : defaultModelLabel);
   const label = harnessLabel(props.harness);
   return (

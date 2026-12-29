@@ -55,6 +55,8 @@ const metricHeadings = {
 
 export function UsageOverview({
   agents,
+  deviceId,
+  initialAgentId,
   days,
   mode,
   filters,
@@ -65,6 +67,8 @@ export function UsageOverview({
   onFiltersChange,
 }: {
   agents: AgentConfiguration[];
+  deviceId?: string;
+  initialAgentId?: string;
   days: UsageDays;
   mode: UsageMode;
   filters: UsageFilterValue;
@@ -75,7 +79,7 @@ export function UsageOverview({
   onFiltersChange: (filters: UsageFilterValue) => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const query = useQuery(usageOptions(userId, organizationId, days));
+  const query = useQuery(usageOptions(userId, organizationId, days, deviceId));
   const report = query.data;
   const summary = report ? summarizeUsage(report, filters, modelColors) : undefined;
   const colors = summary?.modelColors;
@@ -90,7 +94,7 @@ export function UsageOverview({
     if (formatShortDate(first) === formatShortDate(last)) period = formatShortDate(last);
   }
 
-  if (!localWorkEnabled(userId))
+  if (!localWorkEnabled(userId, organizationId, deviceId, initialAgentId))
     return (
       <ContentNotice
         icon={Laptop}

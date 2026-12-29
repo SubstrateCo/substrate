@@ -34,6 +34,7 @@ import {
   skillPackagesOptions,
   useSkillChangeSync,
 } from "@/queries/agents/skill-catalog";
+import { useDeviceRuntime } from "@/queries/device/hooks";
 import { Pencil, Plus, RefreshCw, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -190,6 +191,7 @@ export function AgentConfiguration(props: AgentConfigurationProps) {
 }
 
 function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigurationProps) {
+  useDeviceRuntime();
   const { userId, organizationId } = useWorkspaceScope();
   const local = localAgentConfiguration(
     userId,
@@ -274,7 +276,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
               agentId={agentId}
               harness={harness}
               controller={controller}
-              available={available}
+              available={available && !!controller}
               packages={packages}
               view={view}
               onBrowse={() => setView("discover")}
@@ -392,7 +394,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                           type="button"
                           size="sm"
                           variant="outline"
-                          disabled={!available || reset.isPending}
+                          disabled={!available || !controller || reset.isPending}
                           onClick={() => open({ kind: "reset" })}
                         >
                           <RotateCcw /> Reset defaults
