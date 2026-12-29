@@ -2,10 +2,12 @@ import type { CreatePairingInput, LocalPairDeviceInput } from "@substrate/contra
 
 import { createDevicePlatformRepository } from "../../device-platform";
 import { AccessDeniedError } from "../../errors";
+import { claimTurns } from "../../features/agent-work/host/claims/claim";
 import { startTurn } from "../../features/agent-work/host/lifecycle/lifecycle";
 import { agentTurns } from "../../features/agent-work/turns/turns.schema";
-import { hostFixture } from "../../testing/agent-work/host";
+import { hostFixture, soon } from "../../testing/agent-work/host";
 import { setupDatabase } from "../../testing/database/database";
+import { queryWrites, recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { userAgents } from "../actors/user-agents.schema";
 import { member } from "../organizations/schema";
@@ -336,4 +338,34 @@ test("grant no-ops preserve epochs and removed organizations alone end live leas
   await repo.replaceOrganizations("alice", x.agent.device.id, []);
   const [removed] = await f.db.select().from(agentTurns).where(eq(agentTurns.id, claimed!.turn.id));
   expect(["assigned", "running", "waiting", "stopping"]).not.toContain(removed!.status);
+});
+
+test("concurrent grant replacement ends leases claimed under an intervening grant", async () => {
+  const x = await hostFixture(f);
+  const deviceId = x.agent.device.id;
+  await f.db
+    .insert(member)
+    .values({ id: crypto.randomUUID(), organizationId: f.orgB, userId: "alice" });
+  await repository().replaceOrganizations("alice", deviceId, [f.orgB]);
+  await x.alice.sendMessage(x.dm.id, "Claim this when access returns");
+
+  const writing = Promise.withResolvers<void>();
+  const { db } = recordQueries((query) => {
+    if (queryWrites(query).length) writing.resolve();
+  });
+  const { turnId, replacement } = await f.db.transaction(async (tx) => {
+    await createDevicePlatformRepository(tx).replaceOrganizations("alice", deviceId, [f.orgA]);
+    const [claimed] = await claimTurns(tx, x.identity, {}, soon());
+    expect(claimed).toBeDefined();
+    const competitor = createDevicePlatformRepository(db);
+    const replacement = competitor.replaceOrganizations("alice", deviceId, []);
+    await Promise.race([writing.promise, replacement]);
+    return { turnId: claimed!.turn.id, replacement };
+  });
+  await replacement;
+
+  expect(await repository().organizations(deviceId)).toEqual([]);
+  expect(["assigned", "running", "waiting", "stopping"]).not.toContain(
+    (await x.turnRow(turnId)).status,
+  );
 });

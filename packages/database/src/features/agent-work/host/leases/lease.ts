@@ -1,7 +1,9 @@
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { user } from "../../../../core/authentication/schema";
 import { deviceTouch } from "../../../../core/devices/repository";
+import { desktopDevices } from "../../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
+import { deviceGrant } from "../../../../core/session/device";
 import { AccessDeniedError } from "../../../../errors";
 import { hintAgentWork } from "../../hints";
 import { inStates } from "../../machine-sql";
@@ -12,7 +14,19 @@ import { runWorkflow, step, workflow } from "../../workflow";
 import { liveStatuses, type TurnRow } from "../held-turn";
 import { endLostTurnEffect } from "../lifecycle/recovery";
 import { leaseGraceMs, leaseUntil } from "./lease-time";
-import { and, eq, exists, gt, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { Effect, DateTime } from "effect";
 
 export async function heartbeatDevice(
@@ -20,32 +34,45 @@ export async function heartbeatDevice(
   userId: string,
   installationId: string,
   now = new Date(),
+  runtimeEpoch?: number,
 ) {
   const verified = db
     .select({ id: user.id })
     .from(user)
     .where(and(eq(user.id, userId), eq(user.emailVerified, true)));
-  const { owned, touched } = deviceTouch(db, userId, installationId, exists(verified));
-  const deviceId = sql`(select id from ${owned})`;
-  const renewed = db.$with("renewed_leases").as(
-    db
-      .update(agentTurns)
-      .set({ leaseExpiresAt: leaseUntil(now) })
-      .from(userAgents)
-      .where(
-        and(
-          turnAgent,
-          eq(userAgents.homeDeviceId, deviceId),
-          eq(agentTurns.leaseDeviceId, deviceId),
-          inStates(agentTurns.status, liveStatuses),
-          gt(agentTurns.leaseExpiresAt, new Date(now.getTime() - leaseGraceMs)),
-        ),
-      )
-      .returning({ id: agentTurns.id }),
+  const fence =
+    runtimeEpoch === undefined
+      ? undefined
+      : exists(
+          db
+            .select({ id: agentTurns.id })
+            .from(agentTurns)
+            .innerJoin(userAgents, turnAgent)
+            .where(renewableLease(db, sql`${desktopDevices.id}`, now)),
+        );
+  const { owned, touched } = deviceTouch(
+    db,
+    userId,
+    installationId,
+    exists(verified),
+    runtimeEpoch,
+    fence,
   );
+  const deviceId =
+    runtimeEpoch === undefined
+      ? sql`coalesce((select id from ${touched}), (select id from ${owned}))`
+      : sql`(select id from ${touched})`;
+  const renewed = db
+    .$with("renewed_leases")
+    .as(leaseRenewal(db, deviceId, now).returning({ id: agentTurns.id }));
   // Both writes depend on the verified registration. Return its pre-heartbeat online state.
-  const [device] = await db.with(owned, touched, renewed).select().from(owned);
-  if (!device) throw new AccessDeniedError();
+  const [row] = await db
+    .with(owned, touched, renewed)
+    .select()
+    .from(owned)
+    .where(or(sql`not ${owned.needsFence}`, eq(owned.id, deviceId)));
+  if (!row) throw new AccessDeniedError();
+  const { needsFence: _, ...device } = row;
   return device;
 }
 
@@ -58,20 +85,38 @@ function hint(
 
 export const turnAgent = eq(userAgents.id, agentTurns.userAgentId);
 
-export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {
-  await db
+function renewableLease(db: DatabaseExecutor, deviceId: string | SQL, now: Date) {
+  const authorized = db
+    .select({ id: desktopDevices.id })
+    .from(desktopDevices)
+    .where(
+      and(
+        eq(desktopDevices.id, agentTurns.leaseDeviceId),
+        eq(desktopDevices.userId, agentTurns.ownerUserId),
+        isNull(desktopDevices.revokedAt),
+        or(isNull(desktopDevices.publicKeyThumbprint), deviceGrant(db, agentTurns.organizationId)),
+      ),
+    );
+  return and(
+    turnAgent,
+    eq(userAgents.homeDeviceId, deviceId),
+    eq(agentTurns.leaseDeviceId, deviceId),
+    exists(authorized),
+    inStates(agentTurns.status, liveStatuses),
+    gt(agentTurns.leaseExpiresAt, new Date(now.getTime() - leaseGraceMs)),
+  );
+}
+
+function leaseRenewal(db: DatabaseExecutor, deviceId: string | SQL, now: Date) {
+  return db
     .update(agentTurns)
     .set({ leaseExpiresAt: leaseUntil(now) })
     .from(userAgents)
-    .where(
-      and(
-        turnAgent,
-        eq(userAgents.homeDeviceId, deviceId),
-        eq(agentTurns.leaseDeviceId, deviceId),
-        inStates(agentTurns.status, liveStatuses),
-        gt(agentTurns.leaseExpiresAt, new Date(now.getTime() - leaseGraceMs)),
-      ),
-    );
+    .where(renewableLease(db, deviceId, now));
+}
+
+export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {
+  await leaseRenewal(db, deviceId, now);
 }
 
 /** Revocation ends live work immediately through the existing lost-host transition. */

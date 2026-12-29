@@ -1,19 +1,21 @@
 import { interruptionNote } from "@substrate/contracts/agent-work/control";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
+import { deviceOrganizationGrants } from "../../../../core/devices/grants.schema";
 import { registerDevice } from "../../../../core/devices/repository";
+import { createDevicePlatformRepository } from "../../../../device-platform";
 import { AccessDeniedError } from "../../../../errors";
 import { measureDatabaseWork } from "../../../../measurement";
 import { createRepositories } from "../../../../repositories";
 import { agentTurns, agentWorkItems, desktopDevices, user, userAgents } from "../../../../schema";
-import { hostFixture } from "../../../../testing/agent-work/host";
+import { hostFixture, soon } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
 import { rejection } from "../../../../testing/rejection";
-import { heartbeatDevice, sweepExpiredLeases } from "./lease";
+import { heartbeatDevice, renewLeases, sweepExpiredLeases } from "./lease";
 import { leaseGraceMs, leaseMs } from "./lease-time";
 import { nextAgentSweepAt, sweepAgentLeases, sweepOfflineDevices } from "./sweep";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -164,6 +166,79 @@ test("an idle lease sweep is one read, and an expired lease is still ended", asy
   expect((await sweepAgentLeases(f.db, gone)).result).toBe(1);
   expect((await x.turnRow(x.claimed.turn.id)).status).not.toBe("assigned");
 });
+
+async function idlePairedHost() {
+  const x = await hostFixture(f);
+  const devices = createDevicePlatformRepository(f.db);
+  const { result } = await devices.localPair(x.identity.userId, {
+    installationId: x.identity.installationId,
+    name: "Desktop",
+    platform: "win32",
+    deviceKind: "desktop_bundled",
+    protocolVersion: 1,
+    runtimeVersion: "1.0.0",
+    capabilities: { harnesses: ["claude"], interfacePreview: false, filesystemBrowse: true },
+    publicKeyThumbprint: "a".repeat(43),
+    organizationIds: [f.orgA],
+  });
+  return { ...x, devices, runtimeEpoch: result.runtimeEpoch };
+}
+
+test("an idle managed heartbeat skips writes for 30 seconds and never moves presence backward", async () => {
+  const { identity, runtimeEpoch } = await idlePairedHost();
+  const { userId, installationId, deviceId } = identity;
+  await f.db.transaction(async (tx) => {
+    const device = eq(desktopDevices.id, deviceId);
+    const presence = { lastSeenAt: desktopDevices.lastSeenAt, version: sql<string>`ctid::text` };
+    for (const seconds of [29, -5, 31]) {
+      const [before] = await tx
+        .update(desktopDevices)
+        .set({ lastSeenAt: sql`now() - make_interval(secs => ${seconds})` })
+        .where(device)
+        .returning(presence);
+      await heartbeatDevice(tx, userId, installationId, new Date(), runtimeEpoch);
+      const [after] = await tx.select(presence).from(desktopDevices).where(device);
+      if (seconds <= 30) expect(after).toEqual(before);
+      else expect(after!.lastSeenAt.getTime()).toBeGreaterThan(before!.lastSeenAt.getTime());
+    }
+  });
+});
+
+async function pairedHost() {
+  const x = await idlePairedHost();
+  const { host } = await createRepositories(f.db).forDeviceSession({
+    ...x.identity,
+    runtimeEpoch: x.runtimeEpoch,
+  });
+  await x.alice.sendMessage(x.dm.id, "Summarize the week");
+  const [claimed] = (await host.claim({}, soon())).result;
+  return { ...x, host, turnId: claimed!.turn.id };
+}
+
+test("a host resolved before grant removal cannot reclaim work released by cleanup", async () => {
+  const x = await pairedHost();
+  await x.devices.replaceOrganizations(x.identity.userId, x.identity.deviceId, []);
+  expect((await x.turnRow(x.turnId)).leaseDeviceId).toBeNull();
+  expect(await rejection(x.host.claim({}, soon()))).toBeInstanceOf(AccessDeniedError);
+  expect((await x.items()).map(({ status, turnId }) => [status, turnId])).toEqual([
+    ["pending", null],
+  ]);
+});
+
+for (const path of ["heartbeat", "capabilities"]) {
+  test(`${path} cannot renew a live lease after its workspace grant disappears`, async () => {
+    const x = await pairedHost();
+    const { deviceId, userId, installationId } = x.identity;
+    const expiry = (await x.turnRow(x.turnId)).leaseExpiresAt!;
+    await f.db
+      .delete(deviceOrganizationGrants)
+      .where(eq(deviceOrganizationGrants.deviceId, deviceId));
+    const now = new Date(expiry.getTime() + 1);
+    if (path === "heartbeat") await heartbeatDevice(f.db, userId, installationId, now);
+    else await renewLeases(f.db, deviceId, now);
+    expect((await x.turnRow(x.turnId)).leaseExpiresAt).toEqual(expiry);
+  });
+}
 
 test("a heartbeat renews the leases of the device's live turns", async () => {
   const x = await claimedTurn();

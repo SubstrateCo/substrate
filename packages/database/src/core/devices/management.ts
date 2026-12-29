@@ -3,7 +3,7 @@ import type {
   UpdateDeviceCapabilitiesInput,
 } from "@substrate/contracts/device-api";
 
-import { AccessDeniedError } from "../../errors";
+import { AccessDeniedError, ConflictError } from "../../errors";
 import { inTransaction, type DatabaseExecutor } from "../executor";
 import { member } from "../organizations/schema";
 import { deviceCredentials } from "./credentials.schema";
@@ -66,26 +66,30 @@ export function replaceDeviceOrganizations(
   organizationIds: string[],
 ) {
   return inTransaction(db, async (tx) => {
-    const previous = await ownedManagedDevice(tx, userId, deviceId);
-    if (previous.revokedAt) throw new AccessDeniedError();
-    const existing = await deviceOrganizationIds(tx, deviceId);
-    const removed = existing.filter((id) => !organizationIds.includes(id));
-    if (!removed.length && organizationIds.every((id) => existing.includes(id))) return [];
-    // Fence sessions on grant changes, while retained organizations keep their live turns.
-    const [device] = await tx
-      .update(desktopDevices)
-      .set({ runtimeEpoch: sql`${desktopDevices.runtimeEpoch} + 1` })
-      .where(
-        and(
-          eq(desktopDevices.id, deviceId),
-          eq(desktopDevices.userId, userId),
-          isNull(desktopDevices.revokedAt),
-        ),
-      )
-      .returning();
-    if (!device) throw new AccessDeniedError();
-    await replaceGrants(tx, userId, deviceId, organizationIds);
-    return removed;
+    for (let attempt = 0; ; attempt++) {
+      const previous = await ownedManagedDevice(tx, userId, deviceId);
+      if (previous.revokedAt) throw new AccessDeniedError();
+      const existing = await deviceOrganizationIds(tx, deviceId);
+      const removed = existing.filter((id) => !organizationIds.includes(id));
+      if (!removed.length && organizationIds.every((id) => existing.includes(id))) return [];
+      if (attempt === 3) throw new ConflictError("Device grants changed. Try again.");
+      // Fence sessions on grant changes, while retained organizations keep their live turns.
+      const [device] = await tx
+        .update(desktopDevices)
+        .set({ runtimeEpoch: sql`${desktopDevices.runtimeEpoch} + 1` })
+        .where(
+          and(
+            eq(desktopDevices.id, deviceId),
+            eq(desktopDevices.userId, userId),
+            isNull(desktopDevices.revokedAt),
+            eq(desktopDevices.runtimeEpoch, previous.runtimeEpoch),
+          ),
+        )
+        .returning({ id: desktopDevices.id });
+      if (!device) continue;
+      await replaceGrants(tx, userId, deviceId, organizationIds);
+      return removed;
+    }
   });
 }
 
@@ -182,6 +186,7 @@ export async function updateManagedDeviceCapabilities(
   userId: string,
   deviceId: string,
   input: UpdateDeviceCapabilitiesInput,
+  runtimeEpoch?: number,
 ) {
   const [device] = await db
     .update(desktopDevices)
@@ -190,6 +195,7 @@ export async function updateManagedDeviceCapabilities(
       and(
         eq(desktopDevices.id, deviceId),
         eq(desktopDevices.userId, userId),
+        runtimeEpoch === undefined ? undefined : eq(desktopDevices.runtimeEpoch, runtimeEpoch),
         isNull(desktopDevices.revokedAt),
       ),
     )

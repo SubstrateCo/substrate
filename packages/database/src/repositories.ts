@@ -217,9 +217,14 @@ function deviceOnlineHint(db: DatabaseExecutor, userId: string) {
   });
 }
 
-async function touchHost(db: DatabaseExecutor, userId: string, installationId: string) {
+async function touchHost(
+  db: DatabaseExecutor,
+  userId: string,
+  installationId: string,
+  runtimeEpoch?: number,
+) {
   // The device as it was before this heartbeat.
-  const device = await heartbeatDevice(db, userId, installationId);
+  const device = await heartbeatDevice(db, userId, installationId, new Date(), runtimeEpoch);
   if (device.lastSeenAt.getTime() <= Date.now() - deviceOnlineMs) deviceOnlineHint(db, userId);
   return device;
 }
@@ -503,7 +508,11 @@ export function createRepositories(
     authenticateDevice: (token: string) => verifyDeviceAccessToken(db, token),
     async forDeviceSession(identity: DeviceIdentity) {
       const device = await requireDevice(db, identity, clock());
-      const resolved = Object.freeze({ ...identity, deviceId: device.id });
+      const resolved = Object.freeze({
+        ...identity,
+        deviceId: device.id,
+        runtimeEpoch: identity.deviceId ? device.runtimeEpoch : undefined,
+      });
       return {
         catalog: () =>
           createAgentRepository(
@@ -527,10 +536,10 @@ export function createRepositories(
       return ownerRepositories(db, Object.freeze({ ...identity }));
     },
     /** The desktop heartbeat only writes, so it checks the owner once, inside its transaction. */
-    forOwnerDevices(identity: OwnerSessionIdentity) {
+    forOwnerDevices(identity: OwnerSessionIdentity & { runtimeEpoch?: number }) {
       return {
         touch: (installationId: string) =>
-          commit(db, (tx) => touchHost(tx, identity.userId, installationId)),
+          commit(db, (tx) => touchHost(tx, identity.userId, installationId, identity.runtimeEpoch)),
       };
     },
     /**

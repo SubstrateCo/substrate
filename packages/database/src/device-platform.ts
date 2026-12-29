@@ -51,9 +51,16 @@ export function createDevicePlatformRepository(db: DatabaseExecutor) {
       userId: string,
       id: string,
       input: Parameters<typeof devices.updateManagedDeviceCapabilities>[3],
+      runtimeEpoch?: number,
     ) =>
       commit(db, async (tx) => {
-        const device = await devices.updateManagedDeviceCapabilities(tx, userId, id, input);
+        const device = await devices.updateManagedDeviceCapabilities(
+          tx,
+          userId,
+          id,
+          input,
+          runtimeEpoch,
+        );
         await renewLeases(tx, id);
         return device;
       }),

@@ -143,7 +143,9 @@ export function createDeviceService(deps: {
     capabilities: (headers: Headers, input: UpdateDeviceCapabilitiesInput) =>
       serviceResult(async () => {
         const device = await principal(headers);
-        await deps.publish(await repository.capabilities(device.userId, device.id, input));
+        await deps.publish(
+          await repository.capabilities(device.userId, device.id, input, device.runtimeEpoch),
+        );
         return {};
       }),
     connectGrant: (

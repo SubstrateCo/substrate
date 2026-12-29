@@ -1,7 +1,7 @@
 import { AccessDeniedError } from "../../errors";
 import type { DatabaseExecutor } from "../executor";
 import { desktopDevices } from "./schema";
-import { and, eq, gt, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, eq, getTableColumns, gt, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 
 /** A desktop is online while it was seen within this window. */
 export const deviceOnlineMs = 90_000;
@@ -57,24 +57,34 @@ export function deviceTouch(
   userId: string,
   installationId: string,
   guard?: SQL,
+  runtimeEpoch?: number,
+  fence?: SQL,
 ) {
+  const epoch =
+    runtimeEpoch === undefined ? undefined : eq(desktopDevices.runtimeEpoch, runtimeEpoch);
+  const stale = sql`${desktopDevices.lastSeenAt} < now() - interval '30 seconds'`;
   const owned = db.$with("owned_device").as(
     db
-      .select()
+      .select({
+        ...getTableColumns(desktopDevices),
+        needsFence: sql<boolean>`${fence ?? sql`false`}`.as("needs_fence"),
+      })
       .from(desktopDevices)
-      .where(and(ownedDevice(userId, installationId), guard)),
+      .where(and(ownedDevice(userId, installationId), guard, epoch)),
   );
   const touched = db.$with("touched_device").as(
     db
       .update(desktopDevices)
-      .set({ lastSeenAt: sql`now()` })
+      .set({ lastSeenAt: sql`greatest(${desktopDevices.lastSeenAt}, now())` })
       .where(
         and(
           eq(
             desktopDevices.id,
-            sql`(select id from ${owned} where last_seen_at < now() - interval '30 seconds')`,
+            sql`(select id from ${owned} where needs_fence or last_seen_at < now() - interval '30 seconds')`,
           ),
-          sql`${desktopDevices.lastSeenAt} < now() - interval '30 seconds'`,
+          ownedDevice(userId, installationId),
+          epoch,
+          or(stale, fence && sql`(select needs_fence from ${owned})`),
         ),
       )
       .returning({ id: desktopDevices.id }),
@@ -86,8 +96,9 @@ export function deviceTouch(
 
 export async function touchDevice(db: DatabaseExecutor, userId: string, installationId: string) {
   const { owned, touched } = deviceTouch(db, userId, installationId);
-  const [device] = await db.with(owned, touched).select().from(owned);
-  if (!device) throw new AccessDeniedError();
+  const [row] = await db.with(owned, touched).select().from(owned);
+  if (!row) throw new AccessDeniedError();
+  const { needsFence: _, ...device } = row;
   return device;
 }
 

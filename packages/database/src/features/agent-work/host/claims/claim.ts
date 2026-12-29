@@ -12,7 +12,7 @@ import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.sc
 import { desktopDevices } from "../../../../core/devices/schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
-import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
+import { fenceDeviceClaim, type ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { activeChannel } from "../../../messaging/channel-record";
 import { deliverable } from "../../admission/activity";
 import { automaticClaimCapacity } from "../../admission/device-budget";
@@ -274,6 +274,7 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
   now = new Date(),
 ) {
   const limit = options.batchLimit ?? turnBatchLimit;
+  if (identity.runtimeEpoch !== undefined) yield* step(() => fenceDeviceClaim(db, identity));
   yield* sweepExpiredLeasesEffect(db, now, { ownerUserId: identity.userId });
   yield* adoptHomeless(db, identity, now);
   // The unique agent slot index arbitrates concurrent claims.

@@ -231,6 +231,7 @@ export function createScopes(deps: ScopeDependencies) {
           const scope = {
             userId: principal.userId,
             installationId: principal.installationId,
+            runtimeEpoch: epoch,
             organizationId: null,
           };
           return { ...scope, devices: deps.repositories.forOwnerDevices(scope) };
