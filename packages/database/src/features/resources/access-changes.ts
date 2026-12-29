@@ -1,7 +1,7 @@
 import { atLeast } from "@substrate/contracts/access/levels";
 import { recordTypes } from "@substrate/contracts/records";
 
-import { changePermission } from "../../core/permissions/repository";
+import { changePermission, type PermissionChange } from "../../core/permissions/repository";
 import type {
   AuthorizedAccess,
   PermissionLevel,
@@ -14,7 +14,7 @@ import { notify } from "../notifications/effects";
 export async function changeResourceAccess(
   ctx: RepositoryContext,
   access: AuthorizedAccess<"owner">,
-  input: { actorEntityId: string; level?: PermissionLevel },
+  input: PermissionChange,
 ) {
   const change = await changePermission(ctx, access, input);
   if (!change || !recordTypes[access.entity.entityType].share) return change;

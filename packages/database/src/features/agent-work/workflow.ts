@@ -21,3 +21,9 @@ export async function runWorkflow<A, E>(program: Effect.Effect<A, E>): Promise<A
   const error = Cause.squash(exit.cause);
   throw error instanceof WorkFailure ? error.cause : error;
 }
+
+export function workflow<Args extends unknown[], A, E>(
+  program: (...args: Args) => Effect.Effect<A, E>,
+) {
+  return (...args: Args) => runWorkflow(program(...args));
+}

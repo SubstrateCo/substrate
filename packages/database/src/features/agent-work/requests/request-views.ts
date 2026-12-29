@@ -23,7 +23,7 @@ import { inStates } from "../machine-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { deletedTargets, toRequestView } from "../views";
-import { runWorkflow, step, type WorkFailure } from "../workflow";
+import { workflow, step, type WorkFailure } from "../workflow";
 import { agentRequests } from "./requests.schema";
 import { and, desc, eq, gt, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -177,9 +177,7 @@ const requestViewsEffect = Effect.fn("requestViewsEffect")(function* (
   });
 });
 
-export function requestViews(...args: Parameters<typeof requestViewsEffect>) {
-  return runWorkflow(requestViewsEffect(...args));
-}
+export const requestViews = workflow(requestViewsEffect);
 
 export const answerableBy = (event: "answer" | "decline" | "approve") =>
   and(
