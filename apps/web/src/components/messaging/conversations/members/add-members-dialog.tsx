@@ -26,7 +26,7 @@ import { useRemoveMember } from "@/queries/messaging/messages/mutations";
 import { invalidateAddedMembers } from "@/queries/messaging/mutations";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
-function addMembersError(error: unknown) {
+function addMembersError(error: Error | null) {
   if (!(error instanceof AddMembersError)) return "We couldn’t load people to add. Try again.";
   const reason = actionErrorMessage(
     error.cause instanceof Error ? error.cause : new Error(),

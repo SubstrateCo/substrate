@@ -159,10 +159,9 @@ export function StatusInspector({
   const [retiring, setRetiring] = useState(false);
   const update = (patch: Partial<LifecycleState>) =>
     onChange(patchStatus(workflow, state.id, patch));
-  const colors = statusColors.map(({ value, name }): { id: string; name: string } => ({
-    id: value,
-    name,
-  }));
+  const colors: Parameters<typeof WorkflowSelect>[0]["options"] = statusColors.map(
+    ({ value, name }) => ({ id: value, name }),
+  );
   if (state.color && !colors.some(({ id }) => id === state.color))
     colors.push({ id: state.color, name: "Custom color" });
   const initial = state.id === workflow.initialStateId;
