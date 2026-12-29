@@ -30,11 +30,14 @@ export const startAutonomousHost = Effect.fn("device.startAutonomousHost")(funct
     backend: client.state().platformOrigin,
     fetchAPI: client.fetchAPI,
   });
-  const server = createAgentWorkServer({
-    call,
-    installationId: options.installationId,
-    catalog: () => authority.catalog(),
-  });
+  const serverFor = (organizationId?: string) =>
+    createAgentWorkServer({
+      call,
+      installationId: options.installationId,
+      catalog: () =>
+        organizationId === undefined ? authority.catalog() : authority.catalogFor(organizationId),
+    });
+  const server = serverFor();
   const host = createHostApi({ call, installationId: options.installationId });
   const resources = yield* createAccountResources({
     openStore: () => AgentWorkStore.open(options.path, options.migrationsDirectory),
@@ -50,18 +53,17 @@ export const startAutonomousHost = Effect.fn("device.startAutonomousHost")(funct
   yield* Effect.addFinalizer(() => Effect.sync(() => wake()));
   const runtimes = resources.runtimes;
   for (const organizationId of client.state().credentials.organizationIds) {
-    const all = async () =>
-      (await server.catalog()).filter((a) => a.organizationId === organizationId);
+    const workspace = serverFor(organizationId);
     const runtime = createAgentWorkRuntime(
       {
         organizationId,
         store: resources.store,
-        server,
+        server: workspace,
         host,
         harness: options.harness,
         agents: {
-          all,
-          get: async (id) => (await all()).find((a) => a.id === id),
+          all: () => workspace.catalog(),
+          get: async (id) => (await workspace.catalog()).find((a) => a.id === id),
           invalidate: () => authority.invalidateCatalog(),
         },
         enabledApps: async () => (await authority.appSettings(organizationId)).enabledApps,

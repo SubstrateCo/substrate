@@ -1,5 +1,6 @@
 import { runtimeFixture } from "@substrate/agent-host/testing";
 
+import { catalogAgent } from "../harness/controller/test-support.ts";
 import { DeviceAuthority } from "../platform/authority.ts";
 import { createPlatformClient } from "../platform/client.ts";
 import { materializeMigrations } from "../storage/migrations.ts";
@@ -64,6 +65,71 @@ test("a forbidden workspace request leaves the other workspace active when the d
             expect(client.active()).toBe(true);
             const request = await host.server.requestStatus("org-b", crypto.randomUUID());
             expect(request.status).toBe("pending");
+          });
+        }),
+      ),
+    );
+  } finally {
+    await directory.close();
+  }
+});
+
+test("a catalog outage reaches the affected runtime's agent lookup while another workspace stays usable", async () => {
+  const directory = await temporaryDirectory();
+  const { state } = pairingFixture();
+  let unavailable = true;
+  const client = createPlatformClient({
+    state,
+    save: async () => {},
+    onFenced: () => {},
+    fetch: async (input) => {
+      const organizationId = new URL(input).searchParams.get("organizationId");
+      if (organizationId === "org-a" && unavailable)
+        return Response.json(
+          { success: false, error: { code: "SERVICE_UNAVAILABLE" } },
+          { status: 503 },
+        );
+      const agentId = `agent-${organizationId}`;
+      return Response.json({
+        success: true,
+        data: {
+          agents: [{ ...catalogAgent, id: agentId, organizationId }],
+          organizations: [{ id: organizationId, name: organizationId }],
+          runSettings: [
+            {
+              agentId,
+              proactiveEnabled: true,
+              homeDevice: {
+                id: state.credentials.deviceId,
+                name: "Test",
+                online: true,
+                current: true,
+                backgroundPaused: false,
+                oneTaskAtATime: false,
+              },
+            },
+          ],
+        },
+      });
+    },
+  });
+  try {
+    const options = await hostOptions(directory.path, client);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const host = yield* startAutonomousHost(options);
+          yield* Effect.promise(async () => {
+            const affected = host.runtimeFor("org-a");
+            const healthy = host.runtimeFor("org-b");
+            await rejects(affected.memoryList("agent-org-a"), { code: "SERVICE_UNAVAILABLE" });
+            expect(await healthy.homedAgents()).toEqual([
+              { userAgentId: "agent-org-b", liveTurnIds: [] },
+            ]);
+            unavailable = false;
+            expect(await affected.homedAgents()).toEqual([
+              { userAgentId: "agent-org-a", liveTurnIds: [] },
+            ]);
           });
         }),
       ),

@@ -7,14 +7,34 @@ import { appIds } from "@substrate/contracts/apps";
 
 import { accountKey } from "../storage/state.ts";
 import type { PlatformClient } from "./client.ts";
+import { Cache, Cause, Duration, Effect, Exit, Schema } from "effect";
 import { z } from "zod";
+
+const workspaceCatalog = agentCatalogSchema.omit({ serverUrl: true });
+
+class CatalogError extends Schema.TaggedError<CatalogError, { readonly brand: unique symbol }>()(
+  "CatalogError",
+  { cause: Schema.Defect() },
+) {}
 
 export class HarnessAccessDenied extends Error {}
 type AuthorityListener = (reason?: HarnessAccessDenied | "reconnect") => void;
 export class DeviceAuthority {
   generation = 0;
   private listeners = new Set<AuthorityListener>();
-  private cachedCatalog: Promise<HarnessCatalog> | undefined;
+  private readonly catalogs = Effect.runSync(
+    Cache.makeWith(
+      (organizationId: string) =>
+        Effect.tryPromise({
+          try: () => this.loadCatalog(organizationId),
+          catch: (cause) => new CatalogError({ cause }),
+        }),
+      {
+        capacity: Infinity,
+        timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero),
+      },
+    ),
+  );
   constructor(readonly client: PlatformClient) {}
   get identity(): string | undefined {
     if (!this.client.active()) return undefined;
@@ -34,7 +54,7 @@ export class DeviceAuthority {
     for (const listener of this.listeners) listener(reason);
   }
   invalidateCatalog() {
-    this.cachedCatalog = undefined;
+    Effect.runSync(Cache.invalidateAll(this.catalogs));
   }
   async verify() {
     if (!this.client.active()) throw new HarnessAccessDenied("Device access ended.");
@@ -55,37 +75,34 @@ export class DeviceAuthority {
       throw new HarnessAccessDenied("Device changed.");
   }
   async catalog(): Promise<HarnessCatalog> {
-    if (this.cachedCatalog) return this.cachedCatalog;
-    const pending = Promise.allSettled(
-      this.client.state().credentials.organizationIds.map(async (organizationId) => {
-        const query = new URLSearchParams({ organizationId });
-        const schema = agentCatalogSchema.omit({ serverUrl: true });
-        return this.client.call(`/agents/host/catalog?${query.toString()}`, schema);
-      }),
-    ).then((results) => {
-      const catalogs = results.flatMap((result) =>
-        result.status === "fulfilled" ? [result.value] : [],
-      );
-      if (!catalogs.length && results.length) throw new Error("Workspace catalogs unavailable.");
-      // Retry incomplete catalogs on the next read rather than caching an outage indefinitely.
-      if (catalogs.length !== results.length && this.cachedCatalog === pending)
-        this.cachedCatalog = undefined;
-      return harnessCatalog({
-        agents: catalogs.flatMap((c) => c.agents),
-        organizations: catalogs.flatMap((c) => c.organizations),
-        runSettings: catalogs.flatMap((c) => c.runSettings),
-        serverUrl: this.client.state().platformOrigin,
-      });
-    });
-    this.cachedCatalog = pending;
-    pending.catch(() => {
-      if (this.cachedCatalog === pending) this.cachedCatalog = undefined;
-    });
-    return pending;
+    const results = await Promise.allSettled(
+      this.client.state().credentials.organizationIds.map((id) => this.catalogFor(id)),
+    );
+    const catalogs = results.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value] : [],
+    );
+    if (!catalogs.length && results.length) throw new Error("Workspace catalogs unavailable.");
+    return {
+      agents: catalogs.flatMap((c) => c.agents),
+      organizations: catalogs.flatMap((c) => c.organizations),
+      runSettings: catalogs.flatMap((c) => c.runSettings),
+    };
   }
   async catalogFor(organizationId: string) {
     this.requireOrganization(organizationId);
-    const catalog = await this.catalog();
+    const exit = await Effect.runPromiseExit(Cache.get(this.catalogs, organizationId));
+    if (Exit.isSuccess(exit)) return exit.value;
+    const error = Cause.squash(exit.cause);
+    if (error instanceof CatalogError && error.cause instanceof Error) throw error.cause;
+    throw error;
+  }
+  private async loadCatalog(organizationId: string): Promise<HarnessCatalog> {
+    const query = new URLSearchParams({ organizationId });
+    const data = await this.client.call(
+      `/agents/host/catalog?${query.toString()}`,
+      workspaceCatalog,
+    );
+    const catalog = harnessCatalog({ ...data, serverUrl: this.client.state().platformOrigin });
     const agents = catalog.agents.filter((a) => a.organizationId === organizationId);
     const ids = new Set(agents.map((a) => a.id));
     return {
