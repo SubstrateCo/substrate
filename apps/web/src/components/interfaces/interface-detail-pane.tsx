@@ -4,7 +4,7 @@ import type { InterfaceSnapshot } from "@substrate/contracts/interfaces";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { InterfaceShareSheet } from "./interface-share-sheet";
 import { InterfaceRenderer } from "./renderer";
@@ -53,55 +53,40 @@ export function InterfaceDetailPane({
   }, [accessRevoked, client, interfaceId, organizationId]);
 
   if (state.data === undefined) {
+    let content: ReactNode;
     if (state.status === "loading") {
-      return (
-        <PageView
-          header={
-            <PageHeader
-              leading={<PageMobileBackButton label="Back to interfaces" />}
-              mobileSearch
-              title="Interface"
-            />
-          }
-        >
-          <LoadingState label="Loading interface" />
-        </PageView>
-      );
-    }
-
-    if (state.status === "unavailable") {
+      content = <LoadingState label="Loading interface" />;
+    } else if (state.status === "unavailable") {
       const restrictedMessage =
         state.error instanceof ApiError && state.error.code === "FORBIDDEN" && state.error.message
           ? state.error.message
           : "This interface was removed or you no longer have access to it or its required data sources.";
-      return (
-        <PageView
-          header={
-            <PageHeader
-              leading={<PageMobileBackButton label="Back to interfaces" />}
-              mobileSearch
-              title="Interface"
-            />
+      content = (
+        <ContentNotice
+          icon={LockKeyhole}
+          title="Interface unavailable"
+          description={restrictedMessage}
+          action={
+            <Button variant="outline" size="sm" asChild>
+              <Link {...interfaceLink(organizationId)}>All interfaces</Link>
+            </Button>
           }
-        >
-          <ContentNotice
-            icon={LockKeyhole}
-            title="Interface unavailable"
-            description={restrictedMessage}
-            action={
-              <Button variant="outline" size="sm" asChild>
-                <Link {...interfaceLink(organizationId)}>All interfaces</Link>
-              </Button>
-            }
-          />
-        </PageView>
+        />
+      );
+    } else {
+      const errorDescription =
+        state.error instanceof ApiError && state.error.message
+          ? state.error.message
+          : "We couldn’t load this interface. Please try again.";
+      content = (
+        <ErrorState
+          title="Couldn’t load interface"
+          description={errorDescription}
+          onRetry={() => void resource.refetch()}
+        />
       );
     }
 
-    const errorDescription =
-      state.error instanceof ApiError && state.error.message
-        ? state.error.message
-        : "We couldn’t load this interface. Please try again.";
     return (
       <PageView
         header={
@@ -112,11 +97,7 @@ export function InterfaceDetailPane({
           />
         }
       >
-        <ErrorState
-          title="Couldn’t load interface"
-          description={errorDescription}
-          onRetry={() => void resource.refetch()}
-        />
+        {content}
       </PageView>
     );
   }

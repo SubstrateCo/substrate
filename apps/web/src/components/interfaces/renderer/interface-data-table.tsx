@@ -3,21 +3,20 @@ import type { InterfaceNode } from "@substrate/contracts/interfaces";
 import { useMemo } from "react";
 
 import { InterfaceIcon } from "./interface-icon";
-import { LocalFilterInput } from "./local-filter-input";
+import { LocalFilterHeader } from "./local-filter-input";
 import { useInterfaceRendererContext } from "./renderer-context";
 import {
   badgeTone,
-  booleanProp,
   childKey,
   displayValue,
   extractSearchText,
+  localFilter,
   nodeSelectionId,
   scalarStringProp,
   stringProp,
 } from "./renderer-props";
 import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Tag } from "@/components/feedback/badges/tag";
-import { Heading } from "@/components/ui/heading";
 import { cn } from "cn";
 import { Table2 } from "lucide-react";
 
@@ -82,11 +81,7 @@ function buildTableColumns(headers: string[]) {
 
 export function InterfaceDataTable({ node, path }: { node: InterfaceNode; path: string }) {
   const { select, filters } = useInterfaceRendererContext();
-  const title = stringProp(node, "title") ?? stringProp(node, "label");
-  const tableName = title ?? "Table";
-  const searchable = booleanProp(node, "searchable");
-  const filterKey = node.id ? `table:${node.id}` : `table:${path}`;
-  const query = searchable ? (filters[filterKey] ?? "").trim().toLowerCase() : "";
+  const { query, ...header } = localFilter(node, path, filters);
 
   const rowNodes = node.children.filter((child) => child.type === "Row");
   const headerRow = rowNodes[0];
@@ -133,18 +128,9 @@ export function InterfaceDataTable({ node, path }: { node: InterfaceNode; path: 
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {(title || searchable) && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {title && (
-            <Heading level={3} variant="title">
-              {title}
-            </Heading>
-          )}
-          {searchable && <LocalFilterInput filterKey={filterKey} label={`Filter ${tableName}`} />}
-        </div>
-      )}
+      <LocalFilterHeader {...header} />
       <AppTable
-        name={tableName}
+        name={header.name}
         columns={columns}
         data={filteredRows}
         getRowId={(row) => row.rowId}

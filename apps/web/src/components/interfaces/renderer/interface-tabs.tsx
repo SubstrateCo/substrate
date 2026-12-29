@@ -2,7 +2,7 @@ import type { InterfaceNode } from "@substrate/contracts/interfaces";
 
 import { useState, type ReactNode } from "react";
 
-import { childKey, stringProp } from "./renderer-props";
+import { childKey, nodeTitle } from "./renderer-props";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export function InterfaceTabs({
@@ -21,7 +21,7 @@ export function InterfaceTabs({
       child,
       index,
       value: child.id ?? `tab-${index}`,
-      title: stringProp(child, "title") ?? stringProp(child, "label") ?? `Tab ${index + 1}`,
+      title: nodeTitle(child) ?? `Tab ${index + 1}`,
       key: childKey(child, path, index),
     }))
     .filter((entry) => entry.child.type === "TabPanel");
@@ -42,7 +42,7 @@ export function InterfaceTabs({
       value={resolvedValue}
       onValueChange={setActiveTab}
     >
-      <TabsList aria-label={stringProp(node, "title") ?? stringProp(node, "label") ?? "Views"}>
+      <TabsList aria-label={nodeTitle(node) ?? "Views"}>
         {panels.map((panel) => (
           <TabsTrigger key={panel.key} value={panel.value}>
             {panel.title}

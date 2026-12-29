@@ -62,6 +62,51 @@ function shareConfirmDescription(input: {
   return `${input.recipientName} will be able to ${permissionVerbs[input.action]} ${input.interfaceName}. Sharing this interface does not grant access to any source table.`;
 }
 
+function useRecipientSearch(organizationId: string) {
+  const [query, setQuery] = useState("");
+  const [recipient, setRecipient] = useState<SelectableActor | null>(null);
+  const people = useQuery(interfaceSharePeopleQueryOptions(organizationId, query));
+  const initialLoad = !query && !recipient;
+  const actors: SelectableActor[] = (people.data ?? []).map((person) => ({
+    entityId: person.entityId,
+    name: person.title,
+    type: "human",
+  }));
+
+  let status: ReactNode;
+  if (people.error) {
+    status = (
+      <ErrorState
+        title={initialLoad ? "Couldn’t load workspace people" : "Couldn’t search workspace people"}
+        variant="compact"
+        onRetry={isAccessFailure(people.error) ? undefined : () => void people.refetch()}
+      />
+    );
+  } else if (people.isFetching) {
+    status = "Searching people…";
+  } else if (actors.length === 50) {
+    status = "Showing 50 matches. Refine your search to find someone else.";
+  }
+
+  if (recipient && !actors.some((actor) => actor.entityId === recipient.entityId)) {
+    actors.push(recipient);
+  }
+
+  return {
+    recipient,
+    initialLoad: initialLoad && people.isPending,
+    initialError: initialLoad && people.error,
+    actors,
+    query,
+    setQuery,
+    status,
+    choose(value: string | null) {
+      setRecipient(actors.find((actor) => actor.entityId === value) ?? null);
+      setQuery("");
+    },
+  };
+}
+
 export function InterfaceShareSheet({
   organizationId,
   interfaceId,
@@ -73,9 +118,8 @@ export function InterfaceShareSheet({
   name: string;
   onClose: () => void;
 }) {
-  const [peopleSearch, setPeopleSearch] = useState("");
-  const peopleQuery = useQuery(interfaceSharePeopleQueryOptions(organizationId, peopleSearch));
-  const [recipient, setRecipient] = useState<SelectableActor | null>(null);
+  const people = useRecipientSearch(organizationId);
+  const { recipient } = people;
   const recipientId = recipient?.entityId ?? null;
   const [action, setAction] = useState<ShareAction>("view");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -86,15 +130,6 @@ export function InterfaceShareSheet({
     share.reset();
   }
 
-  const actors = (peopleQuery.data ?? []).map((person) => ({
-    entityId: person.entityId,
-    name: person.title,
-    type: "human" as const,
-  }));
-  const selectableActors =
-    recipient && !actors.some((actor) => actor.entityId === recipientId)
-      ? [...actors, recipient]
-      : actors;
   const removing = action === "remove";
 
   const preview = useQuery({
@@ -107,37 +142,12 @@ export function InterfaceShareSheet({
   const canSubmit = Boolean(recipient) && !share.isPending && (removing || ready);
 
   const submitLabel = shareSubmitLabel(removing, limitedReady);
-  const confirmTitle = removing ? "Remove direct access?" : `Share ${name}?`;
-  const confirmDescription = recipient
-    ? shareConfirmDescription({
-        recipientName: recipient.name,
-        interfaceName: name,
-        action,
-        limitedReady,
-      })
-    : "";
-
-  const initialLoad = !peopleSearch && !recipient;
-  let peopleStatus: ReactNode;
-  if (peopleQuery.error) {
-    peopleStatus = (
-      <ErrorState
-        title={initialLoad ? "Couldn’t load workspace people" : "Couldn’t search workspace people"}
-        variant="compact"
-        onRetry={isAccessFailure(peopleQuery.error) ? undefined : () => void peopleQuery.refetch()}
-      />
-    );
-  } else if (peopleQuery.isFetching) {
-    peopleStatus = "Searching people…";
-  } else if (actors.length === 50) {
-    peopleStatus = "Showing 50 matches. Refine your search to find someone else.";
-  }
 
   let body: ReactNode;
-  if (peopleQuery.isPending && initialLoad) {
+  if (people.initialLoad) {
     body = <LoadingState label="Loading workspace people" variant="compact" rows={2} />;
-  } else if (peopleQuery.error && initialLoad) {
-    body = peopleStatus;
+  } else if (people.initialError) {
+    body = people.status;
   } else {
     body = (
       <div className="flex min-w-0 flex-col gap-6">
@@ -148,14 +158,13 @@ export function InterfaceShareSheet({
             searchLabel="Search people"
             unassigned={false}
             value={recipientId}
-            actors={selectableActors}
-            query={peopleSearch}
-            onQueryChange={setPeopleSearch}
-            status={peopleStatus}
+            actors={people.actors}
+            query={people.query}
+            onQueryChange={people.setQuery}
+            status={people.status}
             disabled={share.isPending}
             onChange={(value) => {
-              setRecipient(selectableActors.find((actor) => actor.entityId === value) ?? null);
-              setPeopleSearch("");
+              people.choose(value);
               resetShare();
             }}
           />
@@ -222,8 +231,13 @@ export function InterfaceShareSheet({
       </AccessSheet>
       {confirmOpen && recipient && (
         <ConfirmDialog
-          title={confirmTitle}
-          description={confirmDescription}
+          title={removing ? "Remove direct access?" : `Share ${name}?`}
+          description={shareConfirmDescription({
+            recipientName: recipient.name,
+            interfaceName: name,
+            action,
+            limitedReady,
+          })}
           destructive={removing}
           confirmLabel={submitLabel}
           pending={share.isPending}
@@ -238,20 +252,19 @@ export function InterfaceShareSheet({
             share.reset();
           }}
           onConfirm={() => {
-            void share
-              .mutateAsync({
-                actorEntityId: recipient.entityId,
-                level: removing ? null : action,
-              })
-              .then(() => {
-                setConfirmOpen(false);
-                setStatus(
-                  removing
-                    ? `Removed direct access for ${recipient.name}.`
-                    : `Updated access for ${recipient.name}.`,
-                );
-              })
-              .catch(() => {});
+            share.mutate(
+              { actorEntityId: recipient.entityId, level: removing ? null : action },
+              {
+                onSuccess: () => {
+                  setConfirmOpen(false);
+                  setStatus(
+                    removing
+                      ? `Removed direct access for ${recipient.name}.`
+                      : `Updated access for ${recipient.name}.`,
+                  );
+                },
+              },
+            );
           }}
         />
       )}
@@ -351,6 +364,7 @@ function MissingSourceRow({
   onNavigate: () => void;
 }) {
   const sourceName = source.name ?? "Unavailable data source";
+  const grantTableId = source.canGrant && source.tableId;
   return (
     <li className="flex flex-col gap-2 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -358,14 +372,14 @@ function MissingSourceRow({
         <Tag>{source.optional ? "Optional" : "Required"}</Tag>
       </div>
       <p className="text-xs text-muted-foreground">
-        {source.tableId && source.canGrant
+        {grantTableId
           ? `Granting access to ${sourceName} exposes the entire table, including rows and columns outside this interface.`
           : "You cannot grant access to this source here. Ask its owner to review access or verify that its app is enabled."}
       </p>
-      {source.tableId && source.canGrant && (
+      {grantTableId && (
         <div>
           <Button variant="outline" size="xs" asChild>
-            <Link {...tableLink(organizationId, source.tableId)} onClick={onNavigate}>
+            <Link {...tableLink(organizationId, grantTableId)} onClick={onNavigate}>
               Open table
               <ArrowUpRight aria-hidden="true" />
             </Link>

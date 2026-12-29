@@ -55,6 +55,10 @@ export function stringProp(node: InterfaceNode, key: string): string | undefined
   return stringSchema.safeParse(node.props[key]).data;
 }
 
+export function nodeTitle(node: InterfaceNode) {
+  return stringProp(node, "title") ?? stringProp(node, "label");
+}
+
 export function numberProp(node: InterfaceNode, key: string): number | undefined {
   return coordSchema.safeParse(node.props[key]).data;
 }
@@ -174,6 +178,17 @@ export function badgeTone(node: InterfaceNode): TagTone {
 
 export function nodeSelectionId(node: InterfaceNode, fallbackId: string): string {
   return node.id ?? stringProp(node, "label") ?? fallbackId;
+}
+
+export function localFilter(node: InterfaceNode, path: string, filters: Record<string, string>) {
+  const title = nodeTitle(node);
+  const table = node.type === "DataTable";
+  const name = title ?? (table ? "Table" : "list");
+  const filterKey = booleanProp(node, "searchable")
+    ? `${table ? "table" : "list"}:${node.id || path}`
+    : null;
+  const query = filterKey ? (filters[filterKey] ?? "").trim().toLowerCase() : "";
+  return { title, name, filterKey, query };
 }
 
 export function extractSearchText(node: InterfaceNode, depth = 0): string {

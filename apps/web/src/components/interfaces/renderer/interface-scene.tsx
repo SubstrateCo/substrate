@@ -11,6 +11,7 @@ import {
   lengthProp,
   MAX_RENDER_DEPTH,
   nodeSelectionId,
+  nodeTitle,
   numberProp,
   opacityProp,
   resolveColor,
@@ -75,81 +76,76 @@ function SceneChildren({ node, path, depth, registerGroupRef, onNavigate }: Scen
   });
 }
 
-function ScenePrimitive(props: SceneProps): ReactNode {
-  const { node, path, depth, registerGroupRef, onNavigate } = props;
-  const { selected, select } = useInterfaceRendererContext();
-
-  if (depth > MAX_RENDER_DEPTH) return null;
-
-  const paint = {
+function scenePaint(node: InterfaceNode) {
+  return {
     opacity: opacityProp(node),
     strokeWidth: lengthProp(node, "strokeWidth"),
     stroke: resolveColor(node.props.stroke),
     fill: resolveColor(node.props.fill),
   };
+}
+
+function SceneGroup(props: SceneProps) {
+  const { node, path, registerGroupRef, onNavigate } = props;
+  const { selected, select } = useInterfaceRendererContext();
+  const group = { transform: buildTransform(node), ...scenePaint(node) };
+  const item = groupSelection(node, path);
+  const children = <SceneChildren {...props} />;
+  if (!item) return <g {...group}>{children}</g>;
+
+  const { id, label, detail } = item;
+  const isSelected = selected?.id === id;
+  const handleKeyDown = (event: KeyboardEvent<SVGGElement>) => {
+    switch (event.key) {
+      case "Enter":
+      case " ":
+        select(item);
+        break;
+      case "ArrowRight":
+      case "ArrowDown":
+        onNavigate(id, 1);
+        break;
+      case "ArrowLeft":
+      case "ArrowUp":
+        onNavigate(id, -1);
+        break;
+      case "Escape":
+        select(null);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+  };
+
+  return (
+    <g
+      {...group}
+      ref={(element) => registerGroupRef(id, element)}
+      role="button"
+      tabIndex={0}
+      aria-label={detail ? `${label}, ${detail}` : label}
+      aria-pressed={isSelected}
+      data-selected={isSelected ? "true" : undefined}
+      strokeDasharray={isSelected ? "5 2" : undefined}
+      className="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-ring"
+      onClick={() => select(item)}
+      onKeyDown={handleKeyDown}
+    >
+      {children}
+    </g>
+  );
+}
+
+function ScenePrimitive(props: SceneProps): ReactNode {
+  const { node, depth } = props;
+  if (depth > MAX_RENDER_DEPTH) return null;
+  if (node.type === "Group") return <SceneGroup {...props} />;
+
+  const paint = scenePaint(node);
   const outline = { ...paint, fill: paint.fill ?? "none" };
 
   switch (node.type) {
-    case "Group": {
-      const transform = buildTransform(node);
-      const item = groupSelection(node, path);
-      const children = <SceneChildren {...props} />;
-      if (!item) {
-        return (
-          <g transform={transform} {...paint}>
-            {children}
-          </g>
-        );
-      }
-
-      const { id: itemId, label, detail } = item;
-      const ariaLabel = detail ? `${label}, ${detail}` : label;
-      const isSelected = selected?.id === itemId;
-
-      const handleSelect = () => select(item);
-
-      const handleKeyDown = (event: KeyboardEvent<SVGGElement>) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          handleSelect();
-          return;
-        }
-        if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-          event.preventDefault();
-          onNavigate(itemId, 1);
-          return;
-        }
-        if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-          event.preventDefault();
-          onNavigate(itemId, -1);
-          return;
-        }
-        if (event.key === "Escape") {
-          event.preventDefault();
-          select(null);
-        }
-      };
-
-      return (
-        <g
-          ref={(element) => registerGroupRef(itemId, element)}
-          role="button"
-          tabIndex={0}
-          aria-label={ariaLabel}
-          aria-pressed={isSelected}
-          data-selected={isSelected ? "true" : undefined}
-          transform={transform}
-          {...paint}
-          strokeDasharray={isSelected ? "5 2" : undefined}
-          className="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-ring"
-          onClick={handleSelect}
-          onKeyDown={handleKeyDown}
-        >
-          {children}
-        </g>
-      );
-    }
-
     case "Path": {
       const d = safePathData(node);
       if (!d) return null;
@@ -272,7 +268,7 @@ export function InterfaceScene({
   collectSelectableGroups(node.children, path, depth + 1, selectables);
 
   const viewBox = safeViewBox(node);
-  const label = stringProp(node, "title") ?? stringProp(node, "label") ?? "Scene";
+  const label = nodeTitle(node) ?? "Scene";
 
   const registerGroupRef = (id: string, element: SVGGElement | null) => {
     groupRefs.current[id] = element;

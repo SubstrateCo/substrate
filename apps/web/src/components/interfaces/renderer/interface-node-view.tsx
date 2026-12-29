@@ -15,6 +15,7 @@ import {
   gapClass,
   gridColumnsClass,
   MAX_RENDER_DEPTH,
+  nodeTitle,
   scalarStringProp,
   stringProp,
 } from "./renderer-props";
@@ -62,13 +63,14 @@ export function InterfaceNodeView({
   if (depth > MAX_RENDER_DEPTH) return null;
 
   switch (node.type) {
+    case "Stack":
     case "Card": {
       const content = (
         <div className={cn("flex min-w-0 flex-col", gapClass(node, "gap-2"), alignment(node))}>
           {renderChildList(node, path, depth)}
         </div>
       );
-      if (embedded) return content;
+      if (node.type === "Stack" || embedded) return content;
       return (
         <InsideSurface.Provider value>
           <div
@@ -81,31 +83,14 @@ export function InterfaceNodeView({
         </InsideSurface.Provider>
       );
     }
-    case "Stack":
-      return (
-        <div className={cn("flex min-w-0 flex-col", gapClass(node, "gap-2"), alignment(node))}>
-          {renderChildList(node, path, depth)}
-        </div>
-      );
 
     case "Row":
-      return (
-        <div
-          className={cn(
-            "flex min-w-0 flex-row flex-wrap items-center @md:flex-nowrap",
-            gapClass(node, "gap-2"),
-            alignment(node),
-          )}
-        >
-          {renderChildList(node, path, depth)}
-        </div>
-      );
-
     case "Wrap":
       return (
         <div
           className={cn(
             "flex min-w-0 flex-wrap items-center",
+            node.type === "Row" && "flex-row @md:flex-nowrap",
             gapClass(node, "gap-2"),
             alignment(node),
           )}
@@ -153,7 +138,7 @@ export function InterfaceNodeView({
       );
 
     case "TabPanel": {
-      const title = stringProp(node, "title") ?? stringProp(node, "label");
+      const title = nodeTitle(node);
       return (
         <div className="flex min-w-0 flex-col gap-2">
           {title && (
@@ -193,7 +178,7 @@ export function InterfaceNodeView({
     }
 
     case "ScrollArea": {
-      const title = stringProp(node, "title") ?? stringProp(node, "label");
+      const title = nodeTitle(node);
       return (
         <div className="max-h-96 min-w-0 overflow-auto rounded-lg border border-border">
           {title && (
@@ -213,7 +198,7 @@ export function InterfaceNodeView({
     }
 
     case "Section": {
-      const title = stringProp(node, "title") ?? stringProp(node, "label");
+      const title = nodeTitle(node);
       const detail = stringProp(node, "detail");
       return (
         <section className="flex min-w-0 flex-col gap-2">

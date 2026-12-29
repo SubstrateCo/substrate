@@ -12,7 +12,7 @@ import {
   resolveSeriesColor,
 } from "./interface-chart-definitions";
 import { useInterfaceRendererContext } from "./renderer-context";
-import { stringProp } from "./renderer-props";
+import { nodeTitle } from "./renderer-props";
 import { Heading } from "@/components/ui/heading";
 
 export type InterfaceChartProps = {
@@ -21,8 +21,6 @@ export type InterfaceChartProps = {
   embedded?: boolean;
 };
 
-const FULL_CHART_HEIGHT = 220;
-const SPARKLINE_HEIGHT = 56;
 const CHART_INTERACTION_DESCRIPTION =
   "Arrow keys explore points. Enter, Space, or click selects; Escape clears.";
 
@@ -38,10 +36,15 @@ const STANDALONE_FRAME_CLASS =
 const EMBEDDED_FRAME_CLASS = "flex min-w-0 flex-col gap-2";
 
 const CHARTS = {
-  BarChart: { define: interfaceBarChartDefinition, label: "Bar chart" },
-  LineChart: { define: interfaceLineChartDefinition, label: "Line chart" },
-  Sparkline: { define: interfaceSparklineDefinition, label: "Sparkline" },
+  BarChart: { define: interfaceBarChartDefinition, label: "Bar chart", height: 220 },
+  LineChart: { define: interfaceLineChartDefinition, label: "Line chart", height: 220 },
+  Sparkline: { define: interfaceSparklineDefinition, label: "Sparkline", height: 56 },
 };
+
+function chartColor({ color, fill, stroke }: InterfaceNode["props"], isBar: boolean) {
+  const token = isBar ? (color ?? fill ?? stroke) : (stroke ?? color ?? fill);
+  return resolveSeriesColor(token) ?? "var(--chart-1)";
+}
 
 export function InterfaceChart({
   node,
@@ -52,13 +55,9 @@ export function InterfaceChart({
   const isBar = variant === "BarChart";
   const isSparkline = variant === "Sparkline";
   const { selected, select } = useInterfaceRendererContext();
-  const title = stringProp(node, "title") ?? stringProp(node, "label");
-  const lineColor =
-    resolveSeriesColor(
-      isBar
-        ? (node.props.color ?? node.props.fill ?? node.props.stroke)
-        : (node.props.stroke ?? node.props.color ?? node.props.fill),
-    ) ?? "var(--chart-1)";
+  const title = nodeTitle(node);
+  const lineColor = chartColor(node.props, isBar);
+  const { define, height, label } = CHARTS[variant];
 
   const points = useMemo(
     () => extractChartPoints(node, path, lineColor, isBar),
@@ -70,15 +69,8 @@ export function InterfaceChart({
 
   const definition = useMemo(
     () =>
-      points.length > 0
-        ? CHARTS[variant].define(points, {
-            title,
-            lineColor,
-            selectedId,
-            onSelect: select,
-          })
-        : null,
-    [points, title, lineColor, selectedId, select, variant],
+      points.length > 0 ? define(points, { title, lineColor, selectedId, onSelect: select }) : null,
+    [points, title, lineColor, selectedId, select, define],
   );
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -91,7 +83,7 @@ export function InterfaceChart({
     return (
       <div
         role="img"
-        aria-label={title ? `${title}: No chart data` : "Sparkline: No chart data"}
+        aria-label={`${title || label}: No chart data`}
         className="flex h-14 w-full min-w-0 items-center text-xs text-muted-foreground"
       >
         No chart data
@@ -103,8 +95,8 @@ export function InterfaceChart({
     <div className="w-full min-w-0" onKeyDown={isSparkline ? handleKeyDown : undefined}>
       <Chart
         definition={definition}
-        height={isSparkline ? SPARKLINE_HEIGHT : FULL_CHART_HEIGHT}
-        ariaLabel={title ?? CHARTS[variant].label}
+        height={height}
+        ariaLabel={title ?? label}
         ariaDescription={CHART_INTERACTION_DESCRIPTION}
         className="text-xs text-muted-foreground"
         style={CHART_STYLE}
