@@ -74,8 +74,6 @@ import { Cause, Effect, Fiber, Result, Schedule, Scope, Semaphore } from "effect
 import { join } from "node:path";
 import { z } from "zod";
 
-export { HarnessCommandError } from "./command-runtime.ts";
-
 const methodSchema = z.enum(harnessMethods);
 const localMethodSchema = z.enum(localHarnessMethods);
 const signInMethodSchema = z.enum(signInHarnessMethods);
