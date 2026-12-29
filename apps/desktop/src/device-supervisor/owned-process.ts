@@ -11,6 +11,7 @@ export function superviseDeviceChild(
   options: {
     discover(): Promise<LocalRuntime | null>;
     bootstrapToken: string;
+    recordDetach?(runtime: LocalRuntime): Promise<void>;
     closePreview(): Promise<void>;
     request?: (url: string, init: RequestInit) => Promise<Pick<Response, "ok">>;
   },
@@ -94,6 +95,7 @@ export function superviseDeviceChild(
           body: JSON.stringify({ token: options.bootstrapToken }),
         });
         if (!response.ok) throw new Error("Local device could not detach safely.");
+        await options.recordDetach?.(ready);
         await closePreview();
         child.unref();
       } catch (error) {

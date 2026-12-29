@@ -5,6 +5,7 @@ import { superviseDeviceChild } from "./owned-process.ts";
 import { createPreviewBridge } from "./preview-bridge.ts";
 import { privateDirectory } from "./private-storage.ts";
 import type { DeviceOwner, LocalRuntime, SupervisorPorts } from "./supervisor.ts";
+import { recordDetachedChild, stopDetachedChildren } from "./windows-detached.ts";
 import { verifyWindowsDeviceService } from "./windows-service.ts";
 import { Data, Effect, Schedule } from "effect";
 import { execFile, spawn } from "node:child_process";
@@ -99,6 +100,10 @@ export function createDeviceProcess(
       return superviseDeviceChild(child, {
         discover: () => discover(owner),
         bootstrapToken,
+        recordDetach:
+          options.packaged && process.platform === "win32"
+            ? (runtime) => recordDetachedChild(directory(owner), child.pid, runtime)
+            : undefined,
         closePreview: async () => {
           await preview?.close();
         },
@@ -113,6 +118,7 @@ export function createDeviceProcess(
         throw error;
       });
       if (action === "prepare-update") {
+        await stopDetachedChildren(join(options.userData, "devices"));
         if (recorded === null) return;
         const validDataDirectory =
           relative(join(options.userData, "devices"), dirname(recorded)) === "" &&
