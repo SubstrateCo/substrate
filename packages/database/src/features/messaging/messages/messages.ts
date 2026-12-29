@@ -38,6 +38,7 @@ import { membershipHints, messageChangeHints, reactionChangeHints } from "../../
 import {
   denyDeletedConversation,
   guardConversationWrite,
+  joinedConversation,
   liveParticipants,
   requireMessage,
   threadRoot,
@@ -287,12 +288,7 @@ export async function sendMessageAs(
     .select({
       conversation: messagingConversations,
       archivedAt: channelArchivedAt(),
-      joined: sql<boolean>`exists (select 1 from ${messagingParticipants} p
-        where p.conversation_id = ${messagingConversations.id}
-          and p.actor_entity_id = ${actor.entityId}
-          and p.left_at is null
-          and (p.consented_at is not null
-            or ${scope.organizationId}::text = ${messagingConversations.organizationId}))`,
+      joined: joinedConversation(actor.entityId, scope.organizationId),
       recorded: sql<boolean>`exists (select 1 from ${messagingParticipants} p
         where p.conversation_id = ${messagingConversations.id}
           and p.actor_entity_id = ${actor.entityId})`,
@@ -374,10 +370,10 @@ export async function sendMessageAs(
     const existing = await findRequest(requestId);
     if (existing) return replay(existing);
   }
+  if (archived && !completing) throw new ValidationError("Restore the archived channel first.");
   if (conversation.channelEntityId) {
     await guardConversationWrite(tx, scope, conversation);
   }
-  if (archived && !completing) throw new ValidationError("Restore the archived channel first.");
   await requireDiscussionPost(ctx, conversation, true);
   if (message.replyToMessageId) {
     if (!threadId) throw new ValidationError("Select a thread before replying to a message.");
@@ -779,10 +775,16 @@ export function messageOperations(
       return inTransaction(db, async (tx) => {
         const { actor, context } = await authenticate(tx);
         validateEmoji(emoji);
-        const { message, conversation } = await requireMessage(tx, scope, messageId);
+        const { message, conversation, joined: participant } = await requireMessage(
+          tx,
+          scope,
+          messageId,
+          actor.entityId,
+        );
         if (message.deletedAt) throw new AccessDeniedError();
         await requireDiscussionPost(context, conversation);
         const joined =
+          !participant &&
           (
             await writeMembers(
               tx,
@@ -849,35 +851,39 @@ export function messageOperations(
         };
         const remove = () =>
           summarized(tx.delete(messagingReactions).where(key).returning().getSQL(), "removed");
-        const removed = await remove();
         const actorId = actor.entityId;
+        let removed = await remove();
         if (removed.changed) return { active: false, reactions: removed.reactions, actorId };
-        const added = await summarized(
-          tx
-            .insert(messagingReactions)
-            .select(
-              tx
-                .select({
-                  conversationId: messagingMessages.conversationId,
-                  messageId: messagingMessages.id,
-                  actorEntityId: sql<string>`${actor.entityId}::uuid`.as("actor_entity_id"),
-                  emoji: sql<string>`${emoji}::text`.as("emoji"),
-                })
-                .from(messagingMessages)
-                .where(
-                  and(eq(messagingMessages.id, messageId), isNull(messagingMessages.deletedAt)),
-                ),
-            )
-            .onConflictDoNothing()
-            .returning()
-            .getSQL(),
-          "added",
-        );
-        if (added.changed) {
-          await notifyReaction(context, message, conversation.organizationId, emoji);
-          return { active: true, reactions: added.reactions, actorId };
+        const insert = tx
+          .insert(messagingReactions)
+          .select(
+            tx
+              .select({
+                conversationId: messagingMessages.conversationId,
+                messageId: messagingMessages.id,
+                actorEntityId: sql<string>`${actor.entityId}::uuid`.as("actor_entity_id"),
+                emoji: sql<string>`${emoji}::text`.as("emoji"),
+              })
+              .from(messagingMessages)
+              .where(and(eq(messagingMessages.id, messageId), isNull(messagingMessages.deletedAt))),
+          )
+          .onConflictDoNothing()
+          .returning()
+          .getSQL();
+        for (;;) {
+          const added = await summarized(insert, "added");
+          if (added.changed) {
+            await notifyReaction(context, message, conversation.organizationId, emoji);
+            return { active: true, reactions: added.reactions, actorId };
+          }
+          // Another toggle inserted first. A third can remove it before our delete.
+          removed = await remove();
+          if (removed.changed) return { active: false, reactions: removed.reactions, actorId };
+          const current = await requireMessage(tx, scope, messageId);
+          if (current.message.deletedAt || current.conversation.id !== conversation.id)
+            throw new AccessDeniedError();
+          await requireDiscussionPost(context, current.conversation);
         }
-        return { active: false, reactions: (await remove()).reactions, actorId };
       });
     },
   };

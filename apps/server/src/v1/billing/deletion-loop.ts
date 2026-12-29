@@ -1,6 +1,6 @@
 import { BackgroundWorkError } from "../../shared/background-work-error";
 import { createWakeLoop } from "../../shared/wake-loop";
-import type { OrganizationDeletion } from "./deletion";
+import { deletionBatchSize, type OrganizationDeletion } from "./deletion";
 import { Clock, Effect } from "effect";
 
 /**
@@ -8,8 +8,6 @@ import { Clock, Effect } from "effect";
  * "locked" mail waits an hour after the lock starts, so it goes out at most an hour late.
  */
 const backstopMs = 60 * 60_000;
-/** Organizations stepped per run: each step may be a whole purge. */
-const batchSize = 5;
 
 /**
  * Runs the deletion schedule. Time creates its work, not a write: each run returns when the next
@@ -31,7 +29,7 @@ export const createOrganizationDeletionLoop = Effect.fn("createOrganizationDelet
             clock.currentTimeMillisUnsafe(),
             backstopMs,
           );
-          for (const organizationId of organizationIds.slice(0, batchSize)) {
+          for (const organizationId of organizationIds.slice(0, deletionBatchSize)) {
             try {
               await deletion.process(organizationId);
             } catch (error) {
@@ -41,7 +39,7 @@ export const createOrganizationDeletionLoop = Effect.fn("createOrganizationDelet
               );
             }
           }
-          if (organizationIds.length > batchSize) return clock.currentTimeMillisUnsafe();
+          if (organizationIds.length > deletionBatchSize) return clock.currentTimeMillisUnsafe();
           return Math.min(next ?? Infinity, deletion.nextRetry() ?? Infinity);
         },
         catch: (cause) => new BackgroundWorkError({ cause }),

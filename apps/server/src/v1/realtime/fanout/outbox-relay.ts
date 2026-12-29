@@ -13,7 +13,7 @@ const outboxBackstopMs = 5 * 60_000;
 const outboxRetryMs = 11_000;
 
 interface Dependencies {
-  claim: () => Promise<OutboxBatch[]>;
+  claim: () => Promise<(OutboxBatch & { retryMs: number | null })[]>;
   send: (message: string) => Promise<void>;
   /** Queues the batched outbox delete. Does not wait for it. */
   finish: (id: string) => void;
@@ -28,36 +28,62 @@ export const createOutboxRelay = Effect.fn("createOutboxRelay")(function* (
   }: { claimLimit?: number; maxRounds?: number } = {},
 ) {
   const clock = yield* Clock.Clock;
+  // Earlier wakes must not forget later retries. Keep one deadline per second.
+  const retries = new Set<number>();
+  function schedule(delay: number) {
+    const at = Math.ceil((clock.currentTimeMillisUnsafe() + delay) / 1_000) * 1_000;
+    retries.add(at);
+    return at;
+  }
   async function flush() {
+    const started = clock.currentTimeMillisUnsafe();
+    for (const at of retries) if (at <= started) retries.delete(at);
     for (let round = 0; round < maxRounds; round++) {
       const batches = await dependencies.claim();
-      for (const batch of batches) {
-        try {
+      // Pipeline one bounded claim on the shared connection. All sends get the
+      // same one-second transport budget within the shortest five-second lease.
+      const results = await Promise.allSettled(
+        batches.map(async (batch) => {
           await dependencies.send(JSON.stringify(batch.changes));
-        } catch {
-          dependencies.reportFailure("Realtime relay could not publish; it will retry.");
-          return;
-        }
-        dependencies.finish(batch.id);
+          dependencies.finish(batch.id);
+        }),
+      );
+      let failed = false;
+      for (const [index, result] of results.entries()) {
+        if (result.status === "fulfilled") continue;
+        failed = true;
+        const { retryMs } = batches[index]!;
+        if (retryMs !== null) schedule(retryMs);
       }
-      if (batches.length < claimLimit) return;
+      if (failed) {
+        dependencies.reportFailure("Realtime relay could not publish some batches.");
+        if (batches.length === claimLimit && !retries.size) schedule(outboxRetryMs);
+        break;
+      }
+      if (batches.length < claimLimit) break;
+      if (round + 1 === maxRounds) return started;
     }
+    return Math.min(...retries);
   }
   const loop = yield* createWakeLoop(
     Effect.tryPromise({
       try: flush,
       catch: (cause) => new BackgroundWorkError({ cause }),
-    }),
+    }).pipe(
+      Effect.catch(() => {
+        dependencies.reportFailure("Realtime relay is unavailable; it will retry.");
+        schedule(outboxRetryMs);
+        return Effect.succeed(Math.min(...retries));
+      }),
+    ),
     {
       backstopMs: outboxBackstopMs,
-      reportFailure: () =>
-        dependencies.reportFailure("Realtime relay is unavailable; it will retry."),
     },
   );
   return {
     trigger: loop.wake().pipe(Effect.andThen(loop.idle)),
     idle: loop.idle,
     /** Called after a publish failure: the relay runs once the stored batch is due. */
-    retry: Effect.suspend(() => loop.wake(clock.currentTimeMillisUnsafe() + outboxRetryMs)),
+    retry: Effect.suspend(() => loop.wake(schedule(outboxRetryMs))),
   };
 });

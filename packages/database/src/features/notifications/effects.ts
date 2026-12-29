@@ -40,7 +40,7 @@ export async function readAssignmentAlerts(
 ) {
   const read = await ctx.db
     .update(notifications)
-    .set({ readAt: sql`now()` })
+    .set({ readAt: sql`now()`, pushDueAt: null })
     .where(
       and(
         eq(notifications.organizationId, ctx.scope.organizationId),

@@ -49,11 +49,11 @@ function updateHeldViews(views: HeldView[], change: { set: SQL; where: SQL }) {
  */
 export async function extendHeldViews(db: DatabaseExecutor, views: HeldView[]) {
   if (!views.length) return 0;
+  const until = sql`now() + make_interval(secs => ${heldViewingSeconds})`;
   const [row] = await db.execute<{ rows: number }>(
     updateHeldViews(views, {
-      set: sql`viewing_until = greatest(p.viewing_until,
-        now() + make_interval(secs => ${heldViewingSeconds}))`,
-      where: sql`p.viewing_until > now()`,
+      set: sql`viewing_until = ${until}`,
+      where: sql`p.viewing_until > now() AND p.viewing_until < ${until}`,
     }),
   );
   return row?.rows ?? 0;

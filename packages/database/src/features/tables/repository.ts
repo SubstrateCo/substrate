@@ -40,7 +40,6 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { recordActivities, type CheckedEntity } from "../activity/activity";
 import { entityActivity } from "../activity/schema";
 import { recordSources } from "../context/source";
-import { prepareVariant } from "../objects/variants/records";
 import { objectVariantRecords } from "../objects/variants/schema";
 import { changeResourceAccess } from "../resources/access-changes";
 import { deleteOwnedContainer, releaseDeletedRecords } from "../resources/deleted-records";
@@ -62,6 +61,7 @@ import { insertScalarRows, replaceScalarRows, scalarColumns, tableStorage } from
 import { retitleRows } from "./titles";
 import {
   parseVariantRows,
+  tableVariantBatch,
   tableVariantCatalog,
   validateVariantColumns,
   type VariantRowsWrite,
@@ -672,7 +672,7 @@ function tableOperations(ctx: RepositoryContext) {
         primaryColumnId,
         catalog.referenceTargets,
       );
-      validateVariantColumns(variantCatalog, definition);
+      validateVariantColumns(variantCatalog?.catalog ?? null, definition);
       const primary = primaryColumn(columns, primaryColumnId);
       if (primary?.retired)
         throw new ValidationError("The primary column cannot be retired. Choose another first.");
@@ -889,11 +889,23 @@ function tableOperations(ctx: RepositoryContext) {
         (await repo.hydrate(existing, table.columns)).map((row) => [row.entityId, row]),
       );
       const primary = table.columns.find((column) => column.id === table.primaryColumnId);
-      type Prepared = Awaited<ReturnType<typeof prepareVariant>>;
-      const preparedById = new Map<string, Prepared>();
+      const variants =
+        table.variantCatalog && input.mutations.some((row) => row.action !== "delete")
+          ? await tableVariantBatch(
+              tx,
+              claimed.entityId,
+              table.variantCatalog,
+              table.columns,
+              input.mutations.flatMap((row) =>
+                (row.action === "update" || row.action === "apply") && beforeRows.has(row.rowId)
+                  ? [row.rowId]
+                  : [],
+              ),
+            )
+          : undefined;
       // Configured rows need their identities before defaults can be prepared. Their titles
       // are set below, only after the defaulted values pass the normal Tables validator.
-      const variantEntities = table.variantCatalog
+      const variantEntities = variants
         ? await tx.createChildEntities(
             "table_row",
             parent,
@@ -913,17 +925,12 @@ function tableOperations(ctx: RepositoryContext) {
       for (let mutation of input.mutations) {
         if (mutation.action === "create") {
           const entity = variantEntities?.[creates.length];
-          const prepared = table.variantCatalog
-            ? await prepareVariant(tx, {
-                scope: { objectKey: "table_row", scopeId: input.tableId },
-                entityId: entity!.entityId,
-                creating: true,
-                write: mutation.variant,
-                values: mutation.values,
-                changedFieldIds: Object.keys(mutation.values),
-              })
-            : undefined;
-          if (entity) preparedById.set(entity.entityId, prepared);
+          const prepared = variants?.prepare(entity!.entityId, {
+            creating: true,
+            write: mutation.variant,
+            values: mutation.values,
+            changedFieldIds: Object.keys(mutation.values),
+          });
           validateCellWrites(table.columns, { ...prepared?.defaults, ...mutation.values });
           creates.push({
             mutation,
@@ -979,22 +986,15 @@ function tableOperations(ctx: RepositoryContext) {
         const previousValues = writtenValues(before);
         const finalValues = { ...previousValues, ...supplied };
         for (const id of mutation.clear) delete finalValues[id];
-        const diff = table.variantCatalog
+        const diff = variants
           ? changedCells(definition, previousValues, finalValues)
           : undefined;
-        const prepared = table.variantCatalog
-          ? await prepareVariant(tx, {
-              scope: { objectKey: "table_row", scopeId: input.tableId },
-              entityId: mutation.rowId,
-              creating: false,
-              write: mutation.variant,
-              values: finalValues,
-              changedFieldIds: [
-                ...new Set([...Object.keys(diff!.before), ...Object.keys(diff!.after)]),
-              ],
-            })
-          : undefined;
-        preparedById.set(mutation.rowId, prepared);
+        const prepared = variants?.prepare(mutation.rowId, {
+          creating: false,
+          write: mutation.variant,
+          values: finalValues,
+          changedFieldIds: [...new Set([...Object.keys(diff!.before), ...Object.keys(diff!.after)])],
+        });
         if (prepared)
           validateCellWrites(
             table.columns,
@@ -1133,7 +1133,7 @@ function tableOperations(ctx: RepositoryContext) {
       await repo.writeActors(input.tableId, table.columns, cellWrites);
       await writeReferences(tx, input.tableId, table.columns, cellWrites);
       await writeReferenceNotes(tx, input.tableId, table.columns, updates);
-      for (const prepared of preparedById.values()) await prepared?.save();
+      await variants?.save();
       if (updates.length || variantEntities?.length) {
         const titles = [
           ...updates.map(({ rowId, set, clear }) => ({
@@ -1249,19 +1249,18 @@ function tableOperations(ctx: RepositoryContext) {
                 set,
                 entity.entityId,
               ),
-              variantChange: preparedById.get(entity.entityId)?.change,
+              variantChange: variants?.changes.get(entity.entityId),
             },
           );
           resultRows.push(afterRows.get(entity.entityId)!);
           continue;
         }
         const activity = audits.get(mutation.rowId)!;
-        const prepared = preparedById.get(mutation.rowId);
         const variantActivity: (typeof activities)[number] = {
           ...activity,
-          variantChange: prepared?.change,
+          variantChange: variants?.changes.get(mutation.rowId),
         };
-        if (prepared && variantOnlyRows.has(mutation.rowId)) variantActivity.objectOnly = true;
+        if (variants && variantOnlyRows.has(mutation.rowId)) variantActivity.objectOnly = true;
         activities.push(variantActivity);
         const updated = afterRows.get(mutation.rowId);
         if (updated) resultRows.push(updated);
