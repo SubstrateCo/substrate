@@ -38,7 +38,7 @@ import {
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { formatZonedDateTime } from "@/lib/format/date";
 import { resourceState } from "@/lib/resource-state";
-import { useRoutineActions } from "@/queries/agent-work/mutations";
+import { useApproveRoutine } from "@/queries/agent-work/mutations";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
@@ -48,7 +48,7 @@ import { Hand, X } from "lucide-react";
 
 function RoutineDecision({ routine }: { routine: AgentRoutineView }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const { approve } = useRoutineActions(userId, organizationId);
+  const approve = useApproveRoutine(userId, organizationId);
   const destination = useQuery(
     conversationsQueryOptions(organizationId, routine.destination.conversationId),
   );

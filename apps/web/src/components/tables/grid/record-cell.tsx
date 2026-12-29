@@ -138,7 +138,7 @@ function WorkspaceRecordPicker({
   const [known, setKnown] = useState(
     () => new Map(current.map((reference) => [reference.entityId, reference])),
   );
-  const search = useSearchDebounce(query, JSON.stringify([organizationId, kind]));
+  const search = useSearchDebounce(query, [organizationId, kind]);
   const results = useQuery({
     ...searchOptions({ organizationId, query: search.query, kind, limit: 20 }),
     enabled: apps.ready && !search.pending && kind !== undefined,

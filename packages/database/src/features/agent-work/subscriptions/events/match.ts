@@ -36,7 +36,6 @@ import { resolveOverlaps } from "./overlap";
 import { and, eq, getTableColumns, inArray, isNull, or, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
-/** Who made the change. */
 export type EventWriter = { actorEntityId: string; kind: ActorType };
 
 type Subscription = Pick<
@@ -67,7 +66,6 @@ export function writerHeard(
   return writer.actorEntityId !== subscription.agentActorEntityId;
 }
 
-/** Whether the subscription's filter takes an event of this group and these changed fields. */
 export function groupMatches(
   subscription: Pick<SubscriptionRow["filter"], "groups" | "changedFields">,
   group: EventGroup | null,
@@ -270,17 +268,17 @@ type MatchOptions = {
 };
 
 function eligibleMatches(
-  matches: SubscriptionMatch[],
   {
+    current,
     readable,
     visibleConversations,
-  }: { readable: ReadonlySet<string>; visibleConversations: ReadonlySet<string> },
+  }: Awaited<ReturnType<typeof matchVisibility>>,
   { upstream }: EventOrigin,
   options: MatchOptions,
 ) {
   const renew: string[] = [];
   const eligible: SubscriptionMatch[] = [];
-  for (const { subscription, events } of matches) {
+  for (const { subscription, events } of current) {
     if (
       subscriptionConditionError({
         ...subscription.filter,
@@ -492,7 +490,7 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
     if (origin.agentHops && !origin.originTurnId) return [];
     const now = at ?? (yield* DateTime.nowAsDate);
     const visibility = yield* step(() => matchVisibility(db, organizationId, matches));
-    const { eligible, renew } = eligibleMatches(visibility.current, visibility, origin, options);
+    const { eligible, renew } = eligibleMatches(visibility, origin, options);
     const deliveries = yield* claimDeliveries(db, eligible, now);
     yield* step(() => renewThreadFollows(db, renew, now));
     if (!deliveries.length) return [];

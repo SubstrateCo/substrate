@@ -25,14 +25,13 @@ import {
   type SubscriptionGroup,
 } from "@/lib/agent-work/subscriptions/subscriptions";
 import { agentLink } from "@/lib/navigation/record-links";
-import { useSubscriptionActions } from "@/queries/agent-work/mutations";
+import { useSubscriptionActions, useUpdateSubscription } from "@/queries/agent-work/mutations";
 import { subscriptionsOptions } from "@/queries/agent-work/server";
 import { BellRing, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 const groupTitles: Record<SubscriptionGroup, string> = { active: "Active", paused: "Paused" };
 
-/** The owner's view of the record changes an agent listens to. Agent settings show it only to the owner. */
 export function Subscriptions({
   agentId,
   name,
@@ -51,9 +50,11 @@ export function Subscriptions({
   const { userId, organizationId } = useWorkspaceScope();
   const subscriptions = useQuery(subscriptionsOptions(userId, organizationId, agentId));
   const actions = useSubscriptionActions(userId, organizationId);
-  const { update: toggle } = useSubscriptionActions(userId, organizationId, {
-    update: "We couldn’t change this subscription. Try again.",
-  });
+  const toggle = useUpdateSubscription(
+    userId,
+    organizationId,
+    "We couldn’t change this subscription. Try again.",
+  );
   const crud = useAutomationCrud<SubscriptionView>(actions, "Subscription");
   const all = subscriptions.data ?? [];
   const items = selectedId ? all.filter((row) => row.id === selectedId) : all;

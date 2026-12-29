@@ -51,6 +51,13 @@ function hearsMessage(
   );
 }
 
+const commentTarget = {
+  entityId: entities.entityId,
+  entityType: sql<EntityType>`${entities.entityType}`,
+  accessEntityId: entities.accessEntityId,
+  responsibleActorEntityId: entities.responsibleActorEntityId,
+};
+
 function matchesCommentSubscription(
   subscription: SubscriptionRow,
   writer: EventWriter,
@@ -78,12 +85,7 @@ export const matchDiscussionCommentEffect = Effect.fn("matchDiscussionCommentEff
 ) {
   const [record] = yield* step(() =>
     db
-      .select({
-        entityId: entities.entityId,
-        entityType: sql<EntityType>`${entities.entityType}`,
-        accessEntityId: entities.accessEntityId,
-        responsibleActorEntityId: entities.responsibleActorEntityId,
-      })
+      .select(commentTarget)
       .from(messagingConversations)
       .innerJoin(
         entities,
@@ -130,12 +132,7 @@ export const matchSourceThreadCommentEffect = Effect.fn("matchSourceThreadCommen
     if (!primary || !threadId) return [];
     const records = yield* step(() =>
       db
-        .select({
-          entityId: entities.entityId,
-          entityType: sql<EntityType>`${entities.entityType}`,
-          accessEntityId: entities.accessEntityId,
-          responsibleActorEntityId: entities.responsibleActorEntityId,
-        })
+        .select(commentTarget)
         .from(messageEntityReferences)
         .innerJoin(entities, eq(entities.entityId, messageEntityReferences.entityId))
         .innerJoin(messagingMessages, eq(messagingMessages.id, messageEntityReferences.messageId))
@@ -155,27 +152,16 @@ export const matchSourceThreadCommentEffect = Effect.fn("matchSourceThreadCommen
       (subscription) => matchesCommentSubscription(subscription, writer, addressedAgents),
     );
     if (!subscriptions.length) return [];
+    const pairOf = ({ agentActorEntityId, ownerUserId }: SubscriptionRow) => ({
+      actorEntityId: agentActorEntityId,
+      ownerUserId,
+      conversationId: primary.conversationId,
+    });
     const visible = yield* step(() =>
-      visibleConversationPairs(
-        db,
-        organizationId,
-        subscriptions.map((subscription) => ({
-          actorEntityId: subscription.agentActorEntityId,
-          ownerUserId: subscription.ownerUserId,
-          conversationId: primary.conversationId,
-        })),
-      ),
+      visibleConversationPairs(db, organizationId, subscriptions.map(pairOf)),
     );
     const matches = subscriptions.flatMap((subscription) => {
-      if (
-        !visible.has(
-          conversationPairKey({
-            actorEntityId: subscription.agentActorEntityId,
-            conversationId: primary.conversationId,
-          }),
-        )
-      )
-        return [];
+      if (!visible.has(conversationPairKey(pairOf(subscription)))) return [];
       const covered = records.filter((record) => subscriptionCovers(subscription, record));
       const events = messages.flatMap((message) =>
         covered.map((record) => ({

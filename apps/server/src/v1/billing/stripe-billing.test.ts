@@ -102,6 +102,22 @@ test("billing setup makes a managed subscription that trials until the row's tri
   });
 });
 
+test("sync follows the newest live seat subscription, keeping the first on a tie", async () => {
+  const { fixture, customerId, subscriptionId } = await setUp();
+  const { stripe, work } = fixture;
+  const original = stripe.subscriptions.get(subscriptionId)!;
+  const created = new Date(original.created.getTime() + minute);
+  const input = { customerId, seats: 2, trialEnd: null, created };
+  const live = stripe.addSubscription({ ...input, status: "active" });
+  stripe.addSubscription({ ...input, status: "past_due" });
+  const newer = { ...input, created: new Date(created.getTime() + minute) };
+  const addon = stripe.addSubscription({ ...newer, status: "active" });
+  stripe.update(addon.id, { seatItem: null });
+  stripe.addSubscription({ ...newer, status: "incomplete" });
+  await work.syncCustomer(customerId);
+  expect((await row()).stripeSubscriptionId).toBe(live.id);
+});
+
 test("two billing setups at once share one customer", async () => {
   await ensureOrganizationBilling(f.db, f.orgA);
   const { stripe, work } = stripeBillingFixture(f.db);

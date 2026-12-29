@@ -13,9 +13,9 @@ import { trackWorkAdmitted } from "../analytics";
 import { inStates } from "../machine-sql";
 import { runWorkflow, step } from "../workflow";
 import {
-  coalescePendingItemEffect,
   initialItemTiming,
   mergeSubscriptionEventsEffect,
+  mergeThreadContextEffect,
   type SubscriptionBatch,
 } from "./batching";
 import { resolveItemLineageEffect } from "./lineage";
@@ -83,25 +83,23 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
   now: Date,
 ) {
   const ref = item.sourceRef;
-  if (ref.source === "thread_context") item = { ...item, parentTurnId: ref.targetTurnId };
   const passive = ref.source === "thread_context";
+  if (passive) item = { ...item, parentTurnId: ref.targetTurnId };
 
   for (;;) {
     const lineage = yield* resolveItemLineageEffect(db, item);
     if (!lineage) return;
-    const { goalTurnId, collaborationRootTurnId } = lineage;
+    if (passive) {
+      const merged = yield* mergeThreadContextEffect(db, ref, now);
+      if (merged === "duplicate") return;
+      if (merged === "retry") continue;
+      if (merged) return merged;
+    } else if (ref.source === "subscription_event") {
+      const merged = yield* mergeSubscriptionEventsEffect(db, item, ref, now, lineage);
+      if (merged) return merged;
+    }
 
-    const coalesced = yield* coalescePendingItemEffect(
-      db,
-      item,
-      now,
-      goalTurnId,
-      collaborationRootTurnId,
-    );
-    if (coalesced.kind === "duplicate") return;
-    if (coalesced.kind === "retry") continue;
-    if (coalesced.kind === "merged") return coalesced.item;
-
+    const { collaborationRootTurnId } = lineage;
     const delivery =
       collaborationRootTurnId && !passive && ref.source !== "owner_message"
         ? yield* step(() => reserveDelivery(db, collaborationRootTurnId, ref.source))
@@ -115,8 +113,7 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
         .values({
           ...agentColumns(item.session),
           sessionId: item.session.id,
-          goalTurnId,
-          collaborationRootTurnId,
+          ...lineage,
           source: item.source,
           sourceRef: item.sourceRef,
           body: item.body ?? null,
@@ -140,14 +137,7 @@ export const enqueueEffect = Effect.fn("enqueueEffect")(function* (
 
     // A concurrent thread-scoped subscription insert may have won the unique pending-thread slot.
     if (ref.source === "subscription_event" && ref.thread) {
-      const merged = yield* mergeSubscriptionEventsEffect(
-        db,
-        item,
-        ref,
-        now,
-        goalTurnId,
-        collaborationRootTurnId,
-      );
+      const merged = yield* mergeSubscriptionEventsEffect(db, item, ref, now, lineage);
       if (merged) return merged;
       const [duplicate] = yield* step(() =>
         db

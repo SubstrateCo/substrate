@@ -141,13 +141,7 @@ export function summarizeUsage(
     }
   }
   const rows = filterUsage(report.rows, filters);
-  const grouped = new Map<string, DeviceUsageRow[]>();
-  for (const row of rows) {
-    const id = seriesKey(row);
-    const group = grouped.get(id) ?? [];
-    group.push(row);
-    grouped.set(id, group);
-  }
+  const grouped = Map.groupBy(rows, seriesKey);
   const models: ModelUsage[] = [...grouped].map(([id, group]) => ({
     id,
     model: seriesLabel(group[0]!),
@@ -155,21 +149,14 @@ export function summarizeUsage(
     ...usageTotals(group),
   }));
   models.sort((a, b) => b.costUsd - a.costUsd || b.turns - a.turns || a.id.localeCompare(b.id));
-  const byBucket = new Map<number, Map<string, DeviceUsageRow[]>>();
-  for (const row of rows) {
-    const bucket = byBucket.get(row.bucket) ?? new Map<string, DeviceUsageRow[]>();
-    const id = seriesKey(row);
-    const group = bucket.get(id) ?? [];
-    group.push(row);
-    bucket.set(id, group);
-    byBucket.set(row.bucket, bucket);
-  }
-  const buckets: UsageBucket[] = report.buckets.map((bucket) => ({
-    bucket,
-    models: new Map(
-      [...(byBucket.get(bucket) ?? [])].map(([id, group]) => [id, usageTotals(group)]),
-    ),
-  }));
+  const byBucket = Map.groupBy(rows, (row) => row.bucket);
+  const buckets: UsageBucket[] = report.buckets.map((bucket) => {
+    const bySeries = Map.groupBy(byBucket.get(bucket) ?? [], seriesKey);
+    return {
+      bucket,
+      models: new Map([...bySeries].map(([id, group]) => [id, usageTotals(group)])),
+    };
+  });
   return { totals: usageTotals(rows), models, buckets, modelColors };
 }
 

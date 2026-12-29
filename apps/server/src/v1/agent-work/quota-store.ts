@@ -1,8 +1,8 @@
+import type { HostQuotaInput } from "@substrate/contracts/agent-work/control";
 import {
   quotaSnapshotSchema,
   type AgentQuotaView,
   type HarnessKind,
-  type QuotaSnapshot,
 } from "@substrate/contracts/harness-runtime";
 import { utcTimestamp } from "@substrate/contracts/timestamps";
 
@@ -21,6 +21,20 @@ const storedQuota = quotaSnapshotSchema.extend({
   connectionId: z.uuid(),
   receivedAt: z.iso.datetime({ offset: true }),
 });
+const quotaValues = z.array(
+  z
+    .string()
+    .nullable()
+    .transform((value): AgentQuotaView | null => {
+      if (!value) return null;
+      try {
+        const { pools, receivedAt } = storedQuota.parse(JSON.parse(value));
+        return { pools, receivedAt };
+      } catch {
+        return null;
+      }
+    }),
+);
 
 function observationTime(value: string) {
   const at = utcTimestamp.parse(value);
@@ -66,19 +80,7 @@ export function createQuotaStore(options: { url?: string; prefix?: string } = {}
       try {
         const connection = await ready();
         const values = await connection.send("MGET", scopes.map(key));
-        return z
-          .array(z.string().nullable())
-          .parse(values)
-          .map((value) => {
-            try {
-              const parsed = value ? storedQuota.safeParse(JSON.parse(value)) : undefined;
-              return parsed?.success
-                ? { pools: parsed.data.pools, receivedAt: parsed.data.receivedAt }
-                : null;
-            } catch {
-              return null;
-            }
-          });
+        return quotaValues.parse(values);
       } catch {
         // Usage is unknown during a cache outage; agent work is not failed.
         return scopes.map(() => null);
@@ -86,11 +88,7 @@ export function createQuotaStore(options: { url?: string; prefix?: string } = {}
     },
     async report(
       scope: QuotaScope,
-      input: {
-        connectionId: string;
-        snapshot: QuotaSnapshot | null;
-        receivedAt: string;
-      },
+      input: Pick<HostQuotaInput, "connectionId" | "snapshot" | "receivedAt">,
     ) {
       const connection = await ready();
       const value =

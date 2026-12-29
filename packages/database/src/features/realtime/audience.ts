@@ -1,4 +1,5 @@
 import type { RealtimeAudience } from "@substrate/contracts/realtime";
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { activeActorCondition } from "../../core/actors/access";
 import { actors } from "../../core/actors/schema";
@@ -9,6 +10,7 @@ import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { organization } from "../../core/organizations/schema";
 import { entityReaders } from "../../core/permissions/visibility";
+import { workspaceUserKey } from "../../core/session/identity";
 import { conversationReaders } from "../messaging/access";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
@@ -39,39 +41,35 @@ export async function resolveReceivers(
   db: DatabaseExecutor,
   identities: readonly ReceiverIdentity[],
 ): Promise<(RealtimeReceiver | null)[]> {
-  const accounts = [
-    ...new Set(
-      identities.flatMap((identity) => (identity.organizationId ? [] : [identity.userId])),
-    ),
-  ];
-  const workspaces = [
-    ...new Map(
-      identities.flatMap(({ userId, organizationId }) =>
-        organizationId
-          ? [[JSON.stringify([organizationId, userId]), { userId, organizationId }]]
-          : [],
-      ),
-    ).values(),
-  ];
+  const accounts = new Set<string>();
+  const workspaces = new Map<string, WorkspaceIdentity>();
+  for (const { userId, organizationId } of identities) {
+    if (!organizationId) {
+      accounts.add(userId);
+      continue;
+    }
+    const identity = { userId, organizationId };
+    workspaces.set(workspaceUserKey(identity), identity);
+  }
   const verified = new Set(
-    accounts.length
+    accounts.size
       ? (
           await db
             .select({ id: user.id })
             .from(user)
-            .where(and(inArray(user.id, accounts), eq(user.emailVerified, true)))
+            .where(and(inArray(user.id, [...accounts]), eq(user.emailVerified, true)))
         ).map((viewer) => viewer.id)
       : [],
   );
   const now = new Date();
   const actorIds = new Map(
-    workspaces.length
+    workspaces.size
       ? (
           await db
             .select({
               id: actors.entityId,
               organizationId: actors.organizationId,
-              userId: actors.userId,
+              userId: user.id,
               billing: billingFactColumns,
               createdAt: organization.createdAt,
             })
@@ -92,7 +90,7 @@ export async function resolveReceivers(
             .where(
               and(
                 or(
-                  ...workspaces.map((identity) =>
+                  ...Array.from(workspaces.values(), (identity) =>
                     and(
                       eq(actors.organizationId, identity.organizationId),
                       eq(actors.userId, identity.userId),
@@ -106,7 +104,7 @@ export async function resolveReceivers(
             )
         )
           .filter((actor) => billingOpen(billingFacts(actor.billing, actor.createdAt), now))
-          .map((actor) => [JSON.stringify([actor.organizationId, actor.userId]), actor.id])
+          .map((actor) => [workspaceUserKey(actor), actor.id])
       : [],
   );
   return identities.map(({ userId, organizationId }) => {
@@ -114,7 +112,7 @@ export async function resolveReceivers(
       return verified.has(userId)
         ? receiver({ userId, organizationId: null, actorId: null })
         : null;
-    const actorId = actorIds.get(JSON.stringify([organizationId, userId]));
+    const actorId = actorIds.get(workspaceUserKey({ userId, organizationId }));
     return actorId ? receiver({ userId, organizationId, actorId }) : null;
   });
 }
@@ -141,7 +139,9 @@ export async function audienceRecipients(
         ),
       ),
     ];
-  const workspace = (receiver: RealtimeReceiver) =>
+  const workspace = (
+    receiver: RealtimeReceiver,
+  ): receiver is RealtimeReceiver & WorkspaceIdentity & { actorId: string } =>
     receiver.organizationId !== null && receiver.actorId !== null;
   switch (audience[0]) {
     case "user":
@@ -155,13 +155,10 @@ export async function audienceRecipients(
         receiver.actorId === audience[2];
     case "conversation": {
       const { publicIn, readers } = await conversationReaders(db, audience[1], candidateActors());
-      const members = new Set(
-        readers.map((reader) => JSON.stringify([reader.userId, reader.organizationId])),
-      );
+      const members = new Set(readers.map(workspaceUserKey));
       return (receiver) =>
         workspace(receiver) &&
-        (publicIn.includes(receiver.organizationId!) ||
-          members.has(JSON.stringify([receiver.userId, receiver.organizationId])));
+        (publicIn.includes(receiver.organizationId) || members.has(workspaceUserKey(receiver)));
     }
     case "entity": {
       const [, organizationId, entityId] = audience;
@@ -177,7 +174,7 @@ export async function audienceRecipients(
       return (receiver) =>
         workspace(receiver) &&
         receiver.organizationId === organizationId &&
-        readers.has(receiver.actorId!);
+        readers.has(receiver.actorId);
     }
   }
 }

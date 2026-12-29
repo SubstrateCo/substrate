@@ -2,6 +2,7 @@ import { createContext, useLayoutEffect, useRef } from "react";
 
 import { dockAgent, type DockEntry } from "./dock-entries";
 import { easeOut, reducedMotion } from "@/components/motion/motion";
+import { Equivalence } from "effect";
 
 export const DecisionActionTarget = createContext<HTMLElement | null>(null);
 
@@ -93,10 +94,13 @@ export function useDecisionFade(active: boolean) {
   return content;
 }
 
+const sameIds = Equivalence.Array(Equivalence.String);
+
 /** Only surviving rail rows move; new agents and decision counts never animate. */
 export function useAgentRailMotion(ids: readonly string[]) {
   const rail = useRef<HTMLUListElement>(null);
-  const previous = useRef({ signature: "", tops: new Map<string, number>() });
+  const previous = useRef<{ ids: string[]; tops: Map<string, number> } | null>(null);
+  const rowIds = [...ids];
   const animations = useRef(new Map<HTMLElement, Animation>());
   useLayoutEffect(() => {
     const running = animations.current;
@@ -107,9 +111,8 @@ export function useAgentRailMotion(ids: readonly string[]) {
   useLayoutEffect(() => {
     const list = rail.current;
     if (!list) return;
-    const signature = JSON.stringify(ids);
-    if (signature === previous.current.signature) return;
-    const before = previous.current.tops;
+    const before = previous.current;
+    if (before && sameIds(before.ids, rowIds)) return;
     const tops = new Map<string, number>();
     const gentle = reducedMotion();
     const running = animations.current;
@@ -122,10 +125,10 @@ export function useAgentRailMotion(ids: readonly string[]) {
     }
     nodes.forEach((node, index) => {
       if (!(node instanceof HTMLElement)) return;
-      const id = ids[index]!;
+      const id = rowIds[index]!;
       const top = node.offsetTop;
       tops.set(id, top);
-      const old = before.get(id);
+      const old = before?.tops.get(id);
       const translateY = getComputedStyle(node).translate.split(/\s+/)[1];
       const remaining = translateY === undefined ? 0 : Number.parseFloat(translateY) || 0;
       running.get(node)?.cancel();
@@ -141,7 +144,7 @@ export function useAgentRailMotion(ids: readonly string[]) {
       };
       void animation.finished.then(finish, finish);
     });
-    previous.current = { signature, tops };
+    previous.current = { ids: rowIds, tops };
   });
   return rail;
 }

@@ -1,5 +1,8 @@
 import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
+export const workspaceUserKey = ({ organizationId, userId }: WorkspaceIdentity) =>
+  `${organizationId.length}:${organizationId}${userId}`;
+
 export interface SessionIdentity extends WorkspaceIdentity {
   actorEntityId?: string;
 }

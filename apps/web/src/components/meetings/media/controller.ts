@@ -1,4 +1,5 @@
 import type { DesktopMediaAPI } from "@substrate/contracts/desktop/media-ipc";
+import type { MeetingSourceState } from "@substrate/contracts/meetings";
 
 import { sourceKinds } from "./demand";
 import { meetingMediaError, screenCaptureError } from "./errors";
@@ -25,6 +26,7 @@ import {
   resolveMediaDeviceId,
   type MediaDevicePreferences,
 } from "@/lib/device-preferences/media";
+import { deepEqual } from "@tanstack/react-router";
 import { BehaviorSubject, Subscription, of } from "rxjs";
 
 type DeviceSource = Exclude<MediaSource, "screen">;
@@ -178,7 +180,7 @@ export class MeetingMediaController {
   private readonly stalls = new Map<string, Stall>();
   private demandAttempts = 0;
   private sentTracks = "";
-  private reportedSources = "";
+  private reportedSources?: MeetingSourceState;
   private readonly recoveryEvents: MediaRecoveryEvent[] = [];
   private readonly deviceChanged = () => {
     void this.enumerateDevices().catch((e) => {
@@ -278,7 +280,7 @@ export class MeetingMediaController {
       activeSources,
     );
     if (this.isLeft() || version !== this.demandVersion) return;
-    this.reportedSources = JSON.stringify(activeSources);
+    this.reportedSources = { ...activeSources };
     this.demandDirty = false;
   }
   private usableCapture = (s: MediaSource) =>
@@ -368,7 +370,7 @@ export class MeetingMediaController {
     const slot = this.publishing.get("camera");
     if (!slot) return;
     const next = this.encoding("camera");
-    if (JSON.stringify(slot.encodings.value) !== JSON.stringify(next)) slot.encodings.next(next);
+    if (!deepEqual(slot.encodings.value, next)) slot.encodings.next(next);
   }
   async setIntent(source: DeviceSource, enabled: boolean) {
     if (this.isLeft()) return;
@@ -938,7 +940,7 @@ export class MeetingMediaController {
     const scheduled = this.queue
       .then(async () => {
         if (this.isLeft() || !this.transport || gen !== this.generation) return;
-        if (JSON.stringify(this.sourceState()) !== this.reportedSources) this.markDemandDirty();
+        if (!deepEqual(this.sourceState(), this.reportedSources)) this.markDemandDirty();
         let committed = true;
         if (this.demandDirty) {
           try {

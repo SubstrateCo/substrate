@@ -1,5 +1,5 @@
 import type { DatabaseExecutor } from "../executor";
-import type { SessionIdentity } from "./identity";
+import { workspaceUserKey, type SessionIdentity } from "./identity";
 import { workspaceContext, type ResolvedWorkspace } from "./workspace";
 
 const sweepSize = 5000;
@@ -22,7 +22,7 @@ export function createWorkspaceCache(
   return {
     resolve(identity: SessionIdentity) {
       if (ttlMs <= 0 || identity.actorEntityId) return workspaceContext(db, identity);
-      const key = JSON.stringify([identity.userId, identity.organizationId]);
+      const key = workspaceUserKey(identity);
       const at = now();
       const kept = entries.get(key);
       if (kept && kept.until > at) return kept.resolved;
