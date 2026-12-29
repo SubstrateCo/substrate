@@ -2,11 +2,13 @@ import type { AgentStatusView } from "@substrate/contracts/agent-work";
 import type { QuotaMeter } from "@substrate/contracts/harness-runtime";
 
 import {
+  limitsDeviceGroups,
   limitsGroups,
   limitsMeterTone,
   limitsMeterWarning,
   limitsRemainingPercent,
   limitsResetLabel,
+  summarizeDeviceLimits,
 } from "./usage-limits-data";
 import { describe, expect, test } from "bun:test";
 
@@ -152,5 +154,73 @@ describe("provider limits", () => {
     expect(limitsMeterTone(meter({ usedPercent: 10 }), true)).toBe("destructive");
     expect(limitsMeterTone(meter({ status: "warning" }), false)).toBe("warning");
     expect(limitsMeterTone(meter({ remaining: 5 }), false)).toBe("primary");
+  });
+
+  test("filters limits by device and harness, groups by device, and summarizes cross-device warnings", () => {
+    const mac = { id: "dev-mac", name: "Office Mac", online: true };
+    const vps = { id: "dev-vps", name: "Build VPS", online: true };
+    const laptop = { id: "dev-laptop", name: "Travel Laptop", online: false };
+    const reports: AgentStatusView[] = [
+      {
+        ...status("a1"),
+        harness: "codex",
+        device: mac,
+        quota: {
+          receivedAt: "2026-12-27T12:00:00Z",
+          pools: [{ poolId: "plan", meters: [meter({ usedPercent: 92 })] }],
+        },
+      },
+      {
+        ...status("a2"),
+        harness: "claude",
+        device: mac,
+        quota: {
+          receivedAt: "2026-12-27T12:00:00Z",
+          pools: [{ poolId: "plan", meters: [meter({ usedPercent: 20 })] }],
+        },
+      },
+      {
+        ...status("a3"),
+        harness: "codex",
+        device: vps,
+        quota: {
+          receivedAt: "2026-12-27T12:00:00Z",
+          pools: [{ poolId: "plan", state: "exhausted", meters: [meter({ usedPercent: 100 })] }],
+        },
+      },
+      {
+        ...status("a4"),
+        harness: "claude",
+        device: laptop,
+        quota: null,
+      },
+    ];
+    const agents = reports.map(({ userAgentId, harness }) => ({
+      id: userAgentId,
+      harness: harness!,
+    }));
+
+    const byDevice = limitsDeviceGroups(agents, reports);
+    expect(byDevice.map((group) => [group.deviceName, group.online, group.reports.length])).toEqual(
+      [
+        ["Build VPS", true, 1],
+        ["Office Mac", true, 2],
+        ["Travel Laptop", false, 1],
+      ],
+    );
+    expect(summarizeDeviceLimits(byDevice)).toEqual({
+      totalDevices: 3,
+      onlineDevices: 2,
+      warningCount: 1,
+      exhaustedCount: 1,
+    });
+
+    const filtered = limitsGroups(agents, reports, undefined, undefined, {
+      device: { operator: "is", values: ["dev-mac"] },
+      harness: { operator: "is not", values: ["claude"] },
+    });
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0]!.harness).toBe("codex");
+    expect(filtered[0]!.reports.map((report) => report.key)).toEqual(["dev-mac"]);
   });
 });
