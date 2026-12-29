@@ -1,13 +1,14 @@
 import {
   googleWorkspaceProducts,
-  selectedGoogleWorkspaceServices,
+  googleWorkspaceSelection,
+  classifyGoogleWorkspaceTool,
 } from "@substrate/contracts/mcp-connections/google";
 
 import { ManagedMcpTransportError } from "./egress";
 import { assertSchemaUnchanged, type RemoteTool } from "./tool-policy";
 import { callTool, discoverTools } from "./transport";
 
-type GoogleConnection = Parameters<typeof selectedGoogleWorkspaceServices>[0];
+type GoogleConnection = Parameters<typeof googleWorkspaceSelection>[0];
 
 export function createGoogleWorkspaceAdapter(transport = { discoverTools, callTool }) {
   async function catalog(
@@ -15,8 +16,9 @@ export function createGoogleWorkspaceAdapter(transport = { discoverTools, callTo
     headers: Record<string, string>,
     tool?: string,
   ) {
-    const services = selectedGoogleWorkspaceServices(connection);
-    if (!services) throw new ManagedMcpTransportError("google_registration");
+    const selection = googleWorkspaceSelection(connection);
+    if (!selection) throw new ManagedMcpTransportError("google_registration");
+    const { services, access } = selection;
     const selected = tool ? services.filter((service) => tool.startsWith(`${service}.`)) : services;
     if (!selected.length) throw new ManagedMcpTransportError("google_tool");
     const entries = await Promise.all(
@@ -28,7 +30,15 @@ export function createGoogleWorkspaceAdapter(transport = { discoverTools, callTo
           const bare = remote.name.startsWith(`${service}.`)
             ? remote.name.slice(service.length + 1)
             : remote.name;
-          if (!remote.readOnly || !product.tools.includes(bare)) return [];
+          const kind = classifyGoogleWorkspaceTool(product.endpoint, remote.name);
+          const read = kind === "read" && remote.readOnly;
+          const write =
+            kind === "write" &&
+            access === "write" &&
+            !remote.readOnly &&
+            "reviewedWrite" in remote &&
+            remote.reviewedWrite === true;
+          if (!read && !write) return [];
           const name = `${service}.${bare}`;
           if (names.has(name)) throw new ManagedMcpTransportError("google_catalog");
           names.add(name);

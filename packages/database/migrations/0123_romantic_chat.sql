@@ -1,0 +1,1 @@
+ALTER TABLE "managed_mcp_grants" ADD COLUMN "google_account" jsonb;

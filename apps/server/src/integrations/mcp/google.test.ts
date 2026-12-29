@@ -18,6 +18,28 @@ const connection = googleWorkspaceConnection({
 });
 const headers = { Authorization: "Bearer secret" };
 
+test("write discovery requires both reviewed classification and write consent", async () => {
+  const write = googleWorkspaceConnection({
+    tier: "personal",
+    clientId: "client",
+    secret: "secret",
+    services: ["gmail"],
+    access: "write",
+  });
+  const adapter = createGoogleWorkspaceAdapter({
+    discoverTools: async () => [
+      { name: "send_message", inputSchema: schema, readOnly: false, reviewedWrite: true },
+      { name: "reply", inputSchema: schema, readOnly: false },
+      { name: "unexpected", inputSchema: schema, readOnly: false, reviewedWrite: true },
+    ],
+    callTool: async () => ({ content: [] }),
+  });
+  expect(await adapter.discoverGoogleWorkspaceTools({ connection, headers })).toEqual([]);
+  expect(
+    (await adapter.discoverGoogleWorkspaceTools({ connection: write, headers })).map((t) => t.name),
+  ).toEqual(["gmail.send_message"]);
+});
+
 function fixture() {
   const discoverTools = mock(
     async ({ endpoint }: { endpoint: string; headers: Record<string, string> }) =>

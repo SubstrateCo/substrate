@@ -44,7 +44,9 @@ export function managedBlueprintCandidate(
 ): MarketplaceConnectionCandidate {
   return {
     id: connection.id,
-    name: connection.name,
+    name: [connection.name, connection.googleAccount?.alias, connection.googleAccount?.email]
+      .filter(Boolean)
+      .join(" · "),
     tier: connection.tier,
     providerId: provider(connection.endpoint),
     endpoint: connection.endpoint,

@@ -88,6 +88,13 @@ export function parseFieldErrors<T>(
 }
 
 export function managedConnectionStatus(connection: ManagedConnection) {
+  const account = connection.googleAccount;
+  if (account) {
+    const level = account.access === "write" ? "Read and write" : "Read only";
+    return [account.alias, account.email, connection.connected ? level : "Sign in needed"]
+      .filter(Boolean)
+      .join(" · ");
+  }
   let authority = "Credential needed";
   if (connection.auth === "oauth")
     authority = connection.connected ? "Signed in" : "Sign in needed";

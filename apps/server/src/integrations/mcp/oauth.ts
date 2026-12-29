@@ -1,5 +1,11 @@
 import { excelOAuthTenant } from "@substrate/contracts/mcp-connections/excel";
-import { selectedGoogleWorkspaceServices } from "@substrate/contracts/mcp-connections/google";
+import {
+  selectedGoogleWorkspaceServices,
+  googleConsent,
+  googleWorkspacePolicy,
+  type GoogleAccount,
+  type GoogleConsent,
+} from "@substrate/contracts/mcp-connections/google";
 import { managedMcp, type Database } from "@substrate/database";
 
 import { readBoundedText } from "../../shared/bounded-stream";
@@ -9,7 +15,11 @@ import { openSecret, sealSecret } from "./vault";
 import { z } from "zod";
 
 type Identity = { organizationId: string; userId: string; connectionId: string };
-type BrowserIdentity = Identity & { sessionId: string; redirectUri: string };
+type BrowserIdentity = Identity & {
+  sessionId: string;
+  redirectUri: string;
+  google?: GoogleConsent;
+};
 type OAuthCode =
   | "reconnect_required"
   | "invalid_oauth_state"
@@ -30,6 +40,7 @@ const registration = z.object({
   scopes: z.array(z.string().min(1)),
 });
 const stateSchema = z.object({
+  google: googleConsent.optional(),
   sessionHash: z.string(),
   redirectUri: z.string(),
   verifier: z.string(),
@@ -38,6 +49,7 @@ const stateSchema = z.object({
   expiresAt: z.number(),
 });
 const grantSchema = z.object({
+  googleSubject: z.string().min(1).optional(),
   accessToken: z.string().min(1),
   refreshToken: z.string().min(1).optional(),
   expiresAt: z.number(),
@@ -53,7 +65,9 @@ const tokenSchema = z.object({
 type Grant = z.infer<typeof grantSchema>;
 
 // Registered clients are explicit trust configuration; no DCR or token-endpoint discovery.
-function oauthRegistration(connection: Awaited<ReturnType<typeof managedMcp.resolve>>) {
+type Connection = Awaited<ReturnType<typeof managedMcp.resolve>>;
+
+function oauthRegistration(connection: Connection, google?: GoogleConsent) {
   let excelTenant: string | undefined;
   let googleWorkspace = false;
   try {
@@ -70,6 +84,23 @@ function oauthRegistration(connection: Awaited<ReturnType<typeof managedMcp.reso
     if (url.protocol !== "https:" || hasCredentials || url.hash) {
       throw new ManagedOAuthError("oauth_unavailable");
     }
+  }
+  if (google) {
+    if (
+      !googleWorkspace ||
+      google.revision !== connection.grantVersion + 1 ||
+      !connection.googleLimit
+    )
+      throw new ManagedOAuthError("invalid_oauth_state");
+    const policy = googleWorkspacePolicy({ services: google.services, access: google.access });
+    const limit = googleWorkspacePolicy(connection.googleLimit);
+    if (
+      connection.tier === "workspace" &&
+      policy.tools.some((t) => !limit.tools.includes(t)) &&
+      (!connection.canManage || !limit.tools.every((t) => policy.tools.includes(t)))
+    )
+      throw new ManagedOAuthError("insufficient_scope");
+    parsed.data.scopes = policy.scopes;
   }
   return { ...parsed.data, excelTenant, googleWorkspace };
 }
@@ -126,6 +157,25 @@ type OAuthRepository = Pick<
 >;
 
 export function createManagedOAuth(repository: OAuthRepository = managedMcp, request = safeFetch) {
+  // Resolve the subject at Google's fixed OIDC UserInfo endpoint with the
+  // freshly exchanged bearer. No claims from the browser or an unverified JWT.
+  async function googleIdentity(accessToken: string) {
+    try {
+      const response = await request("https://openidconnect.googleapis.com/v1/userinfo", {
+        headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+      });
+      if (!response.ok || !response.body) throw new Error("userinfo");
+      return z
+        .object({
+          sub: z.string().min(1).max(255),
+          email: z.email(),
+          email_verified: z.literal(true),
+        })
+        .parse(JSON.parse(await readBoundedText(response.body, 16384)));
+    } catch {
+      throw new ManagedOAuthError("oauth_unavailable");
+    }
+  }
   async function exchange(config: Registration, body: URLSearchParams, clientSecret?: string) {
     if ((config.excelTenant || config.googleWorkspace) && !clientSecret)
       throw new ManagedOAuthError("oauth_unavailable");
@@ -167,19 +217,24 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     config: Registration,
     previous?: Grant,
   ): Grant {
+    if (config.googleWorkspace && !previous && !token.scope)
+      throw new ManagedOAuthError("insufficient_scope");
     const scopes = (
       token.scope === undefined
         ? (previous?.scopes ?? requiredScopes(config))
         : token.scope.split(/\s+/).filter(Boolean)
-    ).map((scope) =>
-      config.excelTenant && scope === "Files.ReadWrite"
-        ? "https://graph.microsoft.com/Files.ReadWrite"
-        : scope,
-    );
+    ).map((scope) => {
+      if (config.googleWorkspace && scope === "https://www.googleapis.com/auth/userinfo.email")
+        return "email";
+      if (config.excelTenant && scope === "Files.ReadWrite")
+        return "https://graph.microsoft.com/Files.ReadWrite";
+      return scope;
+    });
     if (requiredScopes(config).some((scope) => !scopes.includes(scope))) {
       throw new ManagedOAuthError("insufficient_scope");
     }
     return {
+      googleSubject: previous?.googleSubject,
       accessToken: token.access_token,
       refreshToken: token.refresh_token ?? previous?.refreshToken,
       expiresAt: Date.now() + token.expires_in * 1000,
@@ -196,7 +251,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
   async function startOAuth(db: Database, input: BrowserIdentity): Promise<{ url: string }> {
     const connection = await repository.resolve(db, input);
     if (connection.auth !== "oauth") throw new ManagedOAuthError("oauth_unavailable");
-    const config = oauthRegistration(connection);
+    const config = oauthRegistration(connection, input.google);
     if ((config.excelTenant || config.googleWorkspace) && !connection.encryptedSecret)
       throw new ManagedOAuthError("oauth_unavailable");
     const redirect = new URL(input.redirectUri);
@@ -219,6 +274,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
         input.connectionId,
         "state",
         JSON.stringify({
+          google: input.google,
           sessionHash: digest(input.sessionId),
           redirectUri: input.redirectUri,
           verifier,
@@ -238,7 +294,11 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     url.searchParams.set("code_challenge_method", "S256");
     if (url.origin === "https://accounts.google.com") {
       url.searchParams.set("access_type", "offline");
-      url.searchParams.set("prompt", "consent");
+      url.searchParams.set(
+        "prompt",
+        connection.googleSubject ? "consent" : "select_account consent",
+      );
+      if (connection.googleSubject) url.searchParams.set("login_hint", connection.googleSubject);
     } else if (!config.excelTenant) {
       url.searchParams.set("resource", connection.endpoint);
     }
@@ -285,7 +345,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
       connection.grantVersion !== state.grantVersion
     )
       throw new ManagedOAuthError("invalid_oauth_state");
-    const config = oauthRegistration(connection);
+    const config = oauthRegistration(connection, state.google);
     const issuer = config.excelTenant
       ? `https://login.microsoftonline.com/${config.excelTenant}/v2.0`
       : new URL(config.authorizationUrl).origin;
@@ -301,8 +361,36 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     setTokenAudience(body, config, connection.endpoint);
     const token = await exchange(config, body, clientSecret(identity, connection.encryptedSecret));
     const grant = makeGrant(token, config);
+    let googleAccount: GoogleAccount | undefined;
+    if (config.googleWorkspace) {
+      const { sub, email } = await googleIdentity(grant.accessToken);
+      if (connection.googleSubject && connection.googleSubject !== sub)
+        throw new ManagedOAuthError("invalid_oauth_state");
+      const selection = state.google ?? connection.googleAccount ?? connection.googleLimit;
+      if (!selection) throw new ManagedOAuthError("invalid_oauth_state");
+      const { services, access } = selection;
+      const previous = connection.googleAccount;
+      const prior = previous
+        ? googleWorkspacePolicy({ services: previous.services, access: previous.access }).tools
+        : [];
+      const tools = googleWorkspacePolicy({ services, access }).tools.filter(
+        (tool) => !prior.includes(tool) || connection.tools.includes(tool),
+      );
+      googleAccount = {
+        sub,
+        email,
+        services,
+        access,
+        tools,
+        alias: state.google ? state.google.alias || undefined : previous?.alias,
+        revision: connection.grantVersion + 1,
+      };
+      grant.googleSubject = sub;
+    }
     await repository.saveGrant(db, {
       ...identity,
+      googleAccount,
+      confirmExpansion: state.google?.confirmExpansion,
       revision: state.revision,
       grantVersion: state.grantVersion,
       encryptedGrant: encodeGrant(identity, grant),
@@ -316,6 +404,11 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     }
     const config = oauthRegistration(connection);
     const grant = decodeGrant(input, connection.encryptedGrant);
+    if (
+      config.googleWorkspace &&
+      (!grant.googleSubject || grant.googleSubject !== connection.googleSubject)
+    )
+      throw new ManagedOAuthError("reconnect_required");
     if (requiredScopes(config).some((scope) => !grant.scopes.includes(scope))) {
       throw new ManagedOAuthError("insufficient_scope");
     }

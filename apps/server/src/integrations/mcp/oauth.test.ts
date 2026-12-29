@@ -50,7 +50,7 @@ function fixture(excel = false) {
     encryptedSecret: undefined,
     encryptedGrant: undefined,
     tier: "workspace",
-    endpoint: "https://sheetsmcp.googleapis.com/mcp/v1",
+    endpoint: "https://example.com/mcp",
     auth: "oauth",
     tools: ["read"],
     agentIds: [],
@@ -59,9 +59,9 @@ function fixture(excel = false) {
     revision: 1,
     grantVersion: 0,
     oauth: {
-      clientId: "registered-google-client",
-      authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
-      tokenUrl: "https://oauth2.googleapis.com/token",
+      clientId: "registered-client",
+      authorizationUrl: "https://example.com/authorize",
+      tokenUrl: "https://example.com/token",
       scopes: ["sheets.read"],
     },
   };
@@ -103,6 +103,11 @@ function fixture(excel = false) {
         throw new Error("stale grant");
       }
       connection.encryptedGrant = input.encryptedGrant;
+      if (input.googleAccount) {
+        connection.googleSubject = input.googleAccount.sub;
+        connection.googleAccount = input.googleAccount;
+        connection.tools = input.googleAccount.tools;
+      }
       connection.grantVersion++;
     },
     claimGrantRefresh: async () => {
@@ -118,7 +123,9 @@ function fixture(excel = false) {
       connection.encryptedGrant = undefined;
     },
   };
+  const profile = { sub: "123", email: "maya@example.test", email_verified: true };
   const client = createManagedOAuth(repository, async (url, init) => {
+    if (url === "https://openidconnect.googleapis.com/v1/userinfo") return Response.json(profile);
     calls++;
     exchangeUrl = url;
     exchangeBody = new URLSearchParams(z.string().parse(init.body));
@@ -145,6 +152,7 @@ function fixture(excel = false) {
     connection,
     expired,
     requested: requested.promise,
+    profile,
     get calls() {
       return calls;
     },
@@ -179,14 +187,12 @@ function fixture(excel = false) {
   };
 }
 
-test("Google registered-client consent uses PKCE and one session-bound state, without resource", async () => {
+test("registered-client consent uses PKCE and one session-bound state", async () => {
   const f = fixture();
   const { url } = await f.client.startOAuth(db, browser);
   const params = new URL(url).searchParams;
-  expect(params.get("client_id")).toBe("registered-google-client");
-  expect(params.get("access_type")).toBe("offline");
-  expect(params.get("prompt")).toBe("consent");
-  expect(params.has("resource")).toBe(false);
+  expect(params.get("client_id")).toBe("registered-client");
+  expect(params.get("resource")).toBe(f.connection.endpoint);
   const state = params.get("state")!;
   expect(f.encryptedState).not.toContain(browser.sessionId);
   await f.client.completeOAuth(db, { ...browser, state, code: "code-secret" });
@@ -194,7 +200,7 @@ test("Google registered-client consent uses PKCE and one session-bound state, wi
   expect(
     createHash("sha256").update(f.exchangeBody.get("code_verifier")!).digest("base64url"),
   ).toBe(params.get("code_challenge")!);
-  expect(f.exchangeBody.get("resource")).toBeNull();
+  expect(f.exchangeBody.get("resource")).toBe(f.connection.endpoint);
   expect(f.connection.encryptedGrant).not.toContain("access-secret");
   expect(await f.client.oauthHeaders(db, identity)).toEqual({
     headers: { Authorization: "Bearer access-secret" },
@@ -217,18 +223,90 @@ test("personal Google Workspace keeps the supplied client and browser callback t
   });
   Object.assign(f.connection, preset);
   f.connection.encryptedSecret = sealSecret("org", "sheets", "credential", preset.secret!);
-  f.respond(async () => tokenResponse({ access_token: "personal-access" }));
+  f.connection.googleLimit = { services: ["sheets"], access: "read" };
+  f.respond(async () =>
+    tokenResponse({
+      access_token: "personal-access",
+      scope: preset
+        .oauth!.scopes.join(" ")
+        .replace("email", "https://www.googleapis.com/auth/userinfo.email"),
+    }),
+  );
 
   const redirectUri = `https://api.example.test${mcpBrowserCallbackPath}`;
   const session = { ...browser, redirectUri };
   const params = new URL((await f.client.startOAuth(db, session)).url).searchParams;
   expect(params.get("client_id")).toBe(clientId);
+  expect(params.get("prompt")).toContain("select_account");
   expect(params.get("redirect_uri")).toBe(redirectUri);
 
   await f.client.completeOAuth(db, { ...session, state: params.get("state")!, code: "code" });
   expect(f.exchangeBody.get("client_id")).toBe(clientId);
   expect(f.exchangeBody.get("redirect_uri")).toBe(redirectUri);
   expect(f.exchangeBody.get("client_secret")).toBe("personal-secret");
+  expect(f.connection.googleAccount?.email).toBe(f.profile.email);
+  expect(f.connection.tools).toContain("sheets.get_values");
+});
+
+test("Google expansion keeps the active grant on cancellation, unverified email and account substitution", async () => {
+  const f = fixture();
+  const preset = googleWorkspaceConnection({
+    tier: "personal",
+    services: ["gmail"],
+    clientId: "client",
+    secret: "secret",
+  });
+  Object.assign(f.connection, preset);
+  f.connection.googleLimit = { services: ["gmail"], access: "read" };
+  f.connection.encryptedSecret = sealSecret("org", "sheets", "credential", "secret");
+  f.respond(async () =>
+    tokenResponse({ access_token: "first", scope: preset.oauth!.scopes.join(" ") }),
+  );
+  const start = async () => new URL((await f.client.startOAuth(db, browser)).url).searchParams;
+  await f.client.completeOAuth(db, {
+    ...browser,
+    state: (await start()).get("state")!,
+    code: "first",
+  });
+  f.connection.tools = f.connection.tools.filter((t) => t !== "gmail.get_draft");
+  const google = {
+    services: ["gmail", "docs"],
+    access: "write",
+    alias: "Work",
+    revision: 2,
+    confirmExpansion: true,
+  } as const;
+  for (const scenario of ["cancel", "email", "subject", "success"]) {
+    const params = new URL(
+      (
+        await f.client.startOAuth(db, {
+          ...browser,
+          google: { ...google, services: [...google.services] },
+        })
+      ).url,
+    ).searchParams;
+    expect(params.get("login_hint")).toBe("123");
+    f.respond(async () => tokenResponse({ access_token: "second", scope: params.get("scope")! }));
+    f.profile.email_verified = scenario !== "email";
+    f.profile.sub = scenario === "subject" ? "456" : "123";
+    const result = f.client.completeOAuth(db, {
+      ...browser,
+      state: params.get("state")!,
+      code: "second",
+      error: scenario === "cancel" ? "access_denied" : undefined,
+    });
+    if (scenario === "success") await result;
+    else {
+      expect(await failure(result)).toMatchObject({ name: "ManagedOAuthError" });
+      expect((await f.client.oauthHeaders(db, identity)).headers.Authorization).toBe(
+        "Bearer first",
+      );
+    }
+  }
+  expect(f.connection.googleAccount?.alias).toBe("Work");
+  expect(f.connection.tools).toContain("gmail.send_message");
+  expect(f.connection.tools).toContain("docs.update_doc");
+  expect(f.connection.tools).not.toContain("gmail.get_draft");
 });
 
 test("Workspace uses one consent and confidential-client exchange for all selected read services", async () => {
@@ -239,6 +317,7 @@ test("Workspace uses one consent and confidential-client exchange for all select
     secret: "workspace-secret",
     services: ["drive", "gmail", "calendar", "sheets"],
   });
+  f.connection.googleLimit = { services: ["drive", "gmail", "calendar", "sheets"], access: "read" };
   Object.assign(f.connection, preset);
   f.connection.encryptedSecret = sealSecret("org", "sheets", "credential", preset.secret!);
   f.respond(async () =>

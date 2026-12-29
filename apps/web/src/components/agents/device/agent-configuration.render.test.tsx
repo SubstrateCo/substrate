@@ -185,6 +185,7 @@ test.each(["Personal", "Workspace"])(
       fireEvent.mouseDown(view.getByRole("tab", { name: scope }), { button: 0, ctrlKey: false });
     fireEvent.click(view.getByRole("button", { name: "Browse catalog" }));
     fireEvent.click(view.getByRole("button", { name: /^Google Workspace/ }));
+    fireEvent.click(view.getByRole("button", { name: "Continue" }));
     expect(view.getByDisplayValue(oauthRedirectUri)).toBeDefined();
     const personal = view.queryByRole("link", { name: "Set up Google Personal mode" });
     const shared = view.queryByRole("link", { name: "Create an OAuth client" });
