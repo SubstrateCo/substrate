@@ -1,16 +1,6 @@
-const day = 86_400_000;
+import { dateInZone } from "@/lib/format/date";
 
-export function dateInZone(value: number, timezone: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(value);
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((item) => item.type === type)!.value;
-  return `${part("year")}-${part("month")}-${part("day")}`;
-}
+const day = 86_400_000;
 
 export function endOfMonthDate(timezone: string, now = Date.now()) {
   const today = dateInZone(now, timezone);

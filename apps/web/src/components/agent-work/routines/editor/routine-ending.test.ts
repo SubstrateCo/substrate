@@ -17,3 +17,25 @@ test("end of month uses the routine's local month and handles leap years", () =>
   expect(endOfMonthDate("Asia/Kolkata", Date.parse("2026-11-30T20:00:00Z"))).toBe("2026-12-31");
   expect(endOfMonthDate("UTC", Date.parse("2028-02-10T00:00:00Z"))).toBe("2028-02-29");
 });
+
+test("finding the end of a local day reuses the zone formatter", () => {
+  const Original = Intl.DateTimeFormat;
+  let built = 0;
+  Intl.DateTimeFormat = new Proxy(Original, {
+    construct(target, args: ConstructorParameters<typeof Original>) {
+      built++;
+      return new target(...args);
+    },
+  });
+  try {
+    expect(expirationThroughDate("2026-03-07", "America/New_York")).toBe(
+      "2026-03-08T05:00:00.000Z",
+    );
+    expect(expirationThroughDate("2026-03-08", "America/New_York")).toBe(
+      "2026-03-09T04:00:00.000Z",
+    );
+    expect(built).toBeLessThanOrEqual(1);
+  } finally {
+    Intl.DateTimeFormat = Original;
+  }
+});

@@ -57,6 +57,7 @@ export function formatDateTime(value: DateInput, now: DateInput = Date.now()) {
 }
 
 const zonedOptions = {
+  date: { year: "numeric", month: "2-digit", day: "2-digit" },
   dateTime: {
     weekday: "short",
     month: "short",
@@ -83,6 +84,16 @@ function zoned(kind: keyof typeof zonedOptions, zone: string) {
     zonedFormatters.set(key, formatter);
   }
   return formatter;
+}
+
+export function dateInZone(value: number, zone: string) {
+  const parts = zoned("date", zone).formatToParts(value);
+  const part = (type: "year" | "month" | "day") => {
+    const match = parts.find((item) => item.type === type);
+    if (!match) throw new RangeError(`Missing ${type} in local date`);
+    return match.value;
+  };
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 export function formatZonedDateTime(value: DateInput, zone: string) {
