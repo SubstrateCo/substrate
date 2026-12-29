@@ -20,6 +20,7 @@ import { acquireDataLock } from "../storage/lock.ts";
 import { materializeMigrations } from "../storage/migrations.ts";
 import { persistentReplayStore } from "../storage/replay.ts";
 import { accountKey, loadIdentity, readPairing, savePairing } from "../storage/state.ts";
+import { outboundTunnel } from "../tunnel/outbound.ts";
 import { openFileVault } from "../vault/cipher.ts";
 import { createHarnessProcess } from "../worker/harness-process.ts";
 import { childProcesses } from "../worker/transport.ts";
@@ -40,6 +41,7 @@ export interface ServeOptions {
   apiUrl?: string;
   localBootstrapFile?: string;
   capturePreview?: PreviewCapture;
+  tunnel?: false | typeof outboundTunnel;
 }
 const io = <A>(task: () => Promise<A>) =>
   Effect.tryPromise({ try: task, catch: (cause) => new StorageError({ cause }) });
@@ -100,8 +102,15 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
   const migrationsDirectory = yield* io(() => materializeMigrations(options.dataDir));
   let host: AutonomousHost;
   const connections = new Map<string, ReturnType<typeof createMcpConnectionService>>();
-  const challenges = yield* Effect.acquireRelease(Effect.sync(oauthChallenges), (challenges) =>
-    Effect.promise(() => challenges.close()),
+  const challenges = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      oauthChallenges({
+        platformOrigin: initial.platformOrigin,
+        deviceId: initial.credentials.deviceId,
+        userId: initial.userId,
+      }),
+    ),
+    (challenges) => Effect.promise(() => challenges.close()),
   );
   const notify = (organizationId: string) =>
     events.publish({ version: 1, id: crypto.randomUUID(), organizationId, type: "resync" });
@@ -260,6 +269,11 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
   const url = new URL(server.url);
   hosts.push(url.host);
   if (options.host === "127.0.0.1") hosts.push(`localhost:${server.port}`);
+  if (options.tunnel !== false)
+    yield* (options.tunnel ?? outboundTunnel)(client, {
+      fetch: app.fetch,
+      origin: url.origin,
+    }).pipe(Effect.forkScoped);
   const manifest = join(options.dataDir, "runtime.json");
   yield* Effect.acquireRelease(
     io(() =>

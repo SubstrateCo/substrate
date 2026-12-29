@@ -14,6 +14,7 @@ import { respond, v } from "../../shared/http";
 import type { RateLimitEnv } from "../../shared/rate-limit/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { UserScope } from "../../shared/scope/types";
+import { relayResponse } from "./relay/http";
 import type { DeviceService } from "./service";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -50,6 +51,12 @@ export function createDeviceRoutes(service: DeviceService, scopes: Scopes) {
       respond(c, await service.capabilities(c.req.raw.headers, c.req.valid("json"))),
     )
     .get("/", scopes.user(), async (c) => respond(c, await service.list(c.var.scope.userId)))
+    .get("/:id/relay/*", scopes.user(), v("param", id), (c) =>
+      relayResponse(c, service, c.var.scope.userId, c.req.valid("param").id),
+    )
+    .post("/:id/relay/*", scopes.user(), v("param", id), (c) =>
+      relayResponse(c, service, c.var.scope.userId, c.req.valid("param").id),
+    )
     .get("/pairings/:userCode", scopes.user(), v("param", userCode), async (c) =>
       respond(c, await service.lookup(c.var.scope.userId, c.req.valid("param").userCode)),
     )

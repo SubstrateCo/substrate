@@ -245,8 +245,15 @@ export function createDeviceHandlers(options: {
       return {};
     },
     mcpTest: ({ organizationId, id }) => options.mcp(organizationId).test({ id }),
-    mcpOAuthChallenge: ({ organizationId, id }) =>
-      options.challenges.start(organizationId, id, options.mcp(organizationId)),
+    mcpOAuthChallenge: ({ organizationId, id, localCallback }, session) =>
+      options.challenges.start(organizationId, id, options.mcp(organizationId), {
+        userId: session.userId,
+        localCallback,
+      }),
+    mcpOAuthComplete: async (input, session) => {
+      await options.challenges.complete(input.organizationId, session.userId, input);
+      return {};
+    },
     mcpOAuthCancel: async ({ organizationId, challengeId }) => {
       await options.challenges.cancel(organizationId, challengeId);
       return {};

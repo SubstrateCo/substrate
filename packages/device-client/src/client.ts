@@ -217,6 +217,7 @@ export class DeviceClient {
   mcpTest = this.method("mcpTest");
   mcpOAuthChallenge = this.method("mcpOAuthChallenge");
   mcpOAuthCancel = this.method("mcpOAuthCancel");
+  mcpOAuthComplete = this.method("mcpOAuthComplete");
   mcpSignOut = this.method("mcpSignOut");
   mcpCatalogLogos = this.method("mcpCatalogLogos");
   mcpFavicon = this.method("mcpFavicon");

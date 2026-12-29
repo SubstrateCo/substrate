@@ -22,6 +22,8 @@ import { securityRequests } from "./shared/security/request";
 import { ServiceError } from "./shared/service-result";
 import { createSignalRoutes } from "./signals/route";
 import { createStripeWebhookRoutes } from "./v1/billing/webhook-routes";
+import { createDeviceOAuthRoutes } from "./v1/devices/relay/oauth-routes";
+import { createDeviceTunnelRoutes } from "./v1/devices/relay/tunnel-routes";
 import { partytracksErrors } from "./v1/meetings/partytracks-http";
 import { createOperatorRoutes } from "./v1/operator/routes";
 import type { createRealtimeRoutes } from "./v1/realtime/routes";
@@ -75,7 +77,7 @@ export function createApp({
   app.use(
     "/api/*",
     except(
-      ["/api/v1/realtime", `${authBasePath}/.well-known/*`],
+      ["/api/v1/realtime", "/api/v1/devices/me/tunnel", `${authBasePath}/.well-known/*`],
       cors({
         origin: (origin) => (trustedOrigins.includes(origin) ? origin : undefined),
         credentials: true,
@@ -93,6 +95,8 @@ export function createApp({
   if (realtime) {
     app.route("/api/v1", realtime.app);
   }
+  app.route("/api/v1", createDeviceTunnelRoutes(services.devices));
+  app.route("/api/v1", createDeviceOAuthRoutes(services.devices, scopes));
   if (measureWork) {
     app.use("/api/*", async (c, next) => {
       const started = performance.now();

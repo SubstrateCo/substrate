@@ -1,4 +1,5 @@
 import { compatibilityFailure, isSupportedApiProtocol } from "@substrate/contracts/compatibility";
+import { tunnelLimits } from "@substrate/contracts/device-api";
 import { realtimeClientMessage, realtimeConnectInput } from "@substrate/contracts/realtime";
 
 import { isTrustedOrigin } from "../../shared/origin/check";
@@ -112,8 +113,8 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
     app,
     websocket: {
       ...websocket,
-      maxPayloadLength: 8192,
-      backpressureLimit: 64 * 1024,
+      maxPayloadLength: tunnelLimits.frameBytes,
+      backpressureLimit: tunnelLimits.frameBytes * 2,
       closeOnBackpressureLimit: true,
       idleTimeout: 45,
       pong(ws: Parameters<typeof websocket.open>[0]) {

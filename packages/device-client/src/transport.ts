@@ -1,3 +1,6 @@
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
+import { deviceSessionHeader } from "@substrate/contracts/device-api";
+
 import { deviceError, DeviceClientError } from "./errors";
 import { Effect } from "effect";
 
@@ -10,6 +13,7 @@ export interface DeviceTransport {
 export function createDeviceTransport(options: {
   origin: string;
   fetch?: (request: Request, init: RequestInit) => Response | Promise<Response>;
+  relay?: boolean;
 }): DeviceTransport {
   const url = new URL(options.origin);
   const unsupportedProtocol = !["https:", "http:"].includes(url.protocol);
@@ -27,11 +31,25 @@ export function createDeviceTransport(options: {
         try: async (signal) => {
           const requestInit: RequestInit = {
             ...init,
-            credentials: "omit",
+            credentials: options.relay ? "include" : "omit",
             redirect: "error",
             signal: init.signal ? AbortSignal.any([signal, init.signal]) : signal,
           };
-          return fetchRequest(new Request(new URL(path, origin), requestInit), requestInit);
+          if (!path.startsWith("/v1/")) throw new Error("Invalid Device API path.");
+          if (options.relay) {
+            const headers = new Headers(requestInit.headers);
+            const authorization = headers.get("authorization");
+            if (authorization) {
+              headers.set(deviceSessionHeader, authorization);
+              headers.delete("authorization");
+            }
+            headers.set(apiProtocolHeader, String(apiProtocol));
+            requestInit.headers = headers;
+          }
+          const destination = options.relay
+            ? `${url.href.replace(/\/$/, "")}${path}`
+            : new URL(path, origin);
+          return fetchRequest(new Request(destination, requestInit), requestInit);
         },
         catch: deviceError,
       }),

@@ -1,5 +1,12 @@
 import type { DeviceConnection } from "@substrate/device-client";
 
+/** Alternate callback handoff for clients that receive the provider redirect themselves. */
+export const completeDeviceMcpOAuth = (
+  connection: DeviceConnection,
+  input: Parameters<DeviceConnection["client"]["mcpOAuthComplete"]>[0],
+  signal?: AbortSignal,
+) => connection.client.mcpOAuthComplete(input, signal);
+
 type McpSignInConnection = Pick<
   DeviceConnection,
   "subscribe" | "subscribeEvents" | "getSnapshot" | "start" | "isClosed"

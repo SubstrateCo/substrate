@@ -2,6 +2,22 @@ import { transcriptDeviceRoute } from "./device-routing";
 import { deviceA, deviceB, managedDevice } from "@/api/device/test-support";
 import { expect, test } from "bun:test";
 
+test("a live relay makes a remote execution device available before its heartbeat arrives", () => {
+  expect(
+    transcriptDeviceRoute({
+      executionDeviceId: deviceB,
+      devices: [
+        managedDevice({
+          deviceId: deviceB,
+          online: false,
+          relayConnected: true,
+          directEndpoints: [],
+        }),
+      ],
+    }).unavailable,
+  ).toBeUndefined();
+});
+
 test("transcripts use their execution device even after the agent moves home", () => {
   const route = transcriptDeviceRoute({
     executionDeviceId: deviceB,

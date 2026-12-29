@@ -7,7 +7,11 @@ import { pairingFixture } from "../../../apps/agent-device/src/test-support";
 import { createRouterTransport } from "./transport";
 
 export function deviceFixture(
-  options: { now?: () => number; handlers?: Partial<DeviceHandlers> } = {},
+  options: {
+    now?: () => number;
+    handlers?: Partial<DeviceHandlers>;
+    consume?: (jti: string, expiresAt: number) => Promise<boolean>;
+  } = {},
 ) {
   const signed = pairingFixture();
   const events = createDeviceEvents();
@@ -16,11 +20,13 @@ export function deviceFixture(
     state: () => signed.state,
     active: () => true,
     now: options.now,
-    consume: async (jti) => {
-      if (used.has(jti)) return false;
-      used.add(jti);
-      return true;
-    },
+    consume:
+      options.consume ??
+      (async (jti) => {
+        if (used.has(jti)) return false;
+        used.add(jti);
+        return true;
+      }),
     bootstrapToken: "local-bootstrap-token".repeat(3),
   });
   const descriptor: DeviceDescriptor = {
