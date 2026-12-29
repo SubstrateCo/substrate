@@ -3,7 +3,7 @@ import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { RecentChannels } from "./recent-channels";
 import { ShareForm } from "./share-form";
@@ -59,24 +59,25 @@ export function ShareDestination({
   const conversationId = draft.submission?.conversationId ?? selectedConversation ?? "";
   const body = draft.submission?.body ?? editedBody;
   const locked = !!draft.submission;
-  const member = organizations.data?.some((organization) => organization.id === workspaceId);
   const needsSwitch = !!workspaceId && workspaceId !== activeOrganizationId;
+  const canListConversations =
+    !needsSwitch && !!organizations.data?.some((organization) => organization.id === workspaceId);
   const conversations = useQuery({
     ...conversationsQueryOptions(workspaceId),
-    enabled: !!member && !needsSwitch,
+    enabled: canListConversations,
   });
-  const choices = (member && !needsSwitch ? (conversations.data ?? []) : []).filter(
+  const choices = (canListConversations ? (conversations.data ?? []) : []).filter(
     (conversation) => conversation.canPost && conversation.joined,
   );
-  const suggestedConversation = recent.data?.find(
-    (channel) =>
-      channel.organizationId === workspaceId &&
-      choices.some((conversation) => conversation.id === channel.conversationId),
-  )?.conversationId;
+  const isChoice = (id: string) => choices.some((conversation) => conversation.id === id);
   const suggestionReady = !needsSwitch && conversations.isSuccess && !recent.isPending;
   // Resolve the initial suggestion once. Refreshes must not change the send destination.
-  if (selectedConversation === null && !locked && suggestionReady)
-    setConversation(recent.isError ? "" : (suggestedConversation ?? ""));
+  if (selectedConversation === null && !locked && suggestionReady) {
+    const suggested = recent.data?.find(
+      (channel) => channel.organizationId === workspaceId && isChoice(channel.conversationId),
+    );
+    setConversation(recent.isError ? "" : (suggested?.conversationId ?? ""));
+  }
   const send = useMutation(shareMessageMutationOptions(client, userId, draft.id));
   const activate = useActivateOrganization(
     shareDestinationURL(draft.id, {
@@ -95,29 +96,30 @@ export function ShareDestination({
     onSuccess: () => navigate({ to: "/messages" }),
   });
   const pending = send.isPending || switchWorkspace.isPending || discard.isPending;
-  const availableDestination =
-    !!member && !needsSwitch && choices.some((conversation) => conversation.id === conversationId);
   const canSend =
-    availableDestination && !conversations.isError && !!(body.trim() || draft.files?.length);
+    isChoice(conversationId) && !conversations.isError && !!(body.trim() || draft.files?.length);
   const recentSelection = recent.data?.find(
     (channel) =>
       channel.organizationId === workspaceId && channel.conversationId === conversationId,
   );
 
-  useEffect(() => {
-    if (locked || pending || body === persistedBody) return;
-    const timeout = setTimeout(() => {
+  const saveBody = useCallback(
+    (fallback: string) => {
       void shareDrafts
         .saveBody(draft.id, userId, body)
         .then(() => setPersistedBody(body))
-        .catch((error: Error) =>
-          toast.error(
-            actionErrorMessage(error, "Couldn’t preserve your changes. Keep this page open."),
-          ),
-        );
-    }, 300);
+        .catch((error: Error) => toast.error(actionErrorMessage(error, fallback)));
+    },
+    [draft.id, userId, body],
+  );
+  useEffect(() => {
+    if (locked || pending || body === persistedBody) return;
+    const timeout = setTimeout(
+      () => saveBody("Couldn’t preserve your changes. Keep this page open."),
+      300,
+    );
     return () => clearTimeout(timeout);
-  }, [body, persistedBody, draft.id, locked, pending, userId]);
+  }, [body, persistedBody, locked, pending, saveBody]);
 
   if (organizations.isPending) return <LoadingState variant="compact" label="Loading workspaces" />;
   if (organizations.error)
@@ -187,13 +189,7 @@ export function ShareDestination({
         canSend={canSend}
         onBodyChange={setBody}
         onBodyBlur={() => {
-          if (!locked && !pending)
-            void shareDrafts
-              .saveBody(draft.id, userId, body)
-              .then(() => setPersistedBody(body))
-              .catch((error: Error) =>
-                toast.error(actionErrorMessage(error, "Couldn’t preserve your changes.")),
-              );
+          if (!locked && !pending) saveBody("Couldn’t preserve your changes.");
         }}
         onWorkspaceChange={(id) => {
           setWorkspace(id);

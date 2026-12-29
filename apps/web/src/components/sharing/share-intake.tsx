@@ -13,13 +13,15 @@ import { canStageShares } from "@/lib/sharing/browser-store";
 import type { ShareSelection } from "@/lib/sharing/destination";
 import { incomingShareQueryOptions } from "@/queries/sharing/options";
 
-export function ShareIntake(props: {
+type ShareIntakeProps = {
   draftId: string;
   userId: string;
   email: string;
   activeOrganizationId?: string | null;
   initialSelection: ShareSelection;
-}) {
+};
+
+export function ShareIntake(props: ShareIntakeProps) {
   if (!canStageShares())
     return (
       <ShareUnavailable description="This browser cannot safely store incoming shares. Open Substrate in a supported browser." />
@@ -38,13 +40,7 @@ function IncomingShare({
   email,
   activeOrganizationId,
   initialSelection,
-}: {
-  draftId: string;
-  userId: string;
-  email: string;
-  activeOrganizationId?: string | null;
-  initialSelection: ShareSelection;
-}) {
+}: ShareIntakeProps) {
   const draft = useQuery(incomingShareQueryOptions(userId, draftId));
   if (draft.isPending) return <PageLoading />;
   if (draft.error) {
