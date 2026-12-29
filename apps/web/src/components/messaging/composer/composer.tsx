@@ -18,8 +18,8 @@ import { useVoiceRecording } from "@/components/voice/use-voice-recording";
 import { VoiceRecordControl } from "@/components/voice/voice-record-control";
 import { VoiceRecordingBar } from "@/components/voice/voice-recording-bar";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery, usePhone } from "@/hooks/media/use-media-query";
-import { isDesktop } from "@/lib/desktop/bridges";
+import { useMediaQuery } from "@/hooks/media/use-media-query";
+import { useMobilePwa } from "@/hooks/media/use-mobile-pwa";
 import { useAttachmentUploads, useUploadLimit } from "@/queries/files/use-attachment-uploads";
 import { useSendMessage } from "@/queries/messaging/messages/messages";
 
@@ -64,10 +64,8 @@ function DestinationComposer({
   } | null>(null);
   const [draftError, setDraftError] = useState<Error | null>(null);
   const submitting = useRef(false);
-  const phone = usePhone();
-  const standalone = useMediaQuery("(display-mode: standalone)");
+  const mobilePwa = useMobilePwa();
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const mobilePwa = phone && standalone && !isDesktop();
   const voice = useVoiceRecording({
     maxBytes: uploadLimit.bytes,
     mobilePwa,

@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Item, ItemContent } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
+import { useMobilePwa } from "@/hooks/media/use-mobile-pwa";
 import { dictationBridge } from "@/lib/desktop/bridges";
 import { formatFileSize } from "@/lib/files/format-size";
 import { useDictationStatus } from "@/queries/desktop/dictation";
@@ -94,6 +95,8 @@ function AudioAttachmentView({
   const expired = !!transcript && expiredId === transcript.id;
   const processing = transcript?.status === "processing" && !expired;
   const completed = transcript?.status === "completed";
+  const mobilePwa = useMobilePwa();
+  const showTranscribe = !completed && !(isVoiceNote && mobilePwa);
   const canTranscribe = available && !busy && !processing && !completed;
   const providerLabel = available ? "Hex · Local" : "Hex · Desktop required";
   const download = () => {
@@ -126,7 +129,7 @@ function AudioAttachmentView({
                     </IconAction>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    {!completed && (
+                    {showTranscribe && (
                       <>
                         <DropdownMenuSub>
                           <DropdownMenuSubTrigger disabled={busy || processing}>
@@ -194,7 +197,7 @@ function AudioAttachmentView({
         </Item>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        {!completed && (
+        {showTranscribe && (
           <>
             <ContextMenuSub>
               <ContextMenuSubTrigger disabled={busy || processing}>
