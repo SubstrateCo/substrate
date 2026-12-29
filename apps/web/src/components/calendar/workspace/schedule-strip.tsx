@@ -19,7 +19,7 @@ export function ScheduleStrip({
   pick: (day: Date) => void;
   shift: (direction: 1 | -1) => void;
 }) {
-  const start = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
   const buckets = eventsByDay(events, days);
   return (
     <div
@@ -27,16 +27,20 @@ export function ScheduleStrip({
       aria-label="Week days"
       className="grid shrink-0 touch-pan-y grid-cols-7 border-b px-2 pb-2"
       onTouchStart={(event) => {
-        start.current = event.touches.length === 1 ? event.touches[0]!.clientX : null;
+        const touch = event.touches.length === 1 && event.touches[0];
+        start.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
       }}
       onTouchCancel={() => {
         start.current = null;
       }}
       onTouchEnd={(event) => {
-        if (start.current === null) return;
-        const dx = event.changedTouches[0]!.clientX - start.current;
+        const origin = start.current;
         start.current = null;
-        if (Math.abs(dx) > 48) shift(dx < 0 ? 1 : -1);
+        const end = event.changedTouches[0];
+        if (!origin || !end) return;
+        const dx = end.clientX - origin.x;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(end.clientY - origin.y))
+          shift(dx < 0 ? 1 : -1);
       }}
     >
       {days.map((day, index) => {
