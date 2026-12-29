@@ -33,10 +33,7 @@ export function RelationPicker({
   const open = reviewed !== null && reviewed.every((id) => selected.has(id));
   if (reviewed && !open) setReviewed(null);
   const [query, setQuery] = useState("");
-  const search = useSearchDebounce(
-    query,
-    JSON.stringify([identity.organizationId, identity.userId, target]),
-  );
+  const search = useSearchDebounce(query, [identity.organizationId, identity.userId, target]);
   const active = open && !disabled && !search.pending;
   const recordQueries =
     active && target !== "actor"

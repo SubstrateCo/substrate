@@ -4,7 +4,7 @@ import type {
   ReadRelationsInput,
 } from "@substrate/contracts/objects/relations";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
@@ -85,7 +85,7 @@ export function useRecordFieldValues({
     const writable = field.type !== "lookup" && canEdit && (!editable || editable(field.id));
     fields[field.id] = (
       <RelationFieldValue
-        key={JSON.stringify([...options.queryKey, data.schemaVersion, data.version, field.id])}
+        key={hashKey([...options.queryKey, data.schemaVersion, data.version, field.id])}
         field={field}
         value={data.values[field.id]}
         disabled={change.isPending}

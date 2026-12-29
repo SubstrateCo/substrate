@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { AgentWorkStore } from "@substrate/client-storage/agent-work";
 import { oauthStateKey } from "@substrate/client-storage/agent-work";
 import type { HarnessCatalog } from "@substrate/contracts/agents";
@@ -485,8 +487,7 @@ export function createMcpConnectionService(options: {
             previous &&
             (oauth.url !== previous.url ||
               oauth.auth.clientId !== previous.auth.clientId ||
-              JSON.stringify(oauth.auth.scopes ?? []) !==
-                JSON.stringify(previous.auth.scopes ?? []))
+              !isDeepStrictEqual(oauth.auth.scopes ?? [], previous.auth.scopes ?? []))
           )
             changes[oauthStateKey] ??= null;
           return store.save(organizationId, draft, now(), changes, {

@@ -2,6 +2,7 @@ import type { Committed } from "@substrate/database";
 import { createCalendarSyncRepository, type CalendarSyncClaim } from "@substrate/database/calendar";
 import type { Database } from "@substrate/database/trusted";
 
+import { tryBackgroundWork } from "../../shared/background-work-error";
 import type { CommittedPublisher } from "../../shared/committed";
 import { CalendarProviderFailure, CalendarSyncPublicationError } from "./errors";
 import type { CalendarProviders } from "./providers";
@@ -20,14 +21,12 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
 }) {
   const { db, publish, providers } = deps;
   const repository = createCalendarSyncRepository(db);
-  const publishCommitted = <T>(committed: Committed<T>) =>
-    Effect.tryPromise({
-      try: () => publish(committed),
-      catch: (cause) => new CalendarSyncPublicationError({ cause }),
-    });
   const publishWrite = (write: Committed<{ committed: boolean }>) =>
     write.result.committed
-      ? publishCommitted(write).pipe(Effect.asVoid)
+      ? Effect.tryPromise({
+          try: () => publish(write),
+          catch: (cause) => new CalendarSyncPublicationError({ cause }),
+        }).pipe(Effect.asVoid)
       : Effect.sync(() => console.warn("Calendar sync discarded: lease or eligibility lost."));
   const worker = createCalendarSyncWorker<TimedClaim>({
     claim: Effect.fnUntraced(function* () {
@@ -35,7 +34,7 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
       const claimed = yield* repository.claim({ leaseMs });
       if (!claimed.result) return null;
       if (claimed.hints.length)
-        yield* publishCommitted(claimed).pipe(
+        yield* tryBackgroundWork(() => publish(claimed)).pipe(
           Effect.catch(() =>
             Effect.sync(() => console.warn("Calendar sync start was not published.")),
           ),
@@ -63,16 +62,15 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
     }),
     commit: (claim, result) =>
       repository.commit({ claim, result }).pipe(Effect.flatMap(publishWrite)),
-    fail: (claim, { outcome, errorCode }) =>
-      repository.fail({ claim, outcome, errorCode }).pipe(Effect.flatMap(publishWrite)),
+    fail: (claim, failure) =>
+      repository.fail({ claim, ...failure }).pipe(Effect.flatMap(publishWrite)),
     reportFailure: (message) => console.warn(message),
   });
 
   return yield* startCalendarSyncLoop(
-    Effect.gen(function* () {
-      yield* worker;
-      const next = yield* repository.nextWorkAt();
-      return next?.getTime();
-    }),
+    worker.pipe(
+      Effect.andThen(() => repository.nextWorkAt()),
+      Effect.map((next) => next?.getTime()),
+    ),
   );
 });

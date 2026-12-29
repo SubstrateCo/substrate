@@ -1,19 +1,18 @@
 import type { RunTransaction } from "../../database.ts";
 import { memoryReflections } from "../../schema/index.ts";
+import { cacheKey } from "../cache-key.ts";
 import { and, eq, sql } from "drizzle-orm";
 
 type MemoryReflectionRow = typeof memoryReflections.$inferSelect;
 
 export function memoryReflectionRepository(run: RunTransaction) {
   const known = new Map<string, MemoryReflectionRow | undefined>();
-  const key = (organizationId: string, userAgentId: string) =>
-    JSON.stringify([organizationId, userAgentId]);
   return {
     invalidate: (organizationId: string, userAgentId: string) => {
-      known.delete(key(organizationId, userAgentId));
+      known.delete(cacheKey(organizationId, userAgentId));
     },
     get: async (organizationId: string, userAgentId: string) => {
-      const entry = key(organizationId, userAgentId);
+      const entry = cacheKey(organizationId, userAgentId);
       if (known.has(entry)) return known.get(entry);
       return run(async (tx) => {
         const row = await tx
@@ -49,7 +48,7 @@ export function memoryReflectionRepository(run: RunTransaction) {
       );
       if (!saved) return;
       // Set after the commit, so that a rolled-back write leaves the known row as it was.
-      known.set(key(organizationId, userAgentId), saved);
+      known.set(cacheKey(organizationId, userAgentId), saved);
     },
   };
 }

@@ -23,13 +23,10 @@ interface Dependencies {
   reportFailure(message: string): void;
 }
 
-type Outcome = "sent" | "gone" | "retry" | "rejected";
-
-function outcomeOf(status: number): Outcome {
-  if (status >= 200 && status < 300) return "sent";
+function actionFor(status: number): "gone" | "retry" | undefined {
   if (status === 404 || status === 410) return "gone";
   if (status === 429 || status >= 500) return "retry";
-  return "rejected";
+  return undefined;
 }
 
 /**
@@ -45,21 +42,21 @@ export function createPushWorker(dependencies: Dependencies): Effect.Effect<Batc
       const delivery = yield* dependencies.load(claimed);
       if (!delivery) return { retry: false };
       if ("deferredUntil" in delivery) return delivery;
-      const outcomes = yield* Effect.forEach(
+      const actions = yield* Effect.forEach(
         delivery.subscriptions,
         (subscription) =>
           dependencies.send(subscription, delivery).pipe(
-            Effect.map(outcomeOf),
+            Effect.map(actionFor),
             Effect.catchTag("PushTransportError", () => Effect.succeed("retry" as const)),
           ),
         { concurrency: "unbounded" },
       );
       yield* Effect.forEach(
-        delivery.subscriptions.filter((_, index) => outcomes[index] === "gone"),
+        delivery.subscriptions.filter((_, index) => actions[index] === "gone"),
         (subscription) => dependencies.forget(subscription.endpoint),
         { concurrency: "unbounded", discard: true },
       );
-      return { retry: outcomes.includes("retry") };
+      return { retry: actions.includes("retry") };
     }).pipe(Effect.catchTag("PushPersistenceError", () => Effect.succeed({ retry: true })));
     if ("deferredUntil" in result) return result.deferredUntil;
     if (result.retry)
@@ -69,9 +66,9 @@ export function createPushWorker(dependencies: Dependencies): Effect.Effect<Batc
     return yield* dependencies.finish(claimed, result.retry);
   });
 
-  return Effect.gen(function* () {
+  return Effect.suspend(() => {
     let next: number | undefined;
-    return yield* Effect.gen(function* () {
+    return Effect.gen(function* () {
       for (let batch = 0; batch < 10; batch++) {
         const claimed = yield* dependencies.claim();
         if (!claimed.length) return { retryAt: next, backlog: false };
