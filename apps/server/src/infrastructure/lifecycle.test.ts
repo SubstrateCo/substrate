@@ -1,11 +1,37 @@
+import { createWakeLoop } from "../shared/wake-loop";
 import { runServer } from "./lifecycle";
 import { expect, test } from "bun:test";
 import { Cause, Deferred, Effect, Exit, Fiber, Scope } from "effect";
 import { EventEmitter } from "node:events";
 
+test("the first worker pass waits for startup to initialize its dependencies", async () => {
+  const signals = new EventEmitter();
+  const passes: boolean[] = [];
+  await Effect.runPromise(
+    runServer(
+      (scopes) =>
+        Effect.gen(function* () {
+          let ready = false;
+          yield* createWakeLoop(
+            Effect.sync(() => {
+              passes.push(ready);
+              signals.emit("SIGTERM");
+            }),
+            { backstopMs: 60_000 },
+          ).pipe(Effect.provideService(Scope.Scope, scopes.workers));
+          yield* Effect.yieldNow;
+          ready = true;
+        }),
+      { signals, reportFailure: () => {} },
+    ),
+  );
+  expect(passes).toEqual([true]);
+});
+
 test("failed startup releases acquired resources, including partially started workers", async () => {
   const signals = new EventEmitter();
   const closed: string[] = [];
+  let runs = 0;
   const failure = new Error("Realtime startup failed");
   const result = await Effect.runPromiseExit(
     runServer(
@@ -19,12 +45,20 @@ test("failed startup releases acquired resources, including partially started wo
             scopes.workers,
             Effect.sync(() => closed.push("realtime")),
           );
+          yield* createWakeLoop(
+            Effect.sync(() => {
+              runs++;
+            }),
+            { backstopMs: 60_000 },
+          ).pipe(Effect.provideService(Scope.Scope, scopes.workers));
+          yield* Effect.yieldNow;
           return yield* Effect.fail(failure);
         }),
       { signals, reportFailure: () => {} },
     ),
   );
   expect(Exit.isFailure(result) ? Cause.squash(result.cause) : undefined).toBe(failure);
+  expect(runs).toBe(0);
   expect(closed).toEqual(["realtime", "database"]);
   expect(signals.listenerCount("SIGINT")).toBe(0);
   expect(signals.listenerCount("SIGTERM")).toBe(0);

@@ -1,4 +1,5 @@
-import { Cause, Deferred, Effect, Scope } from "effect";
+import { WakeLoopStart } from "../shared/wake-loop";
+import { Cause, Deferred, Effect, Latch, Scope } from "effect";
 
 interface ServerScopes {
   requests: Scope.Scope;
@@ -53,8 +54,13 @@ export const runServer = Effect.fn("runServer")(function* <E>(
       }
     }),
   );
+  const ready = yield* Latch.make();
   yield* Effect.raceFirst(
     Deferred.await(shutdown),
-    Effect.suspend(() => start(scopes)).pipe(Effect.andThen(Effect.never)),
+    Effect.suspend(() => start(scopes)).pipe(
+      Effect.provideService(WakeLoopStart, ready.await),
+      Effect.andThen(Latch.open(ready)),
+      Effect.andThen(Effect.never),
+    ),
   );
 }, Effect.scoped);
