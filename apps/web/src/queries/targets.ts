@@ -22,7 +22,7 @@ import type { SearchInput } from "./context/search";
 import { queryKeys } from "./keys";
 import { conversationListCache, messageHistoryCache } from "./messaging/options";
 import { relationValuesCache } from "./objects/relation-values";
-import { matchesLookup, type LookupTarget } from "./tables/dependencies";
+import type { LookupDependency, LookupTarget } from "./tables/dependencies";
 import { tableRowCache, tableRowsCache } from "./tables/options";
 
 export interface QueryTarget {
@@ -103,6 +103,14 @@ function entityIdMatcher(ids: readonly string[]): (id: string) => boolean {
   }
   const set = new Set(ids);
   return (id) => set.has(id);
+}
+
+function lookupMatcher({ tableId, entityType, recordIds }: LookupTarget) {
+  const matchesRecord = recordIds && entityIdMatcher(recordIds);
+  return (dependency: LookupDependency) =>
+    (!tableId || dependency.tableId === tableId) &&
+    (!entityType || dependency.entityTypes.includes(entityType)) &&
+    (!matchesRecord || dependency.recordIds.some(matchesRecord));
 }
 
 function showsConversation(query: Query, conversationId: string, threadId?: string) {
@@ -192,6 +200,7 @@ export function queryTargetFilter(
   } = target;
   const matchesLink = linksTo && entityIdMatcher(linksTo);
   const matchesRow = withRows && entityIdMatcher(withRows);
+  const matchesLookup = lookupTarget && lookupMatcher(lookupTarget);
   const matchesTask = work?.taskIds && entityIdMatcher(work.taskIds);
   const prefixLength = filter.queryKey.length;
   return {
@@ -214,8 +223,7 @@ export function queryTargetFilter(
       if (inConversation && !showsConversation(query, inConversation, inThread)) return false;
       if (inTable && tableRowCache.read(query)?.tableEntityId !== inTable) return false;
       if (matchesRow && !showsRows(query, matchesRow)) return false;
-      if (lookupTarget && !matchesLookup(cachedShows(query).lookups ?? [], lookupTarget))
-        return false;
+      if (matchesLookup && !cachedShows(query).lookups?.some(matchesLookup)) return false;
       if (matchesLink && !cachedShows(query).links?.some(matchesLink)) return false;
       return !work || discussesWork(query, work.projectId, matchesTask);
     },

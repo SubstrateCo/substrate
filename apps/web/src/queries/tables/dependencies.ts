@@ -55,13 +55,3 @@ export function lookupDependenciesFromReferences(
     ],
   }));
 }
-
-export function matchesLookup(dependencies: readonly LookupDependency[], target: LookupTarget) {
-  const recordIds = target.recordIds;
-  return dependencies.some(
-    (dependency) =>
-      (!target.tableId || dependency.tableId === target.tableId) &&
-      (!target.entityType || dependency.entityTypes.includes(target.entityType)) &&
-      (!recordIds || dependency.recordIds.some((id) => recordIds.includes(id))),
-  );
-}

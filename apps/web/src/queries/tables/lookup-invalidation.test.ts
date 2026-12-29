@@ -11,6 +11,7 @@ import { queryAt, testQueryClient } from "../test-support";
 import { lookupDependencies } from "./dependencies";
 import { invalidateRowWrite } from "./invalidation";
 import { tableRowsQueryOptions } from "./options";
+import { countArrayReads } from "@/test-support/array-reads";
 import { expect, test } from "bun:test";
 
 const targetTable = "00000000-0000-4000-8000-000000000001";
@@ -93,6 +94,20 @@ function seed() {
     entries.flatMap(([name, key]) => (client.getQueryState(key)?.isInvalidated ? [name] : []));
   return { client, stale };
 }
+
+test("bulk lookup invalidation checks changed IDs once per filter across cached pages", async () => {
+  const { client, stale } = seed();
+  const data = page(other);
+  data.lookupDependencies[0]!.recordIds = Array.from({ length: 100 }, (_, i) => `other-${i}`);
+  const key = [...queryKeys.tables("org"), "rows", { tableId: "source", cursor: "last" }];
+  queryAt(client, key, data);
+  const recordIds = [...Array.from({ length: 49 }, (_, i) => `changed-${i}`), changed];
+  const reads = countArrayReads(recordIds);
+  await invalidateTargets(client, tableLookupTargets("org", { tableId: targetTable, recordIds }));
+  expect(stale()).toEqual(["linked", "locked"]);
+  expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  expect(reads()).toBeLessThanOrEqual(4 * recordIds.length);
+});
 
 test("lookup invalidation follows changed non-title target cells, including unavailable references, without touching other rows", async () => {
   const { client, stale } = seed();
