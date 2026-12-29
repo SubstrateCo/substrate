@@ -7,7 +7,12 @@ import { FirstAgentOnboarding } from "./first-agent-onboarding";
 import { useWriteComposerDraft } from "@/components/messaging/composer/composer-draft-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessBridge } from "@/lib/desktop/bridges";
-import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
+import {
+  agentLink,
+  assistantLink,
+  messageLink,
+  type RecordLink,
+} from "@/lib/navigation/record-links";
 import { needsFirstAgent } from "@/lib/onboarding/first-agent";
 import { resourceState } from "@/lib/resource-state";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
@@ -37,6 +42,7 @@ export function FirstAgentGate({ children }: { children: ReactNode }) {
   const needed = needsFirstAgent(desktop, resourceState(catalog));
   if (needed && !onboarding) setOnboarding(true);
   if (!needed && !onboarding) return children;
+  const finish = (link: RecordLink) => navigate(link).finally(() => setOnboarding(false));
   return (
     <FirstAgentOnboarding
       onCreated={async (agentId) => {
@@ -45,23 +51,15 @@ export function FirstAgentGate({ children }: { children: ReactNode }) {
           .mutateAsync({ agentIds: [agentId] })
           .catch(() => undefined);
         if (conversation) writeDraft(conversation.id, starterMessage);
-        try {
-          await navigate(agentLink(organizationId, agentId));
-        } finally {
-          setOnboarding(false);
-        }
+        return finish(agentLink(organizationId, agentId));
       }}
-      onAssistantDone={async (assistant, conversationId) => {
-        try {
-          await navigate(
-            conversationId
-              ? messageLink(organizationId, conversationId)
-              : assistantLink(organizationId, assistant.id),
-          );
-        } finally {
-          setOnboarding(false);
-        }
-      }}
+      onAssistantDone={(assistant, conversationId) =>
+        finish(
+          conversationId
+            ? messageLink(organizationId, conversationId)
+            : assistantLink(organizationId, assistant.id),
+        )
+      }
     />
   );
 }

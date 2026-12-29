@@ -131,19 +131,18 @@ export function useConnectAssistantFlow({
     if (connecting.current || !provider) return;
     connecting.current = true;
     try {
-      let assistant = created;
-      if (!assistant) {
-        const saved = await create.mutateAsync({
+      const assistant =
+        created ??
+        (await create.mutateAsync({
           provider,
           name: name.trim(),
           label: label.trim() || undefined,
-        });
-        if (saved.kind !== "external") throw new Error("The assistant was not created.");
-        assistant = saved;
-        setCreated(assistant);
+        }));
+      if (assistant.kind === "external") {
+        if (!created) setCreated(assistant);
+        setStep(2);
+        if (!key && !joinsByOAuth(assistant.provider)) await issue(assistant.id);
       }
-      setStep(2);
-      if (!key && !joinsByOAuth(assistant.provider)) await issue(assistant.id);
     } catch {
       // The create error shows under the details.
     }
