@@ -21,10 +21,14 @@ type Connection = ExternalAssistantConfiguration["connection"];
  * owner's `agents` hint still refreshes it; a failed action reads it again.
  */
 function connectionWriter(client: QueryClient, userId: string) {
+  const queryKey = queryKeys.agents(userId);
   return {
-    patch: (id: string, change: (connection: Connection) => Connection) =>
+    patch: (id: string, change: (connection: Connection) => Connection) => {
+      // A read started before the write could restore the old connection.
+      const refreshing = client.getQueryState(queryKey)?.fetchStatus === "fetching";
+      if (refreshing) void client.cancelQueries({ queryKey, exact: true });
       client.setQueryData<AgentCatalog>(
-        queryKeys.agents(userId),
+        queryKey,
         (catalog) =>
           catalog && {
             ...catalog,
@@ -34,7 +38,9 @@ function connectionWriter(client: QueryClient, userId: string) {
                 : agent,
             ),
           },
-      ),
+      );
+      if (refreshing) void client.invalidateQueries({ queryKey, exact: true });
+    },
     refresh: () => invalidateAgents(client, userId),
   };
 }
