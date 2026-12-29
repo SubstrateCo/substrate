@@ -1,6 +1,5 @@
 import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
 import type { FieldAvailabilityInput } from "@substrate/contracts/objects/availability";
-import { fieldAvailabilityObject } from "@substrate/contracts/objects/fields";
 import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { FieldCatalog } from "./field-catalog";
-import { fieldObjects } from "./field-labels";
+import { fieldObjectOptions } from "./field-labels";
 import { SettingsCard, SettingsSelect } from "@/components/layout/settings";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -29,9 +28,6 @@ export function WorkspaceFieldSettings({ organizationId, userId }: WorkspaceIden
     !organizationSettingsAccess(current.role).allowed
   )
     return null;
-  const options = fieldAvailabilityObject.options
-    .filter(apps.entityEnabled)
-    .map((value) => ({ value, label: fieldObjects[value] }));
   return (
     <SettingsCard
       title="Workspace fields"
@@ -43,7 +39,7 @@ export function WorkspaceFieldSettings({ organizationId, userId }: WorkspaceIden
         label="Record type"
         description={`Changes apply across “${current.name}”. Manage project-specific fields in project settings.`}
         value={objectKey ?? null}
-        options={options}
+        options={fieldObjectOptions(apps.entityEnabled)}
         placeholder="Choose a record type"
         onChange={select}
       />

@@ -1,12 +1,16 @@
-import { fieldAvailabilityObject } from "@substrate/contracts/objects/fields";
 import type { LookupTargets } from "@substrate/contracts/objects/relations";
 import type { TaskField } from "@substrate/contracts/tasks/configuration";
 
+import { fieldObjectOptions } from "./field-labels";
 import { fieldKind, fieldLabels } from "./field-types";
 import { OptionSelect } from "@/components/forms/option-select";
-import { fieldObjects } from "@/components/objects/field-labels";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
+
+const scalarOptions = (["text", "number", "boolean"] as const).map((value) => ({
+  value,
+  label: fieldLabels[value],
+}));
 
 export function FieldTypeSettings({
   field,
@@ -29,9 +33,9 @@ export function FieldTypeSettings({
   onChange: (next: TaskField) => void;
 }) {
   const apps = useOrganizationApps();
-  const targets = fieldAvailabilityObject.options
-    .filter(apps.entityEnabled)
-    .map((key) => ({ value: key, label: fieldObjects[key] }));
+  const targets = fieldObjectOptions(apps.entityEnabled);
+  const currentKind = fieldKind(field);
+  const relationDisabled = required || !targets.length;
   const { id, name } = field;
   const source =
     field.type === "lookup"
@@ -47,7 +51,7 @@ export function FieldTypeSettings({
     });
   };
   const change = (kind: keyof typeof fieldLabels) => {
-    if (kind === fieldKind(field)) return;
+    if (kind === currentKind) return;
     if (kind === "text" || kind === "number" || kind === "boolean")
       return onChange({ id, name, type: kind });
     if (required) return;
@@ -66,25 +70,11 @@ export function FieldTypeSettings({
         <FieldLabel htmlFor={typeId}>Field type</FieldLabel>
         <OptionSelect
           trigger={{ id: typeId }}
-          value={fieldKind(field)}
+          value={currentKind}
           options={[
-            ...(scope === "project"
-              ? [
-                  { value: "text" as const, label: fieldLabels.text },
-                  { value: "number" as const, label: fieldLabels.number },
-                  { value: "boolean" as const, label: fieldLabels.boolean },
-                ]
-              : []),
-            {
-              value: "relation",
-              label: fieldLabels.relation,
-              disabled: required || !targets.length,
-            },
-            {
-              value: "multiple",
-              label: fieldLabels.multiple,
-              disabled: required || !targets.length,
-            },
+            ...(scope === "project" ? scalarOptions : []),
+            { value: "relation", label: fieldLabels.relation, disabled: relationDisabled },
+            { value: "multiple", label: fieldLabels.multiple, disabled: relationDisabled },
             { value: "people", label: fieldLabels.people, disabled: required },
             { value: "lookup", label: fieldLabels.lookup, disabled: required || !sources.length },
           ]}
