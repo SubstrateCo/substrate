@@ -18,6 +18,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { rejection } from "../../../testing/rejection";
 import { related } from "../../context/records/related";
+import { resolveAgentAttachments } from "../agent-attachments";
 import { attachmentReferences, createAttachmentRepository } from "../repository";
 import { libraryRepository } from "./library";
 import { libraryFiles } from "./library.schema";
@@ -94,6 +95,37 @@ test("private folders are not listed or readable across actors or organizations"
   expect(
     await rejection(libraryRepository(ctx(f.outsider, f.orgB)).get(root.entityId)),
   ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("file-record attachment sources require current file access", async () => {
+  const root = await folder("Shared files");
+  const file = await savedFile(root.entityId);
+  const stored = await repo().content(file.entityId);
+  const identity = { userId: "bob", organizationId: f.orgA, actorEntityId: f.bob };
+  const resolve = (recordId: string) =>
+    resolveAgentAttachments(ctx(f.bob), identity, [{ type: "file_record", recordId }]);
+  expect(await rejection(resolve(file.entityId))).toBeInstanceOf(AccessDeniedError);
+  await permissionRepository(ctx()).grant({
+    entityId: root.entityId,
+    actorEntityId: f.bob,
+    level: "view",
+  });
+  expect(await resolve(file.entityId)).toEqual({
+    fileIds: [stored.id],
+    reusedFileIds: [stored.id],
+  });
+  expect(await rejection(resolve(root.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await rejection(
+      resolveAgentAttachments(
+        ctx(f.outsider, f.orgB),
+        { userId: "outsider", organizationId: f.orgB, actorEntityId: f.outsider },
+        [{ type: "file_record", recordId: file.entityId }],
+      ),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  await repo().delete(file.entityId);
+  expect(await rejection(resolve(file.entityId))).toBeInstanceOf(AccessDeniedError);
 });
 
 const moveInput = (recordId: string, parentFolderId: string | null, confirmAccessChange = false) =>

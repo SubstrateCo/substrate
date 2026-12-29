@@ -32,6 +32,7 @@ import { releaseDeletedRecords } from "../../resources/deleted-records";
 import { resolveAgentAttachments } from "../agent-attachments";
 import { fileObject } from "../objects";
 import { publishFiles } from "../publication";
+import { readFileContent } from "./content";
 import { folderHasChildren, folderPath, folderSubtreeIds, requireFolder } from "./folder-tree";
 import { fileFolders, libraryFiles } from "./library.schema";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -246,18 +247,6 @@ export function libraryRepository(ctx: RepositoryContext) {
       await recordRequest(tx, "create_folder", input.requestId, entity.entityId);
       return repo.get(entity.entityId);
     });
-  }
-
-  /** The stored file of a file record, with the record's name, which can differ from the upload. */
-  async function content(recordId: string) {
-    const { entity } = await ctx.requireAccess(recordId, "view", { type: "file" });
-    const [row] = await db
-      .select({ file: storedFiles })
-      .from(libraryFiles)
-      .innerJoin(storedFiles, eq(storedFiles.id, libraryFiles.storedFileId))
-      .where(on(libraryFiles, recordId));
-    if (!row) throw new AccessDeniedError();
-    return { ...row.file, name: entity.title };
   }
 
   /**
@@ -553,5 +542,14 @@ export function libraryRepository(ctx: RepositoryContext) {
     ]);
     return { members, people };
   }
-  return { get, list, createFolder: makeFolder, save, update, content, delete: remove, access };
+  return {
+    get,
+    list,
+    createFolder: makeFolder,
+    save,
+    update,
+    content: (recordId: string) => readFileContent(ctx, recordId),
+    delete: remove,
+    access,
+  };
 }
