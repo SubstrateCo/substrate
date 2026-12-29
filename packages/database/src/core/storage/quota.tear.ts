@@ -55,19 +55,21 @@ const storage = host<Awaited<ReturnType<typeof open>>, Action, string, Snapshot>
     const rows = await db.select({ id: storedFiles.id }).from(storedFiles);
     return {
       bytes: (await repo.usage(scope)).usedBytes - baseline,
-      files: rows.map(({ id }) => tickets.findIndex((ticket) => ticket.id === id)).sort((a, b) => a - b),
+      files: rows
+        .map(({ id }) => tickets.findIndex((ticket) => ticket.id === id))
+        .sort((a, b) => a - b),
     };
   },
 });
 
-const bytes = (state: State) =>
+const bytes = (state: Readonly<State>) =>
   state.reduce((sum, status, i) => sum + (status === "stored" ? sizes[i]! : 0), 0);
 
 export default test<Action, State, { storage: typeof storage }>({
   id: "storage-quota-retries",
   hosts: { storage },
   maxSteps: 12,
-  state: () => sizes.map(() => "pending"),
+  state: () => sizes.map(() => "pending" as const),
   choices({ state }) {
     const options = state.map((_, index) => choice<Action>({ op: "complete", index }));
     for (const [index, status] of state.entries())
