@@ -79,23 +79,25 @@ export function useCursorPages<TCursor>(resetKey?: string) {
 export function useInfinitePager<TPage>(query: {
   data?: { pages: readonly TPage[] };
   hasNextPage: boolean;
+  isFetching: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => Promise<object>;
 }) {
   const [pageIndex, setPageIndex] = useState(0);
   const pages = query.data?.pages ?? [];
   const activeIndex = Math.min(pageIndex, Math.max(0, pages.length - 1));
-  const hasNextPage = activeIndex + 1 < pages.length || query.hasNextPage;
+  const nextCached = activeIndex + 1 < pages.length;
+  const canFetchNext = query.hasNextPage && !query.isFetching;
   const onPageChange = (target: number) => {
     if (target < activeIndex) {
       setPageIndex(Math.max(0, target));
       return;
     }
-    if (activeIndex + 1 < pages.length) {
+    if (nextCached) {
       setPageIndex(activeIndex + 1);
       return;
     }
-    if (!query.hasNextPage || query.isFetchingNextPage) return;
+    if (!canFetchNext) return;
     void query.fetchNextPage().then((result) => {
       if (!("isError" in result && result.isError)) setPageIndex(activeIndex + 1);
     });
@@ -103,13 +105,13 @@ export function useInfinitePager<TPage>(query: {
   return {
     pageIndex: activeIndex,
     pager(name: string): PagerProps | undefined {
-      if (activeIndex === 0 && !hasNextPage) return undefined;
+      if (activeIndex === 0 && !nextCached && !query.hasNextPage) return undefined;
       return {
         name,
         pageIndex: activeIndex,
         pageCount: -1,
         canPrevious: activeIndex > 0,
-        canNext: hasNextPage,
+        canNext: nextCached || canFetchNext,
         disabled: query.isFetchingNextPage,
         onPageChange,
       };

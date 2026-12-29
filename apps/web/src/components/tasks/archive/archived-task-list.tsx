@@ -158,7 +158,7 @@ export function ArchivedTaskList({
                     <Button
                       variant="ghost"
                       size="sm"
-                      disabled={archived.isFetchingNextPage}
+                      disabled={archived.isFetching}
                       onClick={() => void archived.fetchNextPage()}
                     >
                       Show more archived tasks

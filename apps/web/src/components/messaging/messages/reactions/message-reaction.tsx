@@ -225,6 +225,7 @@ function ReactionList({ message, emoji }: { message: Message; emoji?: string }) 
             size="sm"
             variant="ghost"
             pending={isFetchingNextPage}
+            disabled={people.isFetching}
             onClick={() => void fetchNextPage({ cancelRefetch: false })}
           >
             Load more

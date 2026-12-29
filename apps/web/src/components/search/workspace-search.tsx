@@ -261,9 +261,8 @@ export function WorkspaceSearch({
                   variant="ghost"
                   size="sm"
                   pending={results.isFetchingNextPage}
-                  onClick={() => {
-                    if (!results.isFetching) void results.fetchNextPage();
-                  }}
+                  disabled={results.isFetching}
+                  onClick={() => void results.fetchNextPage()}
                 >
                   Show more
                 </PendingButton>
