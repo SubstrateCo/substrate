@@ -3,7 +3,8 @@ import {
   clearFilterValue,
   hasClearableFilters,
   isOptionChecked,
-  orderOptions,
+  optionGroups,
+  summarizeClause,
   withClause,
 } from "./filter-value";
 import type { FilterField, FilterValue } from "./types";
@@ -73,11 +74,50 @@ test("options chosen when the menu opened lead, and groups stay together", () =>
     { value: "b", label: "Ben", group: "People" },
     { value: "c", label: "Cal", group: "People" },
     { value: "x", label: "Bot", group: "Agents" },
-  ];
-  expect(orderOptions(options, ["c", "x", "a"]).map((option) => option.value)).toEqual([
-    "c",
-    "a",
-    "b",
-    "x",
+  ] as const;
+  const groups = optionGroups(options, ["c", "x", "a"], "");
+  expect([...groups]).toEqual([
+    ["People", [options[2], options[0], options[1]]],
+    ["Agents", [options[3]]],
   ]);
+});
+
+test("interleaved filter groups need only one grouping pass", () => {
+  let reads = 0;
+  const options = Array.from({ length: 100 }, (_, index) => ({
+    label: String(index),
+    value: String(index),
+    get group() {
+      reads++;
+      return String(index % 10);
+    },
+  }));
+  const groups = optionGroups(options, ["90", "10", "90"], "");
+  expect(
+    groups
+      .get("0")
+      ?.slice(0, 4)
+      .map((option) => option.value),
+  ).toEqual(["90", "10", "0", "20"]);
+  expect(reads).toBeLessThanOrEqual(options.length);
+});
+
+test("multi-select summaries resolve labels in selection order with one option scan", () => {
+  let reads = 0;
+  const options = Array.from({ length: 100 }, (_, index) => ({
+    label: `Person ${index}`,
+    get value() {
+      reads++;
+      return String(index);
+    },
+  }));
+  const summary = summarizeClause(
+    { ...assignee, options },
+    {
+      operator: "is",
+      values: ["99", "missing", "80", "50"],
+    },
+  );
+  expect(summary.labels).toEqual(["Person 99", "Unknown", "Person 80", "Person 50"]);
+  expect(reads).toBeLessThanOrEqual(options.length);
 });

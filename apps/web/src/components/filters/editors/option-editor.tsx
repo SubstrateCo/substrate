@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 
-import { fieldOperators, isOptionChecked, orderOptions, toggleValue } from "../filter-value";
+import { fieldOperators, isOptionChecked, optionGroups, toggleValue } from "../filter-value";
 import type { FilterEditorProps, FilterOption, OptionFilterField } from "../types";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,13 +26,7 @@ export function OptionEditor({
   const operator = clause?.operator ?? fieldOperators(field)[0];
   const search = query.trim().toLocaleLowerCase();
   const leading = field.checks === "unchosen" ? [] : chosenOnOpen;
-  const options = orderOptions(field.options, leading).filter(
-    (option) =>
-      !search ||
-      option.label.toLocaleLowerCase().includes(search) ||
-      !!option.detail?.toLocaleLowerCase().includes(search),
-  );
-  const groups = Map.groupBy(options, (option) => option.group);
+  const groups = optionGroups(field.options, leading, search);
   const choose = (option: FilterOption) => {
     if (!field.multiple) {
       onChange({ operator, values: [option.value] });
@@ -43,7 +37,7 @@ export function OptionEditor({
     if (!next.length && field.required) return;
     onChange(next.length ? { operator, values: next } : field.emptyClause);
   };
-  const notice = optionNotice(field, options.length);
+  const notice = optionNotice(field, groups.size);
   return (
     <Command shouldFilter={false} loop defaultValue={field.multiple ? undefined : chosenOnOpen[0]}>
       <div className="border-b p-2">

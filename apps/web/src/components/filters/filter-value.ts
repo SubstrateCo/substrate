@@ -70,16 +70,32 @@ export function isOptionChecked(
   return values.includes(option) !== (field.multiple === true && field.checks === "unchosen");
 }
 
-export function orderOptions(options: readonly FilterOption[], chosenOnOpen: readonly string[]) {
-  const rank = (option: FilterOption) => {
-    const index = chosenOnOpen.indexOf(option.value);
-    return index === -1 ? chosenOnOpen.length : index;
-  };
-  const groups = [...new Set(options.map((option) => option.group))];
-  // The sort is stable, so unranked options keep field order.
-  return groups.flatMap((group) =>
-    options.filter((option) => option.group === group).sort((a, b) => rank(a) - rank(b)),
-  );
+export function optionGroups(
+  options: readonly FilterOption[],
+  chosenOnOpen: readonly string[],
+  search: string,
+) {
+  const groups = Map.groupBy(options, (option) => option.group);
+  if (!search && !chosenOnOpen.length) return groups;
+  const ranks = new Map<string, number>();
+  for (const value of chosenOnOpen) {
+    if (!ranks.has(value)) ranks.set(value, ranks.size);
+  }
+  const rank = (option: FilterOption) => ranks.get(option.value) ?? ranks.size;
+  // Group before searching so a hidden first match cannot reorder group headings.
+  for (const [group, items] of groups) {
+    const matches = search
+      ? items.filter(
+          (option) =>
+            option.label.toLocaleLowerCase().includes(search) ||
+            option.detail?.toLocaleLowerCase().includes(search),
+        )
+      : items;
+    if (ranks.size) matches.sort((a, b) => rank(a) - rank(b));
+    if (matches.length) groups.set(group, matches);
+    else groups.delete(group);
+  }
+  return groups;
 }
 
 export type ClauseSummary = {
@@ -105,9 +121,7 @@ export function summarizeClause(
     const text = date ? formatShortDate(date, now) : "Unknown date";
     return { text, labels: [text], icons: [] };
   }
-  const chosen = clause.values.map((value) =>
-    field.options.find((option) => option.value === value),
-  );
+  const chosen = selectedOptions(field.options, clause.values);
   const labels = chosen.map((option) => option?.label ?? "Unknown");
   const icons = chosen
     .flatMap((option) =>
@@ -117,4 +131,16 @@ export function summarizeClause(
   if (labels.length === 1) return { text: labels[0] ?? "Unknown", labels, icons };
   const noun = field.pluralLabel ?? "selected";
   return { text: `${labels.length} ${noun}`, labels, icons };
+}
+
+function selectedOptions(options: readonly FilterOption[], values: readonly string[]) {
+  if (values.length === 1) return [options.find((option) => option.value === values[0])];
+  const missing = new Set(values);
+  const matches = new Map<string, FilterOption>();
+  for (const option of options) {
+    const value = option.value;
+    if (missing.delete(value)) matches.set(value, option);
+    if (!missing.size) break;
+  }
+  return values.map((value) => matches.get(value));
 }
