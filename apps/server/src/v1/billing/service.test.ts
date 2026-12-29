@@ -41,7 +41,6 @@ async function trialing() {
   await ensureOrganizationBilling(f.db, f.orgA);
   const fixture = stripeBillingFixture(f.db);
   const service = createBillingService({
-    db: f.db,
     apiURL,
     stripe: { client: fixture.stripe.client, work: fixture.work },
   });
@@ -306,7 +305,6 @@ test("first Checkout refreshes billing after customer creation and counts seats 
   const { db, queries } = recordQueries();
   const { stripe, work } = stripeBillingFixture(db);
   const service = createBillingService({
-    db,
     apiURL,
     stripe: { client: stripe.client, work },
   });
@@ -351,19 +349,33 @@ test("complimentary access granted during Stripe customer creation prevents firs
   expect(stripe.callsOf("checkout")).toHaveLength(0);
 });
 
+async function demoteAlice(organizationId: string) {
+  await f.db
+    .update(member)
+    .set({ role: "admin" })
+    .where(and(eq(member.organizationId, organizationId), eq(member.userId, "alice")));
+}
+
 test("ownership revoked during Stripe customer creation prevents first Checkout", async () => {
-  const { service, stripe } = await duringCustomerCreation(async (organizationId) => {
-    await f.db
-      .update(member)
-      .set({ role: "admin" })
-      .where(and(eq(member.organizationId, organizationId), eq(member.userId, "alice")));
-  });
+  const { service, stripe } = await duringCustomerCreation(demoteAlice);
 
   expect(await service.openSession(await scope("alice"))).toMatchObject({
     success: false,
     error: { code: "FORBIDDEN" },
   });
   expect(stripe.callsOf("checkout")).toHaveLength(0);
+});
+
+test("ownership revoked during Stripe subscription sync prevents opening the portal", async () => {
+  const { service, stripe } = await provisioned();
+  const hold = stripe.holdNextRead();
+  const session = service.openSession(await scope("alice"));
+  await hold.reached;
+  await demoteAlice(f.orgA);
+  hold.release();
+
+  expect(await session).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  expect(stripe.callsOf("portal")).toHaveLength(0);
 });
 
 test("complimentary access granted during Stripe sync prevents a payment session", async () => {
@@ -385,7 +397,6 @@ test("a complimentary organization, or a server without Stripe, has nothing to p
   await markComplimentary(f.db, f.orgA, { until: null, note: null });
   const { stripe, work } = stripeBillingFixture(f.db);
   const service = createBillingService({
-    db: f.db,
     apiURL,
     stripe: { client: stripe.client, work },
   });
@@ -393,7 +404,7 @@ test("a complimentary organization, or a server without Stripe, has nothing to p
     success: false,
     error: { code: "CONFLICT" },
   });
-  const unconfigured = createBillingService({ db: f.db, apiURL });
+  const unconfigured = createBillingService({ apiURL });
   expect(await unconfigured.openSession(await scope("alice"))).toMatchObject({
     success: false,
     error: { code: "CONFLICT", userMessage: "Payments are not set up on this server." },
@@ -540,7 +551,6 @@ test("two server instances return consistent Checkout responses from the shared 
     stripe: s.stripe.client,
   });
   const other = createBillingService({
-    db: f.db,
     apiURL,
     stripe: { client: s.stripe.client, work: otherWork },
   });

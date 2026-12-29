@@ -7,7 +7,6 @@ import {
   type SubscriptionStatus,
 } from "@substrate/contracts/billing";
 import { desktopHandoffURL } from "@substrate/contracts/desktop/links";
-import { readOrganizationBilling, type Database } from "@substrate/database/trusted";
 
 import {
   StripeSignatureError,
@@ -68,7 +67,6 @@ const billingEvents = new Set([
  * organization keeps its local trial.
  */
 export function createBillingService(deps: {
-  db: Database;
   apiURL: string;
   stripe?: { client: StripeBilling; work: StripeBillingWorkService };
 }) {
@@ -80,8 +78,9 @@ export function createBillingService(deps: {
           if (!owner)
             throw new ServiceError("FORBIDDEN", "Only the workspace owner can manage billing.");
         }
-        const initial = await scope.repositories.billing.payment();
-        requireOwner(initial !== null);
+        const initial = await scope.repositories.billing.payment("open");
+        if (!initial) throw new Error("The organization has no billing row.");
+        requireOwner(initial !== "forbidden");
         if (!deps.stripe)
           throw new ServiceError("CONFLICT", "Payments are not set up on this server.");
         const { client, work } = deps.stripe;
@@ -96,7 +95,8 @@ export function createBillingService(deps: {
         const { organizationId } = scope;
         const syncBilling = async (customerId: string) => {
           await work.syncCustomer(customerId);
-          const billing = await readOrganizationBilling(deps.db, organizationId);
+          const billing = await scope.repositories.billing.payment("refresh");
+          requireOwner(billing !== "forbidden");
           if (billing) requireEligible(billingAccess(billing, new Date()).state);
           return billing;
         };

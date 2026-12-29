@@ -208,7 +208,6 @@ describe("Stripe sandbox", () => {
     });
     apiURL = `http://127.0.0.1:${server.port}`;
     service = createBillingService({
-      db: f.db,
       apiURL,
       stripe: { client: counted, work: webhookWork },
     });

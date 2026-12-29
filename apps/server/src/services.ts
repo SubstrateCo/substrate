@@ -108,7 +108,7 @@ export function createServices(deps: {
   return {
     devices: createDeviceService(deps),
     operator: createOperatorService({ ...deps, organizationPurge }),
-    billing: createBillingService({ db: deps.db, apiURL: deps.apiURL, stripe: deps.stripe }),
+    billing: createBillingService({ apiURL: deps.apiURL, stripe: deps.stripe }),
     presence: createPresenceService(deps),
     linkMetadata: createLinkMetadataService({
       fetchTitles: deps.fetchLinkTitles,
