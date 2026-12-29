@@ -1,20 +1,17 @@
-import {
-  createRelationFieldInput,
-  patchRelationsInput,
-  readRelationsInput,
-  type CreateRelationFieldInput,
-  type PatchRelationsInput,
-  type ReadRelationsInput,
-  type RelationField,
-  type RelationValues,
-  type SearchRelationPeopleInput,
+import type {
+  CreateRelationFieldInput,
+  PatchRelationsInput,
+  ReadRelationsInput,
+  RelationField,
+  RelationValues,
+  SearchRelationPeopleInput,
 } from "@substrate/contracts/objects/relations";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { searchRelationPeople } from "../../core/actors/people";
 import { activeExtensionSchema } from "../../core/objects/extensions/definition";
 import type { RepositoryContext } from "../../core/repository-context";
-import { ConflictError, ValidationError } from "../../errors";
+import { ConflictError } from "../../errors";
 import { provisionExtensionFields, readExtensionSchema } from "./extensions/catalog";
 import { visibleLookupSchema } from "./extensions/lookup-definitions";
 import { resolveLookupValues } from "./extensions/lookups";
@@ -31,9 +28,7 @@ import { taskVariantFieldApplies } from "./variants/field-applicability";
 import { readVariantMetadata } from "./variants/records";
 
 async function createRelationField(ctx: RepositoryContext, input: CreateRelationFieldInput) {
-  const parsed = createRelationFieldInput.safeParse(input);
-  if (!parsed.success) throw new ValidationError("Invalid relation field.");
-  const { objectKey, field, expectedSchemaVersion } = parsed.data;
+  const { objectKey, field, expectedSchemaVersion } = input;
   return ctx.transaction(async (tx) => {
     await tx.requireOrganizationAdmin({ human: true });
     await requireRelationTarget(tx, field);
@@ -63,9 +58,7 @@ export async function readRelations(
   ctx: RepositoryContext,
   input: ReadRelationsInput,
 ): Promise<RelationValues> {
-  const parsed = readRelationsInput.safeParse(input);
-  if (!parsed.success) throw new ValidationError("Invalid relation source.");
-  return readRelationValues(ctx, parsed.data);
+  return readRelationValues(ctx, input);
 }
 
 async function readRelationValues(
@@ -129,10 +122,8 @@ export function relationsRepository(ctx: RepositoryContext) {
     get: (input: ReadRelationsInput) => readRelations(ctx, input),
     patch: (input: PatchRelationsInput) =>
       ctx.transaction(async (tx) => {
-        const parsed = patchRelationsInput.safeParse(input);
-        if (!parsed.success) throw new ValidationError("Invalid relation patch.");
-        await patchObjectExtensions(tx, parsed.data, { allowReferences: true });
-        return readRelationValues(tx, parsed.data);
+        await patchObjectExtensions(tx, input, { allowReferences: true });
+        return readRelationValues(tx, input);
       }),
   };
 }

@@ -27,14 +27,17 @@ test("a library page checks each record once and does not read unrelated records
       .forActor(f.alice)
       .permissions.grant({ entityId: folder.entityId, actorEntityId: f.bob, level: "view" });
   }
-  const pages: Record<string, { ids: string[]; rows: number }[]> = {};
+  const pages: Record<
+    string,
+    { ids: string[]; rows: number; entityRows: number; libraryRows: number }[]
+  > = {};
   for (const tasks of [1000, 4000]) {
     // Tasks with random IDs fall between the folders in ID order.
     await f.db
       .execute(sql`INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
       SELECT gen_random_uuid(), ${f.orgA}, 'task', ${project.entityId}::uuid
       FROM generate_series(1, ${tasks}::int)`);
-    await f.db.execute(sql`ANALYZE entities`);
+    await f.db.execute(sql`ANALYZE entities, file_folders, library_files, entity_grants`);
     for (const [name, actorEntityId, view] of [
       ["all", f.alice, undefined],
       ["mine", f.alice, "mine"],
@@ -44,9 +47,16 @@ test("a library page checks each record once and does not read unrelated records
       const ctx = new RepositoryContext(recorded.db, { organizationId: f.orgA, actorEntityId });
       const page = await libraryRepository(ctx).list(listLibrary.parse({ limit: 8, view }));
       const statement = pageStatement(recorded, "entities");
+      const plan = await explainAnalyze(statement.query, statement.parameters);
       (pages[name] ??= []).push({
         ids: page.items.map((item) => item.entityId),
-        rows: rowsVisited(await explainAnalyze(statement.query, statement.parameters)),
+        rows: rowsVisited(plan),
+        entityRows: rowsVisited(plan, (node) => node["Relation Name"] === "entities"),
+        libraryRows: rowsVisited(
+          plan,
+          (node) =>
+            node["Relation Name"] === "file_folders" || node["Relation Name"] === "library_files",
+        ),
       });
     }
   }
@@ -60,6 +70,11 @@ test("a library page checks each record once and does not read unrelated records
     expect(second!.ids).toEqual(first!.ids);
     expect(first!.ids).toHaveLength(8);
     expect(second!.rows).toBe(first!.rows);
+    for (const page of [first!, second!]) {
+      // At most one header and container read per library candidate, plus the active actor.
+      expect(page.entityRows).toBeLessThanOrEqual(30 * 2 + 1);
+      expect(page.libraryRows).toBeLessThanOrEqual(30);
+    }
   }
 });
 

@@ -1,5 +1,6 @@
 import {
   billingReturnPath,
+  canManageBilling,
   type BillingSessionView,
   type SubscriptionStatus,
 } from "@substrate/contracts/billing";
@@ -92,7 +93,7 @@ export function createBillingService(deps: {
         if (!view.owner)
           throw new ServiceError("FORBIDDEN", "Only the workspace owner can manage billing.");
         const { client, work } = requireStripe();
-        if (view.state === "complimentary")
+        if (!canManageBilling(view))
           throw new ServiceError(
             "CONFLICT",
             "This workspace is complimentary; it has nothing to pay.",

@@ -5,8 +5,8 @@ import { ValidationError } from "../../errors";
 import { objectVariantCatalogs } from "../objects/variants/schema";
 import { editableProject } from "../projects/queries";
 import { projectHeader } from "../projects/record";
-import { taskConfigurations, type TaskConfigurationRecord } from "../tasks/configuration";
-import type { TaskConfigurationMetadata } from "../tasks/contracts";
+import { taskConfigurations, type TaskConfigurationRecord } from "./configuration";
+import type { TaskConfigurationMetadata } from "./contracts";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 function workflowCompletion({ variants, extensions }: TaskConfigurationMetadata) {
@@ -44,7 +44,7 @@ function workflowCompletion({ variants, extensions }: TaskConfigurationMetadata)
   }
 }
 
-// Only called for the authorized, open tasks assigned to this viewer by listDueTasks.
+// Callers supply authorized open tasks. A completion also requires an editable project.
 export async function taskCompletions(ctx: RepositoryContext, tasks: TaskConfigurationRecord[]) {
   const completions = new Map<
     string,

@@ -1,7 +1,8 @@
+import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
 import {
   billingAccess,
   billingTrialDays,
-  subscriptionStatuses,
+  openSubscriptionStatuses,
   trialEnd,
   type BillingView,
 } from "@substrate/contracts/billing";
@@ -99,7 +100,7 @@ export async function billingView(
     currentPeriodEnd: toIsoOrNull(billing.currentPeriodEnd),
     cancelAtPeriodEnd: billing.cancelAtPeriodEnd,
     seats: row.seats,
-    owner: row.role === "owner",
+    owner: organizationSettingsAccess(row.role ?? undefined).isOwner,
     serverNow: now.toISOString(),
   };
 }
@@ -170,10 +171,6 @@ export async function unmarkComplimentary(
   return row ?? (await readOrganizationBilling(db, organizationId));
 }
 
-const openStatuses = subscriptionStatuses.filter(
-  (status) => status === "active" || status === "past_due",
-);
-
 /**
  * Organizations whose deletion is due at `now`, oldest first. The query keeps only rows that no
  * open grant covers; `billingAccess` decides the rest, so the rule lives in one place.
@@ -194,7 +191,7 @@ export async function organizationsDueForDeletion(
         ),
         or(
           isNull(organizationBilling.subscriptionStatus),
-          notInArray(organizationBilling.subscriptionStatus, openStatuses),
+          notInArray(organizationBilling.subscriptionStatus, openSubscriptionStatuses),
         ),
         or(isNull(organizationBilling.trialEndsAt), lte(organizationBilling.trialEndsAt, now)),
       ),

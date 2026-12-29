@@ -14,7 +14,6 @@ import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscrip
 import {
   admitSubscriptionMatchesEffect,
   candidates,
-  eventAgentHopsEffect,
   groupMatches,
   subscriptionCovers,
   writerHeard,
@@ -176,7 +175,8 @@ const matchWrittenActivities = Effect.fn("matchWrittenActivities")(function* (
         })),
       });
   }
-  if (!matches.length) return [];
-  const hops = yield* eventAgentHopsEffect(db, writer, writerTurnId);
-  return yield* admitSubscriptionMatchesEffect(db, organizationId, matches, now, hops);
+  return yield* admitSubscriptionMatchesEffect(db, organizationId, matches, now, {
+    writer,
+    turnId: writerTurnId,
+  });
 });

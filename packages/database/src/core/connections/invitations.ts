@@ -11,7 +11,7 @@ import type { SessionIdentity } from "../session/identity";
 import { workspaceContext } from "../session/workspace";
 import { connectedOrganizations, organizationPair, requireConnectionAdmin } from "./access";
 import { connectionInvitations, organizationConnections } from "./schema";
-import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, or, sql, type SQLWrapper } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 
 /**
@@ -250,7 +250,11 @@ export function incomingConnectionRequests<T extends SelectedFields>(
     );
 }
 
-export function connectionInboxCondition(scope: SessionIdentity) {
+export function connectionInboxCondition(scope: {
+  userId: string;
+  organizationId: string | SQLWrapper;
+  email?: SQLWrapper;
+}) {
   return and(
     eq(connectionInvitations.status, "pending"),
     gt(connectionInvitations.expiresAt, new Date()),
@@ -261,7 +265,8 @@ export function connectionInboxCondition(scope: SessionIdentity) {
         isNull(connectionInvitations.recipientUserId),
         eq(
           connectionInvitations.email,
-          sql`(select ${user.email} from ${user} where ${user.id} = ${scope.userId})`,
+          scope.email ??
+            sql`(select ${user.email} from ${user} where ${user.id} = ${scope.userId})`,
         ),
       ),
     ),
