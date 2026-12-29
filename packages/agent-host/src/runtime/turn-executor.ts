@@ -442,7 +442,7 @@ export function createTurnExecutor(
     const batch = hostTurn.items.filter((item) => !item.steered && item.status === "submitted");
     const sources = yield* runtimeCall(() => context.server.sources(org, sourceRequest(batch)));
     const messages = new Map(sources.messages.map((message) => [message.id, message]));
-    const inaccessible = inaccessibleItems(batch, sources);
+    const inaccessible = inaccessibleItems(batch, messages);
     const remaining = sortItems(batch.filter((item) => !inaccessible.includes(item)));
     const items = remaining.flatMap((item) => {
       const rendered = envelopeItem(item, { sessionKind: session.kind, messages });

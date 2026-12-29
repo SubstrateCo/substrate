@@ -11,7 +11,7 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRequests } from "../requests/requests.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { failWork, runWorkflow, step } from "../workflow";
+import { failWork, workflow, step } from "../workflow";
 import { and, eq, sql, type SQLWrapper } from "drizzle-orm";
 import { Effect } from "effect";
 
@@ -272,6 +272,4 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
     yield* step(() => chargeCollaborationTool(db, collaborationRootId, sessionId));
 });
 
-export function chargeTool(...args: Parameters<typeof chargeToolEffect>) {
-  return runWorkflow(chargeToolEffect(...args));
-}
+export const chargeTool = workflow(chargeToolEffect);

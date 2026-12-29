@@ -7,16 +7,15 @@ import {
 } from "@substrate/contracts/agent-work";
 
 import { userAgents } from "../../../core/actors/user-agents.schema";
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { ValidationError } from "../../../errors";
 import { activeLineage, automaticAncestors, liveParent } from "../admission/activity";
-import { admitEffect } from "../admission/admission";
+import { admitOneEffect } from "../admission/admission";
 import { exhausted } from "../admission/goal-budget";
 import { currentTaskScope } from "../admission/task-scope";
 import { inStates } from "../machine-sql";
 import { agentTurns } from "../turns/turns.schema";
-import { failWork, runWorkflow, step } from "../workflow";
+import { failWork, workflow, step } from "../workflow";
 import type { ItemRow } from "./items";
 import type { SessionRow } from "./sessions";
 import { agentWorkItems } from "./work-items.schema";
@@ -149,22 +148,19 @@ const setWakeEffect = Effect.fn("setWakeEffect")(function* (
         ),
       );
   }
-  const { items, hints } = yield* admitEffect(
+  const item = yield* admitOneEffect(
     db,
-    [
-      {
-        type: "wake",
-        session,
-        requestId: input.requestId,
-        setInTurnId: turnId,
-        note: input.note,
-        at: input.at,
-      },
-    ],
+    {
+      type: "wake",
+      session,
+      requestId: input.requestId,
+      setInTurnId: turnId,
+      note: input.note,
+      at: input.at,
+    },
     now,
   );
-  for (const hint of hints) effectsFor(db).hint(hint);
-  if (items[0]) return items[0];
+  if (item) return item;
   const [existing] = yield* step(() =>
     db
       .select()
@@ -182,9 +178,8 @@ const setWakeEffect = Effect.fn("setWakeEffect")(function* (
   return existing;
 });
 
-export function setWake(...args: Parameters<typeof setWakeEffect>): Promise<ItemRow> {
-  return runWorkflow(setWakeEffect(...args));
-}
+export const setWake: (...args: Parameters<typeof setWakeEffect>) => Promise<ItemRow> =
+  workflow(setWakeEffect);
 
 export function pendingWakes(db: DatabaseExecutor, userAgentId: string) {
   return db
@@ -216,6 +211,4 @@ const cancelWakeEffect = Effect.fn("cancelWakeEffect")(function* (
   return cancelled.length > 0;
 });
 
-export function cancelWake(...args: Parameters<typeof cancelWakeEffect>) {
-  return runWorkflow(cancelWakeEffect(...args));
-}
+export const cancelWake = workflow(cancelWakeEffect);

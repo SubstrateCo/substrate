@@ -6,7 +6,7 @@ import { hintQueuedSources } from "../../presence/queued-presence";
 import { claimableStatuses } from "../../queue/items";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { step, runWorkflow } from "../../workflow";
+import { step, workflow } from "../../workflow";
 import { requeueTurnEffect } from "./recovery";
 import { and, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { Effect, DateTime } from "effect";
@@ -56,6 +56,4 @@ const invalidateUnstartedEffect = Effect.fn("AgentWork.invalidateUnstarted")(fun
   );
 });
 
-export function invalidateUnstarted(...args: Parameters<typeof invalidateUnstartedEffect>) {
-  return runWorkflow(invalidateUnstartedEffect(...args));
-}
+export const invalidateUnstarted = workflow(invalidateUnstartedEffect);

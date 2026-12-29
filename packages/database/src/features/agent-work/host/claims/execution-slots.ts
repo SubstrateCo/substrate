@@ -1,7 +1,7 @@
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { agentTurns } from "../../turns/turns.schema";
-import { runWorkflow, step } from "../../workflow";
+import { workflow, step } from "../../workflow";
 import { liveStatuses } from "../held-turn";
 import { and, inArray } from "drizzle-orm";
 import { Effect } from "effect";
@@ -62,6 +62,4 @@ export const availableAgentSlotsEffect = Effect.fn("availableAgentSlots")(functi
   return slots.get(userAgentId) ?? [];
 });
 
-export function availableAgentSlots(...args: Parameters<typeof availableAgentSlotsEffect>) {
-  return runWorkflow(availableAgentSlotsEffect(...args));
-}
+export const availableAgentSlots = workflow(availableAgentSlotsEffect);

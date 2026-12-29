@@ -2,14 +2,14 @@ import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import type { SubscriptionFigures } from "@substrate/contracts/agent-work";
 
 import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
-import { commit, effectsFor, type Committed } from "../../../../core/effects";
+import { commit, type Committed } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
-import { admitEffect, type AdmissionTrigger } from "../../admission/admission";
+import { admitOneEffect } from "../../admission/admission";
 import { ownerDirectMessageEffect, ownerDirectMessageQuery } from "../../admission/facts";
 import type { AgentRef } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { runWorkflow, step, type WorkFailure } from "../../workflow";
+import { runWorkflow, step, workflow, type WorkFailure } from "../../workflow";
 import { scopeLine } from "../events/delivery";
 import { subscriptionPolicySql } from "../policy-sql";
 import type { SubscriptionRow } from "../subscriptions";
@@ -172,17 +172,6 @@ export const currentWeeklyBodyEffect = Effect.fn("currentWeeklyBodyEffect")(func
   };
 });
 
-const admitReview = Effect.fn("admitReview")(function* (
-  db: DatabaseExecutor,
-  agent: AgentRef,
-  review: Omit<Extract<AdmissionTrigger, { type: "review" }>, "type" | "agent">,
-  now: Date,
-) {
-  const { items, hints } = yield* admitEffect(db, [{ type: "review", agent, ...review }], now);
-  for (const hint of hints) effectsFor(db).hint(hint);
-  return items[0] ?? null;
-});
-
 /** Queues a setup review in the owner's direct conversation with the agent. */
 export function admitSetupReview(
   db: DatabaseExecutor,
@@ -191,29 +180,37 @@ export function admitSetupReview(
   now = new Date(),
 ) {
   return runWorkflow(
-    admitReview(
+    admitOneEffect(
       db,
-      agent,
-      { reason: "setup", period: setupPeriod(now), place, body: setupReviewBody },
+      {
+        type: "review",
+        agent,
+        reason: "setup",
+        period: setupPeriod(now),
+        place,
+        body: setupReviewBody,
+      },
       now,
     ),
   );
 }
 
-/**
- * Queues reviews for unreviewed events, weekly after success and with backoff after failure.
- * An agent with nothing to report gets none, and so
- * does one whose owner has no direct conversation with it: a timer never opens one.
- */
-export function fireDueReviews(db: DatabaseExecutor, now = new Date()) {
-  return runWorkflow(queueWeeklyReviews(db, now));
+function eligibleForReview(now: Date) {
+  return and(
+    harnessAgent,
+    eq(userAgents.enabled, true),
+    isNull(userAgents.deletedAt),
+    subscriptionPolicySql("includedInWeeklyReview"),
+    lte(agentSubscriptions.lastEventAt, now),
+  );
 }
 
 const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
   db: DatabaseExecutor,
-  now: Date,
+  now: Date = new Date(),
 ) {
   const since = new Date(now.getTime() - reviewPeriodMs);
+  const backoffCutoff = new Date(now.getTime() - 30 * 60_000);
   // Publication happens after the event. A pending page is due even without a newer event.
   const dueForReview = sql`coalesce(
     (select (i.source_ref->'review'->>'more'='true'
@@ -243,12 +240,8 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
     .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
     .where(
       and(
-        harnessAgent,
-        eq(userAgents.enabled, true),
-        isNull(userAgents.deletedAt),
-        subscriptionPolicySql("includedInWeeklyReview"),
+        eligibleForReview(now),
         dueForReview,
-        lte(agentSubscriptions.lastEventAt, now),
         noOtherReview(
           db,
           or(
@@ -264,8 +257,8 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
               gte(agentTurns.finishedAt, since),
               sql`coalesce(${agentWorkItems.sourceRef}->'review'->>'more', 'false') <> 'true'`,
             ),
-            gte(agentWorkItems.createdAt, new Date(now.getTime() - 30 * 60_000)),
-            gte(agentTurns.finishedAt, new Date(now.getTime() - 30 * 60_000)),
+            gte(agentWorkItems.createdAt, backoffCutoff),
+            gte(agentTurns.finishedAt, backoffCutoff),
           )!,
         ),
       ),
@@ -338,10 +331,11 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
       subscription,
       figures: figures.get(subscription.id)!,
     }));
-    const item = yield* admitReview(
+    const item = yield* admitOneEffect(
       db,
-      agent,
       {
+        type: "review",
+        agent,
         reason: "weekly",
         period,
         place: { conversationId, threadId: null },
@@ -355,33 +349,30 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
 });
 
 /**
- * Fires due weekly reviews for every owner. Trusted: the server's periodic worker runs it. Returns
- * how many review items it queued, and the hints to publish after commit.
+ * Queues reviews for unreviewed events, weekly after success and with backoff after failure.
+ * An agent with nothing to report gets none, and so
+ * does one whose owner has no direct conversation with it: a timer never opens one.
  */
-export function fireReviews(db: DatabaseExecutor, now = new Date()): Promise<Committed<number>> {
-  return runWorkflow(scheduleReviews(db, now));
-}
+export const fireDueReviews = workflow(queueWeeklyReviews);
 
 const scheduleReviews = Effect.fn("scheduleReviews")(function* (
   db: DatabaseExecutor,
-  now: Date,
+  now: Date = new Date(),
 ): Effect.fn.Return<Committed<number>, WorkFailure> {
   const [any] = yield* step(() =>
     db
       .select({ id: agentSubscriptions.id })
       .from(agentSubscriptions)
       .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
-      .where(
-        and(
-          harnessAgent,
-          eq(userAgents.enabled, true),
-          isNull(userAgents.deletedAt),
-          subscriptionPolicySql("includedInWeeklyReview"),
-          lte(agentSubscriptions.lastEventAt, now),
-        ),
-      )
+      .where(eligibleForReview(now))
       .limit(1),
   );
   if (!any) return { result: 0, hints: [] };
   return yield* step(() => commit(db, (tx) => fireDueReviews(tx, now)));
 });
+
+/**
+ * Fires due weekly reviews for every owner. Trusted: the server's periodic worker runs it. Returns
+ * how many review items it queued, and the hints to publish after commit.
+ */
+export const fireReviews = workflow(scheduleReviews);

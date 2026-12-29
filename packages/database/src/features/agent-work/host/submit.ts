@@ -1,16 +1,15 @@
 import { actors } from "../../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../../core/actors/user-agents.schema";
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { AccessDeniedError } from "../../../errors";
-import { admitEffect } from "../admission/admission";
+import { admitOneEffect } from "../admission/admission";
 import { homeDeviceOf } from "../device/home";
 import { hintAgentWork } from "../hints";
 import { rerun } from "../owner/commands";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { failWork, runWorkflow, step } from "../workflow";
+import { failWork, workflow, step } from "../workflow";
 import { and, eq, isNull } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
@@ -84,25 +83,15 @@ const submitReflectEffect = Effect.fn("AgentWork.submitReflect")(function* (
     if (created) hintAgentWork(db, identity);
     return { created };
   }
-  const { items, hints } = yield* admitEffect(
+  const item = yield* admitOneEffect(
     db,
-    [
-      {
-        type: "reflect",
-        agent,
-        deviceId: identity.deviceId,
-        through: input.through,
-      },
-    ],
+    { type: "reflect", agent, deviceId: identity.deviceId, through: input.through },
     now,
   );
-  for (const hint of hints) effectsFor(db).hint(hint);
-  return { created: items.length > 0 };
+  return { created: item !== null };
 });
 
-export function submitReflect(...args: Parameters<typeof submitReflectEffect>) {
-  return runWorkflow(submitReflectEffect(...args));
-}
+export const submitReflect = workflow(submitReflectEffect);
 
 const submitEpochEffect = Effect.fn("AgentWork.submitEpoch")(function* (
   db: DatabaseExecutor,
@@ -124,24 +113,19 @@ const submitEpochEffect = Effect.fn("AgentWork.submitEpoch")(function* (
       ),
   );
   if (!session) return yield* failWork(new AccessDeniedError());
-  const { items, hints } = yield* admitEffect(
+  const item = yield* admitOneEffect(
     db,
-    [
-      {
-        type: "host",
-        source: "epoch",
-        deviceId: identity.deviceId,
-        session,
-        fromEpoch: input.fromEpoch,
-        body: input.body,
-      },
-    ],
+    {
+      type: "host",
+      source: "epoch",
+      deviceId: identity.deviceId,
+      session,
+      fromEpoch: input.fromEpoch,
+      body: input.body,
+    },
     now,
   );
-  for (const hint of hints) effectsFor(db).hint(hint);
-  return { created: items.length > 0 };
+  return { created: item !== null };
 });
 
-export function submitEpoch(...args: Parameters<typeof submitEpochEffect>) {
-  return runWorkflow(submitEpochEffect(...args));
-}
+export const submitEpoch = workflow(submitEpochEffect);
