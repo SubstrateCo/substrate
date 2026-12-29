@@ -618,20 +618,20 @@ function tableOperations(ctx: RepositoryContext) {
     const tableId = access.entity.entityId;
     requireOpenAccess(access);
     await ctx.claimRoot(access);
-    const [table] = await db
-      .update(dataTables)
-      .set({ rowCount: sql`${dataTables.rowCount} + ${countDelta}` })
-      .where(
-        and(
-          tableWhere(tableId),
-          eq(dataTables.schemaVersion, expectedSchemaVersion),
-          sql`${dataTables.rowCount} + ${countDelta} >= 0`,
-        ),
-      )
-      .returning({
-        ...getTableColumns(dataTables),
-        variantCatalog: tableVariantCatalog(scope.organizationId, tableId),
-      });
+    // Schema and row writers hold the same root claim until commit.
+    const current = and(tableWhere(tableId), eq(dataTables.schemaVersion, expectedSchemaVersion));
+    const fields = {
+      ...getTableColumns(dataTables),
+      variantCatalog: tableVariantCatalog(scope.organizationId, tableId),
+    };
+    const [table] =
+      countDelta === 0
+        ? await db.select(fields).from(dataTables).where(current)
+        : await db
+            .update(dataTables)
+            .set({ rowCount: sql`${dataTables.rowCount} + ${countDelta}` })
+            .where(and(current, sql`${dataTables.rowCount} + ${countDelta} >= 0`))
+            .returning(fields);
     if (!table)
       throw new ConflictError(
         "The table schema or row count changed. Reload the table before retrying.",
