@@ -1,3 +1,4 @@
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
 import {
   createPairingOutput,
   deviceCredentialOutput,
@@ -34,7 +35,7 @@ export const pairDevice = Effect.fn("device.pair")(function* (directory: string,
       try: async () => {
         const response = await fetch(new URL(`/api/v1/devices${path}`, origin), {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", [apiProtocolHeader]: String(apiProtocol) },
           body: JSON.stringify(body),
           redirect: "error",
           signal: AbortSignal.timeout(30_000),

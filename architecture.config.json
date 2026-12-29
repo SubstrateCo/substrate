@@ -5,6 +5,11 @@
     "apps/server/src/**",
     "apps/web/src/**",
     "apps/admin/src/**",
+    "apps/agent-device/src/**",
+    "apps/desktop/src/**",
+    "packages/agent-host/src/**",
+    "packages/harness-runtime/src/**",
+    "packages/client-storage/src/**",
     "packages/database/src/**",
     "packages/contracts/src/**",
     "packages/device-client/src/**",
@@ -45,6 +50,40 @@
     }
   ],
   "layers": [
+    {
+      "name": "agent-device",
+      "files": ["apps/agent-device/src/**"],
+      "mayImport": [
+        "contracts",
+        "agent-host",
+        "harness-runtime",
+        "client-storage",
+        "realtime-client"
+      ]
+    },
+    {
+      "name": "desktop-shell",
+      "files": ["apps/desktop/src/**"],
+      "mayImport": ["contracts", "client-storage", "realtime-client"]
+    },
+    {
+      "name": "agent-host",
+      "files": ["packages/agent-host/src/**"],
+      "specifiers": ["^@substrate/agent-host(?:/|$)"],
+      "mayImport": ["contracts", "harness-runtime", "client-storage"]
+    },
+    {
+      "name": "harness-runtime",
+      "files": ["packages/harness-runtime/src/**"],
+      "specifiers": ["^@substrate/harness-runtime(?:/|$)"],
+      "mayImport": ["contracts"]
+    },
+    {
+      "name": "client-storage",
+      "files": ["packages/client-storage/src/**"],
+      "specifiers": ["^@substrate/client-storage(?:/|$)"],
+      "mayImport": ["contracts"]
+    },
     {
       "name": "composition",
       "files": [
@@ -195,6 +234,42 @@
     }
   ],
   "rules": [
+    {
+      "id": "AD1",
+      "tag": "upward",
+      "layer": ["agent-device", "device-client", "agent-host", "harness-runtime", "client-storage"],
+      "forbidImports": ["3p:electron", "desktop-shell"],
+      "message": "portable device code imports {target} ({match})",
+      "fix": "Inject native capabilities through contracts; keep Electron in the desktop shell"
+    },
+    {
+      "id": "AD2",
+      "tag": "bypass",
+      "layer": "desktop-shell",
+      "forbidImports": [
+        "agent-device",
+        "agent-host",
+        "harness-runtime",
+        "/^@substrate\\/client-storage\\/agent-work(?:/|$)/"
+      ],
+      "message": "desktop shell imports agent execution ({match})",
+      "fix": "Supervise the daemon and use the Device API; keep execution out of Electron"
+    },
+    {
+      "id": "AD3",
+      "tag": "bypass",
+      "layer": [
+        "renderer",
+        "renderer-ui",
+        "renderer-queries",
+        "renderer-lib",
+        "renderer-api",
+        "renderer-desktop"
+      ],
+      "forbidIdentifiers": ["substrateAgentWork", "substrateHarness"],
+      "message": "renderer references a removed execution bridge ({match})",
+      "fix": "Use DeviceConnectionManager and device-scoped HTTP queries"
+    },
     {
       "id": "DC1",
       "tag": "upward",

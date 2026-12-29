@@ -5,8 +5,12 @@ import { useEffect } from "react";
 import { agentCatalogQueryOptions } from "../agents/catalog";
 import { useLocalDevice } from "../devices/local-device";
 import { managedDevicesOptions } from "../devices/options";
+import {
+  clearChangedDeviceAccess,
+  clearEndedDeviceConnection,
+  removeDeviceQueries,
+} from "./access";
 import { createDeviceEventBatcher, invalidateDeviceEventQueries } from "./events";
-import { matchesDeviceQuery } from "./keys";
 import {
   deviceConnections,
   deviceConnectionChanged,
@@ -41,29 +45,19 @@ export function useDeviceSessionSync(userId: string, organizationId: string) {
       );
     const previous = getDeviceRuntime().devices;
     syncManagedDevices(userId, devices.data);
-    for (const old of previous) {
-      const next = devices.data.find((device) => device.deviceId === old.deviceId);
-      const accessChanged = !next || next.revokedAt || old.runtimeEpoch !== next.runtimeEpoch;
-      if (accessChanged)
-        client.removeQueries({
-          predicate: ({ queryKey }) =>
-            matchesDeviceQuery(queryKey, {
-              platformOrigin: platformOrigin(),
-              userId,
-              deviceId: old.deviceId,
-            }),
-        });
-    }
+    clearChangedDeviceAccess(
+      client,
+      { platformOrigin: platformOrigin(), userId },
+      previous,
+      devices.data,
+    );
     const unsubscribe: Array<() => void> = [];
     for (const device of devices.data) {
       if (device.revokedAt) {
-        client.removeQueries({
-          predicate: ({ queryKey }) =>
-            matchesDeviceQuery(queryKey, {
-              platformOrigin: platformOrigin(),
-              userId,
-              deviceId: device.deviceId,
-            }),
+        removeDeviceQueries(client, {
+          platformOrigin: platformOrigin(),
+          userId,
+          deviceId: device.deviceId,
         });
         continue;
       }
@@ -77,10 +71,7 @@ export function useDeviceSessionSync(userId: string, organizationId: string) {
       unsubscribe.push(
         target.connection.subscribe(() => {
           const status = target.connection.getSnapshot().status;
-          if (status === "revoked" || status === "unauthorized") {
-            client.removeQueries({
-              predicate: ({ queryKey }) => matchesDeviceQuery(queryKey, target.connection.target),
-            });
+          if (clearEndedDeviceConnection(client, target.connection.target, status)) {
             deviceConnectionChanged();
           }
         }),

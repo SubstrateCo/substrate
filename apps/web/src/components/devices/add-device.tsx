@@ -1,4 +1,5 @@
 import { PairDevice } from "./device-pairing";
+import { platformOrigin } from "@/api/device/runtime";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { Button } from "@/components/ui/button";
@@ -48,19 +49,22 @@ export function AddDevice({
                   On the server you want to connect, run the installed Substrate Device command and
                   follow the pairing link. Then install the service to keep it running.
                 </p>
-                {["substrate-device pair", "substrate-device service install"].map((command) => (
-                  <div
-                    key={command}
-                    className="flex items-center justify-between gap-2 border-b py-3"
-                  >
-                    <code className="min-w-0 text-sm break-all">{command}</code>
-                    <CopyButton
-                      label={`Copy ${command}`}
-                      size="icon-sm"
-                      onCopy={() => navigator.clipboard.writeText(command)}
-                    />
-                  </div>
-                ))}
+                {["substrate-device pair", "substrate-device service install"].map((base) => {
+                  const command = `${base} --api-url ${platformOrigin()}`;
+                  return (
+                    <div
+                      key={command}
+                      className="flex items-center justify-between gap-2 border-b py-3"
+                    >
+                      <code className="min-w-0 text-sm break-all">{command}</code>
+                      <CopyButton
+                        label={`Copy ${command}`}
+                        size="icon-sm"
+                        onCopy={() => navigator.clipboard.writeText(command)}
+                      />
+                    </div>
+                  );
+                })}
                 <p className="text-sm text-muted-foreground">
                   The pairing link opens a secure approval page where you name the device and choose
                   its workspaces.

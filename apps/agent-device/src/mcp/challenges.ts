@@ -21,14 +21,21 @@ export function oauthChallenges(managed?: {
       task: Promise<void>;
     }
   >();
-  const waiting = new Map<string, (url: string) => void>();
+  const waiting = new Map<
+    string,
+    { organizationId: string; resolve(url: string): void; reject(error: Error): void }
+  >();
+  const open = (challengeId: string, url: string) => {
+    const entry = entries.get(challengeId);
+    if (!entry) return;
+    if (entry.resolve) entry.state = new URL(url).searchParams.get("state") ?? undefined;
+    waiting.get(challengeId)?.resolve(url);
+    waiting.delete(challengeId);
+  };
   return {
     openBrowser: (organizationId: string, url: string) => {
-      for (const entry of entries.values()) {
-        if (entry.organizationId === organizationId && entry.resolve)
-          entry.state = new URL(url).searchParams.get("state") ?? undefined;
-      }
-      waiting.get(organizationId)?.(url);
+      const pending = [...waiting].filter(([, entry]) => entry.organizationId === organizationId);
+      if (pending.length === 1) open(pending[0]![0], url);
     },
     async start(
       organizationId: string,
@@ -38,10 +45,13 @@ export function oauthChallenges(managed?: {
     ) {
       if (managed && owner && managed.userId !== owner.userId)
         throw new Error("Sign-in owner mismatch.");
-      if (waiting.has(organizationId)) throw new Error("A sign-in is already starting.");
       const challengeId = crypto.randomUUID();
       const deferred = Promise.withResolvers<string>();
-      waiting.set(organizationId, deferred.resolve);
+      waiting.set(challengeId, {
+        organizationId,
+        resolve: deferred.resolve,
+        reject: deferred.reject,
+      });
       const received = Promise.withResolvers<URLSearchParams>();
       const remote = managed && owner && !owner.localCallback;
       const listen = remote
@@ -53,10 +63,13 @@ export function oauthChallenges(managed?: {
             return { redirectUri: url.href, received: received.promise, close() {} };
           }
         : undefined;
-      const task = service.signIn({ id }, listen);
+      // Defer invocation until the challenge is registered, including synchronous browser callbacks.
+      const task = Promise.resolve().then(() =>
+        service.signIn({ id }, listen, (url) => open(challengeId, url)),
+      );
       const timer = setTimeout(() => {
         entries.delete(challengeId);
-        waiting.delete(organizationId);
+        waiting.delete(challengeId);
         deferred.reject(new Error("OAuth challenge expired."));
         void service.cancelSignIn({ id });
       }, 5 * 60_000);
@@ -70,13 +83,23 @@ export function oauthChallenges(managed?: {
         userId: owner?.userId,
         resolve: remote ? received.resolve : undefined,
       });
-      void task.catch(deferred.reject).finally(() => {
-        clearTimeout(timer);
-        entries.delete(challengeId);
-        waiting.delete(organizationId);
-      });
+      void task
+        .then(
+          () =>
+            deferred.reject(
+              new Error(
+                "Sign-in completed without a browser challenge. Refresh connections to check its status.",
+              ),
+            ),
+          deferred.reject,
+        )
+        .finally(() => {
+          clearTimeout(timer);
+          entries.delete(challengeId);
+          waiting.delete(challengeId);
+        });
       const authUrl = await deferred.promise;
-      waiting.delete(organizationId);
+      waiting.delete(challengeId);
       return { challengeId, authUrl, expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() };
     },
     async complete(
@@ -101,11 +124,14 @@ export function oauthChallenges(managed?: {
       if (!entry || entry.organizationId !== organizationId) throw new Error("Sign-in not found.");
       clearTimeout(entry.timer);
       entries.delete(challengeId);
+      waiting.get(challengeId)?.reject(new Error("Sign-in cancelled."));
+      waiting.delete(challengeId);
       await entry.service.cancelSignIn({ id: entry.id });
     },
     async close() {
       const current = [...entries.values()];
       entries.clear();
+      for (const pending of waiting.values()) pending.reject(new Error("Sign-in cancelled."));
       waiting.clear();
       await Promise.all(
         current.map(async (entry) => {

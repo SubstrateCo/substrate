@@ -1,3 +1,6 @@
+import type { PreviewCapture } from "@substrate/contracts/interfaces";
+
+import { createPreviewBridge } from "./preview-bridge.ts";
 import { privateDirectory } from "./private-storage.ts";
 import type { DeviceOwner, LocalRuntime, SupervisorPorts } from "./supervisor.ts";
 import { Data, Effect, Schedule } from "effect";
@@ -12,7 +15,12 @@ class LocalDeviceError extends Data.TaggedError("LocalDeviceError")<{ cause: unk
 const run = promisify(execFile);
 
 export function createDeviceProcess(
-  options: { packaged: boolean; resourcesPath: string; userData: string },
+  options: {
+    packaged: boolean;
+    resourcesPath: string;
+    userData: string;
+    capturePreview?: PreviewCapture;
+  },
   directory: (owner: DeviceOwner) => string,
   discover: (owner: DeviceOwner) => Promise<LocalRuntime | null>,
 ): Pick<SupervisorPorts, "start" | "service"> & {
@@ -45,6 +53,9 @@ export function createDeviceProcess(
       await privateDirectory(directory(owner));
       const bootstrapToken = randomBytes(32).toString("base64url");
       await writeFile(path, bootstrapToken, { mode: 0o600 });
+      const preview = options.capturePreview
+        ? await createPreviewBridge(options.capturePreview)
+        : undefined;
       const child = spawn(
         executable,
         [
@@ -61,17 +72,29 @@ export function createDeviceProcess(
           "--local-bootstrap-file",
           path,
         ],
-        { windowsHide: true, stdio: "ignore", detached: process.platform !== "win32" },
+        {
+          windowsHide: true,
+          stdio: "ignore",
+          detached: true,
+          env: {
+            ...process.env,
+            SUBSTRATE_PREVIEW_CALLBACK_URL: preview?.url,
+            SUBSTRATE_PREVIEW_CALLBACK_TOKEN: preview?.token,
+          },
+        },
       );
       let alive = true;
       let running: LocalRuntime | undefined;
       child.once("exit", () => {
         alive = false;
+        void preview?.close();
       });
       child.once("error", () => {
         alive = false;
+        void preview?.close();
       });
       const stop = async () => {
+        await preview?.close();
         if (!alive) return;
         const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
         const deadline = setTimeout(() => child.kill("SIGKILL"), 4000);
@@ -110,7 +133,15 @@ export function createDeviceProcess(
           ),
         );
         running = runtime;
-        return { runtime, stop, detach: () => child.unref(), alive: () => alive };
+        return {
+          runtime,
+          stop,
+          detach: () => {
+            void preview?.close();
+            child.unref();
+          },
+          alive: () => alive,
+        };
       } catch (error) {
         await stop();
         throw error;

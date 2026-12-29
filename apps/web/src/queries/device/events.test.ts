@@ -9,6 +9,91 @@ import { deviceA, deviceB } from "@/api/device/test-support";
 import { expect, test } from "bun:test";
 
 const scope = { platformOrigin: platformOrigin(), userId: "user", deviceId: deviceA };
+
+test("granular agent-work hints refresh the recorded turn and agent without touching harnesses or other devices", () => {
+  const event: DeviceEvent = {
+    version: 1,
+    id: "work",
+    organizationId: "org",
+    type: "agent-work",
+    agentId: "agent",
+    turnId: "turn",
+  };
+  for (const key of [
+    queryKeys.agentWorkTurnEvents("user", "org", "turn", deviceA),
+    queryKeys.agentWorkTurnRuns("user", "org", "turn", deviceA),
+    queryKeys.agentWorkHomed("user", "org", deviceA),
+    queryKeys.agentWorkMemory("user", "org", "agent", deviceA),
+    queryKeys.agentWorkUsage("user", "org", 7, deviceA),
+  ])
+    expect(matchesDeviceEventQuery(key, scope, event)).toBe(true);
+  for (const key of [
+    queryKeys.agentWorkTurnEvents("user", "org", "other", deviceA),
+    queryKeys.agentWorkTurnEvents("user", "org", "turn", deviceB),
+    queryKeys.agentWorkMemory("user", "org", "other", deviceA),
+    queryKeys.harnessStatus("user", "org", deviceA),
+    queryKeys.mcpConnections("user", "org", deviceA),
+  ])
+    expect(matchesDeviceEventQuery(key, scope, event)).toBe(false);
+});
+
+test("unscoped work hints and memory-only hints preserve their intended invalidation boundaries", () => {
+  const event: DeviceEvent = { version: 1, id: "work", organizationId: "org", type: "agent-work" };
+  expect(
+    matchesDeviceEventQuery(
+      queryKeys.agentWorkTurnEvents("user", "org", "turn", deviceA),
+      scope,
+      event,
+    ),
+  ).toBe(true);
+  expect(
+    matchesDeviceEventQuery(
+      queryKeys.agentWorkTurnRuns("user", "org", "turn", deviceA),
+      scope,
+      event,
+    ),
+  ).toBe(true);
+  expect(
+    matchesDeviceEventQuery(queryKeys.agentWorkMemory("user", "org", "agent", deviceA), scope, {
+      ...event,
+      kind: "memory",
+      agentId: "agent",
+    }),
+  ).toBe(true);
+  expect(
+    matchesDeviceEventQuery(queryKeys.agentWorkTurnEvents("user", "org", "turn", deviceA), scope, {
+      ...event,
+      kind: "memory",
+      agentId: "agent",
+    }),
+  ).toBe(false);
+});
+test("harness SSE preserves auth model invalidation and readiness while isolating other devices and workspaces", () => {
+  const event: DeviceEvent = {
+    version: 1,
+    id: "auth-change",
+    organizationId: "org",
+    type: "harness",
+    harness: "codex",
+  };
+  for (const agentId of [undefined, "agent"])
+    expect(
+      matchesDeviceEventQuery(
+        queryKeys.harnessModels("user", "org", "codex", agentId, deviceA),
+        scope,
+        event,
+      ),
+    ).toBe(true);
+  expect(
+    matchesDeviceEventQuery(queryKeys.harnessStatus("user", "org", deviceA), scope, event),
+  ).toBe(true);
+  for (const key of [
+    queryKeys.harnessModels("user", "org", "claude", undefined, deviceA),
+    queryKeys.harnessModels("user", "org", "codex", undefined, deviceB),
+    queryKeys.harnessStatus("user", "other-org", deviceA),
+  ])
+    expect(matchesDeviceEventQuery(key, scope, event)).toBe(false);
+});
 function transcript(id = "event"): DeviceEvent {
   return {
     version: 1,

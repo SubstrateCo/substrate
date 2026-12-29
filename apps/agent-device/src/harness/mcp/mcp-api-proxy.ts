@@ -10,6 +10,7 @@ import {
   type AgentRequestStatus,
   type ProposalOutcome,
 } from "@substrate/contracts/agent-work";
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
 import type { PreviewCapture } from "@substrate/contracts/interfaces";
 import { previewTransport } from "@substrate/contracts/interfaces";
 
@@ -141,7 +142,7 @@ export function createMcpApiProxy(options: {
     const init: RequestInit = {
       method: "POST",
       redirect: "error",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", [apiProtocolHeader]: String(apiProtocol) },
       body: JSON.stringify(request),
     };
     const response = await options.fetchAPI(url.href, init);

@@ -35,6 +35,10 @@ test("device realtime filters live and replay hints by grants and strips all con
     event("messaging", "org-a"),
     event("agent-work", "org-b"),
     event("agent-work", "org-a"),
+    event("agents", "org-a"),
+    event("organization", "org-a"),
+    event("agents", "org-b"),
+    { ...event("organization", "org-a"), audience: realtimeKeys.user("bob") },
   );
   const connection = await hub.reserve(new Headers(), null);
   expect(connection).toBeTruthy();
@@ -58,8 +62,16 @@ test("device realtime filters live and replay hints by grants and strips all con
     event("messaging", "org-a"),
     event("agent-work", "org-b"),
     event("agent-work", "org-a"),
+    event("agents", "org-a"),
+    event("organization", "org-a"),
+    event("agents", "org-b"),
+    { ...event("organization", "org-a"), audience: realtimeKeys.user("bob") },
   );
-  expect(events).toHaveLength(1);
+  expect(events).toHaveLength(3);
+  expect(events.slice(1).map((event) => "domain" in event && event.domain)).toEqual([
+    "agents",
+    "organization",
+  ]);
   expect(events[0]).toMatchObject({ domain: "agent-work", workOrganizationId: "org-a" });
   expect(JSON.stringify(events)).not.toContain("private-");
   organizationIds = [];

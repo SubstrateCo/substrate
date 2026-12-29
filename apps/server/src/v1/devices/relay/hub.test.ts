@@ -182,3 +182,37 @@ test("client disconnect sends cancel immediately and a previously aborted upload
     f.hub.shutdown();
   }
 });
+
+test("relay owns MIME types even when a compromised device declares HTML", async () => {
+  const f = fixture();
+  try {
+    for (const path of ["/v1/descriptor", "/v1/events?cursor=abc"]) {
+      const response = f.hub.proxy(
+        f.deviceId,
+        1,
+        new Request(`http://relay.test${path}`),
+        path,
+        {},
+      );
+      await Promise.resolve();
+      const request = f.sent.findLast((frame) => frame.type === "request")!;
+      f.hub.message(
+        f.tunnel,
+        JSON.stringify({
+          type: "response-head",
+          id: request.id,
+          status: 200,
+          headers: { "content-type": "text/html" },
+        }),
+      );
+      f.hub.message(f.tunnel, JSON.stringify({ type: "response-end", id: request.id }));
+      const result = await response;
+      expect(result.headers.get("content-type")).toBe(
+        path.startsWith("/v1/events") ? "text/event-stream" : "application/json",
+      );
+      expect(result.headers.get("x-content-type-options")).toBe("nosniff");
+    }
+  } finally {
+    f.hub.shutdown();
+  }
+});

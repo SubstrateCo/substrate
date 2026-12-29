@@ -1,4 +1,4 @@
-import { apiProtocol } from "@substrate/contracts/compatibility";
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
 import { realtimeMessage, type RealtimeUpdate } from "@substrate/contracts/realtime";
 
 import { DeviceError } from "../errors.ts";
@@ -15,6 +15,7 @@ export const deviceRealtime = (client: PlatformClient, receive: (event: Realtime
     url.searchParams.set("apiProtocol", String(apiProtocol));
     const socket = new WebSocket(url, {
       headers: {
+        [apiProtocolHeader]: String(apiProtocol),
         authorization: `Bearer ${state.credentials.deviceAccessToken}`,
         "X-Substrate-Runtime-Epoch": String(state.credentials.runtimeEpoch),
       },

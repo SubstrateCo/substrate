@@ -56,20 +56,27 @@ export class DeviceAuthority {
   }
   async catalog(): Promise<HarnessCatalog> {
     if (this.cachedCatalog) return this.cachedCatalog;
-    const pending = Promise.all(
+    const pending = Promise.allSettled(
       this.client.state().credentials.organizationIds.map(async (organizationId) => {
         const query = new URLSearchParams({ organizationId });
         const schema = agentCatalogSchema.omit({ serverUrl: true });
         return this.client.call(`/agents/host/catalog?${query.toString()}`, schema);
       }),
-    ).then((catalogs) =>
-      harnessCatalog({
+    ).then((results) => {
+      const catalogs = results.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : [],
+      );
+      if (!catalogs.length && results.length) throw new Error("Workspace catalogs unavailable.");
+      // Retry incomplete catalogs on the next read rather than caching an outage indefinitely.
+      if (catalogs.length !== results.length && this.cachedCatalog === pending)
+        this.cachedCatalog = undefined;
+      return harnessCatalog({
         agents: catalogs.flatMap((c) => c.agents),
         organizations: catalogs.flatMap((c) => c.organizations),
         runSettings: catalogs.flatMap((c) => c.runSettings),
         serverUrl: this.client.state().platformOrigin,
-      }),
-    );
+      });
+    });
     this.cachedCatalog = pending;
     pending.catch(() => {
       if (this.cachedCatalog === pending) this.cachedCatalog = undefined;

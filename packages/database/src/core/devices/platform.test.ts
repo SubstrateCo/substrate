@@ -279,3 +279,44 @@ test("customName overrides display name, survives re-registration, and clears cl
     ),
   ).toBeInstanceOf(AccessDeniedError);
 });
+
+test("standalone re-pairing revokes every prior credential family on approval", async () => {
+  const repo = repository();
+  const input = descriptor();
+  const first = await repo.createPairing(input);
+  await repo.approvePairing("alice", first.pairingId, { organizationIds: [f.orgA] });
+  const old = await repo.exchangePairing(first.pairingId, first.deviceCode);
+  const next = await repo.createPairing(input);
+  await repo.approvePairing("alice", next.pairingId, { organizationIds: [f.orgA] });
+  expect(await rejection(repo.authenticate(old.deviceAccessToken))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(await rejection(repo.refresh(old.deviceRefreshToken))).toBeInstanceOf(AccessDeniedError);
+  const current = await repo.exchangePairing(next.pairingId, next.deviceCode);
+  expect((await repo.authenticate(current.deviceAccessToken)).id).toBe(old.deviceId);
+});
+
+test("grant no-ops preserve epochs and removed organizations alone end live leases", async () => {
+  const x = await hostFixture(f);
+  const repo = repository();
+  await f.db
+    .insert(member)
+    .values({ id: crypto.randomUUID(), organizationId: f.orgB, userId: "alice" });
+  await repo.replaceOrganizations("alice", x.agent.device.id, [f.orgA, f.orgB]);
+  await x.alice.sendMessage(x.dm.id, "Keep this running");
+  const [claimed] = await x.claim();
+  expect(claimed).toBeDefined();
+  const before = await repo.owned("alice", x.agent.device.id);
+  await repo.replaceOrganizations("alice", x.agent.device.id, [f.orgB, f.orgA]);
+  expect((await repo.owned("alice", x.agent.device.id)).runtimeEpoch).toBe(before.runtimeEpoch);
+  await repo.replaceOrganizations("alice", x.agent.device.id, [f.orgA]);
+  const [retained] = await f.db
+    .select()
+    .from(agentTurns)
+    .where(eq(agentTurns.id, claimed!.turn.id));
+  expect(retained!.status).toBe("assigned");
+  expect(retained!.leaseExpiresAt?.toISOString() ?? null).toBe(claimed!.turn.leaseExpiresAt);
+  await repo.replaceOrganizations("alice", x.agent.device.id, []);
+  const [removed] = await f.db.select().from(agentTurns).where(eq(agentTurns.id, claimed!.turn.id));
+  expect(["assigned", "running", "waiting", "stopping"]).not.toContain(removed!.status);
+});

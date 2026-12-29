@@ -12,7 +12,7 @@ import { runWorkflow, step, workflow } from "../../workflow";
 import { liveStatuses, type TurnRow } from "../held-turn";
 import { endLostTurnEffect } from "../lifecycle/recovery";
 import { leaseGraceMs, leaseUntil } from "./lease-time";
-import { and, eq, exists, gt, isNotNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import { Effect, DateTime } from "effect";
 
 export async function heartbeatDevice(
@@ -75,7 +75,12 @@ export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = 
 }
 
 /** Revocation ends live work immediately through the existing lost-host transition. */
-export async function endDeviceLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {
+export async function endDeviceLeases(
+  db: DatabaseExecutor,
+  deviceId: string,
+  now = new Date(),
+  organizationIds?: string[],
+) {
   return runWorkflow(
     Effect.gen(function* () {
       const rows = yield* step(() =>
@@ -84,7 +89,11 @@ export async function endDeviceLeases(db: DatabaseExecutor, deviceId: string, no
           .from(agentTurns)
           .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
           .where(
-            and(eq(agentTurns.leaseDeviceId, deviceId), inStates(agentTurns.status, liveStatuses)),
+            and(
+              eq(agentTurns.leaseDeviceId, deviceId),
+              inStates(agentTurns.status, liveStatuses),
+              organizationIds ? inArray(agentTurns.organizationId, organizationIds) : undefined,
+            ),
           ),
       );
       const turns: TurnRow[] = [];

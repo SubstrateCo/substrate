@@ -11,6 +11,7 @@ export interface TunnelSocket {
   close(code: number, reason: string): void;
 }
 interface Pending {
+  contentType: string;
   resolve(value: Response): void;
   reject(reason: Error): void;
   controller?: ReadableStreamDefaultController<Uint8Array>;
@@ -140,7 +141,12 @@ export class DeviceRelayHub {
         pending.resolve(
           new Response([204, 205, 304].includes(frame.status) ? null : body, {
             status: frame.status,
-            headers: { ...frame.headers, "cache-control": "no-store" },
+            headers: {
+              ...frame.headers,
+              "content-type": pending.contentType,
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff",
+            },
           }),
         );
       } else if (frame.type === "response-chunk") {
@@ -237,6 +243,10 @@ export class DeviceRelayHub {
         const timer = setTimeout(cancel, 30_000);
         timer.unref();
         const pending: Pending = {
+          contentType:
+            new URL(path, "http://device.invalid").pathname === "/v1/events"
+              ? "text/event-stream"
+              : "application/json",
           resolve: (response) => {
             clearTimeout(timer);
             resolve(response);

@@ -7,9 +7,11 @@ import type { oauthChallenges } from "../mcp/challenges.ts";
 import type { createMcpConnectionService } from "../mcp/connection-service.ts";
 import type { DeviceAuthority } from "../platform/authority.ts";
 import type { AutonomousHost } from "../runtime/host.ts";
-import { aggregateUsage, bucketStarts } from "../runtime/usage/aggregate.ts";
+import { aggregateUsage, bucketStarts, usageModelIds } from "../runtime/usage/aggregate.ts";
+import type { createUsagePriceCache } from "../runtime/usage/price-cache.ts";
 import { browseWorkspaces, workspacePath } from "../runtime/workspaces.ts";
 import type { DeviceHandlers } from "./api.ts";
+import type { ClientSession } from "./sessions.ts";
 import { transcriptPage } from "./transcripts.ts";
 import { z } from "zod";
 
@@ -19,7 +21,9 @@ export function createDeviceHandlers(options: {
   harness: ReturnType<typeof createHarnessController>;
   mcp(organizationId: string): ReturnType<typeof createMcpConnectionService>;
   challenges: ReturnType<typeof oauthChallenges>;
+  usagePrices: Pick<ReturnType<typeof createUsagePriceCache>, "read">;
   workspaceRoots?: readonly string[];
+  dataDirectory: string;
 }): DeviceHandlers {
   const { host, authority, harness } = options;
   const jobs = new Map<string, string>();
@@ -42,9 +46,17 @@ export function createDeviceHandlers(options: {
       nextCursor: entries.length > offset + 500 ? String(offset + 500) : null,
     };
   };
-  const runs = async (organizationId: string, agentId: string, turnId: string) => {
-    await agent(organizationId, agentId);
+  const runs = async (
+    organizationId: string,
+    agentId: string,
+    turnId: string,
+    session: ClientSession,
+  ) => {
+    if (!session.organizationIds.includes(organizationId))
+      throw new Error("Workspace access denied.");
+    authority.requireOrganization(organizationId);
     const entries = await host.store.turnRuns.forTurn(organizationId, turnId);
+    if (!entries.length) throw new Error("Local turn not found.");
     if (entries.some((run) => run.userAgentId !== agentId)) throw new Error("Turn agent mismatch.");
     return entries;
   };
@@ -54,20 +66,26 @@ export function createDeviceHandlers(options: {
     homedAgents: ({ organizationId }) => host.runtimeFor(organizationId).homedAgents(),
     usage: async ({ organizationId, days }) => {
       const now = Date.now();
+      const attempts = await host.store.events.usage(
+        organizationId,
+        bucketStarts(days, now)[0]!,
+        now + 1,
+      );
       return aggregateUsage(
-        await host.store.events.usage(organizationId, bucketStarts(days, now)[0]!, now + 1),
+        attempts,
         days,
         now,
+        await options.usagePrices.read(usageModelIds(attempts)),
       );
     },
-    runs: async ({ organizationId, agentId, turnId, cursor }) =>
-      page((await runs(organizationId, agentId, turnId)).map(turnRunView), cursor),
-    transcripts: async ({ organizationId, agentId, turnId, cursor }) => {
-      await runs(organizationId, agentId, turnId);
+    runs: async ({ organizationId, agentId, turnId, cursor }, session) =>
+      page((await runs(organizationId, agentId, turnId, session)).map(turnRunView), cursor),
+    transcripts: async ({ organizationId, agentId, turnId, cursor }, session) => {
+      await runs(organizationId, agentId, turnId, session);
       return transcriptPage(host.store.events, { organizationId, turnId, cursor });
     },
-    runEvents: async ({ organizationId, agentId, turnId, attempt, cursor }) => {
-      await runs(organizationId, agentId, turnId);
+    runEvents: async ({ organizationId, agentId, turnId, attempt, cursor }, session) => {
+      await runs(organizationId, agentId, turnId, session);
       return transcriptPage(host.store.events, { organizationId, turnId, cursor, attempt });
     },
     memoryRead: async ({ organizationId, agentId }) => {
@@ -216,7 +234,7 @@ export function createDeviceHandlers(options: {
       await host.store.workspaces.set(
         organizationId,
         agentId,
-        await workspacePath(path, options.workspaceRoots),
+        await workspacePath(path, options.workspaceRoots, options.dataDirectory),
         Date.now(),
       );
       host.runtimeFor(organizationId).agentsChanged();

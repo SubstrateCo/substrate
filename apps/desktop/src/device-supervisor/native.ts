@@ -4,6 +4,7 @@ import {
 } from "@substrate/contracts/desktop/local-device-ipc";
 import { deviceCredentialOutput } from "@substrate/contracts/device-api/devices";
 import { harnessKinds } from "@substrate/contracts/harness-runtime";
+import type { PreviewCapture } from "@substrate/contracts/interfaces";
 
 import { readRuntimeManifest } from "./manifest.ts";
 import { privateDirectory, verifyWindowsAccess } from "./private-storage.ts";
@@ -33,6 +34,7 @@ export function nativeDeviceSupervisor(options: {
   resourcesPath: string;
   rendererURL: string;
   backend: string;
+  capturePreview?: PreviewCapture;
   fetchAPI(url: string, init: RequestInit): Promise<Response>;
   changed(status: LocalDeviceStatus): void;
   onInstallation(installationId: string): void;
@@ -73,7 +75,7 @@ export function nativeDeviceSupervisor(options: {
         return preferences.parse(JSON.parse(await readFile(settingsPath, "utf8")));
       } catch (error) {
         if (error instanceof Error && "code" in error && error.code === "ENOENT")
-          return { mode: "bundled_local", backgroundPersistence: false };
+          return { mode: "bundled_local", backgroundPersistence: true };
         throw error;
       }
     },
@@ -149,7 +151,7 @@ export function nativeDeviceSupervisor(options: {
             deviceKind: "desktop_bundled",
             capabilities: {
               harnesses: [...harnessKinds],
-              interfacePreview: false,
+              interfacePreview: !!options.capturePreview,
               filesystemBrowse: true,
             },
             organizationIds: owner.organizationIds,

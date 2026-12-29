@@ -15,6 +15,8 @@
 - Scope work and control hints to the owner. Conversation readers get safe presence only. Send invalidation hints without private content.
 
 - Agent-work device and host routes (`/agent-work/device/*`, `/agent-work/host/*`) require a verified `sda_` device bearer credential, its matching installation, and current runtime epoch; browser cookies never authorize host execution.
+- The server owns device registration, pairing, grants, credential rotation, revocation, and relay admission. Relay only scoped Device API traffic; strip platform cookies and bearer credentials, and revoke active tunnels/streams on device or grant changes.
+- Execution transcripts, memory, harness configuration, and upstream MCP credentials stay on the Agent Device; owner APIs never execute a harness or substitute for a home-device lease.
 
 ## Tests
 

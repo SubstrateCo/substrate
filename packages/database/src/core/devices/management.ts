@@ -61,7 +61,12 @@ export function replaceDeviceOrganizations(
   organizationIds: string[],
 ) {
   return inTransaction(db, async (tx) => {
-    // Existing direct sessions are fenced when delegation changes.
+    const previous = await ownedManagedDevice(tx, userId, deviceId);
+    if (previous.revokedAt) throw new AccessDeniedError();
+    const existing = await deviceOrganizationIds(tx, deviceId);
+    const removed = existing.filter((id) => !organizationIds.includes(id));
+    if (!removed.length && organizationIds.every((id) => existing.includes(id))) return [];
+    // Fence sessions on grant changes, while retained organizations keep their live turns.
     const [device] = await tx
       .update(desktopDevices)
       .set({ runtimeEpoch: sql`${desktopDevices.runtimeEpoch} + 1` })
@@ -75,6 +80,7 @@ export function replaceDeviceOrganizations(
       .returning();
     if (!device) throw new AccessDeniedError();
     await replaceGrants(tx, userId, deviceId, organizationIds);
+    return removed;
   });
 }
 

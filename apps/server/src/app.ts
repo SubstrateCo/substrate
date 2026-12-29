@@ -22,6 +22,7 @@ import { securityRequests } from "./shared/security/request";
 import { ServiceError } from "./shared/service-result";
 import { createSignalRoutes } from "./signals/route";
 import { createStripeWebhookRoutes } from "./v1/billing/webhook-routes";
+import { oauthCallbackHeaders } from "./v1/devices/relay/http";
 import { createDeviceOAuthRoutes } from "./v1/devices/relay/oauth-routes";
 import { createDeviceTunnelRoutes } from "./v1/devices/relay/tunnel-routes";
 import { partytracksErrors } from "./v1/meetings/partytracks-http";
@@ -71,6 +72,10 @@ export function createApp({
 }: AppDependencies) {
   const app = new Hono<RateLimitEnv>();
   app.use("*", securityRequests(clientIpSource, securityLog));
+  app.use("/api/v1/devices/oauth/callback", async (c, next) => {
+    for (const [key, value] of Object.entries(oauthCallbackHeaders)) c.header(key, value);
+    await next();
+  });
   if (e2eSeed) {
     app.route("/api/e2e", e2eSeed);
   }

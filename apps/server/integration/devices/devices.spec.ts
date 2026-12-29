@@ -103,12 +103,19 @@ test("local pairing enforces owner origin, account ownership, grants, revocation
     ),
   );
   const headers = machineHeaders(credential);
-  const readHost = (organizationId: string, path: string, custom = headers) =>
+  const readHost = (
+    organizationId: string,
+    path: string,
+    custom: Record<string, string> = headers,
+  ) =>
     machine.get(`/api/v1/${path}?organizationId=${encodeURIComponent(organizationId)}`, {
       headers: custom,
     });
   for (const path of ["agents/host/catalog", "organizations/host/apps"]) {
     expect((await readHost(owner.organizationId, path)).ok()).toBe(true);
+    await rejected(
+      await readHost(owner.organizationId, path, { authorization: headers.authorization }),
+    );
     await rejected(await readHost(orgB.organizationId, path));
     await rejected(
       await readHost(owner.organizationId, path, {
@@ -154,9 +161,12 @@ test("local pairing enforces owner origin, account ownership, grants, revocation
     }),
   );
   await rejected(await reconcile(orgB.organizationId));
-  const current = await result<ManagedDeviceView>(
+  await rejected(
     await machine.get("/api/v1/devices/me", { headers: { authorization: headers.authorization } }),
   );
+  const current = (
+    await result<ManagedDeviceView[]>(await owner.request.get("/api/v1/devices"))
+  ).find((device) => device.deviceId === credential.deviceId)!;
   const nextHeaders = { ...headers, "x-substrate-runtime-epoch": String(current.runtimeEpoch) };
   expect((await reconcile(orgB.organizationId, nextHeaders)).ok()).toBe(true);
   await rejected(await reconcile(owner.organizationId, nextHeaders));
@@ -285,4 +295,11 @@ test("device bearer MCP calls require TurnContext and turn history retains its e
   );
   expect(renamedTurn.deviceName).toBe("Studio Mac");
   await rejected(await machine.post("/api/v1/mcp/call", { headers, data: toolData }));
+  await rejected(
+    await callHost(`host/turns/${claimed.turn.id}/finish`, {
+      attempt: claimed.turn.attempt,
+      status: "completed",
+      outcome: "silent",
+    }),
+  );
 });

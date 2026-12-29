@@ -36,7 +36,7 @@ export function createDeviceService(deps: {
     if (!token) throw new ServiceError("UNAUTHENTICATED", "A device credential is required.");
     const device = await repository.authenticate(token);
     const epoch = deviceRuntimeEpoch(headers);
-    if (epoch !== undefined && epoch !== device.runtimeEpoch)
+    if (epoch !== device.runtimeEpoch)
       throw new ServiceError("FORBIDDEN", "The device runtime has changed.");
     return device;
   }
@@ -77,7 +77,10 @@ export function createDeviceService(deps: {
     refresh: (token: string, ip: string | null) =>
       serviceResult(async () => {
         await publicAdmission(ip);
-        return { ...(await repository.refresh(token)), connectGrantPublicKey: signer.publicKey };
+        return {
+          ...(await repository.refresh(token, (deviceId) => relayHub.invalidate(deviceId))),
+          connectGrantPublicKey: signer.publicKey,
+        };
       }),
     list: (userId: string) =>
       serviceResult(async () =>
@@ -89,17 +92,22 @@ export function createDeviceService(deps: {
     lookup: (userId: string, code: string) =>
       serviceResult(() => repository.lookupPairing(code, userId)),
     approve: (userId: string, id: string, input: ApprovePairingInput) =>
-      serviceResult(async () => deps.publish(await repository.approvePairing(userId, id, input))),
+      serviceResult(async () => {
+        const committed = await repository.approvePairing(userId, id, input);
+        relayHub.invalidate(committed.result.deviceId);
+        return deps.publish(committed);
+      }),
     reject: (userId: string, id: string) =>
       serviceResult(async () => {
         await repository.rejectPairing(userId, id);
         return {};
       }),
     localPair: (userId: string, input: LocalPairDeviceInput) =>
-      serviceResult(async () => ({
-        ...(await deps.publish(await repository.localPair(userId, input))),
-        connectGrantPublicKey: signer.publicKey,
-      })),
+      serviceResult(async () => {
+        const committed = await repository.localPair(userId, input);
+        relayHub.invalidate(committed.result.deviceId);
+        return { ...(await deps.publish(committed)), connectGrantPublicKey: signer.publicKey };
+      }),
     organizations: (userId: string, id: string, organizationIds: string[]) =>
       serviceResult(async () => {
         const committed = await repository.replaceOrganizations(userId, id, organizationIds);
