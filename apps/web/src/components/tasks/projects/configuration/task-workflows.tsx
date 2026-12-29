@@ -103,14 +103,15 @@ export function TaskWorkflows({
           You can view workflows. Project configuration changes are read-only.
         </p>
       )}
-      {workflow ? (
+      {workflow && (
         <WorkflowEditor
           key={workflow.id}
           value={value}
           workflow={workflow}
           onChange={history.commit}
         />
-      ) : value.catalog.lifecycles.length > 0 ? (
+      )}
+      {!workflow && value.catalog.lifecycles.length > 0 && (
         <ul className="divide-y overflow-hidden rounded-xl border">
           {value.catalog.lifecycles.map((item) => {
             const usedBy = value.catalog.variants.filter(
@@ -144,7 +145,8 @@ export function TaskWorkflows({
             );
           })}
         </ul>
-      ) : (
+      )}
+      {value.catalog.lifecycles.length === 0 && (
         <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed p-8 text-center">
           <GitBranch className="size-8 text-muted-foreground" />
           <div>

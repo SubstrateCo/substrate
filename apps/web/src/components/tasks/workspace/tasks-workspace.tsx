@@ -104,7 +104,8 @@ export function TasksWorkspace({
     error: projects.error,
   });
   const retry = unavailable ? undefined : () => void projects.refetch();
-  if (!projectId && !taskId && projects.isSuccess && selectedProjectId && !creating)
+  const defaultSelection = !projectId && !taskId && projects.isSuccess;
+  if (defaultSelection && selectedProjectId && !creating)
     return <RestoreSelection to="/tasks" id={selectedProjectId} />;
   return (
     <PageLayout

@@ -1,7 +1,11 @@
 import type { RecordVariant } from "@substrate/contracts/objects/variants";
 import { taskStatusValues } from "@substrate/contracts/tasks";
 import type { ProjectTaskConfiguration, TaskField } from "@substrate/contracts/tasks/configuration";
-import type { TaskLayout, TaskLayoutSection } from "@substrate/contracts/tasks/layouts";
+import {
+  taskLayoutItemValues,
+  type TaskLayout,
+  type TaskLayoutSection,
+} from "@substrate/contracts/tasks/layouts";
 
 import { useContext, useState, type ReactNode } from "react";
 
@@ -118,7 +122,8 @@ export function TaskLayoutSampleBlock({
       </SampleProperty>
     );
   }
-  return <NativeSample id={id} name={name} mode={mode} />;
+  const nativeId = taskLayoutItemValues.find((item) => item === id) ?? "links";
+  return <NativeSample id={nativeId} name={name} mode={mode} />;
 }
 
 function SampleField({
@@ -147,7 +152,13 @@ function SampleField({
   );
 }
 
-function NativeSample({ id, name, mode }: { id: string; name: string; mode: SampleContentMode }) {
+type NativeSampleProps = {
+  id: (typeof taskLayoutItemValues)[number];
+  name: string;
+  mode: SampleContentMode;
+};
+
+function NativeSample({ id, name, mode }: NativeSampleProps) {
   const unavailable = useContext(UnavailableTaskFields);
   const sample = sampleTaskContent[mode];
   if (id === "assignee")
@@ -230,15 +241,7 @@ function SampleLabels({ mode }: { mode: SampleContentMode }) {
   );
 }
 
-function SampleReference({
-  id,
-  name,
-  mode,
-}: {
-  id: string;
-  name: string;
-  mode: SampleContentMode;
-}) {
+function SampleReference({ id, name, mode }: NativeSampleProps) {
   const sample = sampleTaskContent[mode];
   if (id === "discussion")
     return (
