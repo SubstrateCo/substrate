@@ -104,6 +104,7 @@ export function MessageItem({
 
   const [editing, setEditing] = useState(false);
   const interactive = !readOnly && !message.deletedAt && !message.settledAt;
+  const canPostHere = interactive && canPost;
   const { remove, settle } = useMessageMutations(
     organizationId,
     message.conversationId,
@@ -138,7 +139,7 @@ export function MessageItem({
 
   const actions = useMessageActions({
     message,
-    canPost: canPost && interactive,
+    canPost: canPostHere,
     touch,
     onThread: interactive ? onThread : undefined,
     onReactions: () => open({ kind: "reactions", emoji: "" }, launcher()),
@@ -152,18 +153,18 @@ export function MessageItem({
     onMove: canMoveThread ? () => open({ kind: "move" }, launcher()) : undefined,
   });
 
-  const onReact = canPost && interactive ? (emoji: string) => reaction.mutate(emoji) : undefined;
+  const onReact = canPostHere ? (emoji: string) => reaction.mutate(emoji) : undefined;
 
   const author = messageAuthor(message);
-  const inEditor = interactive && canPost && editing;
-  const onOpenActions =
-    touch && interactive
-      ? () => {
-          const active = document.activeElement;
-          sheetOpener.current = active === document.body ? null : active;
-          setSheetOpen(true);
-        }
-      : undefined;
+  const inEditor = canPostHere && editing;
+  const showTouchActions = touch && interactive && !inEditor;
+  const onOpenActions = showTouchActions
+    ? () => {
+        const active = document.activeElement;
+        sheetOpener.current = active === document.body ? null : active;
+        setSheetOpen(true);
+      }
+    : undefined;
 
   const attachmentTarget = (attachmentId: string) => ({
     organizationId,
@@ -243,7 +244,6 @@ export function MessageItem({
       </>
     );
 
-  const canMutateDialog = interactive && canPost;
   return (
     <div
       ref={linkedTarget}
@@ -281,15 +281,11 @@ export function MessageItem({
           }
           highlighted={highlighted || activeThread || inEditor}
           arriving={arriving}
-          onLongPress={inEditor ? undefined : onOpenActions}
-          onReply={
-            interactive && canPost && !inEditor && reply ? () => reply(message.id) : undefined
-          }
+          onLongPress={onOpenActions}
+          onReply={canPostHere && !inEditor && reply ? () => reply(message.id) : undefined}
           actionsOpen={sheetOpen}
           touchActions={
-            interactive &&
-            !inEditor &&
-            touch && (
+            showTouchActions && (
               <IconAction
                 type="button"
                 variant="ghost"
@@ -337,7 +333,7 @@ export function MessageItem({
               actions={actions}
             />
           )}
-          {canMutateDialog && dialog?.kind === "delete" && (
+          {canPostHere && dialog?.kind === "delete" && (
             <ConfirmDialog
               destructive
               title="Delete message?"
@@ -351,7 +347,7 @@ export function MessageItem({
               onRestoreFocus={restoreFocus}
             />
           )}
-          {canMutateDialog && dialog?.kind === "link" && (
+          {canPostHere && dialog?.kind === "link" && (
             <LinkMessageWork
               messageId={message.id}
               linkedIds={context.data?.links.map((link) => link.entityId) ?? []}
@@ -359,7 +355,7 @@ export function MessageItem({
               onRestoreFocus={restoreFocus}
             />
           )}
-          {canMutateDialog && canMoveThread && dialog?.kind === "move" && (
+          {canPostHere && canMoveThread && dialog?.kind === "move" && (
             <MoveThreadDialog message={message} onClose={close} onRestoreFocus={restoreFocus} />
           )}
           {interactive && dialog?.kind === "reactions" && (
