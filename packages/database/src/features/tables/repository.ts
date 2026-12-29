@@ -29,6 +29,7 @@ import {
   validateColumnChanges,
   validateValues,
 } from "../../core/objects/dynamic/values";
+import { withWorkspaceDdlTimeouts } from "../../core/objects/storage/migrations/apply";
 import { containerGrants } from "../../core/permissions/repository";
 import {
   RepositoryContext,
@@ -67,6 +68,7 @@ import {
   type VariantRowsWrite,
 } from "./variants";
 import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
+import { isDeepStrictEqual } from "node:util";
 
 type TableChange =
   | RowValues
@@ -616,20 +618,20 @@ function tableOperations(ctx: RepositoryContext) {
     const tableId = access.entity.entityId;
     requireOpenAccess(access);
     await ctx.claimRoot(access);
-    const [table] = await db
-      .update(dataTables)
-      .set({ rowCount: sql`${dataTables.rowCount} + ${countDelta}` })
-      .where(
-        and(
-          tableWhere(tableId),
-          eq(dataTables.schemaVersion, expectedSchemaVersion),
-          sql`${dataTables.rowCount} + ${countDelta} >= 0`,
-        ),
-      )
-      .returning({
-        ...getTableColumns(dataTables),
-        variantCatalog: tableVariantCatalog(scope.organizationId, tableId),
-      });
+    // Schema and row writers hold the same root claim until commit.
+    const current = and(tableWhere(tableId), eq(dataTables.schemaVersion, expectedSchemaVersion));
+    const fields = {
+      ...getTableColumns(dataTables),
+      variantCatalog: tableVariantCatalog(scope.organizationId, tableId),
+    };
+    const [table] =
+      countDelta === 0
+        ? await db.select(fields).from(dataTables).where(current)
+        : await db
+            .update(dataTables)
+            .set({ rowCount: sql`${dataTables.rowCount} + ${countDelta}` })
+            .where(and(current, sql`${dataTables.rowCount} + ${countDelta} >= 0`))
+            .returning(fields);
     if (!table)
       throw new ConflictError(
         "The table schema or row count changed. Reload the table before retrying.",
@@ -706,18 +708,29 @@ function tableOperations(ctx: RepositoryContext) {
         })
         .where(tableWhere(input.tableId));
       await tx.updateHeader(input.tableId, { title: input.name ?? before.name });
-      if (input.columns && columns.length) {
-        await tx.db
-          .insert(tableColumns)
-          .values(columnRows(scope.organizationId, input.tableId, columns))
-          .onConflictDoUpdate({
-            target: [tableColumns.organizationId, tableColumns.tableEntityId, tableColumns.id],
-            set: {
-              definition: sql`excluded.definition`,
-              referenceTargetTableId: sql`excluded.reference_target_table_id`,
-              position: sql`excluded.position`,
-            },
-          });
+      const changed = input.columns
+        ? columnRows(scope.organizationId, input.tableId, columns).filter(
+            ({ definition, position }) => !isDeepStrictEqual(before.columns[position], definition),
+          )
+        : [];
+      if (changed.length) {
+        const added = changed.flatMap(({ definition }) =>
+          catalog.referenceTargets.has(definition.id) ? [] : [definition],
+        );
+        const write = () =>
+          tx.db
+            .insert(tableColumns)
+            .values(changed)
+            .onConflictDoUpdate({
+              target: [tableColumns.organizationId, tableColumns.tableEntityId, tableColumns.id],
+              set: {
+                definition: sql`excluded.definition`,
+                referenceTargetTableId: sql`excluded.reference_target_table_id`,
+                position: sql`excluded.position`,
+              },
+            });
+        if (scalarColumns(added).length) await withWorkspaceDdlTimeouts(tx.db, write);
+        else await write();
       }
       if (primaryColumnId !== before.primaryColumnId)
         await tx.db.update(dataTables).set({ primaryColumnId }).where(tableWhere(input.tableId));
@@ -986,14 +999,14 @@ function tableOperations(ctx: RepositoryContext) {
         const previousValues = writtenValues(before);
         const finalValues = { ...previousValues, ...supplied };
         for (const id of mutation.clear) delete finalValues[id];
-        const diff = variants
-          ? changedCells(definition, previousValues, finalValues)
-          : undefined;
+        const diff = variants ? changedCells(definition, previousValues, finalValues) : undefined;
         const prepared = variants?.prepare(mutation.rowId, {
           creating: false,
           write: mutation.variant,
           values: finalValues,
-          changedFieldIds: [...new Set([...Object.keys(diff!.before), ...Object.keys(diff!.after)])],
+          changedFieldIds: [
+            ...new Set([...Object.keys(diff!.before), ...Object.keys(diff!.after)]),
+          ],
         });
         if (prepared)
           validateCellWrites(
