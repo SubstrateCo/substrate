@@ -1,4 +1,3 @@
-import type { MeetingMediaService } from "@substrate/contracts/meetings";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 
 import { tryBackgroundWork } from "../../shared/background-work-error";
@@ -25,50 +24,30 @@ export const createMeetingSweeper = Effect.fn("createMeetingSweeper")(function* 
 }) {
   const clock = yield* Clock.Clock;
   const cleanupScope = yield* Scope.fork(yield* Effect.scope);
-  let sweeping = false;
-  async function sweep() {
-    if (sweeping) return;
-    sweeping = true;
-    try {
-      await meetings.sweep();
-    } catch (error) {
-      console.error(
-        "Meeting cleanup failed",
-        error instanceof Error ? error.name : "Unknown error",
-      );
-    } finally {
-      sweeping = false;
-    }
+  function singleFlight(run: () => Promise<void>, failure: string) {
+    let running = false;
+    return Effect.promise(async () => {
+      if (running) return;
+      running = true;
+      try {
+        await run();
+      } catch (error) {
+        console.error(failure, error instanceof Error ? error.name : "Unknown error");
+      } finally {
+        running = false;
+      }
+    }).pipe(Effect.uninterruptible, Effect.forkIn(cleanupScope));
   }
-  const cleaning = new Set<MeetingMediaService>();
-  async function cleanup(provider: MeetingMediaService) {
-    if (cleaning.has(provider)) return;
-    cleaning.add(provider);
-    try {
-      if (provider === "sfu") await meetings.cleanupSfu();
-      else await meetings.cleanupTurn();
-    } catch (error) {
-      console.error(
-        "Meeting media cleanup failed",
-        error instanceof Error ? error.name : "Unknown error",
-      );
-    } finally {
-      cleaning.delete(provider);
-    }
-  }
+  const sweep = singleFlight(() => meetings.sweep(), "Meeting cleanup failed");
+  const cleanupSfu = singleFlight(() => meetings.cleanupSfu(), "Meeting media cleanup failed");
+  const cleanupTurn = singleFlight(() => meetings.cleanupTurn(), "Meeting media cleanup failed");
   const loop = yield* createWakeLoop(
     Effect.gen(function* () {
       const hasWork = yield* tryBackgroundWork(() => meetings.hasWork());
       if (!hasWork) return undefined;
-      yield* Effect.promise(sweep).pipe(Effect.uninterruptible, Effect.forkIn(cleanupScope));
-      yield* Effect.promise(() => cleanup("sfu")).pipe(
-        Effect.uninterruptible,
-        Effect.forkIn(cleanupScope),
-      );
-      yield* Effect.promise(() => cleanup("turn")).pipe(
-        Effect.uninterruptible,
-        Effect.forkIn(cleanupScope),
-      );
+      yield* sweep;
+      yield* cleanupSfu;
+      yield* cleanupTurn;
       return clock.currentTimeMillisUnsafe() + meetingSweepMs;
     }),
     { backstopMs: meetingBackstopMs, reportFailure: () => console.error("Meeting cleanup failed") },
