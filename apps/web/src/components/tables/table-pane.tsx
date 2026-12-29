@@ -23,7 +23,6 @@ import { ResponsiveAction } from "@/components/feedback/actions/responsive-actio
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
-import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar, ViewOptionControl } from "@/components/filters";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
@@ -58,9 +57,151 @@ type PaneDialog =
   | { kind: "renameView"; view: TableView }
   | { kind: "delete"; row: DataRow }
   | { kind: "deleteTable" }
-  | { kind: "archive" }
+  | { kind: "archive"; archived: boolean }
   | { kind: "details" }
   | { kind: "share" };
+
+function dialogAllowed(
+  dialog: PaneDialog,
+  access: ReturnType<typeof recordCapabilities>,
+  archived: boolean,
+) {
+  switch (dialog.kind) {
+    case "column":
+    case "saveView":
+    case "renameView":
+      return access.canManageAccess;
+    case "delete":
+      return access.canEdit;
+    case "deleteTable":
+      return access.canDelete;
+    case "archive":
+      return access.canArchive && dialog.archived !== archived;
+    case "details":
+    case "share":
+      return access.canView;
+  }
+}
+
+function TableHeader({
+  back,
+  table,
+  access,
+  view,
+  openDialog,
+  pending,
+  onAddRow,
+}: {
+  back?: ReactNode;
+  table: TableDetail["table"];
+  access: ReturnType<typeof recordCapabilities>;
+  view?: TableView;
+  openDialog: (next: PaneDialog) => void;
+  pending: boolean;
+  onAddRow: () => void;
+}) {
+  const { canEdit: editable, canManageAccess, canArchive, canDelete } = access;
+  const renamable = canManageAccess ? view : undefined;
+  const ShareIcon = canManageAccess ? UserPlus : Users;
+  const phone = usePhone();
+  const shareLabel = canManageAccess ? "Share" : "View access";
+  const share = () => openDialog({ kind: "share" });
+  const addColumn = () => openDialog({ kind: "column", baseVersion: table.schemaVersion });
+  return (
+    <PageHeader
+      leading={back}
+      title={
+        <>
+          <span title={table.description || undefined}>{table.name}</span>
+          {table.archived && <Tag icon={<Archive aria-hidden="true" />}>Archived</Tag>}
+        </>
+      }
+      actions={
+        <>
+          <DropdownMenu>
+            <MoreActionsTrigger />
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => openDialog({ kind: "details" })}>
+                <Pencil aria-hidden="true" />
+                Table details
+              </DropdownMenuItem>
+              {phone && (
+                <>
+                  <DropdownMenuItem onSelect={share}>
+                    <ShareIcon aria-hidden="true" />
+                    {shareLabel}
+                  </DropdownMenuItem>
+                  {canManageAccess && (
+                    <DropdownMenuItem onSelect={addColumn}>
+                      <BetweenVerticalEnd aria-hidden="true" />
+                      Add column
+                    </DropdownMenuItem>
+                  )}
+                </>
+              )}
+              {renamable && (
+                <DropdownMenuItem
+                  onSelect={() => openDialog({ kind: "renameView", view: renamable })}
+                >
+                  <Pencil aria-hidden="true" />
+                  Rename view
+                </DropdownMenuItem>
+              )}
+              {canArchive && (
+                <DropdownMenuItem
+                  onSelect={() => openDialog({ kind: "archive", archived: !table.archived })}
+                >
+                  {table.archived ? (
+                    <RotateCcw aria-hidden="true" />
+                  ) : (
+                    <Archive aria-hidden="true" />
+                  )}
+                  {table.archived ? "Restore table" : "Archive table"}
+                </DropdownMenuItem>
+              )}
+              {(renamable || canArchive) && canDelete && <DropdownMenuSeparator />}
+              {canDelete && (
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() => openDialog({ kind: "deleteTable" })}
+                >
+                  <Trash2 aria-hidden="true" />
+                  Delete table
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {!phone && (
+            <ResponsiveAction
+              label={shareLabel}
+              icon={<ShareIcon aria-hidden="true" />}
+              onClick={share}
+            />
+          )}
+          {!phone && canManageAccess && (
+            <ResponsiveAction
+              label="Add column"
+              icon={<BetweenVerticalEnd aria-hidden="true" />}
+              onClick={addColumn}
+            />
+          )}
+          {editable && (
+            <ResponsiveAction
+              label="New row"
+              variant="default"
+              icon={<Plus aria-hidden="true" />}
+              disabled={pending}
+              onClick={onAddRow}
+            />
+          )}
+        </>
+      }
+    />
+  );
+}
+
+type Tables = Awaited<ReturnType<typeof listTables>>;
+type Writes = ReturnType<typeof useTableView>["writes"];
 
 export function TablePane({
   back,
@@ -81,18 +222,12 @@ export function TablePane({
   onOpenRow: (row: DataRow) => void;
   onDeleted?: () => void;
   pageSize?: number;
-  tables?: Awaited<ReturnType<typeof listTables>>;
+  tables?: Tables;
 }) {
   const { table, actors } = detail;
-  const {
-    canEdit: editable,
-    canManageAccess,
-    canArchive,
-    canDelete: deletable,
-  } = recordCapabilities("table", {
-    level: table.level,
-    archived: table.archived,
-  });
+  const capabilities = recordCapabilities("table", table);
+  const access = { ...capabilities, canDelete: capabilities.canDelete && !!onDeleted };
+  const { canEdit: editable, canManageAccess } = access;
   const {
     view,
     dirty,
@@ -107,128 +242,30 @@ export function TablePane({
     writes,
   } = useTableView({ organizationId, table, viewId, onViewChange, pageSize });
   const columns = columnLayout(table.columns, visible);
-  const dialog = useStateDialog<PaneDialog>();
-  const people = useQuery({
-    ...tablePeopleQueryOptions(organizationId, table.entityId),
-    enabled: dialog.value?.kind === "share",
-  });
   const [widths, setWidths] = useState<Record<string, AppColumnMeta["width"]>>({});
-  const archiveMutation = useArchiveRecord(organizationId, "tables");
   const { mutation, updateSchema } = writes;
-  const editingColumn = dialog.value?.kind === "column" ? dialog.value : undefined;
-  const deleting = dialog.value?.kind === "delete" ? dialog.value.row : undefined;
-  const renaming = dialog.value?.kind === "renameView" ? dialog.value.view : undefined;
+  const [dialog, setDialog] = useState<PaneDialog>();
+  if (dialog && !dialogAllowed(dialog, access, table.archived)) setDialog(undefined);
+  const openDialog = (next: PaneDialog) => {
+    if (!dialogAllowed(next, access, table.archived)) return;
+    mutation.reset();
+    setDialog(next);
+  };
   const cellWrite =
     mutation.variables?.action === "mutateRows" &&
     mutation.variables.mutations.every((m) => m.action === "update" || m.action === "apply");
-  const canDelete = deletable && Boolean(onDeleted);
-  const renamable = canManageAccess ? view : undefined;
-  const openDialog = (next: PaneDialog) => {
-    if (
-      (next.kind === "column" || next.kind === "saveView" || next.kind === "renameView") &&
-      !canManageAccess
-    )
-      return;
-    mutation.reset();
-    archiveMutation.reset();
-    dialog.open(next);
-  };
-  const dialogProps = { pending: mutation.isPending, error: mutation.error, onClose: dialog.close };
-  const ShareIcon = canManageAccess ? UserPlus : Users;
-  const phone = usePhone();
-  const shareLabel = canManageAccess ? "Share" : "View access";
-  const share = () => openDialog({ kind: "share" });
-  const addColumn = () => openDialog({ kind: "column", baseVersion: table.schemaVersion });
   return (
     <PageView
       scroll="content"
       header={
-        <PageHeader
-          leading={back}
-          title={
-            <>
-              <span title={table.description || undefined}>{table.name}</span>
-              {table.archived && <Tag icon={<Archive aria-hidden="true" />}>Archived</Tag>}
-            </>
-          }
-          actions={
-            <>
-              <DropdownMenu>
-                <MoreActionsTrigger />
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => openDialog({ kind: "details" })}>
-                    <Pencil aria-hidden="true" />
-                    Table details
-                  </DropdownMenuItem>
-                  {phone && (
-                    <>
-                      <DropdownMenuItem onSelect={share}>
-                        <ShareIcon aria-hidden="true" />
-                        {shareLabel}
-                      </DropdownMenuItem>
-                      {canManageAccess && (
-                        <DropdownMenuItem onSelect={addColumn}>
-                          <BetweenVerticalEnd aria-hidden="true" />
-                          Add column
-                        </DropdownMenuItem>
-                      )}
-                    </>
-                  )}
-                  {renamable && (
-                    <DropdownMenuItem
-                      onSelect={() => openDialog({ kind: "renameView", view: renamable })}
-                    >
-                      <Pencil aria-hidden="true" />
-                      Rename view
-                    </DropdownMenuItem>
-                  )}
-                  {canArchive && (
-                    <DropdownMenuItem onSelect={() => openDialog({ kind: "archive" })}>
-                      {table.archived ? (
-                        <RotateCcw aria-hidden="true" />
-                      ) : (
-                        <Archive aria-hidden="true" />
-                      )}
-                      {table.archived ? "Restore table" : "Archive table"}
-                    </DropdownMenuItem>
-                  )}
-                  {(renamable || canArchive) && canDelete && <DropdownMenuSeparator />}
-                  {canDelete && (
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onSelect={() => openDialog({ kind: "deleteTable" })}
-                    >
-                      <Trash2 aria-hidden="true" />
-                      Delete table
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {!phone && (
-                <ResponsiveAction
-                  label={shareLabel}
-                  icon={<ShareIcon aria-hidden="true" />}
-                  onClick={share}
-                />
-              )}
-              {!phone && canManageAccess && (
-                <ResponsiveAction
-                  label="Add column"
-                  icon={<BetweenVerticalEnd aria-hidden="true" />}
-                  onClick={addColumn}
-                />
-              )}
-              {editable && (
-                <ResponsiveAction
-                  label="New row"
-                  variant="default"
-                  icon={<Plus aria-hidden="true" />}
-                  disabled={mutation.isPending}
-                  onClick={() => writes.addRow(table.schemaVersion)}
-                />
-              )}
-            </>
-          }
+        <TableHeader
+          back={back}
+          table={table}
+          access={access}
+          view={view}
+          openDialog={openDialog}
+          pending={mutation.isPending}
+          onAddRow={() => writes.addRow(table.schemaVersion)}
         />
       }
     >
@@ -323,7 +360,7 @@ export function TablePane({
             </Button>
           </div>
         )}
-        {mutation.error && !dialog.value && !cellWrite && (
+        {mutation.error && !dialog && !cellWrite && (
           <ErrorState
             variant="inline"
             title="Change was not confirmed"
@@ -353,47 +390,78 @@ export function TablePane({
           pagination={pagination}
         />
       </PageSection>
-      {dialog.value?.kind === "details" && (
+      {dialog && (
+        <TableDialog
+          dialog={dialog}
+          organizationId={organizationId}
+          table={table}
+          tables={tables}
+          canManageAccess={canManageAccess}
+          view={view}
+          writes={writes}
+          onDeleted={onDeleted}
+          onClose={() => setDialog((current) => (current === dialog ? undefined : current))}
+        />
+      )}
+    </PageView>
+  );
+}
+
+type TableDialogProps = {
+  organizationId: string;
+  table: TableDetail["table"];
+  onClose: () => void;
+};
+
+function TableDialog({
+  dialog,
+  organizationId,
+  table,
+  tables,
+  canManageAccess,
+  view,
+  writes,
+  onDeleted,
+  onClose,
+}: TableDialogProps & {
+  dialog: PaneDialog;
+  tables: Tables;
+  canManageAccess: boolean;
+  view?: TableView;
+  writes: Writes;
+  onDeleted?: () => void;
+}) {
+  const { mutation, updateSchema } = writes;
+  const record = { organizationId, table, onClose };
+  const dialogProps = { pending: mutation.isPending, error: mutation.error, onClose };
+  switch (dialog.kind) {
+    case "details":
+      return (
         <TableDetailsForm
           table={table}
           canEdit={canManageAccess}
           {...dialogProps}
           onSave={updateSchema}
         />
-      )}
-      {editingColumn && canManageAccess && (
+      );
+    case "column":
+      return (
         <ColumnForm
-          column={editingColumn.column}
+          column={dialog.column}
           columns={table.columns}
           tables={tables}
           {...dialogProps}
-          onSave={(column) => writes.saveColumn(editingColumn.baseVersion, column)}
+          onSave={(column) => writes.saveColumn(dialog.baseVersion, column)}
         />
-      )}
-      {dialog.value?.kind === "share" && (
-        <ShareAccessSheet
-          name={table.name}
-          canManage={canManageAccess}
-          recordType="table"
-          description="Share the whole table, not individual rows or views. Assignment alone never grants access."
-          effect={(person, level) =>
-            `${person} will ${level ? `be able to ${permissionVerbs[level]}` : "lose direct access to"} ${table.name} and all its rows. Agents use their owner's access.`
-          }
-          people={(people.data ?? []).filter((actor) => actor.type === "human")}
-          loading={people.isPending}
-          loadError={people.error}
-          onRetry={() => void people.refetch()}
-          members={table.members}
-          pending={mutation.isPending}
-          onClose={dialog.close}
-          onSave={async (actorEntityId, level) => {
-            await writes.shareTable(actorEntityId, level);
-          }}
-        />
-      )}
-      {canManageAccess && (dialog.value?.kind === "saveView" || renaming) && (
+      );
+    case "share":
+      return <TableSharing {...record} canManage={canManageAccess} writes={writes} />;
+    case "saveView":
+    case "renameView": {
+      const renaming = dialog.kind === "renameView" ? dialog.view : undefined;
+      return (
         <NameDialog
-          key={dialog.value?.kind}
+          key={dialog.kind}
           title={renaming ? "Rename view" : "Save view"}
           description={
             renaming
@@ -408,12 +476,15 @@ export function TablePane({
           onSave={async (name) => {
             try {
               await writes.saveView(name, renaming);
-              dialog.close();
+              onClose();
             } catch {}
           }}
         />
-      )}
-      {deleting && editable && (
+      );
+    }
+    case "delete": {
+      const deleting = dialog.row;
+      return (
         <ConfirmDialog
           destructive
           title="Delete row?"
@@ -423,12 +494,15 @@ export function TablePane({
           onConfirm={() => {
             void writes
               .deleteRow(table.schemaVersion, deleting.entityId, deleting.version)
-              .then(dialog.close)
+              .then(onClose)
               .catch(() => {});
           }}
         />
-      )}
-      {dialog.value?.kind === "deleteTable" && onDeleted && (
+      );
+    }
+    case "deleteTable":
+      if (!onDeleted) return null;
+      return (
         <ConfirmDialog
           destructive
           title={`Delete "${table.name}"?`}
@@ -440,33 +514,71 @@ export function TablePane({
             void writes
               .deleteTable()
               .then(() => {
-                dialog.close();
+                onClose();
                 onDeleted();
               })
               .catch(() => {});
           }}
         />
-      )}
-      {dialog.value?.kind === "archive" && canArchive && (
-        <ConfirmDialog
-          title={`${table.archived ? "Restore" : "Archive"} ${table.name}?`}
-          description={
-            table.archived
-              ? "Show this table in active lists and allow changes again. Its access does not change."
-              : "Hide this table from active lists and make its rows read-only. History and access stay available."
-          }
-          confirmLabel={table.archived ? "Restore table" : "Archive table"}
-          pending={archiveMutation.isPending}
-          error={archiveMutation.error}
-          onClose={dialog.close}
-          onConfirm={() =>
-            archiveMutation.mutate(
-              { entityId: table.entityId, archived: !table.archived },
-              { onSuccess: dialog.close },
-            )
-          }
-        />
-      )}
-    </PageView>
+      );
+    case "archive":
+      return <TableArchive {...record} archived={dialog.archived} />;
+  }
+}
+
+function TableArchive({
+  organizationId,
+  table,
+  archived,
+  onClose,
+}: TableDialogProps & { archived: boolean }) {
+  const archiveMutation = useArchiveRecord(organizationId, "tables");
+  return (
+    <ConfirmDialog
+      title={`${archived ? "Archive" : "Restore"} ${table.name}?`}
+      description={
+        archived
+          ? "Hide this table from active lists and make its rows read-only. History and access stay available."
+          : "Show this table in active lists and allow changes again. Its access does not change."
+      }
+      confirmLabel={archived ? "Archive table" : "Restore table"}
+      pending={archiveMutation.isPending}
+      error={archiveMutation.error}
+      onClose={onClose}
+      onConfirm={() =>
+        archiveMutation.mutate({ entityId: table.entityId, archived }, { onSuccess: onClose })
+      }
+    />
+  );
+}
+
+function TableSharing({
+  organizationId,
+  table,
+  canManage,
+  writes,
+  onClose,
+}: TableDialogProps & { canManage: boolean; writes: Writes }) {
+  const people = useQuery(tablePeopleQueryOptions(organizationId, table.entityId));
+  return (
+    <ShareAccessSheet
+      name={table.name}
+      canManage={canManage}
+      recordType="table"
+      description="Share the whole table, not individual rows or views. Assignment alone never grants access."
+      effect={(person, level) =>
+        `${person} will ${level ? `be able to ${permissionVerbs[level]}` : "lose direct access to"} ${table.name} and all its rows. Agents use their owner's access.`
+      }
+      people={(people.data ?? []).filter((actor) => actor.type === "human")}
+      loading={people.isPending}
+      loadError={people.error}
+      onRetry={() => void people.refetch()}
+      members={table.members}
+      pending={writes.mutation.isPending}
+      onClose={onClose}
+      onSave={async (actorEntityId, level) => {
+        await writes.shareTable(actorEntityId, level);
+      }}
+    />
   );
 }

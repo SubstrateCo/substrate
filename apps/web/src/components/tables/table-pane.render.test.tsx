@@ -185,6 +185,7 @@ function mount(rowCount = 0, options: PaneOptions = {}) {
           viewId={viewId}
           pageSize={10}
           onOpenRow={() => {}}
+          onDeleted={() => {}}
         />
       </TooltipProvider>
     </QueryClientProvider>
@@ -373,6 +374,33 @@ test("table editors can add rows but cannot open owner-only schema controls", ()
     fireEvent.click(f.ui.getByRole("button", { name: "Columns" }));
     expect(f.ui.queryByLabelText("Row title")).toBeNull();
     expect(f.ui.queryByRole("button", { name: "Edit Name" })).toBeNull();
+  } finally {
+    f.close();
+  }
+});
+
+test("losing ownership dismisses a pending table deletion even if access returns", () => {
+  const f = mount();
+  try {
+    fireEvent.click(f.ui.getByRole("button", { name: "Delete table" }));
+    expect(f.ui.getByRole("dialog")).toBeDefined();
+    f.refresh(2, { level: "edit" });
+    expect(f.ui.queryByRole("dialog")).toBeNull();
+    f.refresh(3, { level: "owner" });
+    expect(f.ui.queryByRole("dialog")).toBeNull();
+  } finally {
+    f.close();
+  }
+});
+
+test("a remote archive dismisses the confirmation instead of offering the opposite action", () => {
+  const f = mount();
+  try {
+    fireEvent.click(f.ui.getByRole("button", { name: "Archive table" }));
+    expect(f.ui.getByRole("dialog")).toBeDefined();
+    f.refresh(2, { archived: true });
+    expect(f.ui.queryByRole("dialog")).toBeNull();
+    expect(f.ui.getByRole("button", { name: "Restore table" })).toBeDefined();
   } finally {
     f.close();
   }
