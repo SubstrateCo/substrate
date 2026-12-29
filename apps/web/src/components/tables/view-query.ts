@@ -1,4 +1,5 @@
 import type { TableColumn, TableFilter, TableView } from "@substrate/contracts/tables/input";
+
 import { deepEqual } from "@tanstack/react-router";
 
 import { fromTableFilters, toTableFilters } from "./filters";
@@ -14,14 +15,16 @@ export type ViewQuery = {
 
 export function viewQuery(columns: TableColumn[], view: TableView | undefined): ViewQuery {
   const parsed = fromTableFilters(columns, view?.filters ?? []);
+  const active = new Set<string>();
+  for (const column of columns) {
+    if (!column.retired) active.add(column.id);
+  }
+  const selected = view?.visibleColumnIds;
   return {
     filters: parsed.value,
     additional: parsed.additional,
     sort: view?.sort ?? null,
-    visible: (view?.visibleColumnIds.length
-      ? view.visibleColumnIds
-      : columns.map((column) => column.id)
-    ).filter((id) => columns.some((column) => column.id === id && !column.retired)),
+    visible: selected?.length ? selected.filter((id) => active.has(id)) : [...active],
   };
 }
 

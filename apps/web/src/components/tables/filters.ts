@@ -129,9 +129,11 @@ function fromOperator(
 export function fromTableFilters(columns: TableColumn[], filters: TableFilter[]) {
   const value: FilterValue = {};
   const additional: TableFilter[] = [];
+  if (!filters.length) return { value, additional };
+  const byId = new Map(columns.map((column) => [column.id, column]));
   const byField = Map.groupBy(filters, (filter) => filter.fieldId);
   for (const filter of filters) {
-    const column = columns.find((col) => col.id === filter.fieldId);
+    const column = byId.get(filter.fieldId);
     const operator = fromOperator(filter.operator, column?.type === "number");
     const field = column && filterField(column, []);
     const supported =

@@ -3,6 +3,26 @@ import { columnDefinition } from "@substrate/contracts/tables/input";
 import { fromTableFilters, toTableFilters } from "./filters";
 import { expect, test } from "bun:test";
 
+test("restoring multiple filters indexes the table columns once", () => {
+  let reads = 0;
+  const ids = Array.from({ length: 30 }, () => crypto.randomUUID());
+  const columns = ids.map((id) => ({
+    get id() {
+      reads++;
+      return id;
+    },
+    name: "Label",
+    type: "text" as const,
+    multiline: false,
+  }));
+  const filters = ids
+    .slice(-10)
+    .map((fieldId) => ({ fieldId, operator: "eq" as const, value: "test" }));
+  const { value } = fromTableFilters(columns, filters);
+  expect(Object.keys(value)).toEqual(ids.slice(-10));
+  expect(reads).toBeLessThanOrEqual(columns.length + filters.length);
+});
+
 test("table filters preserve decimal fractions and boolean false", () => {
   const number = columnDefinition.parse({
     id: crypto.randomUUID(),

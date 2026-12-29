@@ -15,6 +15,26 @@ const budget = columnDefinition.parse({
 });
 const columns = [name, budget];
 
+test("default and saved views scan active columns once", () => {
+  let reads = 0;
+  const ids = Array.from({ length: 50 }, () => crypto.randomUUID());
+  const fields = ids.map((id) => ({
+    ...name,
+    get id() {
+      reads++;
+      return id;
+    },
+  }));
+  const view = viewDefinition.parse({
+    id: crypto.randomUUID(),
+    name: "Reversed",
+    visibleColumnIds: ids.toReversed(),
+  });
+  expect(viewQuery(fields, undefined).visible).toEqual(ids);
+  expect(viewQuery(fields, view).visible).toEqual(ids.toReversed());
+  expect(reads).toBeLessThanOrEqual(2 * fields.length);
+});
+
 test("a saved sort without a column selection shows the active columns", () => {
   const view = viewDefinition.parse({
     id: crypto.randomUUID(),

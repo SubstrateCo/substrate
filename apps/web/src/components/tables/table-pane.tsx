@@ -171,16 +171,18 @@ export function TablePane({
   };
   const activeColumns = table.columns.filter((column) => !column.retired);
   const byId = new Map(activeColumns.map((column) => [column.id, column]));
+  const positions = new Map(visible.map((id, index) => [id, index]));
   const selectedColumns = visible.flatMap((id) => byId.get(id) ?? []);
   const orderedColumns = [
     ...selectedColumns,
-    ...activeColumns.filter((column) => !visible.includes(column.id)),
+    ...activeColumns.filter((column) => !positions.has(column.id)),
   ];
   const moveColumn = (id: string, direction: number) => {
-    const next = [...visible];
-    const index = next.indexOf(id);
+    const index = positions.get(id);
+    if (index === undefined) return;
     const target = index + direction;
-    if (index < 0 || target < 0 || target >= next.length) return;
+    if (target < 0 || target >= visible.length) return;
+    const next = [...visible];
     [next[index], next[target]] = [next[target]!, next[index]!];
     changeQuery({ visible: next });
   };
@@ -405,7 +407,7 @@ export function TablePane({
                           <div className="min-w-0">
                             <Label>
                               <Checkbox
-                                checked={visible.includes(column.id)}
+                                checked={positions.has(column.id)}
                                 disabled={visible.length === 1 && visible[0] === column.id}
                                 onCheckedChange={(checked) =>
                                   changeQuery({
@@ -419,12 +421,12 @@ export function TablePane({
                             </Label>
                           </div>
                           <div className="flex items-center gap-0.5">
-                            {visible.includes(column.id) && (
+                            {positions.has(column.id) && (
                               <>
                                 <IconAction
                                   size="icon-xs"
                                   label={`Move ${column.name} left`}
-                                  disabled={visible.indexOf(column.id) === 0}
+                                  disabled={positions.get(column.id) === 0}
                                   onClick={() => moveColumn(column.id, -1)}
                                 >
                                   <ArrowUp aria-hidden="true" />
@@ -432,7 +434,7 @@ export function TablePane({
                                 <IconAction
                                   size="icon-xs"
                                   label={`Move ${column.name} right`}
-                                  disabled={visible.indexOf(column.id) === visible.length - 1}
+                                  disabled={positions.get(column.id) === visible.length - 1}
                                   onClick={() => moveColumn(column.id, 1)}
                                 >
                                   <ArrowDown aria-hidden="true" />
@@ -456,7 +458,7 @@ export function TablePane({
                             )}
                           </div>
                         </div>
-                        {visible.includes(column.id) && (
+                        {positions.has(column.id) && (
                           <OptionSelect
                             trigger={{ "aria-label": `${column.name} width` }}
                             value={widths[column.id] ?? "w-44"}
