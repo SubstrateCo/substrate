@@ -9,7 +9,7 @@ import {
 } from "./subscription";
 import { queryKeys } from "@/queries/keys";
 import { createRealtimeCache } from "@/queries/realtime/cache";
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 
 function fixture(organizationId = "workspace") {
   const queryClient = new QueryClient();
@@ -189,7 +189,7 @@ test("presence consumers see only their actors and stay unchanged when other act
       entries: [["viewer", "away"]],
     });
     expect(updates).toEqual([{ viewer: "away" }]);
-    f.subscription.receive({ type: "status", status: "disconnected" });
+    f.subscription.receive({ type: "status", status: "forbidden" });
     expect(observer.getCurrentResult().data).toEqual({});
     expect(updates.at(-1)).toEqual({});
   } finally {
@@ -348,11 +348,44 @@ test("access rechecks reset a mounted snapshot observer, then force a fresh unch
   }
 });
 
-test("disconnect clears known state; ready requests a fresh snapshot even when IDs did not change", () => {
+test("retries cannot extend the five-second presence grace period", () => {
+  jest.useFakeTimers();
   const f = fixture();
+  try {
+    f.subscription.register(["alice"]);
+    f.subscription.receive({ type: "ready", version: 1 });
+    f.subscription.receive({
+      type: "presence",
+      version: 1,
+      organizationId: "workspace",
+      entries: [["alice", "away"]],
+    });
+    f.subscription.receive({ type: "status", status: "disconnected" });
+    jest.advanceTimersByTime(4999);
+    f.subscription.receive({ type: "status", status: "connecting" });
+    expect(f.read()).toEqual({ alice: "away" });
+    jest.advanceTimersByTime(1);
+    expect(f.read()).toEqual({});
+  } finally {
+    f.subscription.dispose();
+    f.queryClient.clear();
+    jest.useRealTimers();
+  }
+});
+
+test("a short reconnect keeps presence through workspace resync until the new snapshot replaces it", async () => {
+  const f = fixture();
+  const cache = createRealtimeCache({
+    queryClient: f.queryClient,
+    organizationId: "workspace",
+    userId: "viewer",
+    revalidate: async () => {},
+  });
+  const ready = { type: "ready", version: 1 } as const;
   f.subscription.register(["alice", "bob"]);
   f.flush();
-  f.subscription.receive({ type: "ready", version: 1 });
+  f.subscription.receive(ready);
+  await cache.receive(ready);
   f.subscription.receive({
     type: "presence",
     version: 1,
@@ -362,20 +395,21 @@ test("disconnect clears known state; ready requests a fresh snapshot even when I
   expect(f.read()).toEqual({ alice: "active" });
   expect(f.read()?.bob).toBeUndefined();
   f.subscription.receive({ type: "status", status: "disconnected" });
-  expect(f.read()).toEqual({});
+  expect(f.read()).toEqual({ alice: "active" });
   f.subscription.receive({
     type: "presence",
     version: 1,
     organizationId: "workspace",
     entries: [["alice", "offline"]],
   });
-  expect(f.read()).toEqual({});
-  f.subscription.receive({ type: "ready", version: 1 });
+  expect(f.read()).toEqual({ alice: "active" });
+  f.subscription.receive(ready);
+  await cache.receive(ready);
   expect(f.requests).toEqual([
     ["alice", "bob"],
     ["alice", "bob"],
   ]);
-  expect(f.read()).toEqual({});
+  expect(f.read()).toEqual({ alice: "active" });
   f.subscription.receive({
     type: "presence",
     version: 1,
@@ -383,6 +417,7 @@ test("disconnect clears known state; ready requests a fresh snapshot even when I
     entries: [["bob", "away"]],
   });
   expect(f.read()).toEqual({ bob: "away" });
+  cache.dispose();
   f.queryClient.clear();
 });
 

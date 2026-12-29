@@ -1,5 +1,6 @@
 import { readOrganizationBilling, type Database } from "@substrate/database/trusted";
 
+import type { PurgeMode } from "../organizations/purge-service";
 import type { StripeBillingWorkService } from "./stripe-billing";
 
 export function createBillingAccountRelease(
@@ -7,7 +8,7 @@ export function createBillingAccountRelease(
   stripe: StripeBillingWorkService | undefined,
 ) {
   if (stripe)
-    return (organizationId: string, mode: "scheduled" | "explicit" = "explicit") =>
+    return (organizationId: string, mode: PurgeMode = "explicit") =>
       stripe.releaseBillingForPurge(organizationId, mode);
   return async (organizationId: string) => {
     const billing = await readOrganizationBilling(db, organizationId);

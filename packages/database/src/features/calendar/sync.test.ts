@@ -98,8 +98,8 @@ test("a second worker can claim another calendar before the first claim commits"
       await other.execute(sql`SET LOCAL lock_timeout = '1s'`);
       return claimCalendarSync(other, options);
     });
-    expect([a.result?.calendarEntityId, b.result?.calendarEntityId].sort()).toEqual(
-      [first.calendar.entityId, second.calendar.entityId].sort(),
+    expect(new Set([a.result?.calendarEntityId, b.result?.calendarEntityId])).toEqual(
+      new Set([first.calendar.entityId, second.calendar.entityId]),
     );
   });
 });

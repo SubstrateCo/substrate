@@ -16,7 +16,10 @@ async function open() {
   const f = await freshDatabase();
   const { id } = await externalAssistant(f);
   const credential = { oauthConnectedAt: new Date(0) };
-  await f.db.update(externalAssistants).set(credential).where(eq(externalAssistants.userAgentId, id));
+  await f.db
+    .update(externalAssistants)
+    .set(credential)
+    .where(eq(externalAssistants.userAgentId, id));
   const subscribe = async (name: string) => {
     const { result } = await subscribeEvents(f.db, {
       assistantId: id,
@@ -70,7 +73,8 @@ export default test<Action, State, { callbacks: typeof callbacks }>({
   },
   check({ snapshots, state }) {
     const urls = snapshots.callbacks;
-    const expected = state.disconnected ? 0 : state.registered ? limit : limit - 1;
+    const occupied = state.registered ? limit : limit - 1;
+    const expected = state.disconnected ? 0 : occupied;
     assert(urls.length === expected && new Set(urls).size === expected, "one slot, no revival");
   },
 });

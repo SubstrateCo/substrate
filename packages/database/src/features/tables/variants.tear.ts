@@ -12,7 +12,9 @@ import { eq } from "drizzle-orm";
 
 async function open() {
   const f = await freshDatabase();
-  await f.db.insert(organizationApps).values({ organizationId: f.orgA, appId: "tables", enabled: true });
+  await f.db
+    .insert(organizationApps)
+    .values({ organizationId: f.orgA, appId: "tables", enabled: true });
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
   const repo = tablesRepository(ctx);
   const field = crypto.randomUUID();
@@ -29,13 +31,14 @@ async function open() {
     variants: [{ id, name: "Score", fields: [{ fieldId: field, defaultValue: 0 }] }],
     lifecycles: [],
   });
-  return { ctx, repo, tableId, field, ids: [] as string[] };
+  const ids: string[] = [];
+  return { ctx, repo, tableId, field, ids };
 }
 
 type Row = { score: number; version: number; selection: number };
 type Action = { op: "append" | "edit" | "noop" | "stale" | "abort"; rows: Row[] };
 type App = Awaited<ReturnType<typeof open>>;
-type Snapshot = { count: number; selections: number; rows: Row[] };
+type Snapshot = { count: number; selections: number; rows: readonly Row[] };
 
 const table = host<App, Action, string, Snapshot>({
   open,

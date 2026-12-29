@@ -442,9 +442,16 @@ export function createRealtimeCache({
     replyPatcher.clear();
     contextPatcher.clear();
     // Link titles stay: no access change alters a third-party page, and revocation clears them.
+    // On a transport gap the presence subscription owns its short expiry and fresh snapshot.
+    // An access change still resets it immediately.
+    const retainedPresence =
+      !discard && organizationId ? queryKeys.presenceSnapshot(organizationId) : undefined;
     const reset = recheckPrivate(
       queryClient,
-      (query) => isPrivate(query) && !isLinkMetadataKey(query.queryKey),
+      (query) =>
+        isPrivate(query) &&
+        !isLinkMetadataKey(query.queryKey) &&
+        !(retainedPresence && partialMatchKey(query.queryKey, retainedPresence)),
     );
     return Effect.fnUntraced(function* (job: WorkJob) {
       yield* attempt(() => reset);
