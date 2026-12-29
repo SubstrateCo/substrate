@@ -11,12 +11,13 @@ import { AgentAppearance } from "./agent-appearance";
 import { AgentSettingsLayout } from "./agent-settings-layout";
 import { AppToggles } from "./app-toggles";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
-import { AgentForm } from "@/components/agents/editors/agent-form";
+import { useAgentForm } from "@/components/agents/editors/agent-form";
 import {
   AgentRunSettings,
   AgentWorkingFolder,
 } from "@/components/agents/run-settings/agent-run-settings";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
+import type { PageSidebarNavGroup } from "@/components/layout/page-layout/page-sidebar-nav";
 import { SettingsCard, SettingsSection, SettingsToggle } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -49,6 +50,7 @@ const pageGroups: readonly { label: string; pages: readonly AgentSettingsPage[] 
 
 function AgentGeneralSettings(props: {
   agent: AgentConfigurationView;
+  groups: readonly PageSidebarNavGroup[];
   local: boolean;
   onDeleted: () => void;
 }) {
@@ -59,18 +61,22 @@ function AgentGeneralSettings(props: {
   const setDefault = useUpdateAgent(userId, "We couldn’t change your default agent. Try again.");
   const defaultId = useId();
   const pending = save.isPending || setDefault.isPending || remove.isPending;
-  const savingThis = save.variables?.id === agent.id;
+  const editor = useAgentForm({
+    agent,
+    local: props.local,
+    pending: remove.isPending || setDefault.isPending,
+    onSave: async (input) => {
+      await save.mutateAsync(input);
+    },
+  });
   return (
-    <>
-      <AgentForm
-        local={props.local}
-        key={agent.id}
-        agent={agent}
-        pending={pending}
-        error={savingThis ? save.error : null}
-        onResetError={() => save.reset()}
-        onSave={(input, options) => save.mutate(input, { onSuccess: options.onSuccess })}
-      />
+    <AgentSettingsLayout
+      groups={props.groups}
+      title={agentSettingsPageLabels.overview}
+      width="reading"
+      actions={editor.status}
+    >
+      {editor.fields}
       <SettingsSection title="Default agent">
         <SettingsCard>
           <SettingsToggle
@@ -108,7 +114,7 @@ function AgentGeneralSettings(props: {
             .catch(() => {})
         }
       />
-    </>
+    </AgentSettingsLayout>
   );
 }
 
@@ -151,16 +157,18 @@ export function AgentSettings(props: {
   }));
   const homeDevice = props.runSettings?.homeDevice ?? null;
 
-  let body;
   if (page === "overview")
-    body = (
+    return (
       <AgentGeneralSettings
+        key={agent.id}
+        groups={groups}
         agent={agent}
         local={!!homeDevice?.current}
         onDeleted={props.onDeleted}
       />
     );
-  else if (page === "appearance") body = <AgentAppearance agent={agent} />;
+  let body;
+  if (page === "appearance") body = <AgentAppearance agent={agent} />;
   else if (page === "running")
     body = (
       <>

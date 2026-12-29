@@ -84,9 +84,11 @@ function describeSetup(
 export function HarnessAvailability({
   harness,
   onUpdate,
+  compact,
 }: {
   harness: HarnessKind;
   onUpdate?: StartUpdate;
+  compact?: boolean;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const desktop = !!harnessBridge();
@@ -111,15 +113,18 @@ export function HarnessAvailability({
     described = { tone: "bg-destructive", text: "Couldn’t check availability." };
   else described = describeSetup(label, entry, "check again");
 
+  const versionOnly =
+    compact && entry?.available && !entry.update && !status.isError && !recheck.isError;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      {checking ? (
-        <Spinner aria-hidden="true" />
-      ) : (
-        <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${described.tone}`} />
-      )}
+      {!versionOnly &&
+        (checking ? (
+          <Spinner aria-hidden="true" />
+        ) : (
+          <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${described.tone}`} />
+        ))}
       <span role="status" className="min-w-0 flex-1 wrap-anywhere">
-        {described.text}
+        {versionOnly ? entry.version && `Version ${entry.version}` : described.text}
       </span>
       {described.link && <SetupLink label={label} link={described.link} />}
       {described.update && onUpdate && (
@@ -185,8 +190,7 @@ export function ModelCatalogStatus({
     case "desktop-required":
       return (
         <PickerNote icon={<Laptop aria-hidden="true" />}>
-          Open Substrate on your desktop to see {label}’s models. Until then, the agent uses the
-          default model.
+          Open Substrate on the agent’s home desktop to browse {label}’s models.
         </PickerNote>
       );
     case "error":

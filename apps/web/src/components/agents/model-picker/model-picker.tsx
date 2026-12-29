@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { HarnessIcon } from "./harness-icon";
 import { defaultModelLabel, ModelList, sameModelLabel } from "./model-list";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -32,8 +31,13 @@ export function ModelPicker(props: {
     ...harnessModelsQueryOptions(userId, organizationId, props.harness, props.agentId),
     enabled: props.local && !!harnessBridge(),
   });
-  const { saved } = withSavedModel((props.local && catalog.data?.models) || [], props.model);
-  const modelName = saved?.name ?? (props.memory ? sameModelLabel : defaultModelLabel);
+  const { saved, choices } = withSavedModel(
+    (props.local && catalog.data?.models) || [],
+    props.model,
+  );
+  const resolved = choices.find((choice) => choice.isDefault)?.name;
+  const fallback = resolved ? `Default · ${resolved}` : defaultModelLabel;
+  const modelName = saved?.name ?? (props.memory ? sameModelLabel : fallback);
   const label = harnessLabel(props.harness);
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -42,16 +46,11 @@ export function ModelPicker(props: {
           <Button
             id={props.id}
             type="button"
-            variant="outline"
-            size="selection"
+            variant="field"
             disabled={props.disabled}
             aria-label={`${props.memory ? "Memory model" : "Model"}: ${modelName}, ${label}`}
           >
-            <HarnessIcon harness={props.harness} />
-            <span className="grid min-w-0 flex-1 gap-0.5 text-left">
-              <span className="truncate">{modelName}</span>
-              <span className="truncate text-xs font-normal text-muted-foreground">{label}</span>
-            </span>
+            <span className="truncate">{modelName}</span>
             <ChevronDown aria-hidden="true" className="text-muted-foreground" />
           </Button>
         </PopoverTrigger>
@@ -64,7 +63,7 @@ export function ModelPicker(props: {
         width="content"
         aria-label="Choose a model"
       >
-        <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 w-88 max-w-full min-w-0 flex-col sm:w-(--radix-popover-trigger-width) sm:min-w-88">
+        <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 w-(--radix-popover-trigger-width) max-w-full min-w-0 flex-col">
           <ModelList
             local={props.local}
             agentId={props.agentId}

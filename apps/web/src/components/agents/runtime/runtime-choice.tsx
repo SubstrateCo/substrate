@@ -1,16 +1,25 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 
+import { useHarnessReadiness } from "./use-harness-readiness";
 import { HarnessUpdater } from "@/components/agents/install/harness-updater";
 import { HarnessAvailability } from "@/components/agents/model-picker/harness-availability";
 import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
 import { ModelList } from "@/components/agents/model-picker/model-list";
 import { HarnessAccount } from "@/components/agents/sign-in/harness-account";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { SettingsNote } from "@/components/layout/settings";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { harnessLabel, harnessOptions } from "@/lib/agents/harness/harness-meta";
 import type { HarnessReadiness } from "@/lib/agents/harness/harness-readiness";
@@ -39,6 +48,69 @@ function ReadinessTag({ readiness }: { readiness: HarnessReadiness }) {
     <Tag tone={tone} icon={icon} className="shrink-0">
       {label}
     </Tag>
+  );
+}
+
+/** Confirm the harness change before resetting the model choices. */
+export function RuntimeField(props: {
+  local: boolean;
+  agentId: string;
+  value: HarnessKind;
+  disabled: boolean;
+  onChange: (value: HarnessKind) => void;
+}) {
+  const { readiness } = useHarnessReadiness(props.agentId, props.local);
+  const [switching, setSwitching] = useState<HarnessKind>();
+  const current = harnessLabel(props.value);
+  const next = switching && harnessLabel(switching);
+  return (
+    <div className="grid min-w-0 gap-3">
+      <Select
+        value={props.value}
+        disabled={props.disabled}
+        onValueChange={(value) => {
+          const option = harnessOptions.find((item) => item.value === value);
+          if (option && option.value !== props.value) setSwitching(option.value);
+        }}
+      >
+        <SelectTrigger width="fill" aria-label="Harness">
+          <SelectValue>
+            <HarnessIcon harness={props.value} compact />
+            {current}
+            <ReadinessTag readiness={readiness[props.value]} />
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent position="popper" width="trigger" wrap>
+          {harnessOptions.map((option) => (
+            <SelectItem key={option.value} value={option.value} textValue={option.label}>
+              <HarnessIcon harness={option.value} />
+              <span className="grid gap-1 py-1">
+                <span className="flex flex-wrap items-center gap-2 font-medium">
+                  {option.label}
+                  <ReadinessTag readiness={readiness[option.value]} />
+                </span>
+                <span className="text-xs text-muted-foreground">{option.description}</span>
+              </span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {props.local && (
+        <HarnessSetup key={props.value} harness={props.value} agentId={props.agentId} />
+      )}
+      {switching && (
+        <ConfirmDialog
+          title={`Switch to ${next}?`}
+          description={`Substrate will copy this agent’s local skills from ${current} to ${next} without replacing existing files. The model and memory model will reset to ${next}’s defaults.`}
+          confirmLabel={`Switch to ${next}`}
+          onConfirm={() => {
+            props.onChange(switching);
+            setSwitching(undefined);
+          }}
+          onClose={() => setSwitching(undefined)}
+        />
+      )}
+    </div>
   );
 }
 
@@ -86,7 +158,7 @@ export function HarnessSetup({ harness, agentId }: { harness: HarnessKind; agent
       {(update) => (
         <div className="grid min-w-0 gap-3">
           <HarnessAccount agentId={agentId} harness={harness}>
-            <HarnessAvailability harness={harness} onUpdate={update} />
+            <HarnessAvailability harness={harness} onUpdate={update} compact={!!agentId} />
           </HarnessAccount>
         </div>
       )}

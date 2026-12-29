@@ -84,6 +84,8 @@ export function ModelList(props: {
   const nativeDefault = choices.find((choice) => choice.isDefault);
   const defaultValue = memory ? "same" : "default";
   const name = harnessLabel(harness);
+  const manualHint =
+    harness === "opencode" ? "Enter a model ID (provider/model)" : "Enter a model ID";
   const showDefault = !query && (memory || !choices.some((choice) => choice.id === "default"));
 
   return (
@@ -103,7 +105,7 @@ export function ModelList(props: {
           >
             <div className="p-2">
               <CommandInput
-                placeholder={`Search ${name} models`}
+                placeholder={desktop ? `Search ${name} models` : manualHint}
                 maxLength={500}
                 value={search}
                 onValueChange={setSearch}
@@ -113,7 +115,9 @@ export function ModelList(props: {
               className={inline ? "flex h-64 flex-col" : "flex max-h-72 min-h-0 flex-1 flex-col"}
             >
               <CommandList>
-                <CommandEmpty>No models match “{query}”.</CommandEmpty>
+                <CommandEmpty>
+                  {desktop ? `No models match “${query}”.` : "Enter a valid model ID."}
+                </CommandEmpty>
                 <CommandGroup>
                   {showDefault && (
                     <CommandItem
@@ -180,16 +184,17 @@ export function ModelList(props: {
           inspection={status.data?.find((entry) => entry.harness === harness)}
           onRetry={() => manual.mutate()}
         />
-        <PendingButton
-          type="button"
-          variant="ghost"
-          size="xs"
-          disabled={!desktop}
-          pending={manual.isPending}
-          onClick={() => manual.mutate()}
-        >
-          <RefreshCw aria-hidden="true" /> Refresh models
-        </PendingButton>
+        {desktop && (
+          <PendingButton
+            type="button"
+            variant="ghost"
+            size="xs"
+            pending={manual.isPending}
+            onClick={() => manual.mutate()}
+          >
+            <RefreshCw aria-hidden="true" /> Refresh models
+          </PendingButton>
+        )}
       </div>
     </div>
   );
