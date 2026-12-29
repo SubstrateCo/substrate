@@ -31,13 +31,17 @@ export function invalidateRowWrite(
   },
 ) {
   const labels = queryKeys.recordLabels(organizationId);
+  let changed: Set<string> | undefined;
   const names = client
     .getQueryCache()
     .findAll({
       queryKey: labels,
       predicate: (query) => {
         const requested = query.queryKey[labels.length];
-        return Array.isArray(requested) && requested.some((id) => rowIds.includes(id));
+        if (!Array.isArray(requested)) return false;
+        if (rowIds.length === 1) return requested.some((id) => id === rowIds[0]);
+        const ids = (changed ??= new Set(rowIds));
+        return requested.some((id) => ids.has(id));
       },
     })
     .map(({ queryKey }) => ({ queryKey, exact: true }));

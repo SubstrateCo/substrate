@@ -131,6 +131,46 @@ test("a live cell write updates cached rows without adding hidden cells to a pro
   }
 });
 
+test("a live bulk write checks cached label groups with one pass over changed IDs", async () => {
+  const client = new QueryClient();
+  const changed = queryKeys.recordLabels("org", ["row-49"]);
+  const unrelated = queryKeys.recordLabels(
+    "org",
+    Array.from({ length: 20 }, (_, i) => `other-${i}`),
+  );
+  const foreign = queryKeys.recordLabels("elsewhere", ["row-49"]);
+  for (const key of [changed, unrelated, foreign]) client.setQueryData(key, []);
+  let reads = 0;
+  const rowIds = Array.from({ length: 50 }, (_, i) => `row-${i}`);
+  const written = rowIds.map((entityId) => ({
+    entityId,
+    tableEntityId: "table",
+    title: "New",
+    version: 2,
+    values: {},
+  }));
+  Object.defineProperty(rowIds, 49, {
+    get() {
+      reads++;
+      return "row-49";
+    },
+  });
+  try {
+    await invalidateRowWrite(client, "org", "table", {
+      rowIds,
+      countChanged: false,
+      live: true,
+      written,
+    });
+    expect(client.getQueryState(changed)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(unrelated)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(foreign)?.isInvalidated).toBe(false);
+    expect(reads).toBeLessThanOrEqual(1);
+  } finally {
+    client.clear();
+  }
+});
+
 test.each([
   { live: false, countChanged: false, hasWritten: true },
   { live: true, countChanged: true, hasWritten: true },
