@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
+import { Equal } from "effect";
 import { ArrowDown, ArrowUp, Hash, ListTodo, Pencil, Plus, Settings, Trash2 } from "lucide-react";
 
 function SourceEditor({
@@ -133,7 +134,7 @@ function SettingsDialog({
   const [pending, setPending] = useState(false);
   const saving = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(config);
+  const dirty = !Equal.equals(config, draft);
   const editing = editor && draft.sources.some((source) => source.id === editor.id);
   let title = "Configure Inbox Zero";
   let saveLabel = "Save";
