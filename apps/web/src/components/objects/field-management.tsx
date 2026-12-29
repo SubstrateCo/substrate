@@ -44,15 +44,16 @@ export function FieldManagement({
       request.projectEntityId !== scope.projectEntityId);
   const conflict = error instanceof ApiError && error.status === 409;
   const remove = request?.action === "retire";
-  const target = scope.projectEntityId ? `project “${scopeName}”` : `workspace “${scopeName}”`;
-  const impact = `all ${fieldObjects[scope.objectKey].toLowerCase()} in ${target}`;
+  const action = remove ? "Remove" : "Restore";
+  const blocked = !!stale || conflict;
+  const owner = scope.projectEntityId ? "Project" : "Workspace";
+  const impact = `all ${fieldObjects[scope.objectKey].toLowerCase()} in ${owner.toLowerCase()} “${scopeName}”`;
   const kind = selected?.kind === "native" ? "built-in" : "custom";
   if (refreshing) return <LoadingState variant="inline" label="Refreshing fields" />;
   return (
     <>
       {fields.map(({ id, label: name, kind, retired }) => {
         const label = retired ? "Restore" : "Remove";
-        const owner = scope.projectEntityId ? "Project" : "Workspace";
         return (
           <SettingsRow
             key={id}
@@ -84,15 +85,15 @@ export function FieldManagement({
       })}
       {request && (
         <ConfirmDialog
-          title={`${remove ? "Remove" : "Restore"} “${selected?.label ?? "field"}”?`}
+          title={`${action} “${selected?.label ?? "field"}”?`}
           description={
             remove
               ? `This hides the ${kind} field on ${impact}. Existing values are kept. You can restore the field here.`
               : `This restores the ${kind} field on ${impact}. People with access may see saved values again.`
           }
-          confirmLabel={remove ? "Remove field" : "Restore field"}
+          confirmLabel={`${action} field`}
           destructive={remove}
-          confirmDisabled={!!stale || conflict}
+          confirmDisabled={blocked}
           pending={pending}
           error={
             stale ? "The fields changed. Close this dialog and review the latest list." : error
@@ -105,7 +106,7 @@ export function FieldManagement({
           onRestoreFocus={dialog.restoreFocus}
           onClose={dialog.close}
           onConfirm={() => {
-            if (!pending && !stale && !conflict) onChange(request, dialog.close);
+            if (!pending && !blocked) onChange(request, dialog.close);
           }}
         />
       )}

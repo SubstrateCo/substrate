@@ -1,4 +1,4 @@
-import { recognizeUrl, type RecognizedUrl } from "@substrate/contracts/urls";
+import { recognizeUrl, type LinkMetadata, type RecognizedUrl } from "@substrate/contracts/urls";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -85,8 +85,8 @@ export function DomainLink({ href, children, ...props }: ComponentProps<typeof T
   const link = href ? recognizeUrl(href) : null;
   const parts = Children.toArray(children);
   // oxlint-disable-next-line deslop/no-runtime-typeof -- ReactNode is a presentation union; only plain text labels can be replaced safely.
-  const text = parts.filter((child): child is string => typeof child === "string");
-  const rawLabel = children == null || (parts.length === text.length && text.join("") === href);
+  const plain = parts.every((child) => typeof child === "string");
+  const rawLabel = children == null || (plain && parts.join("") === href);
   const metadata = useLinkMetadata(href ?? "", !!link && rawLabel);
   return (
     <TextLink {...props} href={href} title={href}>
@@ -100,41 +100,49 @@ export function DomainLink({ href, children, ...props }: ComponentProps<typeof T
   );
 }
 
+function LinkSource({ link, metadata }: { link: RecognizedUrl; metadata?: LinkMetadata }) {
+  const source = metadata?.author || metadata?.siteName || link.site;
+  const authorUrl = metadata?.authorUrl;
+  return (
+    <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+      <LinkIcon link={link} />
+      {authorUrl ? (
+        <TextLink variant="quiet" href={authorUrl} overflow="truncate">
+          <span className="font-medium text-foreground">{source}</span>
+        </TextLink>
+      ) : (
+        <span className="truncate">{source}</span>
+      )}
+      {link.provider === "x" && authorUrl && (
+        <span className="truncate">@{new URL(authorUrl).pathname.slice(1)}</span>
+      )}
+      {link.provider === "web" && source !== link.hostname && (
+        <span className="truncate">{link.hostname.replace(/^www\./, "")}</span>
+      )}
+    </div>
+  );
+}
+
 export function LinkPreview({ link, framed = false }: { link: RecognizedUrl; framed?: boolean }) {
   const metadata = useLinkMetadata(link.href);
-  const title = metadata?.title ?? link.title;
-  const source = metadata?.author || metadata?.siteName || link.site;
-  const post = link.provider === "x" && metadata?.description;
+  const description = metadata?.description;
+  const post = link.provider === "x" && description;
+  const title = post || (metadata?.title ?? link.title);
   return (
     <div className="group/row">
       <Item variant={framed ? "outline" : "default"} wrap="never" alignment="start">
         <ItemContent>
           <div className="flex min-h-16 min-w-0 flex-col justify-center gap-1">
-            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-              <LinkIcon link={link} />
-              {metadata?.authorUrl ? (
-                <TextLink variant="quiet" href={metadata.authorUrl} overflow="truncate">
-                  <span className="font-medium text-foreground">{source}</span>
-                </TextLink>
-              ) : (
-                <span className="truncate">{source}</span>
-              )}
-              {link.provider === "x" && metadata?.authorUrl && (
-                <span className="truncate">@{new URL(metadata.authorUrl).pathname.slice(1)}</span>
-              )}
-              {link.provider === "web" && source !== link.hostname && (
-                <span className="truncate">{link.hostname.replace(/^www\./, "")}</span>
-              )}
-            </div>
+            <LinkSource link={link} metadata={metadata} />
             <div className="flex min-w-0">
               <ItemTitle>
                 <TextLink href={link.href} title={link.href} variant="quiet" overflow="wrap">
-                  <span className="line-clamp-2">{post || title}</span>
+                  <span className="line-clamp-2">{title}</span>
                 </TextLink>
               </ItemTitle>
             </div>
-            {!post && metadata?.description && metadata.description !== title && (
-              <ItemDescription>{metadata.description}</ItemDescription>
+            {description && description !== title && (
+              <ItemDescription>{description}</ItemDescription>
             )}
           </div>
         </ItemContent>

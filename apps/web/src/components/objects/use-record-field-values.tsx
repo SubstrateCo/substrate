@@ -2,6 +2,7 @@ import { ApiError } from "@substrate/contracts/http-result";
 import type {
   PatchRelationsInput,
   ReadRelationsInput,
+  RelationValues,
 } from "@substrate/contracts/objects/relations";
 
 import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +17,21 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { queryKeys } from "@/queries/keys";
 import { relationValuesOptions } from "@/queries/objects/relation-values";
 import { invalidateTargets } from "@/queries/targets";
+
+function affectedRecords(
+  input: PatchRelationsInput,
+  before: RelationValues["values"] | undefined,
+  after: RelationValues["values"],
+) {
+  const ids = new Set([input.entityId]);
+  for (const fieldId of input.clear ?? Object.keys(input.set ?? {})) {
+    for (const items of [before?.[fieldId], after[fieldId]]) {
+      if (!Array.isArray(items)) continue;
+      for (const item of items) if (item.entityType !== "actor") ids.add(item.entityId);
+    }
+  }
+  return ids;
+}
 
 export function useRecordFieldValues({
   objectKey,
@@ -37,14 +53,7 @@ export function useRecordFieldValues({
     mutationFn: (input: PatchRelationsInput) =>
       patchRelationValues({ data: { organizationId, ...input } }),
     onSuccess: (saved, input) => {
-      const ids = new Set([input.entityId]);
-      for (const fieldId of input.clear ?? Object.keys(input.set ?? {})) {
-        for (const values of [query.data?.values, saved.values]) {
-          const items = values?.[fieldId];
-          if (Array.isArray(items))
-            for (const item of items) if (item.entityType !== "actor") ids.add(item.entityId);
-        }
-      }
+      const ids = affectedRecords(input, query.data?.values, saved.values);
       return invalidateTargets(client, [
         { queryKey: queryKeys.related(organizationId), recordIds: ids },
         // Scalar task values and relations share the extension version.

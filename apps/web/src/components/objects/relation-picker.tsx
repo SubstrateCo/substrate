@@ -12,29 +12,15 @@ import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { searchOptions } from "@/queries/context/search";
 import { relationPeopleOptions } from "@/queries/objects/relation-values";
 
-export function RelationPicker({
-  target,
-  name,
-  selected,
-  multiple,
-  disabled,
-  onSelect,
-}: {
-  target: RelationItem["entityType"];
-  name: string;
-  selected: ReadonlyMap<string, string>;
-  multiple: boolean;
-  disabled: boolean;
-  onSelect: (id: string, reviewed: string[]) => void;
-}) {
+function useRelationOptions(
+  target: RelationItem["entityType"],
+  query: string,
+  enabled: boolean,
+  selected: ReadonlyMap<string, string>,
+) {
   const identity = useWorkspaceScope();
-  // Access can expand without a version change. A refresh cannot review IDs for the user.
-  const [reviewed, setReviewed] = useState<string[] | null>(null);
-  const open = reviewed !== null && reviewed.every((id) => selected.has(id));
-  if (reviewed && !open) setReviewed(null);
-  const [query, setQuery] = useState("");
   const search = useSearchDebounce(query, [identity.organizationId, identity.userId, target]);
-  const active = open && !disabled && !search.pending;
+  const active = enabled && !search.pending;
   const recordQueries =
     active && target !== "actor"
       ? [
@@ -51,18 +37,42 @@ export function RelationPicker({
       : [];
   const peopleQueries =
     active && target === "actor" ? [relationPeopleOptions(identity, search.query)] : [];
-  const records = useQueries({ queries: recordQueries }).at(0);
-  const people = useQueries({ queries: peopleQueries }).at(0);
+  const [records] = useQueries({ queries: recordQueries });
+  const [people] = useQueries({ queries: peopleQueries });
   const result = records ?? people;
-  const loading = search.pending || result?.isFetching;
   const options = new Map<string, string>();
-  if (active && result?.fetchStatus === "idle" && !result.error) {
+  if (search.pending || result?.isFetching) return { options, empty: "Searching…" };
+  if (result?.error) return { options, empty: "Search unavailable." };
+  if (active && result?.fetchStatus === "idle") {
     for (const hit of records?.data ?? []) if (hit.kind === target) options.set(hit.id, hit.title);
     for (const person of people?.data ?? []) options.set(person.entityId, person.title);
     for (const id of selected.keys()) options.delete(id);
   }
+  return { options, empty: "No matches." };
+}
+
+export function RelationPicker({
+  target,
+  name,
+  selected,
+  multiple,
+  disabled,
+  onSelect,
+}: {
+  target: RelationItem["entityType"];
+  name: string;
+  selected: ReadonlyMap<string, string>;
+  multiple: boolean;
+  disabled: boolean;
+  onSelect: (id: string, reviewed: string[]) => void;
+}) {
+  // Access can expand without a version change. A refresh cannot review IDs for the user.
+  const [reviewed, setReviewed] = useState<string[] | null>(null);
+  const open = reviewed !== null && reviewed.every((id) => selected.has(id));
+  if (reviewed && !open) setReviewed(null);
+  const [query, setQuery] = useState("");
+  const { options, empty } = useRelationOptions(target, query, open && !disabled, selected);
   const action = selected.size && !multiple ? "Change" : "Add";
-  const empty = result?.error ? "Search unavailable." : "No matches.";
   return (
     <SearchableSelect
       open={open}
@@ -79,7 +89,7 @@ export function RelationPicker({
       query={query}
       onQueryChange={(text) => setQuery(text.slice(0, 200))}
       shouldFilter={false}
-      empty={loading ? "Searching…" : empty}
+      empty={empty}
     >
       <CommandGroup>
         {[...options].map(([id, title]) => (
@@ -88,7 +98,7 @@ export function RelationPicker({
             value={id}
             selected={false}
             onSelect={() => {
-              if (!active || !options.has(id)) return;
+              if (!open || !options.has(id)) return;
               setReviewed(null);
               onSelect(id, reviewed);
             }}

@@ -42,6 +42,7 @@ export function PersonRow({
   actions?: ReactNode;
 }) {
   const { name } = actor;
+  const hasLevel = level !== undefined;
   return (
     <Item asChild size="xs" wrap="never">
       <li className="group/row min-w-0">
@@ -63,10 +64,10 @@ export function PersonRow({
           )}
           {status && <div className="flex min-w-0 items-center">{status}</div>}
         </ItemContent>
-        {(level !== undefined || remove || actions) && (
+        {(hasLevel || remove || actions) && (
           <ItemActions>
             {actions}
-            {level !== undefined && <div className="w-30 shrink-0">{level}</div>}
+            {hasLevel && <div className="w-30 shrink-0">{level}</div>}
             {remove ? (
               <RowActions label={`Actions for ${name}`}>
                 <RowAction
@@ -78,8 +79,9 @@ export function PersonRow({
                   {remove.icon ?? <UserMinus aria-hidden="true" />}
                 </RowAction>
               </RowActions>
-            ) : null}
-            {!remove && level !== undefined && <span aria-hidden="true" className="w-7 shrink-0" />}
+            ) : (
+              hasLevel && <span aria-hidden="true" className="w-7 shrink-0" />
+            )}
           </ItemActions>
         )}
       </li>

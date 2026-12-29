@@ -51,6 +51,113 @@ function Hint({ keys, label }: { keys: string[]; label: string }) {
   );
 }
 
+function usePeopleResults(
+  organizationId: string,
+  userId: string,
+  query: string,
+  onClose: () => void,
+) {
+  const targets = useDirectMessageTargets(organizationId, userId, !!query);
+  const directMessage = useDirectMessage(organizationId, {
+    errorMessage: "We couldn’t open this conversation. Try again.",
+  });
+  const navigate = useNavigate();
+  const people = personSearchMatches(query, targets.people, targets.agents);
+  if (!people.length) return null;
+  const openDirectMessage = (match: PersonSearchMatch) => {
+    if (directMessage.isPending) return;
+    directMessage.mutate(
+      match.kind === "agent" ? { agentIds: [match.agent.id] } : { emails: [match.person.email] },
+      {
+        onSuccess: ({ id }) => {
+          onClose();
+          void navigate(messageLink(organizationId, id));
+        },
+      },
+    );
+  };
+  const opening = directMessage.isPending ? directMessage.variables : undefined;
+  const pendingId = opening
+    ? people.find((match) =>
+        match.kind === "agent"
+          ? opening.agentIds?.[0] === match.agent.id
+          : opening.emails?.[0] === match.person.email,
+      )?.item.id
+    : undefined;
+  return (
+    <CommandGroup heading="People">
+      {people.map((match) => (
+        <div key={match.item.id} className="px-1">
+          <CommandItem
+            value={`person-${match.item.id}`}
+            aria-label={`Message ${match.item.name}`}
+            aria-busy={pendingId === match.item.id || undefined}
+            disabled={!!pendingId}
+            onSelect={() => openDirectMessage(match)}
+          >
+            <ActorAvatar actor={match.item.actor} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{match.item.name}</span>
+              {match.item.detail && (
+                <span className="block truncate text-xs text-muted-foreground">
+                  {match.item.detail}
+                </span>
+              )}
+            </span>
+          </CommandItem>
+        </div>
+      ))}
+    </CommandGroup>
+  );
+}
+
+function useSearchResults(
+  organizationId: string,
+  kind: SearchKind,
+  query: string,
+  apps: ReturnType<typeof useOrganizationApps>,
+) {
+  const client = useQueryClient();
+  const search = useSearchDebounce(query, organizationId);
+  const input = { organizationId, query, kind };
+  const join = useJoinSearchConversation(input);
+  const pages = searchPagesOptions(input);
+  const cached = client.getQueryState(pages.queryKey)?.data !== undefined;
+  const pending = !!query && search.pending && !cached;
+  const launcher = !query && kind !== "channel";
+  const suggestions = useSearchLauncher(organizationId, kind);
+  const searching = !launcher && !pending;
+  const results = useInfiniteQuery({ ...pages, enabled: apps.ready && searching });
+  const hits = searching ? (resourceState(results).data?.pages.flat() ?? []) : suggestions;
+  const items = pending ? [] : searchResultItems(hits, organizationId, apps);
+  const loading = pending || (searching && results.isPending);
+  const error = searching ? results.error : null;
+  const hasMore = searching && results.hasNextPage;
+  const errorState = error && (
+    <ErrorState
+      variant="compact"
+      title="Couldn’t search workspace"
+      onRetry={() =>
+        void (results.isFetchNextPageError ? results.fetchNextPage() : results.refetch())
+      }
+    />
+  );
+  return { items, results, join, loading, errorState, hasMore };
+}
+
+function searchLabels(query: string, kind: SearchKind) {
+  if (query)
+    return {
+      heading: "Results",
+      title: `No results for “${query}”`,
+      hint:
+        kind === "all" ? "Check the spelling or try fewer words." : "Try All to search every type.",
+    };
+  return kind === "channel"
+    ? { heading: "Browse channels", title: "No channels yet" }
+    : { heading: "Jump to", title: "Type to search your workspace" };
+}
+
 export function WorkspaceSearch({
   organizationId,
   userId,
@@ -74,47 +181,13 @@ export function WorkspaceSearch({
     : ["all", "message", "channel"];
   const kind = kinds.includes(selectedKind) ? selectedKind : "all";
   const trimmed = query.trim();
-  const searchPeople = kind === "all" && !!trimmed;
-  const targets = useDirectMessageTargets(organizationId, userId, searchPeople);
-  const directMessage = useDirectMessage(organizationId, {
-    errorMessage: "We couldn’t open this conversation. Try again.",
-  });
-  const navigate = useNavigate();
-  const people = searchPeople ? personSearchMatches(query, targets.people, targets.agents) : [];
-  const openDirectMessage = (match: PersonSearchMatch) => {
-    if (directMessage.isPending) return;
-    directMessage.mutate(
-      match.kind === "agent" ? { agentIds: [match.agent.id] } : { emails: [match.person.email] },
-      {
-        onSuccess: ({ id }) => {
-          onClose();
-          void navigate(messageLink(organizationId, id));
-        },
-      },
-    );
-  };
-  const opening = directMessage.isPending ? directMessage.variables : undefined;
-  const pendingId = opening
-    ? people.find((match) =>
-        match.kind === "agent"
-          ? opening.agentIds?.[0] === match.agent.id
-          : opening.emails?.[0] === match.person.email,
-      )?.item.id
-    : undefined;
-  const client = useQueryClient();
-  const search = useSearchDebounce(trimmed, organizationId);
-  const join = useJoinSearchConversation({ organizationId, query: trimmed, kind });
-  const pages = searchPagesOptions({ organizationId, query: trimmed, kind });
-  const cached = client.getQueryState(pages.queryKey)?.data !== undefined;
-  const pending = !!trimmed && search.pending && !cached;
-  const launcher = !trimmed && kind !== "channel";
-  const suggestions = useSearchLauncher(organizationId, kind);
-  const results = useInfiniteQuery({ ...pages, enabled: apps.ready && !launcher && !pending });
-  const hits = launcher ? suggestions : (resourceState(results).data?.pages.flat() ?? []);
-  const items = searchResultItems(pending ? [] : hits, organizationId, apps);
-  const loading = !launcher && (pending || results.isPending);
-  const error = launcher || pending ? null : results.error;
-  const hasMore = !launcher && !pending && results.hasNextPage;
+  const people = usePeopleResults(organizationId, userId, kind === "all" ? trimmed : "", onClose);
+  const { items, results, join, loading, errorState, hasMore } = useSearchResults(
+    organizationId,
+    kind,
+    trimmed,
+    apps,
+  );
   const panel = useRef<HTMLElement>(null);
   const [panelTop, setPanelTop] = useState(0);
   const [container, setContainer] = useState<HTMLElement | null>(null);
@@ -142,19 +215,9 @@ export function WorkspaceSearch({
     ],
     { target: container },
   );
-  const onRetry = () => {
-    if (!pending) void (results.isFetchNextPageError ? results.fetchNextPage() : results.refetch());
-  };
-  const browsing = kind === "channel" && !trimmed;
-  const showPeople = people.length > 0;
-  let heading = trimmed ? "Results" : "Jump to";
-  if (browsing) heading = "Browse channels";
-  let emptyTitle = trimmed ? `No results for “${trimmed}”` : "Type to search your workspace";
-  if (browsing) emptyTitle = "No channels yet";
-  const errorState = (
-    <ErrorState variant="compact" title="Couldn’t search workspace" onRetry={onRetry} />
-  );
-  const showGroup = items.length > 0 || (loading && !error);
+  const { heading, title, hint } = searchLabels(trimmed, kind);
+  const hasItems = items.length > 0;
+  const showGroup = hasItems || (loading && !errorState);
   return (
     <section
       ref={panel}
@@ -195,35 +258,11 @@ export function WorkspaceSearch({
         </div>
         <TabsContent value={kind}>
           <CommandList label="Search results">
-            {error && items.length > 0 && <div className="px-3">{errorState}</div>}
-            {showPeople && (
-              <CommandGroup heading="People">
-                {people.map((match) => (
-                  <div key={match.item.id} className="px-1">
-                    <CommandItem
-                      value={`person-${match.item.id}`}
-                      aria-label={`Message ${match.item.name}`}
-                      aria-busy={pendingId === match.item.id || undefined}
-                      disabled={!!pendingId}
-                      onSelect={() => openDirectMessage(match)}
-                    >
-                      <ActorAvatar actor={match.item.actor} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate">{match.item.name}</span>
-                        {match.item.detail && (
-                          <span className="block truncate text-xs text-muted-foreground">
-                            {match.item.detail}
-                          </span>
-                        )}
-                      </span>
-                    </CommandItem>
-                  </div>
-                ))}
-              </CommandGroup>
-            )}
-            {showGroup ? (
+            {hasItems && errorState && <div className="px-3">{errorState}</div>}
+            {people}
+            {showGroup && (
               <CommandGroup heading={heading}>
-                {!items.length && <SearchResultLoading browsing={browsing} />}
+                {!hasItems && <SearchResultLoading browsing={kind === "channel" && !trimmed} />}
                 {items.map((item) => (
                   <SearchResult
                     key={item.id}
@@ -235,27 +274,18 @@ export function WorkspaceSearch({
                   />
                 ))}
               </CommandGroup>
-            ) : (
-              (!showPeople || error) && (
-                <div className="flex h-36 flex-col justify-center px-3">
-                  {error ? (
-                    errorState
-                  ) : (
-                    <div className="space-y-1 text-center text-sm">
-                      <p className="font-medium wrap-anywhere">{emptyTitle}</p>
-                      {!browsing && trimmed && (
-                        <p className="text-muted-foreground">
-                          {kind === "all"
-                            ? "Check the spelling or try fewer words."
-                            : "Try All to search every type."}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )
             )}
-            {items.length > 0 && hasMore && (
+            {!showGroup && (!people || errorState) && (
+              <div className="flex h-36 flex-col justify-center px-3">
+                {errorState ?? (
+                  <div className="space-y-1 text-center text-sm">
+                    <p className="font-medium wrap-anywhere">{title}</p>
+                    {hint && <p className="text-muted-foreground">{hint}</p>}
+                  </div>
+                )}
+              </div>
+            )}
+            {hasItems && hasMore && (
               <div className="px-2 pb-2 text-center">
                 <PendingButton
                   variant="ghost"
@@ -268,7 +298,7 @@ export function WorkspaceSearch({
                 </PendingButton>
               </div>
             )}
-            {items.length > 0 && (
+            {hasItems && (
               <div
                 aria-hidden="true"
                 className="pointer-events-none sticky bottom-0 -mt-4 h-4 bg-linear-to-t from-popover to-transparent"

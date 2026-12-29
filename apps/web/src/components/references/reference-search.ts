@@ -35,10 +35,10 @@ export function referenceSearchInput(
     ...source
   }: { organizationId: string; conversationId: string; threadId?: string; query: string },
   kind: ReferenceTab,
-  entityEnabled: (type: EntityType) => boolean,
+  mixed: MixedKind[],
 ): SearchInput {
   const scope = { ...source, picker: { threadId } };
-  if (kind === "all") return { ...scope, kinds: mixedKinds(entityEnabled), limit: mixedLimit };
+  if (kind === "all") return { ...scope, kinds: mixed, limit: mixedLimit };
   if (kind === "channel" || kind === "thread") return { ...scope, kind };
   return { ...scope, kinds: [kind] };
 }
@@ -64,7 +64,7 @@ export function usePrefetchReferences(conversationId: string, threadId?: string)
     const input = referenceSearchInput(
       { organizationId, conversationId, threadId, query: "" },
       kind,
-      apps.entityEnabled,
+      kind === "all" ? mixedKinds(apps.entityEnabled) : [],
     );
     client.query(searchOptions(input)).catch(() => {});
   };

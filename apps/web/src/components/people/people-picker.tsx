@@ -59,6 +59,36 @@ function suggestionsFor(
   return options;
 }
 
+function useSuggestionList(count: number, enabled: boolean) {
+  const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const expanded = open && enabled;
+  const activeIndex = Math.min(active, count - 1);
+  const optionId = (index: number) => `${listId}-${index}`;
+  const move = (step: number) => {
+    let next = (activeIndex + step + count) % count;
+    if (!expanded) next = step > 0 ? 0 : count - 1;
+    flushSync(() => {
+      setOpen(true);
+      setActive(next);
+    });
+    document.getElementById(optionId(next))?.scrollIntoView({ block: "nearest" });
+  };
+  useEffect(() => {
+    if (!expanded) return;
+    const closeSuggestions = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || document.activeElement !== input.current) return;
+      event.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener("keydown", closeSuggestions, true);
+    return () => window.removeEventListener("keydown", closeSuggestions, true);
+  }, [expanded]);
+  return { listId, input, expanded, activeIndex, optionId, move, setOpen, setActive };
+}
+
 export function PeoplePicker({
   id,
   people,
@@ -90,36 +120,31 @@ export function PeoplePicker({
   describedBy?: string;
   onBlur?: () => void;
 }) {
-  const listId = useId();
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
   const [overflowing, setOverflowing] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const options = suggestionsFor(query, people, agents, value, allowEmail);
+  const atLimit = (count: number) => max !== undefined && count >= max;
+  const full = atLimit(value.length);
+  const hasSuggestions = options.length > 0 || !!query.trim();
+  const { listId, input, expanded, activeIndex, optionId, move, setOpen, setActive } =
+    useSuggestionList(options.length, !full && !disabled && hasSuggestions);
+  const current = expanded ? options[activeIndex] : undefined;
   const focusAfterRender = useFocusAfterRender();
-  const focusInput = () => focusAfterRender(() => document.getElementById(id));
+  const focusInput = () => focusAfterRender(() => input.current);
   const focusLastChip = () =>
     focusAfterRender(() => anchor.current?.querySelector<HTMLElement>("button:last-of-type"));
   const noticeId = `${listId}-limit`;
-  const options = suggestionsFor(query, people, agents, value, allowEmail);
-  const full = max !== undefined && value.length >= max;
   const notice = overflowing && !invalid ? (limitText ?? limitMessage(max ?? 1)) : undefined;
   const description =
     [describedBy, notice ? noticeId : undefined].filter(Boolean).join(" ") || undefined;
-  const hasSuggestions = options.length > 0 || !!query.trim();
-  const expanded = open && !full && !disabled && hasSuggestions;
-  const showOptions = expanded && options.length > 0;
-  const activeIndex = Math.min(active, options.length - 1);
-  const optionId = (index: number) => `${listId}-${index}`;
-
-  const setText = (text: string) => {
+  const setText = (text: string, overflow = false) => {
     setQuery(text);
-    setOverflowing(false);
+    setOverflowing(overflow);
     onPendingTextChange(text);
   };
   const choose = (recipient: PickedRecipient, keepOpen: boolean) => {
-    if (max !== undefined && value.length + 1 >= max) focusLastChip();
+    if (atLimit(value.length + 1)) focusLastChip();
     onValueChange([...value, recipient]);
     setText("");
     setActive(0);
@@ -128,33 +153,24 @@ export function PeoplePicker({
   const addTyped = (text: string, refocus = false) => {
     const result = addTypedRecipients(value, text, people, { allowEmail, max });
     if (result.value.length !== value.length) {
-      if (refocus && max !== undefined && result.value.length >= max) {
+      if (refocus && atLimit(result.value.length)) {
         if (result.rest) focusInput();
         else focusLastChip();
       }
       onValueChange(result.value);
     }
-    setText(result.rest);
-    setOverflowing(result.overflow);
+    setText(result.rest, result.overflow);
     setOpen(false);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (move && options.length && !full) {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step && options.length && !full) {
       event.preventDefault();
-      let next = (activeIndex + move + options.length) % options.length;
-      if (!showOptions) next = move > 0 ? 0 : options.length - 1;
-      flushSync(() => {
-        setOpen(true);
-        setActive(next);
-      });
-      document.getElementById(optionId(next))?.scrollIntoView({ block: "nearest" });
-    } else if (event.key === "Enter" && showOptions && options[activeIndex]) {
+      move(step);
+    } else if (event.key === "Enter" && (current || query.trim())) {
       event.preventDefault();
-      choose(options[activeIndex], event.shiftKey);
-    } else if (event.key === "Enter" && query.trim()) {
-      event.preventDefault();
+      if (current) choose(current, event.shiftKey);
     } else if (event.key === "Backspace" && !query && value.length) {
       event.preventDefault();
       onValueChange(value.slice(0, -1));
@@ -166,18 +182,7 @@ export function PeoplePicker({
 
   useEffect(() => {
     if (value.length && anchor.current) anchor.current.scrollTop = anchor.current.scrollHeight;
-  }, [value.length]);
-
-  useEffect(() => {
-    if (!expanded) return;
-    const closeSuggestions = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape" || document.activeElement !== input.current) return;
-      event.stopPropagation();
-      setOpen(false);
-    };
-    window.addEventListener("keydown", closeSuggestions, true);
-    return () => window.removeEventListener("keydown", closeSuggestions, true);
-  }, [expanded]);
+  }, [anchor, value.length]);
 
   return (
     <div className="grid min-w-0 gap-1">
@@ -225,8 +230,8 @@ export function PeoplePicker({
               spellCheck={false}
               aria-autocomplete="list"
               aria-expanded={expanded}
-              aria-controls={showOptions ? listId : undefined}
-              aria-activedescendant={showOptions ? optionId(activeIndex) : undefined}
+              aria-controls={current ? listId : undefined}
+              aria-activedescendant={current ? optionId(activeIndex) : undefined}
               aria-invalid={invalid || undefined}
               aria-describedby={description}
               className="h-6 min-w-0 flex-1 basis-32 bg-transparent px-1.5 text-base outline-none placeholder:text-muted-foreground md:text-sm"
@@ -236,8 +241,8 @@ export function PeoplePicker({
                 setOpen(event.target.value.trim() !== "");
               }}
               onBlur={() => {
-                setOpen(false);
                 if (query.trim()) addTyped(query);
+                else setOpen(false);
                 onBlur?.();
               }}
               onKeyDown={onKeyDown}
@@ -308,9 +313,8 @@ function RecipientOption({
             <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
               <ProviderMark provider={actor.provider} size="xs" />
               <span className="truncate">
-                {recipient.agent && pickedNotConnected(recipient.agent)
-                  ? `Your assistant · ${notConnectedYet}`
-                  : "Your assistant"}
+                Your assistant
+                {recipient.agent && pickedNotConnected(recipient.agent) && ` · ${notConnectedYet}`}
               </span>
             </span>
           ) : (

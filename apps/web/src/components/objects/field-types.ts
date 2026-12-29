@@ -18,6 +18,10 @@ export function fieldTypeLabel(field: TaskField) {
   return fieldLabels[fieldKind(field)];
 }
 
-export function isScalarTaskField(field: TaskField) {
-  return field.type === "text" || field.type === "number" || field.type === "boolean";
+export const scalarKinds = ["text", "number", "boolean"] as const;
+
+export function isScalarTaskField(
+  field: TaskField,
+): field is Extract<TaskField, { type: (typeof scalarKinds)[number] }> {
+  return scalarKinds.some((kind) => kind === field.type);
 }

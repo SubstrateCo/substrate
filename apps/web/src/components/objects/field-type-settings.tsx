@@ -2,12 +2,12 @@ import type { LookupTargets } from "@substrate/contracts/objects/relations";
 import type { TaskField } from "@substrate/contracts/tasks/configuration";
 
 import { fieldObjectOptions } from "./field-labels";
-import { fieldKind, fieldLabels } from "./field-types";
+import { fieldKind, fieldLabels, scalarKinds } from "./field-types";
 import { OptionSelect } from "@/components/forms/option-select";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 
-const scalarOptions = (["text", "number", "boolean"] as const).map((value) => ({
+const scalarOptions = scalarKinds.map((value) => ({
   value,
   label: fieldLabels[value],
 }));
@@ -52,8 +52,8 @@ export function FieldTypeSettings({
   };
   const change = (kind: keyof typeof fieldLabels) => {
     if (kind === currentKind) return;
-    if (kind === "text" || kind === "number" || kind === "boolean")
-      return onChange({ id, name, type: kind });
+    const scalar = scalarKinds.find((type) => type === kind);
+    if (scalar) return onChange({ id, name, type: scalar });
     if (required) return;
     if (kind === "people") return onChange({ id, name, type: kind, multiple: false });
     if (kind === "lookup") {
@@ -64,6 +64,7 @@ export function FieldTypeSettings({
     if (target) onChange({ id, name, type: "relation", target, multiple: kind === "multiple" });
   };
   const typeId = `type-${id}`;
+  const lookupDisabled = required || !sources.length;
   return (
     <fieldset disabled={disabled} className="grid min-w-0 gap-4">
       <Field>
@@ -76,17 +77,16 @@ export function FieldTypeSettings({
             { value: "relation", label: fieldLabels.relation, disabled: relationDisabled },
             { value: "multiple", label: fieldLabels.multiple, disabled: relationDisabled },
             { value: "people", label: fieldLabels.people, disabled: required },
-            { value: "lookup", label: fieldLabels.lookup, disabled: required || !sources.length },
+            { value: "lookup", label: fieldLabels.lookup, disabled: lookupDisabled },
           ]}
           onChange={change}
         />
-        {!disabled && required && (
+        {!disabled && lookupDisabled && (
           <FieldDescription>
-            Clear requirements to use a relation, People or Lookup.
+            {required
+              ? "Clear requirements to use a relation, People or Lookup."
+              : "Lookup needs a saved relation with a readable field."}
           </FieldDescription>
-        )}
-        {!disabled && !required && !sources.length && (
-          <FieldDescription>Lookup needs a saved relation with a readable field.</FieldDescription>
         )}
       </Field>
       {field.type === "people" && (

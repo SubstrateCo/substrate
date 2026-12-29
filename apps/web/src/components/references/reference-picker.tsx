@@ -33,13 +33,12 @@ export function ReferencePicker({
   const mixed = mixedKinds(apps.entityEnabled);
   const kinds: ReferenceTab[] =
     activeReference.trigger === "#" ? ["channel", "thread"] : ["all", ...mixed];
-  const query = activeReference.query;
+  const { query, kind: prefix } = activeReference;
   const [selection, setSelection] = useState<{ prefix: string; kind: ReferenceTab }>({
-    prefix: activeReference.kind,
-    kind: activeReference.kind,
+    prefix,
+    kind: prefix,
   });
-  if (selection.prefix !== activeReference.kind)
-    setSelection({ prefix: activeReference.kind, kind: activeReference.kind });
+  if (selection.prefix !== prefix) setSelection({ prefix, kind: prefix });
   const kind = kinds.includes(selection.kind) ? selection.kind : kinds[0]!;
   const rowKinds = kind === "all" ? mixed : [kind];
   const debounced = useSearchDebounce(query, [organizationId, conversationId, threadId]);
@@ -48,7 +47,7 @@ export function ReferencePicker({
       referenceSearchInput(
         { organizationId, conversationId, threadId, query: debounced.query },
         kind,
-        apps.entityEnabled,
+        mixed,
       ),
     ),
     enabled: apps.ready && !debounced.pending,
@@ -71,7 +70,7 @@ export function ReferencePicker({
       loading={!settled && !error && rows.length === 0}
       error={error}
       groupLimit={settled ? mixedLimit : undefined}
-      onKindChange={(kind) => setSelection({ prefix: activeReference.kind, kind })}
+      onKindChange={(kind) => setSelection({ prefix, kind })}
       onRetry={() => {
         if (!debounced.pending) void result.refetch();
       }}

@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import { fieldObjects } from "./field-labels";
 import { FieldTypeSettings } from "./field-type-settings";
+import { isScalarTaskField } from "./field-types";
 import { isAccessFailure } from "@/api/access-failure";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
@@ -68,7 +69,8 @@ export function NewWorkspaceField({
           source.value === field.referenceFieldId &&
           source.fields.some((item) => item.id === field.targetFieldId),
       ));
-  const disabled = stale || refreshing || unavailable || !field?.name.trim();
+  const locked = stale || refreshing;
+  const disabled = locked || unavailable || !field?.name.trim();
   return (
     <>
       <SettingsRow
@@ -137,10 +139,9 @@ export function NewWorkspaceField({
             scope="workspace"
             field={field}
             sources={sources}
-            disabled={stale || refreshing}
+            disabled={locked}
             onChange={(next) => {
-              if (next.type === "relation" || next.type === "people" || next.type === "lookup")
-                setField(next);
+              if (!isScalarTaskField(next)) setField(next);
             }}
           />
         </FormDialog>
