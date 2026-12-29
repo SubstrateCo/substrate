@@ -20,8 +20,9 @@ function runTest(program: Effect.Effect<void, never, Scope.Scope>) {
 
 const setup = Effect.fnUntraced(function* ({
   failPublishing = false,
+  failClaim = false,
   providers,
-}: { failPublishing?: boolean; providers?: CalendarProviders } = {}) {
+}: { failPublishing?: boolean; failClaim?: boolean; providers?: CalendarProviders } = {}) {
   const start = Date.now();
   yield* TestClock.setTime(start);
   const clock = yield* Clock.Clock;
@@ -33,6 +34,7 @@ const setup = Effect.fnUntraced(function* ({
   const calendarSync = yield* createCalendarSync({
     db,
     publish: async <T>(committed: Committed<T>) => {
+      if (failClaim && !committed.outbox && committed.hints.length) throw new Error("Offline");
       if (failPublishing && committed.outbox) throw new Error("Publication failed: token=secret");
       return committed.result;
     },
@@ -75,7 +77,7 @@ test("a requested sync runs at once, and the next sync time arms a timer before 
   ));
 
 function pendingProvider() {
-  const entered = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<AbortSignal>();
   const release = Promise.withResolvers<void>();
   const providers: CalendarProviders = {
     configured: ["google"],
@@ -83,8 +85,8 @@ function pendingProvider() {
       Effect.succeed({
         listCalendars: () => Effect.succeed([]),
         syncEvents: () =>
-          Effect.promise(async () => {
-            entered.resolve();
+          Effect.promise(async (signal) => {
+            entered.resolve(signal);
             await release.promise;
             return {
               fullSync: true,
@@ -97,6 +99,65 @@ function pendingProvider() {
   };
   return { providers, entered: entered.promise, release: release.resolve };
 }
+
+test("a failed claim hint still lets the worker save the cursor", async () => {
+  await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
+  await runTest(
+    Effect.gen(function* () {
+      const s = yield* setup({ failClaim: true });
+      yield* s.calendarSync.idle;
+    }),
+  );
+  const [row] = await f.db.select().from(calendars);
+  expect(row).toMatchObject({ syncCursor: "cursor", syncLeaseToken: null });
+});
+
+test("a stalled fetch releases the lease for delayed retry before expiry", async () => {
+  await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
+  await f.db.update(calendars).set({ syncCursor: "previous" });
+  const provider = pendingProvider();
+  await runTest(
+    Effect.gen(function* () {
+      const s = yield* setup({ providers: provider.providers });
+      const signal = yield* Effect.promise(() => provider.entered);
+      yield* TestClock.adjust(5 * minute - 1);
+      provider.release();
+      expect(signal.aborted).toBe(true);
+      yield* s.calendarSync.idle;
+      const [row] = yield* Effect.promise(() => f.db.select().from(calendars));
+      expect(row).toMatchObject({
+        syncStatus: "error",
+        syncErrorCode: "provider_timeout",
+        syncCursor: "previous",
+        syncLeaseToken: null,
+      });
+      expect(row!.nextSyncAt!.getTime()).toBeGreaterThan(s.start + 5 * minute);
+    }),
+  );
+});
+
+test("a lost lease reports the discarded result and preserves the replacement", async () => {
+  await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
+  const provider = pendingProvider();
+  const token = crypto.randomUUID();
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    await runTest(
+      Effect.gen(function* () {
+        const s = yield* setup({ providers: provider.providers });
+        yield* Effect.promise(() => provider.entered);
+        yield* Effect.promise(() => f.db.update(calendars).set({ syncLeaseToken: token }));
+        provider.release();
+        yield* s.calendarSync.idle;
+      }),
+    );
+    const [row] = await f.db.select().from(calendars);
+    expect(row).toMatchObject({ syncCursor: null, syncLeaseToken: token });
+    expect(warn).toHaveBeenCalledWith("Calendar sync discarded: lease or eligibility lost.");
+  } finally {
+    warn.mockRestore();
+  }
+});
 
 test("shutdown drains the active sync, cancels pending wakes, and starts no more work", async () => {
   const { calendar } = await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });

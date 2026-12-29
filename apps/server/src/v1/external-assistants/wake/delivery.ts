@@ -2,7 +2,6 @@ import {
   claimWakes,
   finishWake,
   loadWake,
-  wakeRetryDelayMs,
 } from "@substrate/database/external-assistants";
 import type { Database } from "@substrate/database/trusted";
 
@@ -34,9 +33,8 @@ export function createWakeDelivery(deps: {
         attempt: claimed.attempt,
       }),
     send: deps.send,
-    retryDelayMs: wakeRetryDelayMs,
-    async finish(claimed, outcome) {
-      const hint = await finishWake(db, claimed, outcome);
+    async finish(claimed, outcome, subscriptionRevision) {
+      const hint = await finishWake(db, claimed, outcome, subscriptionRevision);
       if (hint) await deps.publish({ result: null, hints: [hint] });
     },
     reportFailure: (message) => console.warn(message),

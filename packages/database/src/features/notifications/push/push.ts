@@ -9,7 +9,7 @@ import { loadAgentPushDelivery } from "./agent-pushes";
 import { liveSubscriptions, pushLifetimeMs } from "./delivery";
 import { agentPushes, pushSubscriptions } from "./push.schema";
 import { unreadPushes, visiblePushes } from "./visible";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 
 export const pushAttemptLimit = 5;
 
@@ -72,10 +72,25 @@ export async function claimPushes(db: DatabaseExecutor, limit = 30): Promise<Cla
 }
 
 function claimRows(table: typeof notifications | typeof agentPushes, limit: number) {
+  const stale = sql`(${table.createdAt} < now() - ${`${pushLifetimeMs} milliseconds`}::interval
+    OR ${table.pushAttempts} >= ${pushAttemptLimit}
+    ${table === notifications ? sql`OR ${notifications.readAt} IS NOT NULL` : sql``})`;
+  // Inspect only the front of the queue for cleanup. Stale rows must not consume send slots.
   return sql`
-    WITH candidate AS (
+    WITH front AS (
       SELECT ${table.id} AS id FROM ${table}
       WHERE ${table.pushDueAt} <= now()
+      ORDER BY ${table.pushDueAt}
+      LIMIT ${limit}
+    ), expired AS (
+      SELECT ${table.id} AS id FROM ${table}
+      WHERE ${table.id} IN (SELECT id FROM front) AND ${table.pushDueAt} <= now() AND ${stale}
+      FOR UPDATE SKIP LOCKED
+    ), retired AS (
+      UPDATE ${table} SET push_due_at = NULL FROM expired WHERE ${table.id} = expired.id
+    ), candidate AS (
+      SELECT ${table.id} AS id FROM ${table}
+      WHERE ${table.pushDueAt} <= now() AND NOT ${stale}
       ORDER BY ${table.pushDueAt}
       FOR UPDATE SKIP LOCKED LIMIT ${limit}
     )
@@ -86,17 +101,6 @@ function claimRows(table: typeof notifications | typeof agentPushes, limit: numb
 }
 
 async function claimNotificationPushes(db: DatabaseExecutor, limit: number) {
-  await db
-    .update(notifications)
-    .set({ pushDueAt: null })
-    .where(
-      and(
-        sql`${notifications.pushDueAt} IS NOT NULL`,
-        sql`(${notifications.readAt} IS NOT NULL
-          OR ${notifications.createdAt} < now() - ${`${pushLifetimeMs} milliseconds`}::interval
-          OR ${notifications.pushAttempts} >= ${pushAttemptLimit})`,
-      ),
-    );
   const claimed = await db.execute<Extract<ClaimedPush, { kind: "notification" }>>(sql`
     ${claimRows(notifications, limit)}
     RETURNING 'notification' AS kind, ${notifications.id} AS id,
@@ -111,16 +115,6 @@ async function claimNotificationPushes(db: DatabaseExecutor, limit: number) {
 
 /** Claims due agent pushes the same way: stale and spent rows stop waiting first. */
 async function claimAgentPushes(db: DatabaseExecutor, limit: number) {
-  await db
-    .update(agentPushes)
-    .set({ pushDueAt: null })
-    .where(
-      and(
-        sql`${agentPushes.pushDueAt} IS NOT NULL`,
-        sql`(${agentPushes.createdAt} < now() - ${`${pushLifetimeMs} milliseconds`}::interval
-          OR ${agentPushes.pushAttempts} >= ${pushAttemptLimit})`,
-      ),
-    );
   const claimed = await db.execute<Extract<ClaimedPush, { kind: "agent" }>>(sql`
     ${claimRows(agentPushes, limit)}
     RETURNING 'agent' AS kind, ${agentPushes.id} AS id, ${agentPushes.pushAttempts} AS attempt,
@@ -148,6 +142,7 @@ export async function deferDesktopMessage(db: DatabaseExecutor, id: string) {
       and(
         eq(notifications.id, id),
         eq(notifications.pushAttempts, 1),
+        isNotNull(notifications.pushDueAt),
         sql`${notifications.readAt} IS NULL AND ${due} > now()`,
       ),
     )
@@ -193,10 +188,18 @@ export async function finishPush(
   const delay = retry ? pushRetryDelayMs(claimed.attempt) : null;
   const pushDueAt = delay === null ? null : new Date(now.getTime() + delay);
   const table = claimed.kind === "agent" ? agentPushes : notifications;
-  await db
+  const [finished] = await db
     .update(table)
     .set({ pushDueAt })
-    .where(and(eq(table.id, claimed.id), eq(table.pushAttempts, claimed.attempt)));
+    .where(
+      and(
+        eq(table.id, claimed.id),
+        eq(table.pushAttempts, claimed.attempt),
+        isNotNull(table.pushDueAt),
+      ),
+    )
+    .returning({ due: table.pushDueAt });
+  return finished?.due?.getTime();
 }
 
 /** Removes a subscription that its push service reports as gone. */

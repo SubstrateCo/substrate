@@ -53,11 +53,12 @@ export function createMcpService({
         let content = reader;
         if (call.tool === "upload_file") {
           const input = mcpTools.upload_file.input.parse(call.input);
-          await authorizeAgentFileUpload(db, owner, call.turn);
-          content = {
-            ...reader,
-            upload: await prepareAgentFileUpload(db, storage, organizationId, input),
-          };
+          const replay = await authorizeAgentFileUpload(db, owner, call.turn, input.requestId);
+          if (!replay)
+            content = {
+              ...reader,
+              upload: await prepareAgentFileUpload(db, storage, organizationId, input),
+            };
         }
         if (call.tool === "preview_interface") {
           const { viewport } = mcpTools.preview_interface.input.parse(call.input);

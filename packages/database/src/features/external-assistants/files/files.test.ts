@@ -283,5 +283,5 @@ test("statements per upload, completion and reply; a reply without files reads n
     createUpload: upload.queries.length,
     completeUpload: complete.queries.length,
     replyWithFile: withFile.queries.length - plain.queries.length,
-  }).toEqual({ createUpload: 8, completeUpload: 7, replyWithFile: 12 });
+  }).toEqual({ createUpload: 7, completeUpload: 7, replyWithFile: 12 });
 });

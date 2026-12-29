@@ -30,7 +30,11 @@ type EventIdKey = "activityIds" | "messageIds";
  * It also counts the matched events, and queues a wake for each new or grown item (a wake still
  * waiting for that item absorbs it). Returns each written subscription's current sequence.
  */
-async function writeEvents(db: DatabaseExecutor, matches: readonly InboxSubscriptionMatch[]) {
+async function writeEvents(
+  db: DatabaseExecutor,
+  matches: readonly InboxSubscriptionMatch[],
+  refresh = false,
+) {
   const input = matches.map(({ subscription, activityIds, messageIds }) => {
     const source: InboxSourceRef = { subscriptionId: subscription.id };
     if (subscription.scope === "record" && subscription.scopeEntityId)
@@ -56,9 +60,14 @@ async function writeEvents(db: DatabaseExecutor, matches: readonly InboxSubscrip
   const messages = sql.raw("batch.message_ids");
   const empty = sql.raw("'[]'::jsonb");
   const current = (key: EventIdKey) => sql`coalesce(item.source_ref -> ${key}::text, '[]'::jsonb)`;
+  const sequence = refresh
+    ? sql`(SELECT item_sequence FROM ${agentSubscriptions} WHERE id = matched.subscription_id)`
+    : sql`matched.sequence`;
   const rows = await db.execute<{ id: string; item_sequence: number; queued: number }>(sql`
     WITH batch AS (
-      SELECT * FROM jsonb_to_recordset(${JSON.stringify(input)}::jsonb) AS matched(
+      SELECT subscription_id, assistant_id, organization_id, ${sequence} AS sequence,
+        source, activity_ids, message_ids, events
+      FROM jsonb_to_recordset(${JSON.stringify(input)}::jsonb) AS matched(
         subscription_id uuid, assistant_id uuid, organization_id text, sequence integer,
         source jsonb, activity_ids jsonb, message_ids jsonb, events integer)
     ),
@@ -117,7 +126,7 @@ async function writeEvents(db: DatabaseExecutor, matches: readonly InboxSubscrip
 /**
  * The inbox side of a subscription match: writes an external agent's matched events to its inbox
  * as `subscription` items. A subscription whose new item lost its key to a concurrent write tries
- * once more, one item further, where it finds that write's item.
+ * once more from the current sequence: a concurrent batch can advance several items.
  */
 export async function deliverSubscriptionEventsToInbox(
   db: DatabaseExecutor,
@@ -134,11 +143,7 @@ export async function deliverSubscriptionEventsToInbox(
     const written = await writeEvents(db, batch);
     const raced = batch.filter((match) => !written.has(match.subscription.id));
     if (raced.length) {
-      const retry = raced.map(({ subscription, ...events }) => ({
-        ...events,
-        subscription: { ...subscription, itemSequence: subscription.itemSequence + 1 },
-      }));
-      for (const [id, sequence] of await writeEvents(db, retry)) written.set(id, sequence);
+      for (const [id, sequence] of await writeEvents(db, raced, true)) written.set(id, sequence);
     }
     const next: InboxSubscriptionMatch[] = [];
     for (const match of pending) {

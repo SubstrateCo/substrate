@@ -10,14 +10,10 @@ test("an intervening commit does not postpone retries with different deadlines",
       const claims: number[] = [];
       const loop = yield* createWakeWorker({
         async claim() {
-          claims.push(clock.currentTimeMillisUnsafe());
-          if (claims.length > 1) return [];
-          return [2, 1].map((attempt) => ({
-            id: String(attempt),
-            channelId: "channel",
-            itemId: "item",
-            attempt,
-          }));
+          const now = clock.currentTimeMillisUnsafe();
+          claims.push(now);
+          const next = [60_000, 120_000].find((at) => at > now);
+          return { claimed: [], delay: next === undefined ? null : next - now };
         },
         async load() {
           throw new Error("unavailable");
@@ -26,7 +22,6 @@ test("an intervening commit does not postpone retries with different deadlines",
           throw new Error("unavailable");
         },
         send: async () => 200,
-        retryDelayMs: (attempt) => attempt * 60_000,
         finish: async () => {},
         reportFailure: () => {},
       });
@@ -38,7 +33,7 @@ test("an intervening commit does not postpone retries with different deadlines",
       yield* loop.idle;
       yield* TestClock.adjust(60_000);
       yield* loop.idle;
-      expect(claims).toEqual([0, 0, 10_000, 60_000, 120_000]);
+      expect(claims).toEqual([0, 10_000, 60_000, 120_000]);
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });

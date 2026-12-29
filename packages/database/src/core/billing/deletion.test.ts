@@ -1,5 +1,6 @@
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
+import { organization } from "../organizations/schema";
 import {
   claimDeletion,
   deletionSchedule,
@@ -95,6 +96,28 @@ test("a new lock period starts over; a lease delays the step; open and complimen
 describe("persisted deletion scheduling", () => {
   const f = setupDatabase();
 
+  test("one read returns only five deadlines and a lookahead, with leases and late warnings", async () => {
+    const ids = Array.from({ length: 10 }, (_, i) => `billing-${i}`);
+    await f.db.insert(organization).values(ids.map((id) => ({ id, name: id, slug: id })));
+    await f.db.insert(organizationBilling).values(
+      ids.map((organizationId, i) => ({
+        organizationId,
+        trialEndsAt: at(-10 * day),
+        notifiedLockAt: at(-10 * day),
+        finalWarningSentAt: i === 0 ? at(-day) : at(-5 * day),
+        deletionLeaseUntil: i === 1 ? at(hour) : null,
+      })),
+    );
+    const { result, statements } = await measureDatabaseWork(() =>
+      deletionSchedule(f.db, now, hour, 6),
+    );
+    expect(statements).toBe(1);
+    expect(result.map((entry) => entry.organizationId)).toEqual(ids.slice(2, 8));
+    expect(result.every(({ step }) => step.kind === "purge" && +step.at === +at(-3 * day))).toBe(
+      true,
+    );
+  });
+
   test("one schedule read orders steps by deadline and applies the horizon to trial ends", async () => {
     await f.db.insert(organizationBilling).values([
       // Due for its final warning.
@@ -103,7 +126,7 @@ describe("persisted deletion scheduling", () => {
       { organizationId: f.orgB, trialEndsAt: at(30 * 60_000) },
     ]);
     const { result, statements } = await measureDatabaseWork(() =>
-      deletionSchedule(f.db, now, hour),
+      deletionSchedule(f.db, now, hour, 6),
     );
     expect(statements).toBe(1);
     expect(
@@ -113,10 +136,10 @@ describe("persisted deletion scheduling", () => {
       { organizationId: f.orgB, kind: "lock_notice", at: at(90 * 60_000) },
     ]);
     expect(
-      (await deletionSchedule(f.db, at(-2 * hour), hour)).map((row) => row.organizationId),
+      (await deletionSchedule(f.db, at(-2 * hour), hour, 6)).map((row) => row.organizationId),
     ).toEqual([f.orgA]);
     await f.db.update(organizationBilling).set({ subscriptionStatus: "active", everPaid: true });
-    expect(await deletionSchedule(f.db, now, hour)).toEqual([]);
+    expect(await deletionSchedule(f.db, now, hour, 6)).toEqual([]);
   });
 
   test("only one of two concurrent claims gets the row, and a notice is recorded only under the lease", async () => {
