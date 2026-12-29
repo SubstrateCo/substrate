@@ -11,6 +11,7 @@ import {
 
 import { member, organizationBilling } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { recordQueries, selectsFrom } from "../../../../../packages/database/src/testing/queries";
 import { scopeFixture } from "../../test-support";
 import { createBillingService } from "./service";
 import { createStripeBillingWork } from "./stripe-billing";
@@ -22,13 +23,13 @@ const f = setupDatabase();
 const day = 24 * 60 * 60_000;
 const apiURL = "https://api.example.test";
 
-async function scope(userId: string, organizationId = f.orgA) {
+async function scope(userId: string, organizationId = f.orgA, db = f.db) {
   await f.verifyEmails();
   return {
     ...scopeFixture(),
     userId,
     organizationId,
-    repositories: await createRepositories(f.db).forSession(
+    repositories: await createRepositories(db).forSession(
       { userId, organizationId },
       { allowLocked: true },
     ),
@@ -296,25 +297,32 @@ test("a payment whose webhook never came opens the workspace when the owner retu
   expect(state((await readOrganizationBilling(f.db, f.orgA))!).state).toBe("active");
 });
 
-test("an organization without a Stripe customer gets one before Checkout", async () => {
+test("first Checkout creates a customer and reads billing and seat count once each", async () => {
   await f.db.insert(organizationBilling).values({
     organizationId: f.orgA,
     complimentary: true,
     complimentaryUntil: new Date(Date.now() - day),
   });
-  const { stripe, work } = stripeBillingFixture(f.db);
+  const { db, queries } = recordQueries();
+  const { stripe, work } = stripeBillingFixture(db);
   const service = createBillingService({
-    db: f.db,
+    db,
     apiURL,
     stripe: { client: stripe.client, work },
   });
-  expect(await service.openSession(await scope("alice"))).toMatchObject({
+  const owner = await scope("alice", f.orgA, db);
+  queries.length = 0;
+  expect(await service.openSession(owner)).toMatchObject({
     success: true,
     data: { kind: "checkout" },
   });
   const customerId = (await readOrganizationBilling(f.db, f.orgA))?.stripeCustomerId;
   expect(stripe.customers.has(customerId!)).toBe(true);
-  expect(stripe.callsOf("checkout").at(-1)?.input).toMatchObject({ customerId });
+  expect(stripe.callsOf("checkout").at(-1)?.input).toMatchObject({ customerId, seats: 2 });
+  expect({
+    billingReads: queries.filter((query) => selectsFrom(query, "organization_billing")).length,
+    seatCounts: queries.filter((query) => /count\(\*\)\s+from\s+"member"/i.test(query)).length,
+  }).toEqual({ billingReads: 1, seatCounts: 1 });
 });
 
 test("complimentary access granted during Stripe sync prevents a payment session", async () => {

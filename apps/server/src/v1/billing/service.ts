@@ -2,6 +2,7 @@ import {
   billingAccess,
   billingReturnPath,
   canManageBilling,
+  type BillingFacts,
   type BillingSessionView,
   type SubscriptionStatus,
 } from "@substrate/contracts/billing";
@@ -75,29 +76,28 @@ export function createBillingService(deps: {
     /** A Stripe Checkout or customer portal page. Only the organization's owner may open one. */
     openSession(scope: WorkspaceScope) {
       return serviceResult(async (): Promise<BillingSessionView> => {
-        const view = await scope.repositories.billing.view();
-        if (!view.owner)
+        const initial = await scope.repositories.billing.payment();
+        if (!initial)
           throw new ServiceError("FORBIDDEN", "Only the workspace owner can manage billing.");
         if (!deps.stripe)
           throw new ServiceError("CONFLICT", "Payments are not set up on this server.");
         const { client, work } = deps.stripe;
-        const requireEligible = (state: typeof view.state) => {
-          if (!canManageBilling({ owner: view.owner, state }))
+        const requireEligible = (billing: BillingFacts) => {
+          if (!canManageBilling({ owner: true, state: billingAccess(billing, new Date()).state }))
             throw new ServiceError(
               "CONFLICT",
               "This workspace is complimentary; it has nothing to pay.",
             );
         };
-        requireEligible(view.state);
+        requireEligible(initial);
         const { organizationId } = scope;
-        const readBilling = async (customerId?: string) => {
-          if (customerId) await work.syncCustomer(customerId);
+        const syncBilling = async (customerId: string) => {
+          await work.syncCustomer(customerId);
           const billing = await readOrganizationBilling(deps.db, organizationId);
-          if (billing) requireEligible(billingAccess(billing, new Date()).state);
+          if (billing) requireEligible(billing);
           return billing;
         };
-        let row = await readBilling();
-        if (row?.stripeCustomerId) row = await readBilling(row.stripeCustomerId);
+        const row = initial.stripeCustomerId ? await syncBilling(initial.stripeCustomerId) : initial;
         if (!row) throw new Error("The organization has no billing row.");
         const returnURL = desktopHandoffURL(billingReturnPath, deps.apiURL);
         const portal = async (customerId: string): Promise<BillingSessionView> => ({
@@ -120,7 +120,7 @@ export function createBillingService(deps: {
           return { kind: "checkout", url };
         } catch (error) {
           if (!(error instanceof StripeCheckoutPendingError)) throw error;
-          const refreshed = await readBilling(customerId);
+          const refreshed = await syncBilling(customerId);
           if (refreshed && portalStatuses.has(refreshed.subscriptionStatus))
             return portal(customerId);
           throw new ServiceError("CONFLICT", "Billing setup is changing. Please try again.");
