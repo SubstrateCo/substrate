@@ -224,7 +224,8 @@ export function NotificationList({
         onRetry={() => void feed.refetch()}
         paging={{
           hasMore: feed.hasNextPage,
-          loading: feed.isFetching,
+          loading: feed.isFetchingNextPage,
+          disabled: feed.isFetching,
           onMore: () => {
             if (!feed.isFetching) void feed.fetchNextPage();
           },
@@ -272,9 +273,7 @@ export function NotificationList({
                 <InboxZeroSettings
                   key={`${organizationId}:${zeroPage.config.sources.map((source) => source.id).join(",")}`}
                   config={zeroPage.config}
-                  onSave={async (config) => {
-                    await configureZero.mutateAsync(config);
-                  }}
+                  configure={configureZero}
                 />
               )
             }

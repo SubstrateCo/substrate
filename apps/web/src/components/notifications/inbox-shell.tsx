@@ -111,12 +111,14 @@ export function InboxLinkButton({
 export function InboxLoadMore({
   hasMore,
   loading,
+  disabled,
   label,
   onMore,
   align = "center",
 }: {
   hasMore: boolean;
   loading: boolean;
+  disabled: boolean;
   label: string;
   onMore: () => void;
   align?: "center" | "start";
@@ -124,7 +126,13 @@ export function InboxLoadMore({
   if (!hasMore) return null;
   return (
     <div className={align === "center" ? "flex justify-self-center" : "flex shrink-0 self-start"}>
-      <PendingButton variant="ghost" size="sm" pending={loading} onClick={onMore}>
+      <PendingButton
+        variant="ghost"
+        size="sm"
+        pending={loading}
+        disabled={disabled}
+        onClick={onMore}
+      >
         {label}
       </PendingButton>
     </div>

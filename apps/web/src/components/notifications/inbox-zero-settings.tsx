@@ -30,8 +30,14 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
+import type { useConfigureInboxZero } from "@/queries/inbox-zero";
 import { Equal } from "effect";
 import { ArrowDown, ArrowUp, Hash, ListTodo, Pencil, Plus, Settings, Trash2 } from "lucide-react";
+
+type ConfigureInboxZero = Pick<
+  ReturnType<typeof useConfigureInboxZero>,
+  "mutateAsync" | "isPending" | "isError" | "reset"
+>;
 
 function emptyScope(kind: InboxSource["kind"]) {
   return kind === "tasks" ? { kind, projectId: null } : { kind, conversationId: "" };
@@ -106,11 +112,11 @@ function SourceEditor({
 
 function SettingsDialog({
   config,
-  onSave,
+  configure,
   onClose,
 }: {
   config: InboxConfig;
-  onSave: (config: InboxConfig) => Promise<void>;
+  configure: ConfigureInboxZero;
   onClose: () => void;
 }) {
   const id = useId();
@@ -120,9 +126,8 @@ function SettingsDialog({
   const [submitted, setSubmitted] = useState(false);
   const [remove, setRemove] = useState<InboxSource | null>(null);
   const [discard, setDiscard] = useState(false);
-  const [pending, setPending] = useState(false);
   const saving = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const dirty = !Equal.equals(config, draft);
   const editing = editor && draft.sources.some((source) => source.id === editor.id);
   let title = "Configure Inbox Zero";
@@ -131,27 +136,32 @@ function SettingsDialog({
     title = editing ? "Edit source" : "New source";
     saveLabel = editing ? "Save source" : "Create source";
   }
+  const clearErrors = () => {
+    if (configure.isError) configure.reset();
+    setValidationError(null);
+  };
   const changeSources = (sources: InboxSource[]) => {
     setDraft({ ...draft, sources });
-    setError(null);
+    clearErrors();
   };
   const closeEditor = () => {
     setEditor(null);
     setSubmitted(false);
-    setError(null);
+    clearErrors();
   };
   const close = () => {
-    if (saving.current) return;
+    if (saving.current || configure.isPending) return;
     if (editor) return closeEditor();
     if (dirty) setDiscard(true);
     else onClose();
   };
   const submit = async () => {
+    if (saving.current || configure.isPending) return;
     if (editor) {
       setSubmitted(true);
       const errors = inboxSourceErrors(editor, draft.sources);
       if (errors.name || errors.conversation || errors.scope) {
-        setError(errors.scope ?? null);
+        setValidationError(errors.scope ?? null);
         return;
       }
       const source = { ...editor, name: editor.name.trim() };
@@ -161,18 +171,15 @@ function SettingsDialog({
       setDraft({ ...draft, sources });
       return closeEditor();
     }
-    if (saving.current) return;
     saving.current = true;
-    setPending(true);
-    setError(null);
     try {
-      await onSave(draft);
+      await configure.mutateAsync(draft);
       onClose();
     } catch {
-      setError("Couldn’t save Inbox Zero settings. Your changes are still here. Try again.");
+      // The mutation owns the save error; keep the draft for retry.
+    } finally {
+      saving.current = false;
     }
-    saving.current = false;
-    setPending(false);
   };
   return (
     <>
@@ -185,9 +192,14 @@ function SettingsDialog({
         }
         saveLabel={saveLabel}
         size="lg"
-        pending={pending}
+        pending={configure.isPending}
         disabled={!editor && !dirty}
-        error={error}
+        error={
+          validationError ??
+          (configure.isError
+            ? "Couldn’t save Inbox Zero settings. Your changes are still here. Try again."
+            : null)
+        }
         onSubmit={submit}
         onClose={close}
       >
@@ -196,7 +208,7 @@ function SettingsDialog({
             source={editor}
             onChange={(source) => {
               setEditor(source);
-              setError(null);
+              clearErrors();
             }}
             submitted={submitted}
           />
@@ -212,7 +224,7 @@ function SettingsDialog({
                 checked={draft.defaultView}
                 onCheckedChange={(defaultView) => {
                   setDraft({ ...draft, defaultView });
-                  setError(null);
+                  clearErrors();
                 }}
               />
             </Field>
@@ -351,18 +363,26 @@ function SettingsDialog({
 
 export function InboxZeroSettings({
   config,
-  onSave,
+  configure,
 }: {
   config: InboxConfig;
-  onSave: (config: InboxConfig) => Promise<void>;
+  configure: ConfigureInboxZero;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <IconAction label="Configure Inbox Zero" onClick={() => setOpen(true)}>
+      <IconAction
+        label="Configure Inbox Zero"
+        onClick={() => {
+          if (configure.isError) configure.reset();
+          setOpen(true);
+        }}
+      >
         <Settings aria-hidden="true" />
       </IconAction>
-      {open && <SettingsDialog config={config} onSave={onSave} onClose={() => setOpen(false)} />}
+      {open && (
+        <SettingsDialog config={config} configure={configure} onClose={() => setOpen(false)} />
+      )}
     </>
   );
 }

@@ -61,7 +61,7 @@ const updatesQuery = {
   queryKey: ["updates"],
   queryFn: async () => updates,
   initialPageParam: null,
-  getNextPageParam: () => undefined,
+  getNextPageParam: (page: { nextCursor: string | null }) => page.nextCursor ?? undefined,
 };
 const unreadQuery = { queryKey: ["unread"], queryFn: async () => unread };
 type NotificationReadTarget = NonNullable<GroupRead> & { read: boolean };
@@ -143,7 +143,12 @@ await mock.module("./inbox-zero", () => ({ InboxZero: () => <p>Inbox Zero queue<
 await mock.module("./inbox-zero-settings", () => ({ InboxZeroSettings: () => null }));
 type UpdatesModule = typeof import("./inbox-updates");
 await mock.module("./inbox-updates", () => ({
-  InboxUpdates: ({ items, onOpen, onRead }: ComponentProps<UpdatesModule["InboxUpdates"]>) => (
+  InboxUpdates: ({
+    items,
+    onOpen,
+    onRead,
+    paging,
+  }: ComponentProps<UpdatesModule["InboxUpdates"]>) => (
     <>
       {items.map((item) => (
         <div key={item.id}>
@@ -155,6 +160,7 @@ await mock.module("./inbox-updates", () => ({
           </Button>
         </div>
       ))}
+      <InboxLoadMore {...paging} label="Show older" />
     </>
   ),
 }));
@@ -233,6 +239,7 @@ await mock.module("./inbox-focus", () => ({
   },
 }));
 const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
+const { InboxLoadMore } = await import("./inbox-shell");
 const { NotificationList } = await import("./notification-list");
 
 function setup(props: ComponentProps<typeof NotificationList> = {}) {
@@ -263,6 +270,34 @@ function setup(props: ComponentProps<typeof NotificationList> = {}) {
   );
   return { client, view };
 }
+
+test("notification pagination blocks refresh clicks without showing next-page progress", async () => {
+  const response = Promise.withResolvers<typeof updates>();
+  const fetch = spyOn(updatesQuery, "queryFn").mockImplementation(() => response.promise);
+  const { client, view } = setup({ tab: "updates" });
+  const page = { ...updates, nextCursor: "older" };
+  try {
+    act(() => {
+      client.setQueryData(updatesQuery.queryKey, { pages: [page], pageParams: [null] });
+      void client.refetchQueries({ queryKey: updatesQuery.queryKey });
+    });
+    const button = await view.findByRole("button", { name: "Show older" });
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(true));
+    expect(button.getAttribute("aria-busy")).toBe("false");
+    fireEvent.click(button);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(async () => client.cancelQueries({ queryKey: updatesQuery.queryKey }));
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute("aria-busy")).toBe("true"));
+    expect(button.hasAttribute("disabled")).toBe(true);
+  } finally {
+    fetch.mockRestore();
+    view.unmount();
+    client.clear();
+    response.resolve(updates);
+  }
+});
 
 test("Inbox Zero default opens the queue, but an explicit tab wins and tab changes are navigable", () => {
   zeroPage.config.defaultView = true;

@@ -61,7 +61,7 @@ type UpdatesProps = {
   onRead: (id: string, read: boolean) => void;
   onShowAll: () => void;
   onRetry: () => void;
-  paging: { hasMore: boolean; loading: boolean; onMore: () => void };
+  paging: { hasMore: boolean; loading: boolean; disabled: boolean; onMore: () => void };
 };
 
 export function InboxUpdates({
@@ -418,6 +418,7 @@ function NotificationGroupEvents({
             <InboxLoadMore
               hasMore={events.hasNextPage}
               loading={events.isFetchingNextPage}
+              disabled={events.isFetching}
               label="Show older events"
               align="start"
               onMore={() => !events.isFetching && void events.fetchNextPage()}
