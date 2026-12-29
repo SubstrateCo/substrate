@@ -24,7 +24,7 @@ import { admitEffect } from "../admission/admission";
 import { hintAgentWork } from "../hints";
 import { inStates } from "../machine-sql";
 import { declinedOutcome } from "../views";
-import { runWorkflow, step, failWork } from "../workflow";
+import { runWorkflow, workflow, step, failWork } from "../workflow";
 import { runProposalAction } from "./proposals";
 import { answerableBy, ownedRequests } from "./request-views";
 import { agentRequests } from "./requests.schema";
@@ -144,11 +144,7 @@ const respondToRequestInTransactionEffect = Effect.fn("respondToRequestInTransac
   },
 );
 
-export function respondToRequestInTransaction(
-  ...args: Parameters<typeof respondToRequestInTransactionEffect>
-) {
-  return runWorkflow(respondToRequestInTransactionEffect(...args));
-}
+export const respondToRequestInTransaction = workflow(respondToRequestInTransactionEffect);
 
 const declineProposalInTransactionEffect = Effect.fn("declineProposalInTransactionEffect")(
   function* (tx: DatabaseExecutor, identity: SessionIdentity, requestId: string, now = new Date()) {
@@ -163,11 +159,7 @@ const declineProposalInTransactionEffect = Effect.fn("declineProposalInTransacti
   },
 );
 
-export function declineProposalInTransaction(
-  ...args: Parameters<typeof declineProposalInTransactionEffect>
-) {
-  return runWorkflow(declineProposalInTransactionEffect(...args));
-}
+export const declineProposalInTransaction = workflow(declineProposalInTransactionEffect);
 
 export function proposalFailure(error: Error): ProposalOutcome | null {
   if (error instanceof AccessDeniedError)
@@ -253,8 +245,4 @@ const approveProposalInTransactionEffect = Effect.fn("approveProposalInTransacti
   },
 );
 
-export function approveProposalInTransaction(
-  ...args: Parameters<typeof approveProposalInTransactionEffect>
-) {
-  return runWorkflow(approveProposalInTransactionEffect(...args));
-}
+export const approveProposalInTransaction = workflow(approveProposalInTransactionEffect);

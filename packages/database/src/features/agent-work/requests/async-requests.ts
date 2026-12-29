@@ -9,7 +9,7 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { ValidationError } from "../../../errors";
 import type { Place } from "../place";
-import { runWorkflow, step, failWork } from "../workflow";
+import { workflow, step, failWork } from "../workflow";
 import { agentRequests } from "./requests.schema";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
@@ -121,6 +121,4 @@ export const createAsyncRequestEffect = Effect.fn("createAsyncRequestEffect")(fu
   return created?.id ?? id!;
 });
 
-export function createAsyncRequest(...args: Parameters<typeof createAsyncRequestEffect>) {
-  return runWorkflow(createAsyncRequestEffect(...args));
-}
+export const createAsyncRequest = workflow(createAsyncRequestEffect);
