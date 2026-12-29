@@ -13,12 +13,18 @@ export async function verifyWindowsAccess(path: string) {
       "-NonInteractive",
       "-Command",
       `
-    $acl = Get-Acl -LiteralPath ${literal}
+    $ErrorActionPreference = 'Stop'
+    $path = ${literal}
+    $acl = if ([IO.Directory]::Exists($path)) {
+      [IO.Directory]::GetAccessControl($path)
+    } else {
+      [IO.File]::GetAccessControl($path)
+    }
     $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $allowed = @($sid, 'S-1-5-18', 'S-1-5-32-544')
     if ($acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $sid) { exit 1 }
-    foreach ($rule in $acl.Access) {
-      if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -notin $allowed) { exit 1 }
+    foreach ($rule in $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])) {
+      if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $allowed) { exit 1 }
     }
   `,
     ],
