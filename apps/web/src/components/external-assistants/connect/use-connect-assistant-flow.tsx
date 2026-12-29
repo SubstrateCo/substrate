@@ -14,6 +14,7 @@ import { useId, useRef, useState, type ComponentProps, type ReactNode } from "re
 import { SetupChecklist } from "../connection-steps";
 import { KeyReveal, ServerUrlReveal } from "../key-reveal";
 import { SetupPromptButton } from "../setup-prompt-button";
+import { useIssuedKey } from "../use-issued-key";
 import { ConnectOrder, ConnectOrderItem } from "./connect-order";
 import { ProviderChoice } from "./provider-choice";
 import { StepList } from "@/components/agents/create/step-list";
@@ -104,9 +105,7 @@ export function useConnectAssistantFlow({
   const [label, setLabel] = useState("");
   const [nameChecked, setNameChecked] = useState(false);
   const [created, setCreated] = useState<ExternalAssistantConfiguration>();
-  const [key, setKey] = useState<string>();
-  const [keyPending, setKeyPending] = useState(false);
-  const [keyError, setKeyError] = useState<Error | null>(null);
+  const { key, pending: keyPending, error: keyError, issue } = useIssuedKey(issueKey);
   // Sent in this flow: the test line waits for the reply until the list shows it.
   const [testSent, setTestSent] = useState(false);
   // The owner asked to leave while setup is open: the flow lists what is still open first.
@@ -127,18 +126,6 @@ export function useConnectAssistantFlow({
     created && serverUrl !== undefined ? externalMcpUrl(serverUrl, created.id) : undefined;
   const pending = create.isPending || keyPending || direct.isPending;
 
-  async function issue(assistant: ExternalAssistantConfiguration) {
-    setKeyPending(true);
-    setKeyError(null);
-    try {
-      setKey((await issueKey(assistant.id)).key);
-    } catch (failure) {
-      setKeyError(failure instanceof Error ? failure : new Error("Key not created."));
-    } finally {
-      setKeyPending(false);
-    }
-  }
-
   /** Creates the assistant and its key once. A retry only issues the missing key. */
   async function connect() {
     if (connecting.current || !provider) return;
@@ -156,12 +143,19 @@ export function useConnectAssistantFlow({
         setCreated(assistant);
       }
       setStep(2);
-      if (!key && !joinsByOAuth(assistant.provider)) await issue(assistant);
+      if (!key && !joinsByOAuth(assistant.provider)) await issue(assistant.id);
     } catch {
       // The create error shows under the details.
-    } finally {
-      connecting.current = false;
     }
+    connecting.current = false;
+  }
+
+  function openConversation() {
+    if (!live || pending) return;
+    direct.mutate(
+      { agentIds: [live.id] },
+      { onSuccess: (conversation) => onDone(live, conversation.id) },
+    );
   }
 
   function advance() {
@@ -177,20 +171,12 @@ export function useConnectAssistantFlow({
       return void connect();
     }
     if (step === 2) {
-      if (!key && created && !signsIn) return void issue(created);
+      if (!key && created && !signsIn) return void issue(created.id);
       return setStep(3);
     }
     if (!live) return;
     if (setup?.complete) return onDone(live);
     openConversation();
-  }
-
-  function openConversation() {
-    if (!live || pending) return;
-    direct.mutate(
-      { agentIds: [live.id] },
-      { onSuccess: (conversation) => onDone(live, conversation.id) },
-    );
   }
 
   /** Finishes later, after one confirmation that lists what is still open. */

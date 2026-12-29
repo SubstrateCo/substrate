@@ -1,8 +1,7 @@
 import type { IssuedExternalKey } from "@substrate/contracts/external-assistants";
 
-import { useState } from "react";
-
 import { KeyReveal } from "./key-reveal";
+import { useIssuedKey } from "./use-issued-key";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 
 /**
@@ -24,23 +23,10 @@ export function ExternalKeyDialog({
   onClose: () => void;
   onRestoreFocus: () => void;
 }) {
-  const [key, setKey] = useState<string>();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const { key, pending, error, issue, clear } = useIssuedKey(onIssue);
   const close = () => {
-    setKey(undefined);
+    clear();
     onClose();
-  };
-  const issue = async () => {
-    setPending(true);
-    setError(null);
-    try {
-      setKey((await onIssue(assistantId)).key);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure : new Error("Key not created."));
-    } finally {
-      setPending(false);
-    }
   };
   if (key)
     return (
@@ -68,7 +54,7 @@ export function ExternalKeyDialog({
       errorDescription="We couldn’t create a key. Try again."
       onClose={close}
       onRestoreFocus={onRestoreFocus}
-      onConfirm={() => void issue()}
+      onConfirm={() => void issue(assistantId)}
     />
   );
 }

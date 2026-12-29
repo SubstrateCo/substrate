@@ -47,6 +47,10 @@ function useWebhookSetup(assistant: ExternalAssistantConfiguration) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<WebhookTestMessage | null>(null);
+  const reset = () => {
+    setError(null);
+    setResult(null);
+  };
   /** The test result, or null when nothing was saved. */
   const save = async (values: WebhookValues): Promise<WebhookTestMessage | null> => {
     const parsed = setExternalWebhookInput.safeParse({ id: assistant.id, ...values });
@@ -55,36 +59,26 @@ function useWebhookSetup(assistant: ExternalAssistantConfiguration) {
       return null;
     }
     setSaving(true);
-    setError(null);
-    setResult(null);
+    reset();
     try {
-      try {
-        await webhook.save(parsed.data);
-      } catch (failure) {
-        setError(failure instanceof Error ? failure.message : "We couldn't save the webhook.");
-        return null;
-      }
-      let tested: WebhookTestMessage;
-      try {
-        tested = webhookTestMessage(
-          await webhook.test.mutateAsync(assistant.id),
-          assistant.provider,
-        );
-      } catch {
-        tested = {
-          ok: false,
-          message: "The webhook is saved, but the test wake failed. Try again.",
-        };
-      }
-      setResult(tested);
-      return tested;
-    } finally {
+      await webhook.save(parsed.data);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "We couldn't save the webhook.");
       setSaving(false);
+      return null;
     }
-  };
-  const reset = () => {
-    setError(null);
-    setResult(null);
+    let tested: WebhookTestMessage;
+    try {
+      tested = webhookTestMessage(await webhook.test.mutateAsync(assistant.id), assistant.provider);
+    } catch {
+      tested = {
+        ok: false,
+        message: "The webhook is saved, but the test wake failed. Try again.",
+      };
+    }
+    setResult(tested);
+    setSaving(false);
+    return tested;
   };
   return { webhook, saving, error, result, save, reset };
 }
