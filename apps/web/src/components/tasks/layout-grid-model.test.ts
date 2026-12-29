@@ -11,7 +11,7 @@ import {
   layoutRowOffset,
   layoutVisualItemOrder,
   reflowLayoutPlacements,
-} from "./layout-grid-model";
+} from "@/components/layout/sheet-editor/layout-grid-model";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/bun";
 import { describe, expect, test } from "bun:test";

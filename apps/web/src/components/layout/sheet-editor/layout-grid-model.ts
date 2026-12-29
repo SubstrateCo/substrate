@@ -1,12 +1,18 @@
-import type { TaskLayoutPlacement, TaskLayoutSection } from "@substrate/contracts/tasks/layouts";
+export type LayoutPlacement = { x: number; y: number; w: number; h: number };
+export type LayoutSection = {
+  id: string;
+  columns: 1 | 2;
+  items: readonly string[];
+  placements?: LayoutPlacements | undefined;
+};
 
 const layoutGridColumns = 12;
 export const layoutGridRowHeight = 32;
 export const layoutGridGap = 8;
 
-export type LayoutPlacements = Record<string, TaskLayoutPlacement>;
+export type LayoutPlacements = Record<string, LayoutPlacement>;
 
-export function layoutVisualItemOrder(section: TaskLayoutSection): string[] {
+export function layoutVisualItemOrder(section: LayoutSection): string[] {
   const placements = initialLayoutPlacements(section);
   return section.items.toSorted(
     (a, b) => placements[a]!.y - placements[b]!.y || placements[a]!.x - placements[b]!.x,
@@ -30,7 +36,7 @@ export function layoutNearestRow(rows: readonly number[], offset: number, gap: n
   return rows.length + Math.max(0, Math.round((offset - start) / (layoutGridRowHeight + gap)));
 }
 
-export function initialLayoutPlacements(section: TaskLayoutSection): LayoutPlacements {
+export function initialLayoutPlacements(section: LayoutSection): LayoutPlacements {
   const width = layoutGridColumns / section.columns;
   const placements: LayoutPlacements = {};
   section.items.forEach((id, index) => {
@@ -44,11 +50,11 @@ export function initialLayoutPlacements(section: TaskLayoutSection): LayoutPlace
   return reflowLayoutPlacements(section.items, placements);
 }
 
-function overlaps(a: TaskLayoutPlacement, b: TaskLayoutPlacement) {
+function overlaps(a: LayoutPlacement, b: LayoutPlacement) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
-function snap(placement: TaskLayoutPlacement): TaskLayoutPlacement {
+function snap(placement: LayoutPlacement): LayoutPlacement {
   const w = Math.max(1, Math.min(12, Math.round(placement.w)));
   return {
     x: Math.max(0, Math.min(12 - w, Math.round(placement.x))),
@@ -81,11 +87,11 @@ export function reflowLayoutPlacements(
   return result;
 }
 
-export function changeLayoutPlacement(
-  section: TaskLayoutSection,
+export function changeLayoutPlacement<S extends LayoutSection>(
+  section: S,
   id: string,
-  placement: TaskLayoutPlacement,
-): TaskLayoutSection {
+  placement: LayoutPlacement,
+): S {
   if (!section.items.includes(id)) return section;
   return {
     ...section,

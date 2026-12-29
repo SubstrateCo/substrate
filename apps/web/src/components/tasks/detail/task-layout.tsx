@@ -3,7 +3,7 @@ import type { TaskLayout, TaskLayoutSection } from "@substrate/contracts/tasks/l
 import { useState, type ReactNode } from "react";
 
 import { RecordSection } from "@/components/layout/record-section";
-import { TaskLayoutGrid } from "@/components/tasks/layout-grid";
+import { SheetLayoutGrid } from "@/components/layout/sheet-editor/layout-grid";
 
 /** Render known controls once, retaining omitted controls in an accessible fallback. */
 export function TaskConfiguredLayout({
@@ -59,7 +59,7 @@ function TaskLayoutGroup({
   if (!section.items.length) return null;
   return (
     <RecordSection title={section.name} collapsible={{ open, onOpenChange: setOpen }}>
-      <TaskLayoutGrid section={section} renderItem={(id) => items[id]} />
+      <SheetLayoutGrid section={section} renderItem={(id) => items[id]} />
     </RecordSection>
   );
 }

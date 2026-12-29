@@ -4,7 +4,8 @@ import type { TaskLayoutSection } from "@substrate/contracts/tasks/layouts";
 import { fireEvent, render } from "@testing-library/react";
 import { afterAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-const { TaskLayoutGrid } = await import("./layout-grid");
+const { SheetLayoutGrid: TaskLayoutGrid } =
+  await import("@/components/layout/sheet-editor/layout-grid");
 const { Button } = await import("@/components/ui/button");
 const bounds = spyOn(HTMLElement.prototype, "getBoundingClientRect");
 beforeEach(() => bounds.mockReturnValue(new DOMRect(0, 0, 672, 200)));
@@ -88,7 +89,7 @@ test("layout grid drag commits only on release and Escape discards the destinati
     fireEvent.pointerDown(block, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
     fireEvent.pointerMove(block, { pointerId: 1, clientX: 0, clientY: 48 });
     expect(change).not.toHaveBeenCalled();
-    fireEvent.keyDown(block, { key: "Escape" });
+    expect(fireEvent.keyDown(window, { key: "Escape" })).toBe(false);
     fireEvent.pointerUp(block, { pointerId: 1 });
     expect(change).not.toHaveBeenCalled();
     fireEvent.pointerDown(block, { button: 0, pointerId: 2, clientX: 0, clientY: 0 });
@@ -100,7 +101,7 @@ test("layout grid drag commits only on release and Escape discards the destinati
   }
 });
 
-test("layout grid drag leaves content tracks unchanged while the destination moves", () => {
+test("layout grid previews collision displacement and restores neighbors on reversal", () => {
   const change = mock((_section: TaskLayoutSection) => {});
   const placed = {
     ...section,
@@ -117,13 +118,82 @@ test("layout grid drag leaves content tracks unchanged while the destination mov
     const description = ui.getByRole("group", { name: "Arrange description" });
     Object.assign(block, { setPointerCapture: () => {} });
     fireEvent.pointerDown(block, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(block, { pointerId: 1, clientX: 0, clientY: 120 });
+    expect(description.style.getPropertyValue("--task-grid-row")).toBe("7 / span 1");
     fireEvent.pointerMove(block, { pointerId: 1, clientX: 0, clientY: 160 });
-    expect(block.style.getPropertyValue("--task-grid-row")).toBe("1 / span 3");
+    expect(block.style.getPropertyValue("--task-grid-row")).toBe("5 / span 3");
     expect(description.style.getPropertyValue("--task-grid-row")).toBe("4 / span 1");
     expect(change).not.toHaveBeenCalled();
     fireEvent.pointerUp(block, { pointerId: 1 });
     expect(change.mock.calls[0]?.[0].placements?.status?.y).toBe(4);
     expect(change.mock.calls[0]?.[0].placements?.status?.h).toBe(3);
+  } finally {
+    ui.unmount();
+  }
+});
+
+test("resize ignores jitter and other pointers, then previews from the original edge", () => {
+  const change = mock((_section: TaskLayoutSection) => {});
+  const ui = render(
+    <TaskLayoutGrid section={section} editing renderItem={(id) => id} onChange={change} />,
+  );
+  try {
+    const handle = ui.getByRole("button", { name: "Resize status" });
+    Object.assign(handle, { setPointerCapture: () => {} });
+    const start = { button: 0, pointerId: 1, clientX: 330, clientY: 30 };
+    fireEvent.pointerDown(handle, start);
+    fireEvent.pointerMove(handle, { ...start, clientX: 333 });
+    fireEvent.pointerUp(handle, start);
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.pointerDown(handle, start);
+    fireEvent.pointerMove(handle, { ...start, clientX: 387, clientY: 70 });
+    fireEvent.pointerUp(handle, { pointerId: 2 });
+    expect(change).not.toHaveBeenCalled();
+    expect(
+      ui
+        .getByRole("group", { name: "Arrange description" })
+        .style.getPropertyValue("--task-grid-row"),
+    ).toBe("3 / span 1");
+    fireEvent.pointerUp(handle, { pointerId: 1 });
+    expect(change.mock.calls[0]?.[0].placements?.status).toEqual({ x: 0, y: 0, w: 7, h: 2 });
+  } finally {
+    ui.unmount();
+  }
+});
+
+test("library drops into an empty section use local grid coordinates", () => {
+  const insert = mock((_id: string, _x: number, _y: number) => {});
+  const ui = render(
+    <TaskLayoutGrid
+      section={{ ...section, items: [] }}
+      editing
+      renderItem={(id) => id}
+      onInsert={insert}
+    />,
+  );
+  try {
+    const target = ui.container.querySelector<HTMLElement>("[data-task-layout-section]")!;
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/plain", "unrelated");
+    const drop = () =>
+      fireEvent(
+        target,
+        Object.assign(
+          new MouseEvent("drop", {
+            bubbles: true,
+            cancelable: true,
+            clientX: 350,
+            clientY: 42,
+          }),
+          { dataTransfer },
+        ),
+      );
+    drop();
+    expect(insert).not.toHaveBeenCalled();
+    dataTransfer.setData("application/x-sheet-block", "priority");
+    expect(fireEvent.dragOver(target, { dataTransfer })).toBe(false);
+    drop();
+    expect(insert).toHaveBeenCalledWith("priority", 6, 1);
   } finally {
     ui.unmount();
   }

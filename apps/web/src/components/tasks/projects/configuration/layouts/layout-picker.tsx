@@ -4,161 +4,224 @@ import type { TaskLayout } from "@substrate/contracts/tasks/layouts";
 import { useContext, useState } from "react";
 
 import { UnavailableTaskFields } from "../unavailable-fields";
-import { nativeLayoutItems, placeLayoutItem } from "./layout-editing";
+import { nativeLayoutItems, placeLayoutItem, updateLayoutSection } from "./layout-editing";
 import { OptionSelect } from "@/components/forms/option-select";
-import { fieldTypeLabel } from "@/components/objects/field-types";
-import { orderedTaskFields } from "@/components/tasks/configured/field-order";
+import { GroupTitle } from "@/components/layout/settings/settings-card";
+import { sheetBlockType } from "@/components/layout/sheet-editor/layout-grid";
 import {
   changeLayoutPlacement,
   initialLayoutPlacements,
-} from "@/components/tasks/layout-grid-model";
+} from "@/components/layout/sheet-editor/layout-grid-model";
+import { fieldTypeLabel } from "@/components/objects/field-types";
+import { orderedTaskFields } from "@/components/tasks/configured/field-order";
 import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
+import { Input } from "@/components/ui/input";
 import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Check, Plus } from "lucide-react";
+  Circle,
+  UserRound,
+  CalendarDays,
+  Signal,
+  Tags,
+  Ban,
+  TextAlignStart,
+  ListChecks,
+  Link2,
+  Paperclip,
+  Files,
+  MessageSquare,
+  MessagesSquare,
+  Hash,
+  Check,
+  Plus,
+  SquareCheck,
+  Type,
+  Users,
+  Search,
+} from "lucide-react";
+
+const blockIcons = new Map([
+  ["status", Circle],
+  ["assignee", UserRound],
+  ["dueDate", CalendarDays],
+  ["priority", Signal],
+  ["labels", Tags],
+  ["blockers", Ban],
+  ["description", TextAlignStart],
+  ["subtasks", ListChecks],
+  ["links", Link2],
+  ["attachments", Paperclip],
+  ["sourceAttachments", Files],
+  ["discussion", MessageSquare],
+  ["context", MessagesSquare],
+]);
+const fieldIcons = {
+  number: Hash,
+  boolean: SquareCheck,
+  text: Type,
+  relation: Link2,
+  people: Users,
+  lookup: Search,
+};
+
+// oxlint-disable-next-line react/only-export-components -- The canvas shares the library's insertion logic for native drops.
+export function addLayoutBlock(
+  layout: TaskLayout,
+  sectionId: string | undefined,
+  itemId: string,
+  configuration: ProjectTaskConfiguration,
+  x?: number,
+  y?: number,
+): TaskLayout {
+  const field = configuration.fields.find((candidate) => candidate.id === itemId);
+  if (!field && !nativeLayoutItems.some((item) => item.id === itemId)) return layout;
+  if (layout.sections.some((section) => section.items.includes(itemId))) return layout;
+
+  const section = layout.sections.find((candidate) => candidate.id === sectionId) ??
+    layout.sections.at(0) ?? {
+      id: crypto.randomUUID(),
+      name: "Details",
+      columns: 1 as const,
+      collapsed: false,
+      items: [],
+    };
+  const next = placeLayoutItem(
+    layout.sections.length ? layout : { ...layout, sections: [section] },
+    itemId,
+    section.id,
+  );
+  const narrative =
+    field?.type === "text" || ["description", "discussion", "context"].includes(itemId);
+  if (!narrative && x === undefined && y === undefined) return next;
+
+  const target = next.sections.find((candidate) => candidate.id === section.id)!;
+  const placement = changeLayoutPlacement(target, itemId, {
+    x: x ?? 0,
+    y: y ?? Math.max(0, ...Object.values(initialLayoutPlacements(section)).map((p) => p.y + p.h)),
+    w: narrative ? 12 : 12 / section.columns,
+    h: 1,
+  });
+  return updateLayoutSection(next, section.id, placement);
+}
 
 export function AddLayoutBlock({
   layout,
   configuration,
   sectionId,
+  selectedId,
+  onSectionChange,
   onChange,
   onSelect,
 }: {
   layout: TaskLayout;
   configuration: ProjectTaskConfiguration;
   sectionId?: string;
+  selectedId?: string;
+  onSectionChange: (id: string) => void;
   onChange: (layout: TaskLayout) => void;
   onSelect: (id: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const unavailable = useContext(UnavailableTaskFields);
-  const fields = configuration.fields.filter((field) => !unavailable.has(field.id));
-  const [destination, setDestination] = useState(sectionId);
   const target =
-    layout.sections.find((section) => section.id === destination) ??
-    layout.sections.find((section) => section.id === sectionId) ??
-    layout.sections.at(0);
+    layout.sections.find((section) => section.id === sectionId) ?? layout.sections.at(0);
   const placed = new Set(layout.sections.flatMap((section) => section.items));
-  const add = (id: string, narrative = false) => {
-    let next = layout;
-    let section = target;
-    if (!section) {
-      section = {
-        id: crypto.randomUUID(),
-        name: "Details",
-        columns: 1,
-        collapsed: false,
-        items: [],
-      };
-      next = { ...layout, sections: [section] };
-    }
-    next = placeLayoutItem(next, id, section.id);
-    if (narrative) {
-      const target = next.sections.find((candidate) => candidate.id === section.id)!;
-      const placements = initialLayoutPlacements(section);
-      const y = Math.max(
-        0,
-        ...Object.values(placements).map((placement) => placement.y + placement.h),
-      );
-      next = {
-        ...next,
-        sections: next.sections.map((candidate) =>
-          candidate.id === target.id
-            ? changeLayoutPlacement(candidate, id, { x: 0, y, w: 12, h: 1 })
-            : candidate,
-        ),
-      };
-    }
-    onChange(next);
-    onSelect(id);
-    setOpen(false);
-  };
+  const search = query.trim().toLowerCase();
+  const blocks = [
+    ...nativeLayoutItems.map((item) => ({
+      ...item,
+      type: "",
+      icon: blockIcons.get(item.id) ?? Type,
+    })),
+    ...orderedTaskFields(configuration.fields.filter((field) => !unavailable.has(field.id))).map(
+      (field) => ({
+        id: field.id,
+        name: field.name,
+        type: fieldTypeLabel(field),
+        icon: fieldIcons[field.type],
+      }),
+    ),
+  ].filter(
+    (block) =>
+      !unavailable.has(block.id) && `${block.name} ${block.type}`.toLowerCase().includes(search),
+  );
+
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setDestination(sectionId);
-      }}
-    >
-      <PopoverTrigger asChild>
-        <Button type="button" size="sm">
-          <Plus aria-hidden="true" />
-          Add block
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" width="wide" variant="reference">
-        <Command aria-label="Add a task layout block">
-          <div className="p-2">
-            <CommandInput placeholder="Search blocks…" aria-label="Search blocks" />
-          </div>
-          {layout.sections.length > 1 && (
-            <div className="px-2 pb-2">
-              <OptionSelect
-                value={target?.id}
-                options={layout.sections.map((section) => ({
-                  value: section.id,
-                  label: section.name,
-                }))}
-                onChange={setDestination}
-                trigger={{ "aria-label": "Add block to section", width: "fill" }}
-              />
-            </div>
-          )}
-          <CommandList>
-            <CommandEmpty>No matching blocks.</CommandEmpty>
-            <CommandGroup heading="Task blocks">
-              {nativeLayoutItems
-                .filter((item) => !unavailable.has(item.id))
-                .map((item) => (
-                  <CommandItem
-                    key={item.id}
-                    value={item.name}
-                    disabled={placed.has(item.id)}
-                    onSelect={() =>
-                      add(item.id, ["description", "discussion", "context"].includes(item.id))
-                    }
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="grid gap-3 border-b p-4">
+        <GroupTitle title="Block library" />
+        <Input
+          type="search"
+          placeholder="Search blocks…"
+          aria-label="Search blocks"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {layout.sections.length > 1 && (
+          <OptionSelect
+            value={target?.id}
+            options={layout.sections.map((section) => ({ value: section.id, label: section.name }))}
+            onChange={onSectionChange}
+            trigger={{ "aria-label": "Add block to section", width: "fill" }}
+          />
+        )}
+      </div>
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 py-4">
+        {!blocks.length && (
+          <p className="px-2 text-sm text-muted-foreground">No matching blocks.</p>
+        )}
+        {[false, true].map((isPlaced) => {
+          const items = blocks.filter((block) => placed.has(block.id) === isPlaced);
+          if (!items.length) return null;
+          const title = isPlaced ? "Placed" : "Available";
+          return (
+            <section key={title} aria-label={title}>
+              <div className="mb-1 flex items-center justify-between px-2 text-xs text-muted-foreground">
+                <Heading level={3} variant="label">
+                  {title}
+                </Heading>
+                <span>{items.length}</span>
+              </div>
+              {items.map(({ id, name, type, icon: Icon }) => {
+                return (
+                  <Button
+                    key={id}
+                    type="button"
+                    variant="row"
+                    size="row"
+                    draggable={!isPlaced}
+                    aria-pressed={isPlaced ? selectedId === id : undefined}
+                    onDragStart={(event) => {
+                      if (isPlaced) return;
+                      event.dataTransfer.setData(sheetBlockType, id);
+                      event.dataTransfer.effectAllowed = "copy";
+                    }}
+                    onClick={() => {
+                      if (!isPlaced)
+                        onChange(addLayoutBlock(layout, target?.id, id, configuration));
+                      onSelect(id);
+                    }}
                   >
-                    {placed.has(item.id) ? (
-                      <Check aria-hidden="true" />
+                    <Icon aria-hidden="true" className="text-muted-foreground" />
+                    <span className="min-w-0 flex-1 wrap-anywhere">
+                      {name}
+                      {type && <span className="block text-xs text-muted-foreground">{type}</span>}
+                    </span>
+                    {isPlaced ? (
+                      <>
+                        <span className="sr-only">Placed</span>
+                        {selectedId === id && <Check aria-hidden="true" />}
+                      </>
                     ) : (
-                      <Plus aria-hidden="true" />
+                      <Plus aria-hidden="true" className="text-muted-foreground" />
                     )}
-                    {item.name}
-                    {placed.has(item.id) && <span className="sr-only">Placed</span>}
-                  </CommandItem>
-                ))}
-            </CommandGroup>
-            {fields.length > 0 && (
-              <CommandGroup heading="Custom fields">
-                {orderedTaskFields(fields).map((field) => (
-                  <CommandItem
-                    key={field.id}
-                    value={`${field.name} ${fieldTypeLabel(field)}`}
-                    disabled={placed.has(field.id)}
-                    onSelect={() => add(field.id, field.type === "text")}
-                  >
-                    {placed.has(field.id) ? (
-                      <Check aria-hidden="true" />
-                    ) : (
-                      <Plus aria-hidden="true" />
-                    )}
-                    <span className="flex-1">{field.name}</span>
-                    <span className="text-xs text-muted-foreground">{fieldTypeLabel(field)}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+                  </Button>
+                );
+              })}
+            </section>
+          );
+        })}
+      </div>
+    </div>
   );
 }

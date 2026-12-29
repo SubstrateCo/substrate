@@ -1,7 +1,6 @@
-import type { TaskLayoutPlacement, TaskLayoutSection } from "@substrate/contracts/tasks/layouts";
-
 import {
-  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -17,9 +16,12 @@ import {
   layoutNearestRow,
   layoutRowOffset,
   layoutVisualItemOrder,
+  type LayoutPlacement,
+  type LayoutSection,
 } from "./layout-grid-model";
+import { easeOut, reducedMotion } from "@/components/motion/motion";
 import { cn } from "cn";
-import { GripVertical, MoveDiagonal2 } from "lucide-react";
+import { GripVertical } from "lucide-react";
 
 const arrowDirections = new Map<string, readonly [number, number]>([
   ["ArrowLeft", [-1, 0]],
@@ -28,13 +30,24 @@ const arrowDirections = new Map<string, readonly [number, number]>([
   ["ArrowDown", [0, 1]],
 ]);
 
-type Gesture = {
+export const sheetBlockType = "application/x-sheet-block";
+
+type Gesture<S extends LayoutSection> = {
   id: string;
+  pointerId: number;
+  block: HTMLElement;
+  startX: number;
+  startY: number;
+  rows: number[];
+  columnWidth: number;
+  follow?: () => void;
+  destination?: string;
+  draft?: S;
   mode: "move" | "resize";
   grabX: number;
   grabY: number;
-  original: TaskLayoutPlacement;
-  section: TaskLayoutSection;
+  original: LayoutPlacement;
+  section: S;
 };
 
 type GridItemStyle = CSSProperties & {
@@ -43,35 +56,37 @@ type GridItemStyle = CSSProperties & {
   "--task-grid-min-height"?: string;
 };
 
-export type TaskLayoutGridProps = {
-  section: TaskLayoutSection;
+export type SheetLayoutGridProps<S extends LayoutSection> = {
+  section: S;
   renderItem: (id: string) => ReactNode;
   editing?: boolean;
   selectedId?: string;
   onSelect?: (id: string) => void;
-  onChange?: (section: TaskLayoutSection) => void;
+  onChange?: (section: S) => void;
+  onInsert?: (id: string, x: number, y: number) => void;
   onMoveToSection?: (id: string, targetSectionId: string) => void;
 };
 
-export function TaskLayoutGrid({
+export function SheetLayoutGrid<S extends LayoutSection>({
   section,
   renderItem,
   editing = false,
   selectedId,
   onSelect,
   onChange,
+  onInsert,
   onMoveToSection,
-}: TaskLayoutGridProps) {
+}: SheetLayoutGridProps<S>) {
   const root = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
-  const gesture = useRef<Gesture | null>(null);
-  const draft = useRef<TaskLayoutSection | null>(null);
+  const gesture = useRef<Gesture<S> | null>(null);
   const dropTarget = useRef<HTMLElement | null>(null);
-  const [preview, setPreview] = useState<TaskLayoutSection | null>(null);
-  const [ghost, setGhost] = useState<CSSProperties | null>(null);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<S | null>(null);
+  const [external, setExternal] = useState(false);
+  const [drag, setDrag] = useState<{ id: string; mode: Gesture<S>["mode"] } | null>(null);
+  const activeId = drag?.id;
   const [width, setWidth] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = root.current;
     if (!element) return;
     setWidth(element.getBoundingClientRect().width);
@@ -85,11 +100,12 @@ export function TaskLayoutGrid({
   }, []);
 
   const narrow = width < 560;
-  const visible = section;
+  const visible = preview ?? section;
   const placements = initialLayoutPlacements(visible);
   const explicit = editing || !!section.placements;
   const canArrange = editing && !!onChange && !narrow;
-  const gap = section.placements ? layoutGridGap : 16;
+  const insert = editing && !narrow ? onInsert : undefined;
+  const gap = layoutGridGap;
   const readRows = () =>
     grid.current
       ? getComputedStyle(grid.current)
@@ -101,21 +117,98 @@ export function TaskLayoutGrid({
     dropTarget.current?.removeAttribute("data-task-layout-drop-active");
     dropTarget.current = null;
   };
+  const before = useRef(new Map<HTMLElement, DOMRect>());
+  const animations = useRef(new WeakMap<HTMLElement, Animation>());
+  const settling = useRef<HTMLElement | null>(null);
+  const capture = () => {
+    if (!grid.current || reducedMotion()) return;
+    for (const block of grid.current.querySelectorAll<HTMLElement>(":scope > [data-sheet-block]")) {
+      before.current.set(block, block.getBoundingClientRect());
+    }
+  };
+  useLayoutEffect(() => {
+    const active = gesture.current;
+    if (!active || drag?.mode !== "move" || reducedMotion()) return;
+    const lift = active.block.animate([{ scale: "1" }, { scale: "1.01" }], {
+      duration: 150,
+      easing: easeOut(),
+      fill: "forwards",
+    });
+    void lift.finished.catch(() => {});
+    return () => lift.cancel();
+  }, [drag]);
+  useLayoutEffect(() => {
+    const active = gesture.current;
+    active?.follow?.();
+    for (const [block, first] of before.current) {
+      if (!block.isConnected || block === active?.block) continue;
+      const last = block.getBoundingClientRect();
+      if (first.left === last.left && first.top === last.top && block !== settling.current)
+        continue;
+      animations.current.get(block)?.cancel();
+      const end = block.getBoundingClientRect();
+      const dx = first.left - end.left;
+      const dy = first.top - end.top;
+      const settle = block === settling.current;
+      const scale = settle && end.width ? first.width / end.width : 1;
+      if (!dx && !dy && scale === 1) continue;
+      const zIndex = settle ? "30" : "auto";
+      const animation = block.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, zIndex },
+          { transform: "none", zIndex },
+        ],
+        { duration: settle ? 150 : 140, easing: easeOut() },
+      );
+      // A new destination interrupts the previous animation.
+      void animation.finished.catch(() => {});
+      animations.current.set(block, animation);
+    }
+    before.current.clear();
+    settling.current = null;
+  });
+
   const cancel = () => {
+    const active = gesture.current;
+    if (!active) return;
+    if (active.destination) {
+      capture();
+      settling.current = active.block;
+      active.block.style.removeProperty("translate");
+    }
     gesture.current = null;
-    draft.current = null;
     setPreview(null);
-    setActiveId(null);
-    setGhost(null);
+    setDrag(null);
     clearDropTarget();
   };
-  const begin = (event: PointerEvent<HTMLElement>, id: string, mode: Gesture["mode"]) => {
-    if (!canArrange || event.button !== 0 || !grid.current) return;
+  const abort = useEffectEvent(cancel);
+  const clearTarget = useEffectEvent(clearDropTarget);
+  useLayoutEffect(() => {
+    if (!canArrange) {
+      abort();
+      return;
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !gesture.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      abort();
+    };
+    window.addEventListener("keydown", escape, true);
+    window.addEventListener("blur", abort);
+    return () => {
+      window.removeEventListener("keydown", escape, true);
+      window.removeEventListener("blur", abort);
+      clearTarget();
+    };
+  }, [canArrange]);
+  const begin = (event: PointerEvent<HTMLElement>, id: string, mode: Gesture<S>["mode"]) => {
+    if (!canArrange || gesture.current) return;
+    if (event.button !== 0 || !grid.current) return;
     event.preventDefault();
     event.stopPropagation();
     onSelect?.(id);
-    setActiveId(id);
-    event.currentTarget.focus();
+    event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture(event.pointerId);
     const rows = readRows();
     const rect = grid.current.getBoundingClientRect();
@@ -123,8 +216,16 @@ export function TaskLayoutGrid({
     const originRow = mode === "move" ? placement.y : placement.y + placement.h;
     const originColumn = mode === "move" ? placement.x : placement.x + placement.w;
     const columnWidth = (rect.width + gap) / 12;
+    const block = event.currentTarget.closest<HTMLElement>("[data-sheet-block]")!;
+    animations.current.get(block)?.cancel();
     gesture.current = {
       id,
+      block,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      rows,
+      columnWidth,
       mode,
       grabX: event.clientX - rect.left - originColumn * columnWidth,
       grabY: event.clientY - rect.top - layoutRowOffset(rows, originRow, gap),
@@ -134,31 +235,46 @@ export function TaskLayoutGrid({
   };
   const move = (event: PointerEvent<HTMLElement>) => {
     const active = gesture.current;
-    if (!active || !grid.current) return;
-    if (narrow) {
-      cancel();
-      return;
+    if (!active || event.pointerId !== active.pointerId || !grid.current) return;
+    if (!active.destination) {
+      if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < 4) return;
+      setDrag({ id: active.id, mode: active.mode });
     }
+    const rect = grid.current.getBoundingClientRect();
+    const { rows, columnWidth, block } = active;
+    const left = event.clientX - rect.left - active.grabX;
+    const top = event.clientY - rect.top - active.grabY;
+    const follow = () => {
+      if (active.mode === "move") {
+        block.style.translate = `${left - block.offsetLeft}px ${top - block.offsetTop}px`;
+      }
+    };
+    active.follow = follow;
     const target =
       onMoveToSection && active.mode === "move"
         ? document
             .elementFromPoint(event.clientX, event.clientY)
             ?.closest<HTMLElement>("[data-task-layout-section]")
         : null;
+    follow();
     clearDropTarget();
     if (target && target.getAttribute("data-task-layout-section") !== section.id) {
       target.setAttribute("data-task-layout-drop-active", "");
       dropTarget.current = target;
-      setGhost(null);
-      setPreview(null);
-      draft.current = null;
+      if (active.destination !== "outside") {
+        capture();
+        active.destination = "outside";
+        delete active.draft;
+        setPreview(null);
+      }
       return;
     }
-    const rect = grid.current.getBoundingClientRect();
-    const rows = readRows();
-    const columnWidth = (rect.width + gap) / 12;
-    const targetColumn = Math.round((event.clientX - rect.left - active.grabX) / columnWidth);
-    const targetRow = layoutNearestRow(rows, event.clientY - rect.top - active.grabY, gap);
+    const targetColumn = Math.round(left / columnWidth);
+    const targetRow = layoutNearestRow(rows, top, gap);
+    const destination = `${targetColumn}:${targetRow}`;
+    if (active.destination === destination) return;
+    active.destination = destination;
+    capture();
     const original = active.original;
     const next =
       active.mode === "move"
@@ -169,41 +285,30 @@ export function TaskLayoutGrid({
             h: targetRow - original.y,
           };
     const result = changeLayoutPlacement(active.section, active.id, next);
-    draft.current = result;
+    active.draft = result;
     setPreview(result);
-    const destination = result.placements![active.id]!;
-    const top = layoutRowOffset(rows, destination.y, gap);
-    const contentHeight =
-      event.currentTarget.firstElementChild?.getBoundingClientRect().height ?? 0;
-    const minimumHeight = destination.h * layoutGridRowHeight + (destination.h - 1) * layoutGridGap;
-    const ghostStyle: CSSProperties & Record<`--task-ghost-${string}`, string> = {
-      "--task-ghost-left": `${destination.x * columnWidth}px`,
-      "--task-ghost-top": `${top}px`,
-      "--task-ghost-width": `${destination.w * columnWidth - gap}px`,
-      "--task-ghost-height": `${Math.max(contentHeight, minimumHeight)}px`,
-    };
-    setGhost(ghostStyle);
   };
-  const finish = () => {
-    const result = draft.current;
+  const finish = (event: PointerEvent<HTMLElement>) => {
     const targetSection = dropTarget.current?.getAttribute("data-task-layout-section");
     const active = gesture.current;
+    if (!active || event.pointerId !== active.pointerId) return;
     cancel();
     if (narrow) return;
-    if (targetSection && active && onMoveToSection) {
+    if (targetSection && onMoveToSection) {
       onMoveToSection(active.id, targetSection);
       return;
     }
-    if (result) onChange?.(result);
+    const next = active.draft?.placements?.[active.id];
+    const { x, y, w, h } = active.original;
+    if (active.draft && next && (next.x !== x || next.y !== y || next.w !== w || next.h !== h))
+      onChange?.(active.draft);
   };
-  const itemStyle = (placement: TaskLayoutPlacement): GridItemStyle => {
+  const itemStyle = (placement: LayoutPlacement): GridItemStyle => {
     if (!explicit) return {};
     return {
       "--task-grid-column": narrow ? "auto" : `${placement.x + 1} / span ${placement.w}`,
       "--task-grid-row": narrow ? "auto" : `${placement.y + 1} / span ${placement.h}`,
-      "--task-grid-min-height": section.placements
-        ? `${placement.h * layoutGridRowHeight + (placement.h - 1) * layoutGridGap}px`
-        : "0px",
+      "--task-grid-min-height": `${placement.h * layoutGridRowHeight + (placement.h - 1) * gap}px`,
     };
   };
   const positionClass = explicit
@@ -234,6 +339,36 @@ export function TaskLayoutGrid({
         editing && section.items.length === 0 && "min-h-16",
       )}
       data-task-layout-section={editing ? section.id : undefined}
+      data-task-layout-drop-active={external ? "" : undefined}
+      onDragOver={(event) => {
+        if (!insert || !event.dataTransfer.types.includes(sheetBlockType)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "copy";
+        setExternal(true);
+      }}
+      onDragLeave={(event) => {
+        if (
+          !(event.relatedTarget instanceof Node) ||
+          !event.currentTarget.contains(event.relatedTarget)
+        )
+          setExternal(false);
+      }}
+      onDrop={(event) => {
+        setExternal(false);
+        if (!insert || !grid.current || !event.dataTransfer.types.includes(sheetBlockType)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const id = event.dataTransfer.getData(sheetBlockType);
+        if (!id) return;
+        const rect = grid.current.getBoundingClientRect();
+        const column = Math.floor((event.clientX - rect.left) / ((rect.width + gap) / 12));
+        insert(
+          id,
+          Math.max(0, Math.min(11, column)),
+          layoutNearestRow(readRows(), event.clientY - rect.top, gap),
+        );
+      }}
     >
       {editing && narrow && (
         <p className="mb-2 text-xs text-muted-foreground">
@@ -250,19 +385,21 @@ export function TaskLayoutGrid({
         ref={grid}
         className={cn(
           "relative grid min-w-0 grid-cols-(--task-grid-columns) items-start",
-          section.placements ? "auto-rows-(--task-grid-auto-rows) gap-2" : "gap-4",
-          editing && "bg-(image:--task-grid-registration) bg-size-(--task-grid-registration-size)",
+          explicit ? "auto-rows-(--task-grid-auto-rows) gap-2" : "gap-4",
+          (activeId || external) &&
+            "bg-(image:--task-grid-registration) bg-size-(--task-grid-registration-size)",
         )}
         style={gridStyle}
       >
-        {activeId && preview && ghost && !narrow && (
+        {activeId && preview && !narrow && (
           <div
             aria-hidden="true"
             className={cn(
-              "pointer-events-none absolute top-(--task-ghost-top) left-(--task-ghost-left) z-10 h-(--task-ghost-height) w-(--task-ghost-width) rounded-lg border-2 border-dashed border-primary bg-primary/10",
+              positionClass,
+              "pointer-events-none absolute inset-0 rounded-lg border-2 border-dashed border-primary bg-primary/10",
             )}
             // oxlint-disable-next-line shadcn/no-inline-styles -- The ghost uses only CSS variables for measured runtime bounds.
-            style={ghost}
+            style={itemStyle(placements[activeId]!)}
           />
         )}
         {(narrow ? layoutVisualItemOrder(visible) : visible.items).map((id) => {
@@ -272,18 +409,22 @@ export function TaskLayoutGrid({
           return (
             <div
               key={id}
+              data-sheet-block={editing ? id : undefined}
               className={cn(
                 "relative min-w-0 empty:hidden",
                 positionClass,
                 editing &&
                   "group/layout-block rounded-md bg-surface outline outline-1 outline-transparent",
+                canArrange && "pr-2 pl-6",
                 canArrange &&
                   "cursor-grab touch-none focus-visible:outline-2 focus-visible:outline-ring",
                 editing &&
                   (selectedId === id
                     ? "outline-2 outline-primary focus-within:outline-primary hover:outline-primary"
                     : "focus-within:outline-border hover:outline-border"),
-                activeId === id && "cursor-grabbing opacity-40",
+                activeId === id && "pointer-events-none z-30 cursor-grabbing shadow-lg",
+                canArrange &&
+                  "origin-top-left motion-safe:transition-shadow motion-safe:duration-150",
               )}
               // oxlint-disable-next-line shadcn/no-inline-styles -- The helper supplies only CSS variables for runtime snapped position and minimum height.
               style={itemStyle(placements[id]!)}
@@ -294,14 +435,15 @@ export function TaskLayoutGrid({
               onPointerDown={canArrange ? (event) => begin(event, id, "move") : undefined}
               onPointerMove={move}
               onPointerUp={finish}
-              onPointerCancel={cancel}
-              onLostPointerCapture={cancel}
+              onPointerCancel={(event) => {
+                if (gesture.current?.pointerId === event.pointerId) cancel();
+              }}
+              onLostPointerCapture={(event) => {
+                if (gesture.current?.pointerId === event.pointerId) cancel();
+              }}
               onKeyDown={(event) => {
                 if (!canArrange || event.target !== event.currentTarget) return;
-                if (event.key === "Escape") {
-                  cancel();
-                  return;
-                }
+                if (gesture.current) return;
                 const direction = arrowDirections.get(event.key);
                 if (!direction) return;
                 event.preventDefault();
@@ -337,11 +479,11 @@ export function TaskLayoutGrid({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "pointer-events-none absolute top-1/2 -left-2 z-10 flex h-4 w-2 -translate-y-1/2 items-center justify-center rounded-sm bg-surface text-muted-foreground opacity-0 transition-opacity group-focus-within/layout-block:opacity-100 group-hover/layout-block:opacity-100 motion-reduce:transition-none",
-                    selectedId === id && "opacity-100",
+                    "pointer-events-none absolute top-1/2 left-1 z-10 flex size-4 -translate-y-1/2 items-center justify-center text-muted-foreground opacity-0 group-focus-within/layout-block:opacity-100 group-hover/layout-block:opacity-100 any-pointer-coarse:opacity-100",
+                    selectedId === id && "text-primary opacity-100",
                   )}
                 >
-                  <GripVertical className="h-4 w-2" />
+                  <GripVertical className="size-4" />
                 </span>
               )}
               {canArrange && (
@@ -351,15 +493,13 @@ export function TaskLayoutGrid({
                   aria-label={`Resize ${id}`}
                   title="Drag to resize; use arrow keys"
                   className={cn(
-                    "pointer-events-none absolute -right-2 -bottom-2 z-20 flex size-2 cursor-se-resize touch-none items-center justify-center rounded-sm bg-surface text-muted-foreground opacity-0 transition-opacity group-focus-within/layout-block:pointer-events-auto group-focus-within/layout-block:opacity-100 group-hover/layout-block:pointer-events-auto group-hover/layout-block:opacity-100 before:absolute before:right-0 before:bottom-0 before:size-6 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none",
-                    selectedId === id && "pointer-events-auto opacity-100",
+                    "pointer-events-none absolute -right-1 -bottom-1 z-20 size-2.5 cursor-se-resize touch-none rounded-xs border-2 border-muted-foreground bg-surface opacity-0 group-focus-within/layout-block:pointer-events-auto group-focus-within/layout-block:opacity-100 group-hover/layout-block:pointer-events-auto group-hover/layout-block:opacity-100 before:absolute before:-inset-2 focus-visible:outline-2 focus-visible:outline-ring any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100",
+                    selectedId === id && "pointer-events-auto border-primary opacity-100",
+                    drag?.mode === "move" && "hidden",
                   )}
                   onPointerDown={(event) => begin(event, id, "resize")}
                   onKeyDown={(event) => {
-                    if (event.key === "Escape") {
-                      cancel();
-                      return;
-                    }
+                    if (gesture.current) return;
                     const direction = arrowDirections.get(event.key);
                     if (!direction) return;
                     event.preventDefault();
@@ -373,9 +513,7 @@ export function TaskLayoutGrid({
                       }),
                     );
                   }}
-                >
-                  <MoveDiagonal2 className="size-2" aria-hidden="true" />
-                </span>
+                />
               )}
             </div>
           );

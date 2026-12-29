@@ -2,14 +2,16 @@ import type { TaskLayout } from "@substrate/contracts/tasks/layouts";
 
 import {
   placeLayoutItem,
-  recordLayoutEdit,
-  redoLayoutEdit,
   removeLayoutItem,
   reorderLayoutSection,
-  undoLayoutEdit,
   updateLayoutSection,
-  type LayoutHistory,
 } from "./layout-editing";
+import {
+  recordLayoutEdit,
+  redoLayoutEdit,
+  undoLayoutEdit,
+  type LayoutHistory,
+} from "@/components/layout/sheet-editor/layout-history";
 import { describe, expect, test } from "bun:test";
 
 describe("task layout editing", () => {
@@ -146,7 +148,7 @@ describe("task layout editing", () => {
   test("undo and redo restore section membership, geometry, and section settings together", () => {
     const layout = fixture();
     layout.sections[0]!.placements = { status: { x: 0, y: 0, w: 6, h: 2 } };
-    const initial: LayoutHistory = { past: [], present: layout, future: [] };
+    const initial: LayoutHistory<TaskLayout> = { past: [], present: layout, future: [] };
     const moved = recordLayoutEdit(initial, placeLayoutItem(layout, "status", "work"));
     const renamed = recordLayoutEdit(moved, { ...moved.present, name: "Release" });
     const undoRename = undoLayoutEdit(renamed);
@@ -159,7 +161,7 @@ describe("task layout editing", () => {
 
   test("a new edit after undo clears redo rather than overwriting the new layout", () => {
     const layout = fixture();
-    const initial: LayoutHistory = { past: [], present: layout, future: [] };
+    const initial: LayoutHistory<TaskLayout> = { past: [], present: layout, future: [] };
     const renamed = recordLayoutEdit(initial, { ...layout, name: "Old branch" });
     const undone = undoLayoutEdit(renamed);
     const edited = recordLayoutEdit(undone, { ...layout, name: "New branch" });
@@ -169,7 +171,7 @@ describe("task layout editing", () => {
 
   test("a no-op layout update does not add an undo step or discard redo", () => {
     const layout = fixture();
-    const initial: LayoutHistory = { past: [], present: layout, future: [] };
+    const initial: LayoutHistory<TaskLayout> = { past: [], present: layout, future: [] };
     const undone = undoLayoutEdit(recordLayoutEdit(initial, { ...layout, name: "Renamed" }));
     const next = recordLayoutEdit(undone, { ...layout });
     expect(next.past).toHaveLength(0);

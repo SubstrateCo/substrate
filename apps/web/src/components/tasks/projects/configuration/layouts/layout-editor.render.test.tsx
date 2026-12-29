@@ -123,22 +123,40 @@ describe("task layout live editor", () => {
     }
   });
 
+  test("Escape clears selection before closing and history shortcuts leave text edits alone", async () => {
+    const { ui, changed, initial } = setup();
+    try {
+      fireEvent.click(ui.getByRole("button", { name: "Edit layout Standard" }));
+      const block = await ui.findByRole("group", { name: "Arrange status" });
+      fireEvent.keyDown(block, { key: "ArrowDown" });
+      fireEvent.keyDown(block, { key: "Escape" });
+      expect(ui.queryByRole("region", { name: "Block settings" })).toBeNull();
+      const search = ui.getByLabelText("Search blocks");
+      fireEvent.keyDown(search, { key: "z", ctrlKey: true });
+      expect(changed.mock.calls).toHaveLength(1);
+      fireEvent.keyDown(block, { key: "z", ctrlKey: true });
+      expect(changed.mock.lastCall?.[0].layouts).toEqual(initial.layouts);
+      fireEvent.keyDown(block, { key: "z", metaKey: true, shiftKey: true });
+      expect(changed.mock.lastCall?.[0].layouts[0]!.sections[0]!.placements?.status?.y).toBe(1);
+    } finally {
+      ui.unmount();
+    }
+  });
+
   test("preview and sheet width never write to the project draft and preview hides editor chrome", async () => {
     const { ui, changed } = setup();
     try {
       fireEvent.click(ui.getByRole("button", { name: "Edit layout Standard" }));
-      await ui.findByRole("button", { name: "Add block" });
-      fireEvent.click(ui.getByRole("button", { name: "Layout settings" }));
-      fireEvent.click(ui.getByRole("button", { name: "Use narrow sheet" }));
-      fireEvent.click(ui.getByRole("button", { name: "Layout settings" }));
-      expect(ui.getByTestId("task-layout-editor").getAttribute("data-width")).toBe("narrow");
+      await ui.findByLabelText("Search blocks");
       fireEvent.click(ui.getByRole("button", { name: "Preview task sheet" }));
+      fireEvent.click(ui.getByRole("radio", { name: "Narrow" }));
+      expect(ui.getByTestId("task-layout-editor").getAttribute("data-width")).toBe("narrow");
       expect(ui.getByTestId("task-layout-editor").getAttribute("data-preview")).toBe("true");
-      expect(ui.queryByRole("button", { name: "Add block" })).toBeNull();
+      expect(ui.queryByLabelText("Search blocks")).toBeNull();
       expect(ui.queryByRole("button", { name: "Layout settings" })).toBeNull();
       expect(ui.queryByRole("group", { name: "Arrange status" })).toBeNull();
       fireEvent.click(ui.getByRole("button", { name: "Back to layout editor" }));
-      expect(ui.getByRole("button", { name: "Add block" })).toBeDefined();
+      expect(ui.getByRole("group", { name: "Arrange status" })).toBeDefined();
       expect(changed.mock.calls).toHaveLength(0);
     } finally {
       ui.unmount();
@@ -153,7 +171,7 @@ describe("task layout live editor", () => {
       expect(ui.getByRole("button", { name: "New layout" }).hasAttribute("disabled")).toBe(true);
       fireEvent.click(ui.getByRole("button", { name: "View layout Standard" }));
       await ui.findByTestId("task-layout-editor");
-      expect(ui.queryByRole("button", { name: "Add block" })).toBeNull();
+      expect(ui.queryByLabelText("Search blocks")).toBeNull();
       expect(ui.queryByRole("group", { name: "Arrange status" })).toBeNull();
       expect(changed.mock.calls).toHaveLength(0);
     } finally {
@@ -312,7 +330,9 @@ describe("task layout live editor", () => {
     try {
       fireEvent.click(ui.getByRole("button", { name: "Edit layout Standard" }));
       const block = await ui.findByRole("group", { name: "Arrange status" });
-      const target = ui.container.querySelector<HTMLElement>('[data-task-layout-section="work"]')!;
+      const target = ui
+        .getByTestId("task-layout-canvas")
+        .querySelector<HTMLElement>('[data-task-layout-section="work"]')!;
       hit.mockReturnValue(target);
       Object.assign(block, { setPointerCapture: () => {} });
       fireEvent.pointerDown(block, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
@@ -426,7 +446,7 @@ describe("task layout live editor", () => {
     const { ui, changed } = setup(value);
     try {
       fireEvent.click(ui.getByRole("button", { name: "Edit layout Standard" }));
-      await ui.findByRole("button", { name: "Add block" });
+      await ui.findByLabelText("Search blocks");
       expect(ui.queryAllByTestId("task-layout-empty-block")).toHaveLength(0);
       fireEvent.click(ui.getByRole("button", { name: "Sample content settings" }));
       fireEvent.keyDown(ui.getByRole("combobox", { name: "Sample content" }), { key: "ArrowDown" });
@@ -466,7 +486,7 @@ describe("task layout live editor", () => {
     const { ui, changed } = setup(value);
     try {
       fireEvent.click(ui.getByRole("button", { name: "Edit layout Standard" }));
-      await ui.findByRole("button", { name: "Add block" });
+      await ui.findByLabelText("Search blocks");
       expect(ui.queryByRole("combobox", { name: "Sample task type" })).toBeNull();
       expect(ui.queryByText("Live sample · Changes stay in the project draft")).toBeNull();
       expect(ui.queryByText("Select a block to move or resize it.")).toBeNull();
@@ -537,8 +557,7 @@ describe("task layout live editor", () => {
     const { ui, changed } = setup(value);
     try {
       fireEvent.click(ui.getByRole("button", { name: "Edit layout Standard" }));
-      fireEvent.click(await ui.findByRole("button", { name: "Add block" }));
-      fireEvent.click(ui.getByRole("option", { name: "Description" }));
+      fireEvent.click(await ui.findByRole("button", { name: "Description" }));
       const next = changed.mock.lastCall![0].layouts[0]!.sections[0]!;
       expect(next.placements?.description).toEqual({ x: 0, y: 2, w: 12, h: 1 });
       expect(next.placements?.status).toEqual({ x: 0, y: 0, w: 4, h: 2 });

@@ -1,11 +1,9 @@
 import type { TaskLayout, TaskLayoutSection } from "@substrate/contracts/tasks/layouts";
 
-import { deepEqual } from "@tanstack/react-router";
-
 import {
   initialLayoutPlacements,
   reflowLayoutPlacements,
-} from "@/components/tasks/layout-grid-model";
+} from "@/components/layout/sheet-editor/layout-grid-model";
 
 export const nativeLayoutItems = [
   { id: "status", name: "Status" },
@@ -93,32 +91,5 @@ export function removeLayoutItem(layout: TaskLayout, item: string): TaskLayout {
     sections: layout.sections.map((section) =>
       cleanSectionPlacements({ ...section, items: section.items.filter((id) => id !== item) }),
     ),
-  };
-}
-
-export type LayoutHistory = { past: TaskLayout[]; present: TaskLayout; future: TaskLayout[] };
-
-export function recordLayoutEdit(history: LayoutHistory, next: TaskLayout): LayoutHistory {
-  if (deepEqual(history.present, next)) return history;
-  return { past: [...history.past.slice(-49), history.present], present: next, future: [] };
-}
-
-export function undoLayoutEdit(history: LayoutHistory): LayoutHistory {
-  const previous = history.past.at(-1);
-  if (!previous) return history;
-  return {
-    past: history.past.slice(0, -1),
-    present: previous,
-    future: [history.present, ...history.future],
-  };
-}
-
-export function redoLayoutEdit(history: LayoutHistory): LayoutHistory {
-  const next = history.future.at(0);
-  if (!next) return history;
-  return {
-    past: [...history.past, history.present],
-    present: next,
-    future: history.future.slice(1),
   };
 }

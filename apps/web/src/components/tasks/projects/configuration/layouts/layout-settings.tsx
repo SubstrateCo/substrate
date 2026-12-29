@@ -14,10 +14,53 @@ import {
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { OptionSelect } from "@/components/forms/option-select";
+import { GroupTitle } from "@/components/layout/settings/settings-card";
+import {
+  changeLayoutPlacement,
+  initialLayoutPlacements,
+  layoutVisualItemOrder,
+  reflowLayoutPlacements,
+} from "@/components/layout/sheet-editor/layout-grid-model";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
+
+function PositionControls({
+  name,
+  index,
+  count,
+  onMove,
+}: {
+  name: string;
+  index: number;
+  count: number;
+  onMove: (index: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1">
+      <span className="mr-auto text-sm text-muted-foreground">
+        Position {index + 1} of {count}
+      </span>
+      <IconAction
+        type="button"
+        label={`Move ${name} up`}
+        disabled={index === 0}
+        onClick={() => onMove(index - 1)}
+      >
+        <ArrowUp aria-hidden="true" />
+      </IconAction>
+      <IconAction
+        type="button"
+        label={`Move ${name} down`}
+        disabled={index === count - 1}
+        onClick={() => onMove(index + 1)}
+      >
+        <ArrowDown aria-hidden="true" />
+      </IconAction>
+    </div>
+  );
+}
 
 export function LayoutSectionSettings({
   section,
@@ -31,7 +74,8 @@ export function LayoutSectionSettings({
   const [confirm, setConfirm] = useState(false);
   const index = layout.sections.findIndex((candidate) => candidate.id === section.id);
   return (
-    <div className="grid gap-3">
+    <div className="grid w-full min-w-0 grid-cols-1 gap-5 p-4">
+      <GroupTitle title="Section settings" />
       <div className="grid gap-2">
         <Label htmlFor={`section-name-${section.id}`}>Section name</Label>
         <Input
@@ -43,22 +87,25 @@ export function LayoutSectionSettings({
           }
         />
       </div>
-      <OptionSelect
-        value={String(section.columns)}
-        options={[
-          { value: "1", label: "One column" },
-          { value: "2", label: "Two columns" },
-        ]}
-        onChange={(columns) => {
-          onChange(
-            updateLayoutSection(layout, section.id, {
-              columns: columns === "2" ? 2 : 1,
-              placements: undefined,
-            }),
-          );
-        }}
-        trigger={{ "aria-label": `Columns for ${section.name}`, width: "fill" }}
-      />
+      <div className="grid gap-2">
+        <span className="text-sm font-medium">Columns</span>
+        <OptionSelect
+          value={String(section.columns)}
+          options={[
+            { value: "1", label: "One column" },
+            { value: "2", label: "Two columns" },
+          ]}
+          onChange={(columns) => {
+            onChange(
+              updateLayoutSection(layout, section.id, {
+                columns: columns === "2" ? 2 : 1,
+                placements: undefined,
+              }),
+            );
+          }}
+          trigger={{ "aria-label": `Columns for ${section.name}`, width: "fill" }}
+        />
+      </div>
       <Button
         type="button"
         variant="outline"
@@ -70,27 +117,15 @@ export function LayoutSectionSettings({
       >
         {section.collapsed ? "Starts collapsed" : "Starts expanded"}
       </Button>
-      <div className="flex items-center gap-2">
-        {layout.sections.length > 1 && (
-          <>
-            <IconAction
-              type="button"
-              label={`Move section ${section.name} up`}
-              disabled={index === 0}
-              onClick={() => onChange(reorderLayoutSection(layout, section.id, index - 1))}
-            >
-              <ArrowUp aria-hidden="true" />
-            </IconAction>
-            <IconAction
-              type="button"
-              label={`Move section ${section.name} down`}
-              disabled={index === layout.sections.length - 1}
-              onClick={() => onChange(reorderLayoutSection(layout, section.id, index + 1))}
-            >
-              <ArrowDown aria-hidden="true" />
-            </IconAction>
-          </>
-        )}
+      {layout.sections.length > 1 && (
+        <PositionControls
+          name={`section ${section.name}`}
+          index={index}
+          count={layout.sections.length}
+          onMove={(to) => onChange(reorderLayoutSection(layout, section.id, to))}
+        />
+      )}
+      <div className="grid border-t pt-4">
         <Button
           type="button"
           variant="destructive-ghost"
@@ -103,7 +138,7 @@ export function LayoutSectionSettings({
       {confirm && (
         <ConfirmDialog
           title={`Remove “${section.name}”?`}
-          description="Its blocks move to Other fields and sections on the task sheet. You can place them again with Add block. No task data is deleted."
+          description="Its blocks move to Other fields and sections on the task sheet. You can add them again from the block library. No task data is deleted."
           destructive
           confirmLabel="Remove section"
           onClose={() => setConfirm(false)}
@@ -140,38 +175,92 @@ export function LayoutBlockSettings({
     : (configuration.fields.find((field) => field.id === item)?.name ??
       nativeLayoutItems.find((block) => block.id === item)?.name ??
       "Unavailable field");
+  const placements = initialLayoutPlacements(section);
+  const current = placements[item]!;
+  const order = layoutVisualItemOrder(section);
+  const index = order.indexOf(item);
+  const move = (to: number) => {
+    const other = order[to]!;
+    const adjacent = placements[other]!;
+    const items = [...order];
+    items[index] = other;
+    items[to] = item;
+    const swapped = reflowLayoutPlacements(items, {
+      ...placements,
+      [item]: { ...current, x: adjacent.x, y: adjacent.y },
+      [other]: { ...adjacent, x: current.x, y: current.y },
+    });
+    onChange(updateLayoutSection(layout, section.id, { items, placements: swapped }));
+  };
   return (
-    <div className="flex flex-wrap items-center gap-2" aria-label={`Settings for ${name}`}>
-      <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">{name}</span>
+    <div className="grid w-full min-w-0 grid-cols-1 gap-5 p-4" aria-label={`Settings for ${name}`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-medium wrap-anywhere">{name}</span>
+        <IconAction type="button" label="Close block settings" onClick={onClose}>
+          <X aria-hidden="true" />
+        </IconAction>
+      </div>
+      <fieldset className="grid min-w-0 grid-cols-4 gap-1">
+        <legend className="mb-2 text-sm font-medium">Width</legend>
+        {[
+          { w: 4, label: "⅓", title: "One third" },
+          { w: 6, label: "½", title: "Half" },
+          { w: 8, label: "⅔", title: "Two thirds" },
+          { w: 12, label: "Full", title: "Full" },
+        ].map(({ w, label, title }) => (
+          <Button
+            key={w}
+            type="button"
+            variant="outline"
+            aria-label={`${title} width`}
+            aria-pressed={current.w === w}
+            onClick={() =>
+              onChange(
+                updateLayoutSection(
+                  layout,
+                  section.id,
+                  changeLayoutPlacement(section, item, { ...current, w }),
+                ),
+              )
+            }
+          >
+            {label}
+          </Button>
+        ))}
+      </fieldset>
       {layout.sections.length > 1 && (
-        <OptionSelect
-          value={section.id}
-          options={layout.sections.map((candidate) => ({
-            value: candidate.id,
-            label: candidate.name,
-          }))}
-          onChange={(id) => {
-            const target = layout.sections.find((candidate) => candidate.id === id);
-            if (target && target.id !== section.id)
-              onChange(placeLayoutItem(layout, item, target.id));
-          }}
-          trigger={{ "aria-label": `Section for ${name}`, size: "sm" }}
-        />
+        <div className="grid gap-2">
+          <span className="text-sm font-medium">Section</span>
+          <OptionSelect
+            value={section.id}
+            options={layout.sections.map((candidate) => ({
+              value: candidate.id,
+              label: candidate.name,
+            }))}
+            onChange={(id) => {
+              const target = layout.sections.find((candidate) => candidate.id === id);
+              if (target && target.id !== section.id)
+                onChange(placeLayoutItem(layout, item, target.id));
+            }}
+            trigger={{ "aria-label": `Section for ${name}`, width: "fill" }}
+          />
+        </div>
       )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={() => {
-          onChange(removeLayoutItem(layout, item));
-          onClose();
-        }}
-      >
-        Move to Other fields and sections
-      </Button>
-      <IconAction type="button" label="Close block settings" onClick={onClose}>
-        <X aria-hidden="true" />
-      </IconAction>
+      <PositionControls name={name} index={index} count={order.length} onMove={move} />
+      <div className="grid min-w-0 grid-cols-1 border-t pt-4">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Move to Other fields and sections"
+          onClick={() => {
+            onChange(removeLayoutItem(layout, item));
+            onClose();
+          }}
+        >
+          Move to other fields
+        </Button>
+      </div>
     </div>
   );
 }

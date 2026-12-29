@@ -1,36 +1,68 @@
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
-import type { TaskLayout, TaskLayoutSection } from "@substrate/contracts/tasks/layouts";
+import type { TaskLayout } from "@substrate/contracts/tasks/layouts";
 
-import { useState, type ReactNode } from "react";
+import { useContext, useRef, type ReactNode } from "react";
 
-import { cleanSectionPlacements, placeLayoutItem, updateLayoutSection } from "./layout-editing";
-import { AddLayoutBlock } from "./layout-picker";
+import { UnavailableTaskFields } from "../unavailable-fields";
+import { placeLayoutItem, updateLayoutSection } from "./layout-editing";
+import { AddLayoutBlock, addLayoutBlock } from "./layout-picker";
 import { LayoutBlockSettings, LayoutSectionSettings } from "./layout-settings";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { RecordSection } from "@/components/layout/record-section";
-import { TaskLayoutGrid } from "@/components/tasks/layout-grid";
+import { SheetLayoutGrid } from "@/components/layout/sheet-editor/layout-grid";
+import { SheetEditorStage } from "@/components/layout/sheet-editor/sheet-editor-workspace";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Plus, SlidersHorizontal } from "lucide-react";
+
+export type LayoutSelection = {
+  item?: string;
+  section?: string;
+  panel?: "library" | "inspector";
+};
 
 export function LayoutCanvas({
   layout,
   configuration,
-  editing,
+  selection,
+  onSelect,
   renderItem,
   onChange,
+  children,
+  toolbar,
+  editing,
+  narrow,
 }: {
   layout: TaskLayout;
   configuration: ProjectTaskConfiguration;
-  editing: boolean;
+  selection: LayoutSelection;
+  onSelect: (selection: LayoutSelection) => void;
   renderItem: (id: string) => ReactNode;
   onChange: (layout: TaskLayout) => void;
+  children: ReactNode;
+  toolbar: ReactNode;
+  editing: boolean;
+  narrow: boolean;
 }) {
-  const [selectedId, setSelectedId] = useState<string>();
-  const [activeSection, setActiveSection] = useState(layout.sections.at(0)?.id);
+  const canvas = useRef<HTMLDivElement>(null);
+  const unavailable = useContext(UnavailableTaskFields);
   const selectedSection = layout.sections.find((section) =>
-    section.items.includes(selectedId ?? ""),
+    section.items.includes(selection.item ?? ""),
   );
+  const active =
+    selectedSection ??
+    layout.sections.find((section) => section.id === selection.section) ??
+    layout.sections[0];
+  const reveal = (id: string, section = false) => {
+    requestAnimationFrame(() => {
+      const nodes = canvas.current?.querySelectorAll<HTMLElement>(
+        section ? "[data-task-layout-section]" : "[data-sheet-block]",
+      );
+      Array.from(nodes ?? [])
+        .find((node) =>
+          section ? node.dataset.taskLayoutSection === id : node.dataset.sheetBlock === id,
+        )
+        ?.scrollIntoView({ block: "nearest" });
+    });
+  };
   const addSection = () => {
     const id = crypto.randomUUID();
     onChange({
@@ -40,145 +72,135 @@ export function LayoutCanvas({
         { id, name: "New section", columns: 1, collapsed: false, items: [] },
       ],
     });
-    setActiveSection(id);
-    setSelectedId(undefined);
+    onSelect({ section: id });
+    reveal(id, true);
   };
+  const library = editing && (
+    <AddLayoutBlock
+      layout={layout}
+      configuration={configuration}
+      selectedId={selection.item}
+      sectionId={active?.id}
+      onSectionChange={(section) => onSelect({ section, panel: selection.panel })}
+      onChange={onChange}
+      onSelect={(item) => {
+        onSelect({ item });
+        reveal(item);
+      }}
+    />
+  );
+  const inspector =
+    editing &&
+    active &&
+    (selectedSection && selection.item ? (
+      <section
+        aria-label="Block settings"
+        data-testid="task-layout-block-settings"
+        key={selection.item}
+        className="motion-safe:transition-opacity motion-safe:duration-100 motion-safe:ease-out motion-safe:starting:opacity-60"
+      >
+        <LayoutBlockSettings
+          item={selection.item}
+          section={selectedSection}
+          layout={layout}
+          configuration={configuration}
+          onChange={onChange}
+          onClose={() => onSelect({ section: selectedSection.id })}
+        />
+      </section>
+    ) : (
+      <section aria-label="Section settings">
+        <LayoutSectionSettings
+          key={active.id}
+          section={active}
+          layout={layout}
+          onChange={onChange}
+        />
+        <div className="mx-4 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
+          Select a block to adjust its width or position. Drag blocks to arrange them, or use the
+          arrow keys to move and Shift + arrows to resize.
+        </div>
+      </section>
+    ));
   return (
-    <div className="grid min-w-0 gap-6" data-testid="task-layout-canvas">
+    <SheetEditorStage
+      library={library}
+      inspector={inspector}
+      panel={selection.panel}
+      onPanelChange={(panel) => onSelect({ ...selection, panel })}
+      toolbar={toolbar}
+      narrow={narrow}
+    >
+      {children}
       {editing && (
-        <div className="flex flex-wrap items-center gap-2" aria-label="Layout tools">
-          <AddLayoutBlock
-            layout={layout}
-            configuration={configuration}
-            sectionId={selectedSection?.id ?? activeSection}
-            onChange={onChange}
-            onSelect={(id) => setSelectedId(id)}
-          />
-          <Button type="button" variant="ghost" size="sm" onClick={addSection}>
-            <Plus aria-hidden="true" />
-            Section
-          </Button>
+        <div ref={canvas} className="grid min-w-0 gap-6" data-testid="task-layout-canvas">
+          {layout.sections.map((section) => (
+            <section key={section.id} className="grid min-w-0 gap-3">
+              <div className="flex items-center justify-between gap-2 border-b pb-1">
+                <span className="truncate font-medium">{section.name || "Untitled section"}</span>
+                <div className="flex items-center">
+                  <IconAction
+                    type="button"
+                    label={`Add block to ${section.name}`}
+                    onClick={() => {
+                      onSelect({ section: section.id, panel: "library" });
+                      requestAnimationFrame(() =>
+                        canvas.current
+                          ?.closest("[role=dialog]")
+                          ?.querySelector<HTMLElement>('[aria-label="Search blocks"]')
+                          ?.focus(),
+                      );
+                    }}
+                  >
+                    <Plus />
+                  </IconAction>
+                  <IconAction
+                    type="button"
+                    label={`Settings for section ${section.name}`}
+                    aria-pressed={active?.id === section.id && !selectedSection}
+                    onClick={() => onSelect({ section: section.id, panel: "inspector" })}
+                  >
+                    <SlidersHorizontal />
+                  </IconAction>
+                </div>
+              </div>
+              <SheetLayoutGrid
+                section={section}
+                editing
+                renderItem={renderItem}
+                selectedId={selection.item}
+                onSelect={(item) => onSelect({ item, section: section.id })}
+                onChange={(next) => onChange(updateLayoutSection(layout, section.id, next))}
+                onInsert={(item, x, y) => {
+                  if (unavailable.has(item) || layout.sections.some((s) => s.items.includes(item)))
+                    return;
+                  const next = addLayoutBlock(layout, section.id, item, configuration, x, y);
+                  if (next === layout) return;
+                  onChange(next);
+                  onSelect({ item, section: section.id });
+                }}
+                onMoveToSection={(item, target) => {
+                  if (target === section.id || !layout.sections.some((s) => s.id === target))
+                    return;
+                  onChange(placeLayoutItem(layout, item, target));
+                  onSelect({ item, section: target });
+                }}
+              />
+              {!section.items.length && (
+                <p className="text-center text-xs text-muted-foreground">
+                  Drag a block here or choose one from the library.
+                </p>
+              )}
+            </section>
+          ))}
+          <div className="flex justify-center border-t pt-3">
+            <Button type="button" variant="ghost" size="sm" onClick={addSection}>
+              <Plus />
+              Section
+            </Button>
+          </div>
         </div>
       )}
-      {editing && selectedId && selectedSection && (
-        <section
-          aria-label="Block settings"
-          className="rounded-lg bg-inset p-3"
-          data-testid="task-layout-block-settings"
-        >
-          <LayoutBlockSettings
-            item={selectedId}
-            section={selectedSection}
-            layout={layout}
-            configuration={configuration}
-            onChange={onChange}
-            onClose={() => setSelectedId(undefined)}
-          />
-        </section>
-      )}
-      {layout.sections.map((section) => (
-        <CanvasSection
-          key={section.id}
-          section={section}
-          editing={editing}
-          renderItem={renderItem}
-          selectedId={selectedId}
-          onSelect={(id) => {
-            setSelectedId(id);
-            setActiveSection(section.id);
-          }}
-          onChange={(next) =>
-            onChange(updateLayoutSection(layout, section.id, cleanSectionPlacements(next)))
-          }
-          onMoveToSection={(id, targetSectionId) => {
-            if (!editing || !configuration.canEdit) return;
-            const target = layout.sections.find((candidate) => candidate.id === targetSectionId);
-            if (!target || target.id === section.id || !section.items.includes(id)) return;
-            onChange(placeLayoutItem(layout, id, target.id));
-            setSelectedId(id);
-            setActiveSection(target.id);
-          }}
-          actions={
-            editing && (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <IconAction type="button" label={`Settings for section ${section.name}`}>
-                    <SlidersHorizontal aria-hidden="true" />
-                  </IconAction>
-                </PopoverTrigger>
-                <PopoverContent align="end" width="wide" variant="menu">
-                  <div className="p-3">
-                    <LayoutSectionSettings section={section} layout={layout} onChange={onChange} />
-                  </div>
-                </PopoverContent>
-              </Popover>
-            )
-          }
-        />
-      ))}
-    </div>
-  );
-}
-
-function CanvasSection({
-  section,
-  editing,
-  selectedId,
-  renderItem,
-  onSelect,
-  onChange,
-  onMoveToSection,
-  actions,
-}: {
-  section: TaskLayoutSection;
-  editing: boolean;
-  selectedId?: string;
-  renderItem: (id: string) => ReactNode;
-  onSelect: (id: string) => void;
-  onChange: (section: TaskLayoutSection) => void;
-  onMoveToSection: (id: string, targetSectionId: string) => void;
-  actions: ReactNode;
-}) {
-  const [open, setOpen] = useState(!section.collapsed);
-  const [collapsed, setCollapsed] = useState(section.collapsed);
-  if (collapsed !== section.collapsed) {
-    setCollapsed(section.collapsed);
-    setOpen(!section.collapsed);
-  }
-  return (
-    <div className="group/layout-section min-w-0">
-      <RecordSection
-        title={
-          editing ? (
-            <span className="text-sm font-medium text-foreground">{section.name}</span>
-          ) : (
-            section.name
-          )
-        }
-        actions={
-          editing ? (
-            <div className="opacity-0 group-focus-within/layout-section:opacity-100 group-hover/layout-section:opacity-100 any-pointer-coarse:opacity-100">
-              {actions}
-            </div>
-          ) : (
-            actions
-          )
-        }
-        collapsible={editing ? undefined : { open, onOpenChange: setOpen }}
-      >
-        <TaskLayoutGrid
-          section={section}
-          renderItem={renderItem}
-          editing={editing}
-          selectedId={selectedId}
-          onSelect={onSelect}
-          onChange={onChange}
-          onMoveToSection={editing ? onMoveToSection : undefined}
-        />
-        {!section.items.length && editing && (
-          <p className="py-4 text-sm text-muted-foreground">Add a block to this section.</p>
-        )}
-      </RecordSection>
-    </div>
+    </SheetEditorStage>
   );
 }
