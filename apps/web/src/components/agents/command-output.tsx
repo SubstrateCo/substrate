@@ -52,6 +52,7 @@ export function OutputLog({ output, label }: { output: string; label: string }) 
     if (element && following.current) element.scrollTop = element.scrollHeight;
   }, [output]);
   const segments = output ? outputSegments(output) : [];
+  const occurrences = new Map<string, number>();
   return (
     <CodeBlock size="sm" wrap viewport="log">
       <CodeBlockContent
@@ -64,15 +65,16 @@ export function OutputLog({ output, label }: { output: string; label: string }) 
         }}
       >
         {segments.length ? (
-          segments.map((segment, index) =>
-            segment.href ? (
-              <TextLink key={index} href={segment.href}>
+          segments.map((segment, index) => {
+            if (!segment.href) return <span key={index}>{segment.text}</span>;
+            const occurrence = occurrences.get(segment.href) ?? 0;
+            occurrences.set(segment.href, occurrence + 1);
+            return (
+              <TextLink key={`${segment.href}:${occurrence}`} href={segment.href}>
                 {segment.text}
               </TextLink>
-            ) : (
-              <span key={index}>{segment.text}</span>
-            ),
-          )
+            );
+          })
         ) : (
           <span className="text-muted-foreground">No output yet.</span>
         )}
