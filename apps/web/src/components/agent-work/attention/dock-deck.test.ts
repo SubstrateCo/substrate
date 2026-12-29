@@ -9,6 +9,7 @@ import {
 } from "./dock-deck";
 import type { DockEntry } from "./dock-entries";
 import { request } from "@/lib/agent-work/test-support";
+import { countArrayReads } from "@/test-support/array-reads";
 import { expect, test } from "bun:test";
 
 function decision(id: string, agentId: string, name: string): DockEntry {
@@ -61,15 +62,10 @@ test("switching agents remembers each page and only mounts decisions the user vi
 test("the dock keeps visited forms in inbox order without rescanning visit history", () => {
   const inbox = Array.from({ length: 60 }, (_, i) => decision(`${i}`, "atlas", "Atlas"));
   const expected = inbox.filter((_, i) => i % 3 === 0);
-  let reads = 0;
-  const visited = new Proxy(["resolved", ...expected.map((entry) => entry.id).reverse()], {
-    get(target, key) {
-      if (typeof key === "string" && /^\d+$/.test(key)) reads++;
-      return Reflect.get(target, key);
-    },
-  });
+  const visited = ["resolved", ...expected.map((entry) => entry.id).reverse()];
+  const reads = countArrayReads(visited);
   expect(visitedDockEntries({ ...emptyDockDeck, visited }, inbox)).toEqual(expected);
-  expect(reads).toBeLessThanOrEqual(visited.length);
+  expect(reads()).toBeLessThanOrEqual(visited.length);
 });
 
 test("remote resolution removes the old form without advancing to another approval", () => {

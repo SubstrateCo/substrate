@@ -185,7 +185,7 @@ export function MeetingCallStatus({ sounds: soundsProp }: { sounds?: MeetingSoun
   }
   if (retries.length) {
     if (!pending.length) title = "Call unconfirmed";
-    detail = `Couldn’t confirm: ${retries.map((m) => m.name ?? "Someone").join(", ")}.`;
+    detail = `Couldn’t confirm: ${retries.map((m) => m.name).join(", ")}.`;
     actions = (
       <div className="flex gap-2">
         {actions}

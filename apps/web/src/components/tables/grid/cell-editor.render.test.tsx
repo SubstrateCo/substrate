@@ -3,6 +3,7 @@ import type { TableColumn } from "@substrate/contracts/tables/input";
 
 import type { DataRow } from "../types";
 import type { SaveCell } from "./cell-editor";
+import { countArrayReads } from "@/test-support/array-reads";
 import { expect, mock, test } from "bun:test";
 
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
@@ -61,18 +62,12 @@ function mount(onSave: SaveCell = async () => {}) {
 test("multi-select reads the selection once and keeps its order when removing a choice", () => {
   const options = Array.from({ length: 40 }, (_, i) => ({ id: String(i), name: `Choice ${i}` }));
   const ids = ["29", "4", "18", "7", "33", "12"];
-  let reads = 0;
-  const value = new Proxy(ids, {
-    get(target, key, receiver) {
-      if (typeof key === "string" && /^\d+$/.test(key)) reads++;
-      return Reflect.get(target, key, receiver);
-    },
-  });
+  const reads = countArrayReads(ids);
   const onChange = mock(() => {});
   const ui = render(
     <CellEditor
       column={{ id: "choices", type: "multi_select", name: "Choices", options }}
-      value={value}
+      value={ids}
       references={[]}
       actors={[]}
       onChange={onChange}
@@ -81,7 +76,7 @@ test("multi-select reads the selection once and keeps its order when removing a 
   try {
     const checked = ui.getAllByRole("checkbox", { checked: true });
     expect(checked).toHaveLength(ids.length);
-    expect(reads).toBeLessThanOrEqual(ids.length);
+    expect(reads()).toBeLessThanOrEqual(ids.length);
     fireEvent.click(ui.getByRole("checkbox", { name: "Choice 18" }));
     expect(onChange).toHaveBeenCalledWith(["29", "4", "7", "33", "12"]);
   } finally {
