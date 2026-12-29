@@ -141,7 +141,7 @@ export function useMeetingLifecycle({
     let active = true;
     const startedAt = Math.max(snapshot.dataUpdatedAt, Date.now());
     void refetchSnapshot().then((result) => {
-      if (!active || !result.data || result.dataUpdatedAt < startedAt) return;
+      if (!active || !result.isSuccess || result.dataUpdatedAt < startedAt) return;
       if (
         meetingPresence(result.data, { callId, participantId, revision: joinRevision }) !==
         "present"

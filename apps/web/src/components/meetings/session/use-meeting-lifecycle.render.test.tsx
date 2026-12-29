@@ -4,7 +4,7 @@ import type { MeetingJoinResult, MeetingSnapshot } from "@substrate/contracts/me
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { act, render, waitFor } from "@testing-library/react";
-import { afterEach, expect, mock, test, vi } from "bun:test";
+import { afterEach, expect, mock, setSystemTime, test, vi } from "bun:test";
 
 const read = mock(async (): Promise<MeetingSnapshot> => joined.snapshot);
 await mock.module("@/queries/meetings/options", () => ({
@@ -113,6 +113,21 @@ test("a stale pre-join snapshot cannot end membership before the fresh read comp
     expect(session.current().ended).toBe(false);
     expect(session.leave).not.toHaveBeenCalled();
   } finally {
+    session.view.unmount();
+    session.client.clear();
+  }
+});
+
+test("a failed refresh in the same millisecond as a stale snapshot cannot confirm absence", async () => {
+  setSystemTime(new Date());
+  read.mockRejectedValueOnce(new Error("offline"));
+  const session = fixture({ ...joined.snapshot, call: null });
+  try {
+    await waitFor(() => expect(session.current().snapshot.isError).toBe(true));
+    expect(session.current().ended).toBe(false);
+    expect(session.leave).not.toHaveBeenCalled();
+  } finally {
+    setSystemTime();
     session.view.unmount();
     session.client.clear();
   }
