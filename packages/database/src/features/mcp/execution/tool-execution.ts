@@ -181,13 +181,6 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     yield* requireTurnPlaces(tx, identity, live);
   }
   const { userAgentId } = live;
-  const handlers = serverToolHandlers(
-    ctx,
-    identity,
-    { ...agent, userName },
-    { kind: "turn", turn: live },
-    reader,
-  );
   const existing = key ? yield* claimToolCallEffect(tx, key, input) : undefined;
   if (existing && tool === "configure_inbox_zero")
     yield* step(() => requireInboxZeroOwnerRequest(ctx, identity, live));
@@ -219,17 +212,30 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     }
     return { tool, pending: { requestId: stored.data.approvalPending } };
   }
-  let configurationPlan: { destructive: boolean } | undefined;
-  if (!existing) {
-    if (tool === "publish_object_configuration")
-      configurationPlan = yield* step(() =>
-        planAgentObjectConfiguration(ctx, mcpTools.publish_object_configuration.input.parse(input)),
-      );
-    else if (tool === "update_custom_tables")
-      configurationPlan = yield* step(() =>
-        planTableConfiguration(ctx, mcpTools.update_custom_tables.input.parse(input)),
-      );
+  // SAFETY: `definition` is the registry entry for `tool`, so its schema produces McpOutput<K>.
+  const parseOutput = (value: JsonValue) => definition.output.parse(value) as McpOutput<K>;
+  // SAFETY: input and output were parsed with the registry entry for the same tool.
+  const completed = (output: McpOutput<K>) =>
+    ({ tool, input, output }) as Extract<AgentToolExecution, { tool: K }>;
+  if (existing) {
+    const result = parseOutput(existing.result);
+    yield* requireToolReplayEffect(tx, ctx, identity, actor.id, {
+      tool,
+      input,
+      stored: existing.result,
+      result,
+    });
+    return completed(result);
   }
+  let configurationPlan: { destructive: boolean } | undefined;
+  if (tool === "publish_object_configuration")
+    configurationPlan = yield* step(() =>
+      planAgentObjectConfiguration(ctx, mcpTools.publish_object_configuration.input.parse(input)),
+    );
+  else if (tool === "update_custom_tables")
+    configurationPlan = yield* step(() =>
+      planTableConfiguration(ctx, mcpTools.update_custom_tables.input.parse(input)),
+    );
   const propose = decision.type === "propose" || configurationPlan?.destructive === true;
   const collaborationRootId =
     live.collaborationRootTurnId !== (live.goalTurnId ?? live.turnId)
@@ -238,19 +244,17 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   const canReport = !collaborationRootId && canReportAtLimit(live);
   const finalReply = canReport && !propose && !!replyInput && isPlainReply(replyInput);
   // Fail fast before I/O. The guarded charge arbitrates concurrent calls.
-  if (!existing) {
-    if (!call.toolBudget || (call.toolBudget === "reply" && !canReport))
-      return yield* failWork(new ValidationError(goalLimitReachedMessage));
-    if (call.toolBudget === "reply" && !finalReply)
-      return yield* failWork(
-        new ValidationError(
-          `${goalLimitReachedMessage} Stop work. Send one plain reply here with saved changes and unfinished work. Omit to, topLevel, ask, mentions and attachments.`,
-        ),
-      );
-    if (collaborationRootId && !call.collaborationBudgetAvailable)
-      return yield* failWork(new ConflictError(collaborationLimitReachedMessage));
-  }
-  if (!existing && propose) {
+  if (!call.toolBudget || (call.toolBudget === "reply" && !canReport))
+    return yield* failWork(new ValidationError(goalLimitReachedMessage));
+  if (call.toolBudget === "reply" && !finalReply)
+    return yield* failWork(
+      new ValidationError(
+        `${goalLimitReachedMessage} Stop work. Send one plain reply here with saved changes and unfinished work. Omit to, topLevel, ask, mentions and attachments.`,
+      ),
+    );
+  if (collaborationRootId && !call.collaborationBudgetAvailable)
+    return yield* failWork(new ConflictError(collaborationLimitReachedMessage));
+  if (propose) {
     const action = proposalInput(input);
     const proposalId = yield* proposeToolCallEffect(
       ctx,
@@ -263,30 +267,24 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     yield* chargeToolEffect(tx, live.sessionId, true, collaborationRootId);
     return { tool, pending: { requestId: proposalId } };
   }
+  const handlers = serverToolHandlers(
+    ctx,
+    identity,
+    { ...agent, userName },
+    { kind: "turn", turn: live },
+    reader,
+  );
   // Charge fresh replies before choosing their thread. The goal write orders replies
   // from this turn, and rolls back with the message if publication fails.
-  if (!existing && replyInput)
+  if (replyInput)
     yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId, finalReply);
   // SAFETY: the handler for `tool` takes McpInput<K>.
   const handler = handlers[tool] as (input: McpInput<K>) => Promise<object>;
-  // SAFETY: `definition` is the registry entry for `tool`, so its schema produces McpOutput<K>.
-  const result = definition.output.parse(
-    existing ? existing.result : JSON.parse(JSON.stringify(yield* step(() => handler(input)))),
-  ) as McpOutput<K>;
-  if (existing)
-    yield* requireToolReplayEffect(tx, ctx, identity, actor.id, {
-      tool,
-      input,
-      stored: existing.result,
-      result,
-    });
-  else {
-    if (key)
-      yield* step(() => saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result)))));
-    if (!replyInput) yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId);
-  }
-  // SAFETY: input and output were parsed with the registry entry for the same tool.
-  return { tool, input, output: result } as Extract<AgentToolExecution, { tool: K }>;
+  const result = parseOutput(JSON.parse(JSON.stringify(yield* step(() => handler(input)))));
+  if (key)
+    yield* step(() => saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result)))));
+  if (!replyInput) yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId);
+  return completed(result);
 });
 
 const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
