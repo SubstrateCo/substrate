@@ -12,9 +12,12 @@ const actions = {
   create: { mutate: mock(), reset: mock(), isPending: false, error: null },
   update: { mutate: mock(), reset: mock(), isPending: false, error: null },
   remove: { mutate: mock(), reset: mock(), isPending: false, error: null },
-  approve: { mutate: mock(), reset: mock(), isPending: false, error: null },
 };
-await mock.module("@/queries/agent-work/mutations", () => ({ useRoutineActions: () => actions }));
+await mock.module("@/queries/agent-work/mutations", () => ({
+  useApproveRoutine: () => ({ isPending: false, mutate: mock() }),
+  useRoutineActions: () => actions,
+  useUpdateRoutine: () => ({ isPending: false, mutate: mock() }),
+}));
 await mock.module("@/components/agents/prompts/use-agent-action", () => ({
   useAgentAction: () => (_: ActionPrompt, fallback: () => void) => fallback(),
 }));

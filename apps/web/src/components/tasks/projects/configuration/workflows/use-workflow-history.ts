@@ -1,5 +1,7 @@
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
+import { deepEqual } from "@tanstack/react-router";
+
 import { useState } from "react";
 
 import { restoreWorkflowSnapshot, workflowSnapshot, type WorkflowSnapshot } from "./workflow-model";
@@ -8,11 +10,11 @@ export function useWorkflowHistory(
   value: ProjectTaskConfiguration,
   onChange: (value: ProjectTaskConfiguration) => void,
 ) {
-  const current = JSON.stringify(workflowSnapshot(value));
+  const current = workflowSnapshot(value);
   const [history, setHistory] = useState<{
     past: WorkflowSnapshot[];
     future: WorkflowSnapshot[];
-    last: string;
+    last: WorkflowSnapshot;
     revision: number;
   }>({
     past: [],
@@ -20,23 +22,23 @@ export function useWorkflowHistory(
     last: current,
     revision: value.revision,
   });
-  if (history.last !== current || history.revision !== value.revision) {
+  if (history.revision !== value.revision || !deepEqual(history.last, current)) {
     setHistory({ past: [], future: [], last: current, revision: value.revision });
   }
   const emit = (
     next: ProjectTaskConfiguration,
     past: WorkflowSnapshot[],
     future: WorkflowSnapshot[],
-    last = JSON.stringify(workflowSnapshot(next)),
+    last = workflowSnapshot(next),
   ) => {
     setHistory({ past, future, last, revision: value.revision });
     onChange(next);
   };
   const commit = (next: ProjectTaskConfiguration) => {
     if (!value.canEdit) return;
-    const last = JSON.stringify(workflowSnapshot(next));
-    if (last === current) return;
-    emit(next, [...history.past.slice(-99), workflowSnapshot(value)], [], last);
+    const last = workflowSnapshot(next);
+    if (deepEqual(last, current)) return;
+    emit(next, [...history.past.slice(-99), current], [], last);
   };
   const undo = () => {
     if (!value.canEdit) return;
@@ -44,7 +46,7 @@ export function useWorkflowHistory(
     if (!snapshot) return;
     emit(restoreWorkflowSnapshot(value, snapshot), history.past.slice(0, -1), [
       ...history.future,
-      workflowSnapshot(value),
+      current,
     ]);
   };
   const redo = () => {
@@ -53,7 +55,7 @@ export function useWorkflowHistory(
     if (!snapshot) return;
     emit(
       restoreWorkflowSnapshot(value, snapshot),
-      [...history.past, workflowSnapshot(value)],
+      [...history.past, current],
       history.future.slice(0, -1),
     );
   };

@@ -7,7 +7,7 @@ import { threadContextBatchLimit } from "@substrate/contracts/agent-work/control
 
 import type { DatabaseExecutor } from "../../../core/executor";
 import { trackWorkAdmitted } from "../analytics";
-import { step, type WorkFailure } from "../workflow";
+import { step } from "../workflow";
 import type { ItemRow, NewWorkItem } from "./items";
 import { sourceRefSql } from "./source-ref-sql";
 import { agentWorkItems } from "./work-items.schema";
@@ -83,7 +83,6 @@ function subscriptionTimes(
   return { availableAt, deadlineAt: latest(window, availableAt) };
 }
 
-/** Computes initial `availableAt` and `deadlineAt` for a newly inserted work item. */
 export function initialItemTiming(item: NewWorkItem, now: Date) {
   const ref = item.sourceRef;
   if (ref.source === "thread_context") {
@@ -105,8 +104,7 @@ export const mergeSubscriptionEventsEffect = Effect.fn("mergeSubscriptionEvents"
   item: NewWorkItem,
   ref: SubscriptionRef,
   now: Date,
-  goalTurnId: string | null,
-  collaborationRootTurnId: string | null,
+  { goalTurnId, collaborationRootTurnId }: Pick<ItemRow, "goalTurnId" | "collaborationRootTurnId">,
 ) {
   const revision = ref.revision;
   if (revision === undefined) return undefined;
@@ -183,7 +181,7 @@ export const mergeSubscriptionEventsEffect = Effect.fn("mergeSubscriptionEvents"
   }
 });
 
-const mergeThreadContextEffect = Effect.fn("mergeThreadContext")(function* (
+export const mergeThreadContextEffect = Effect.fn("mergeThreadContext")(function* (
   db: DatabaseExecutor,
   ref: ThreadContextRef,
   now: Date,
@@ -239,40 +237,4 @@ const mergeThreadContextEffect = Effect.fn("mergeThreadContext")(function* (
   if (!updated) return "retry" as const;
   trackWorkAdmitted(db, { ...updated, sourceRef: ref }, now);
   return updated;
-});
-
-export type CoalesceResult =
-  | { kind: "none" }
-  | { kind: "duplicate" }
-  | { kind: "retry" }
-  | { kind: "merged"; item: ItemRow };
-
-/** Tries to coalesce a batchable item (`thread_context` or `subscription_event`) into a pending row. */
-export const coalescePendingItemEffect = Effect.fn("coalescePendingItem")(function* (
-  db: DatabaseExecutor,
-  item: NewWorkItem,
-  now: Date,
-  goalTurnId: string | null,
-  collaborationRootTurnId: string | null,
-): Effect.fn.Return<CoalesceResult, WorkFailure> {
-  const ref = item.sourceRef;
-  if (ref.source === "thread_context") {
-    const merged = yield* mergeThreadContextEffect(db, ref, now);
-    if (merged === "duplicate") return { kind: "duplicate" };
-    if (merged === "retry") return { kind: "retry" };
-    if (merged) return { kind: "merged", item: merged };
-    return { kind: "none" };
-  }
-  if (ref.source === "subscription_event") {
-    const merged = yield* mergeSubscriptionEventsEffect(
-      db,
-      item,
-      ref,
-      now,
-      goalTurnId,
-      collaborationRootTurnId,
-    );
-    if (merged) return { kind: "merged", item: merged };
-  }
-  return { kind: "none" };
 });

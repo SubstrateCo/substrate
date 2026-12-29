@@ -1,18 +1,16 @@
 import {
   defaultShortcuts,
   shortcutIds,
-  type Shortcut,
   type ShortcutSettings,
 } from "@substrate/contracts/desktop/shortcuts";
 
 import type { CustomHotkeys, Hotkey } from "@tanstack/react-hotkeys";
-
-const same = (left: Shortcut, right: Shortcut) => JSON.stringify(left) === JSON.stringify(right);
+import { deepEqual } from "@tanstack/react-router";
 
 export function customFromSaved(saved: ShortcutSettings): CustomHotkeys {
   const custom: CustomHotkeys = {};
   for (const id of shortcutIds) {
-    if (same(saved[id], defaultShortcuts[id])) continue;
+    if (deepEqual(saved[id], defaultShortcuts[id])) continue;
     // SAFETY: the provider ignores entries that are not valid hotkeys.
     custom[id] = saved[id] as Hotkey;
   }

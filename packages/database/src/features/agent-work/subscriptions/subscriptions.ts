@@ -162,11 +162,13 @@ async function scopeEntity(
   return scope === "container" ? entity.accessEntityId : recordId;
 }
 
-/**
- * The channel or group of a conversation scope. It must be in the agent's workspace, and the
- * agent's owner must see it.
- */
-async function scopeConversation(db: DatabaseExecutor, agent: AgentRef, conversationId: string) {
+async function conversationTarget(
+  db: DatabaseExecutor,
+  agent: AgentRef,
+  conversationId: string,
+  threadId: string | null,
+  entityTypes: EntityType[] = [],
+): Promise<Target> {
   const [conversation] = await db
     .select({ kind: messagingConversations.kind })
     .from(messagingConversations)
@@ -180,15 +182,19 @@ async function scopeConversation(db: DatabaseExecutor, agent: AgentRef, conversa
   if (!conversation) throw new AccessDeniedError();
   if (conversation.kind !== "channel" && conversation.kind !== "group")
     throw new ValidationError(conversationKindRefused);
-  return conversationId;
+  if (threadId) await requireThreadRoot(db, conversationId, threadId);
+  return {
+    scopeEntityId: null,
+    scopeConversationId: conversationId,
+    scopeThreadId: threadId,
+    entityTypes,
+  };
 }
 
-type Target = {
-  scopeEntityId: string | null;
-  scopeConversationId: string | null;
-  scopeThreadId: string | null;
-  recordTypes: EntityType[];
-};
+type Target = Pick<
+  SubscriptionRow,
+  "scopeEntityId" | "scopeConversationId" | "scopeThreadId" | "entityTypes"
+>;
 
 async function existingSubscription(
   db: DatabaseExecutor,
@@ -215,10 +221,8 @@ async function existingSubscription(
         scopeConversationId ? thread : undefined,
       ),
     );
-  return rows.find(
-    (row) =>
-      scopeEntityId || scopeConversationId || sameStringSet(row.entityTypes, target.recordTypes),
-  );
+  if (scopeEntityId || scopeConversationId) return rows[0];
+  return rows.find((row) => sameStringSet(row.entityTypes, target.entityTypes));
 }
 
 async function targetOf(
@@ -226,29 +230,12 @@ async function targetOf(
   agent: AgentRef,
   input: NewSubscription,
 ): Promise<Target> {
-  const recordTypes = [...new Set(input.recordTypes ?? [])];
-  switch (input.scope) {
-    case "record":
-    case "container":
-      return {
-        scopeEntityId: await scopeEntity(db, agent, input.scope, input.recordId!),
-        scopeConversationId: null,
-        scopeThreadId: null,
-        recordTypes,
-      };
-    case "type":
-      return { scopeEntityId: null, scopeConversationId: null, scopeThreadId: null, recordTypes };
-    case "conversation": {
-      const conversationId = await scopeConversation(db, agent, input.conversationId!);
-      if (input.threadId) await requireThreadRoot(db, conversationId, input.threadId);
-      return {
-        scopeEntityId: null,
-        scopeConversationId: conversationId,
-        scopeThreadId: input.threadId ?? null,
-        recordTypes,
-      };
-    }
-  }
+  const entityTypes = [...new Set(input.recordTypes)];
+  if (input.scope === "conversation")
+    return conversationTarget(db, agent, input.conversationId!, input.threadId ?? null, entityTypes);
+  const scopeEntityId =
+    input.scope === "type" ? null : await scopeEntity(db, agent, input.scope, input.recordId!);
+  return { scopeEntityId, scopeConversationId: null, scopeThreadId: null, entityTypes };
 }
 
 /**
@@ -328,10 +315,7 @@ export async function createSubscription(
     agent,
     {
       scope: input.scope,
-      scopeEntityId: target.scopeEntityId,
-      scopeConversationId: target.scopeConversationId,
-      scopeThreadId: target.scopeThreadId,
-      entityTypes: target.recordTypes,
+      ...target,
       filter: input,
       mode: subscriptionModeOf(input),
       createdBy: caller,
@@ -382,7 +366,6 @@ export async function ensureResponsibleSubscription(
   return row;
 }
 
-/** Drops the subscription's queued events. */
 async function dropQueued(db: DatabaseExecutor, row: SubscriptionRow, reason: string) {
   if (deliversToInbox(row)) return;
   // Responsible events can share a task session with an independent assignment.
@@ -439,14 +422,14 @@ export async function updateSubscription(
     !ownerAuthorized &&
     (standing !== wasStanding ||
       (rowPolicy.ownerControlled &&
-        Object.values({
-          instructions: fields.instructions,
-          actions: fields.actions,
-          entityTypes: fields.entityTypes,
-          taskStatus: fields.taskStatus,
+        [
+          fields.instructions,
+          fields.actions,
+          fields.entityTypes,
+          fields.taskStatus,
           destination,
           threadId,
-        }).some((value) => value !== undefined)))
+        ].some((value) => value !== undefined)))
   )
     throw new ValidationError("Only the owner can change a standing instruction.");
   const values: Partial<typeof agentSubscriptions.$inferInsert> = { updatedAt: now };
@@ -458,14 +441,8 @@ export async function updateSubscription(
       );
     if (row.scope !== "conversation")
       throw new ValidationError("Only a conversation subscription can have a threadId.");
-    await scopeConversation(db, row, row.scopeConversationId!);
-    if (threadId) await requireThreadRoot(db, row.scopeConversationId!, threadId);
-    const existing = await existingSubscription(db, row, "conversation", {
-      scopeEntityId: null,
-      scopeConversationId: row.scopeConversationId,
-      scopeThreadId: threadId,
-      recordTypes: [],
-    });
+    const target = await conversationTarget(db, row, row.scopeConversationId!, threadId);
+    const existing = await existingSubscription(db, row, "conversation", target);
     if (existing && existing.id !== row.id)
       throw new ValidationError(
         "You already watch this target. Update its existing subscription instead.",

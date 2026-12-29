@@ -1,4 +1,5 @@
 import type { TableColumn, TableFilter, TableView } from "@substrate/contracts/tables/input";
+import { deepEqual } from "@tanstack/react-router";
 
 import { fromTableFilters, toTableFilters } from "./filters";
 import type { FilterValue } from "@/components/filters";
@@ -11,7 +12,6 @@ export type ViewQuery = {
   visible: string[];
 };
 
-/** The rows a saved view shows, or every row and column without one. */
 export function viewQuery(columns: TableColumn[], view: TableView | undefined): ViewQuery {
   const parsed = fromTableFilters(columns, view?.filters ?? []);
   return {
@@ -25,20 +25,15 @@ export function viewQuery(columns: TableColumn[], view: TableView | undefined): 
   };
 }
 
-/**
- * Whether the shown filters, sort or columns differ from the selected view, or from every row and
- * column without one. Only then can the view be saved or reloaded.
- */
 export function viewChanged(
   columns: TableColumn[],
   query: ViewQuery,
   view: TableView | undefined,
 ): boolean {
-  const key = (query: ViewQuery) =>
-    JSON.stringify([
-      [...toTableFilters(columns, query.filters), ...query.additional],
-      query.sort,
-      query.visible,
-    ]);
-  return key(query) !== key(viewQuery(columns, view));
+  const normalize = ({ filters, additional, sort, visible }: ViewQuery) => ({
+    filters: [...toTableFilters(columns, filters), ...additional],
+    sort,
+    visible,
+  });
+  return !deepEqual(normalize(query), normalize(viewQuery(columns, view)));
 }
