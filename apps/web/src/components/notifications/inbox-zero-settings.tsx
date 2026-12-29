@@ -33,6 +33,10 @@ import { useOrganizationApps } from "@/components/workspace/apps/organization-ap
 import { Equal } from "effect";
 import { ArrowDown, ArrowUp, Hash, ListTodo, Pencil, Plus, Settings, Trash2 } from "lucide-react";
 
+function emptyScope(kind: InboxSource["kind"]) {
+  return kind === "tasks" ? { kind, projectId: null } : { kind, conversationId: "" };
+}
+
 function SourceEditor({
   source,
   onChange,
@@ -72,25 +76,10 @@ function SourceEditor({
               { value: "tasks", label: "My tasks" },
               { value: "channel", label: "Channel" },
             ]}
-            onValueChange={(kind) =>
-              onChange(
-                kind === "tasks"
-                  ? {
-                      id: source.id,
-                      name: source.name,
-                      enabled: source.enabled,
-                      kind,
-                      projectId: null,
-                    }
-                  : {
-                      id: source.id,
-                      name: source.name,
-                      enabled: source.enabled,
-                      kind,
-                      conversationId: "",
-                    },
-              )
-            }
+            onValueChange={(kind) => {
+              const { id, name, enabled } = source;
+              onChange({ id, name, enabled, ...emptyScope(kind) });
+            }}
           />
         )}
         <p className="text-sm text-muted-foreground">
@@ -146,14 +135,14 @@ function SettingsDialog({
     setDraft({ ...draft, sources });
     setError(null);
   };
+  const closeEditor = () => {
+    setEditor(null);
+    setSubmitted(false);
+    setError(null);
+  };
   const close = () => {
     if (saving.current) return;
-    if (editor) {
-      setEditor(null);
-      setSubmitted(false);
-      setError(null);
-      return;
-    }
+    if (editor) return closeEditor();
     if (dirty) setDiscard(true);
     else onClose();
   };
@@ -166,14 +155,11 @@ function SettingsDialog({
         return;
       }
       const source = { ...editor, name: editor.name.trim() };
-      changeSources(
-        editing
-          ? draft.sources.map((item) => (item.id === source.id ? source : item))
-          : addInboxSource(draft.sources, source),
-      );
-      setEditor(null);
-      setSubmitted(false);
-      return;
+      const sources = editing
+        ? draft.sources.map((item) => (item.id === source.id ? source : item))
+        : addInboxSource(draft.sources, source);
+      setDraft({ ...draft, sources });
+      return closeEditor();
     }
     if (saving.current) return;
     saving.current = true;
@@ -239,17 +225,14 @@ function SettingsDialog({
                   size="sm"
                   variant="outline"
                   disabled={draft.sources.length >= 50}
-                  onClick={() => {
+                  onClick={() =>
                     setEditor({
                       id: crypto.randomUUID(),
                       name: "",
                       enabled: true,
-                      ...(tasksEnabled
-                        ? ({ kind: "tasks", projectId: null } as const)
-                        : ({ kind: "channel", conversationId: "" } as const)),
-                    });
-                    setSubmitted(false);
-                  }}
+                      ...emptyScope(tasksEnabled ? "tasks" : "channel"),
+                    })
+                  }
                 >
                   <Plus aria-hidden="true" />
                   New source
@@ -304,10 +287,7 @@ function SettingsDialog({
                               </RowAction>
                               <RowAction
                                 label={`Edit ${source.name}`}
-                                onClick={() => {
-                                  setEditor(source);
-                                  setSubmitted(false);
-                                }}
+                                onClick={() => setEditor(source)}
                               >
                                 <Pencil aria-hidden="true" />
                               </RowAction>

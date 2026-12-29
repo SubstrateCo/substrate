@@ -24,12 +24,9 @@ export function inboxSourceErrors(source: InboxSource, sources: InboxSource[] = 
   const duplicate = sources.some(
     (item) =>
       item.id !== source.id &&
-      item.kind === source.kind &&
-      (item.kind === "tasks" && source.kind === "tasks"
-        ? item.projectId === source.projectId
-        : item.kind === "channel" &&
-          source.kind === "channel" &&
-          item.conversationId === source.conversationId),
+      (source.kind === "tasks"
+        ? item.kind === "tasks" && item.projectId === source.projectId
+        : item.kind === "channel" && item.conversationId === source.conversationId),
   );
   return {
     name,

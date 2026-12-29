@@ -134,12 +134,6 @@ const accessActions = {
   access_requested: "requested access to",
   access_denied: "denied your access request for",
 } as const;
-const recordUpdateActions = {
-  completed: "completed",
-  canceled: "canceled",
-  reassigned: "reassigned",
-  updated: "updated",
-} as const;
 const messageActions = {
   mention: "mentioned you in",
   reply: "replied in a thread in",
@@ -181,8 +175,7 @@ export function updateSummary(
       if ((assignment && !display.assignee) || (status && !display.status))
         return { people, action: "updated", place: true };
     }
-    const action =
-      item.kind === "update" ? recordUpdateActions[item.change ?? "updated"] : "assigned you";
+    const action = item.kind === "update" ? (item.change ?? "updated") : "assigned you";
     return { people, action, place: true };
   }
   if (direct.has(item.source.kind)) return { people, action: "sent you a message", place: false };
