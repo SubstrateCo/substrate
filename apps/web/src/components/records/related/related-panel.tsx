@@ -230,7 +230,8 @@ function RelatedGroup({
             <PendingButton
               variant="outline"
               size="sm"
-              pending={query.isFetching}
+              pending={query.isFetchingNextPage}
+              disabled={query.isFetching}
               onClick={() => {
                 if (!query.isFetching) void query.fetchNextPage();
               }}
