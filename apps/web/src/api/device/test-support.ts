@@ -12,14 +12,7 @@ import {
   syncManagedDevices,
 } from "./runtime";
 
-/** Reuse harness job fixtures at the DeviceClient boundary, without native data globals. */
-export function installHarnessDeviceFixture<Fixture>(
-  value: Fixture,
-  kind: HarnessKind = "codex",
-  userId = "user",
-) {
-  // SAFETY: each test provides the subset of harness operations exercised by its component.
-  const harness = value as HarnessAPI;
+export function installDeviceClientFixture(userId = "user") {
   clearDeviceSession();
   setDeviceIdentity(userId, "org");
   syncManagedDevices(userId, [managedDevice({ userId })]);
@@ -46,7 +39,17 @@ export function installHarnessDeviceFixture<Fixture>(
   });
   const target = resolveDevice("org", deviceA);
   if (target.kind !== "device") throw new Error("Test device is unavailable.");
-  const client = target.connection.client;
+  return target.connection.client;
+}
+
+export function installHarnessDeviceFixture<Fixture>(
+  value: Fixture,
+  kind: HarnessKind = "codex",
+  userId = "user",
+) {
+  // SAFETY: each test provides the subset of harness operations exercised by its component.
+  const harness = value as HarnessAPI;
+  const client = installDeviceClientFixture(userId);
   client.harnessStatus = async ({ refresh }) => {
     const result = await harness.status(refresh ? { refresh: true } : undefined);
     if (result.organizationId && result.organizationId !== "org")

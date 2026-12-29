@@ -1,5 +1,6 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 
+import { useInvalidatingMutation } from "../../invalidation";
 import { queryKeys } from "../../keys";
 import { readDeviceHarnessStatus } from "@/api/device/harness";
 
@@ -24,10 +25,9 @@ export const harnessStatusQueryOptions = (
 
 /** A user-requested recheck bypasses native caches, unlike reading the current snapshot. */
 export function useHarnessRecheck(userId: string, organizationId: string, deviceId?: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: () => readDeviceHarnessStatus(organizationId, true, deviceId),
-    onSuccess: () =>
+  return useInvalidatingMutation(
+    () => readDeviceHarnessStatus(organizationId, true, deviceId),
+    (client) =>
       Promise.all([
         client.resetQueries({
           queryKey: queryKeys.harnessStatus(userId, organizationId, deviceId),
@@ -35,5 +35,5 @@ export function useHarnessRecheck(userId: string, organizationId: string, device
         }),
         client.resetQueries({ queryKey: queryKeys.allHarnessModels(userId) }),
       ]),
-  });
+  );
 }

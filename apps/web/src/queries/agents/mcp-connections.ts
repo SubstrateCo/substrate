@@ -4,7 +4,12 @@ import { matchesDeviceQuery } from "../device/keys";
 import { useSettlingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateTargets } from "../targets";
-import { resolveDevice, getDeviceRuntime, deviceKeyScope } from "@/api/device/runtime";
+import {
+  resolveDevice,
+  getDeviceRuntime,
+  deviceKeyScope,
+  platformOrigin,
+} from "@/api/device/runtime";
 import {
   desktopMcpConnections,
   type McpConnectionSave,
@@ -72,16 +77,14 @@ export function invalidateMcpConnections(
   organizationId: string,
   deviceId?: string,
 ) {
-  if (deviceId)
+  if (deviceId) {
+    const scope = { platformOrigin: platformOrigin(), userId, deviceId };
     return client.invalidateQueries({
       predicate: ({ queryKey }) =>
-        matchesDeviceQuery(
-          queryKey,
-          { platformOrigin: deviceKeyScope(userId, organizationId, deviceId)[1], userId, deviceId },
-          organizationId,
-        ) &&
+        matchesDeviceQuery(queryKey, scope, organizationId) &&
         (queryKey.includes("mcp-connections") || queryKey.includes("local-agent-configuration")),
     });
+  }
   return invalidateTargets(client, [
     { queryKey: queryKeys.mcpConnections(userId, organizationId) },
     { queryKey: [...queryKeys.localAgentConfigurations(userId), organizationId] },

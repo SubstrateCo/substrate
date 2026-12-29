@@ -9,7 +9,8 @@ import { queryOptions, skipToken, useMutation, useQueryClient } from "@tanstack/
 import { queryKeys } from "../../keys";
 import { invalidateTargets } from "../../targets";
 import { appendHarnessOutput, harnessPollMs } from "./output";
-import { withDeviceHarness, readDeviceInstall } from "@/api/device/harness";
+import { readDeviceInstall } from "@/api/device/harness";
+import { requireDevice } from "@/api/device/runtime";
 
 export function harnessInstallQueryOptions(
   userId: string,
@@ -47,6 +48,7 @@ export function useHarnessInstallMutations(
   deviceId?: string,
 ) {
   const client = useQueryClient();
+  const device = () => requireDevice(organizationId, deviceId).connection.client;
   const refreshHarnesses = () =>
     Promise.all([
       invalidateTargets(client, [{ queryKey: queryKeys.allHarnessStatus(userId) }]),
@@ -54,7 +56,7 @@ export function useHarnessInstallMutations(
     ]);
   const start = useMutation({
     mutationFn: (input: { harness: HarnessKind; action: HarnessInstallAction }) =>
-      withDeviceHarness(organizationId, (bridge) => bridge.installHarness(input), deviceId),
+      device().harnessInstall({ organizationId, ...input }),
     onSuccess: (state) =>
       client.setQueryData(
         queryKeys.harnessInstall(userId, organizationId, state.jobId, deviceId),
@@ -62,8 +64,9 @@ export function useHarnessInstallMutations(
       ),
   });
   const cancel = useMutation({
-    mutationFn: (jobId: string) =>
-      withDeviceHarness(organizationId, (bridge) => bridge.cancelInstall({ jobId }), deviceId),
+    mutationFn: async (jobId: string) => {
+      await device().harnessInstallCancel({ organizationId, jobId });
+    },
     onSuccess: (_result, jobId) =>
       client.invalidateQueries({
         queryKey: queryKeys.harnessInstall(userId, organizationId, jobId, deviceId),

@@ -7,7 +7,7 @@ import { useEffect, useEffectEvent, useMemo } from "react";
 
 import type { LimitsSource } from "./usage-limits";
 import { limitsGroups, type DeviceLimitsMap, type LocalLimits } from "./usage-limits-data";
-import { withDeviceHarness } from "@/api/device/harness";
+import { requireDevice } from "@/api/device/runtime";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { homedAgentsOptions } from "@/queries/agent-work/bridge/local";
 import { useHarnessTarget } from "@/queries/device/harness";
@@ -89,14 +89,9 @@ export function useUsageLimits(agents: AgentConfiguration[], server: LimitsSourc
       retry: false,
       refetchOnMount: "always" as const,
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        const result = await withDeviceHarness(
-          organizationId,
-          (bridge) => {
-            signal.throwIfAborted();
-            return bridge.readQuota({ harness });
-          },
-          deviceId,
-        );
+        const { client } = requireDevice(organizationId, deviceId).connection;
+        signal.throwIfAborted();
+        const result = await client.harnessQuota({ organizationId, harness });
         signal.throwIfAborted();
         return {
           accounts: result?.accounts,

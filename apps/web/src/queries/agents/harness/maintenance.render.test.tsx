@@ -1,4 +1,4 @@
-import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
+import type { DeviceOutput } from "@substrate/device-client";
 
 import "@/components/test-support";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
@@ -8,45 +8,36 @@ import type { ReactNode } from "react";
 import { queryKeys } from "../../keys";
 import { useHarnessInstallMutations } from "./install";
 import { harnessStatusQueryOptions, useHarnessRecheck } from "./status";
-import { installHarnessDeviceFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
+import { installDeviceClientFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
 import { act, renderHook } from "@testing-library/react";
 import { expect, test } from "bun:test";
 
 test("a delayed harness recheck rereads the current native snapshot instead of overwriting a newer hint", async () => {
   const client = new QueryClient();
-  type Status = Awaited<ReturnType<HarnessAPI["status"]>>;
-  const old: Status = {
-    connected: true,
-    organizationId: "org",
-    harnesses: [
-      {
-        harness: "claude",
-        available: false,
-        docsUrl: "https://example.com",
-        checkedAt: Date.now(),
-      },
-    ],
-  };
-  const current: Status = {
-    ...old,
-    harnesses: old.harnesses!.map((entry) => ({ ...entry, available: true })),
-  };
+  type Status = DeviceOutput<"harnessStatus">;
+  const old: Status = [
+    {
+      harness: "claude",
+      available: false,
+      docsUrl: "https://example.com",
+      checkedAt: Date.now(),
+    },
+  ];
+  const current = old.map((entry) => ({ ...entry, available: true }));
   const response = Promise.withResolvers<Status>();
   const dispatched = Promise.withResolvers<void>();
   let reads = 0;
-  const bridge: Pick<HarnessAPI, "status"> = {
-    status: async (input) => {
-      reads++;
-      if (input?.refresh) {
-        dispatched.resolve();
-        return response.promise;
-      }
-      return current;
-    },
+  const device = installDeviceClientFixture();
+  device.harnessStatus = async ({ refresh }) => {
+    reads++;
+    if (refresh) {
+      dispatched.resolve();
+      return response.promise;
+    }
+    return current;
   };
-  installHarnessDeviceFixture(bridge);
   const options = harnessStatusQueryOptions("user", "org");
-  client.setQueryData(options.queryKey, old.harnesses);
+  client.setQueryData(options.queryKey, old);
   const observer = new QueryObserver(client, options);
   const stop = observer.subscribe(() => {});
   const view = renderHook(() => useHarnessRecheck("user", "org"), {
@@ -61,11 +52,11 @@ test("a delayed harness recheck rereads the current native snapshot instead of o
       await dispatched.promise;
     });
     await act(async () => {
-      client.setQueryData(options.queryKey, current.harnesses);
+      client.setQueryData(options.queryKey, current);
       response.resolve(old);
       await action;
     });
-    expect(observer.getCurrentResult().data).toEqual(current.harnesses);
+    expect(observer.getCurrentResult().data).toEqual(current);
     expect(reads).toBe(2);
   } finally {
     response.resolve(old);

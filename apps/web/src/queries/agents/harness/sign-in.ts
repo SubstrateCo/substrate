@@ -8,10 +8,12 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
+import { useInvalidatingMutation } from "../../invalidation";
 import { queryKeys } from "../../keys";
 import { invalidateTargets } from "../../targets";
 import { appendHarnessOutput, harnessPollMs } from "./output";
-import { withDeviceHarness, readDeviceSignIn } from "@/api/device/harness";
+import { readDeviceSignIn } from "@/api/device/harness";
+import { requireDevice } from "@/api/device/runtime";
 
 export function harnessSignInQueryOptions(
   userId: string,
@@ -62,31 +64,31 @@ export function useHarnessSignInMutations(
   deviceId?: string,
 ) {
   const client = useQueryClient();
+  const device = () => requireDevice(organizationId, deviceId).connection.client;
   const refreshCatalogs = () => invalidateHarnessModels(client, userId);
   const start = useMutation({
     mutationFn: (input: { harness: HarnessKind; methodId: string }) =>
-      withDeviceHarness(organizationId, (bridge) => bridge.signIn(input), deviceId),
+      device().harnessSignIn({ organizationId, ...input }),
     onSuccess: (state) =>
       client.setQueryData(
         queryKeys.harnessSignIn(userId, organizationId, state.loginId, deviceId),
         state,
       ),
   });
-  const send = useMutation({
-    mutationFn: (input: { loginId: string; text: string }) =>
-      withDeviceHarness(organizationId, (bridge) => bridge.sendSignInInput(input), deviceId),
-    onSuccess: (_, input) =>
-      invalidateSignIn(client, userId, organizationId, input.loginId, deviceId),
-  });
-  const cancel = useMutation({
-    mutationFn: (loginId: string) =>
-      withDeviceHarness(organizationId, (bridge) => bridge.cancelSignIn({ loginId }), deviceId),
-    onSuccess: (_, loginId) => invalidateSignIn(client, userId, organizationId, loginId, deviceId),
-  });
-  const signOut = useMutation({
-    mutationFn: (harness: HarnessKind) =>
-      withDeviceHarness(organizationId, (bridge) => bridge.signOut({ harness }), deviceId),
-    onSuccess: refreshCatalogs,
-  });
+  const send = useInvalidatingMutation(
+    async (input: { loginId: string; text: string }) => {
+      await device().harnessSignInInput({ organizationId, ...input });
+    },
+    (client, _, input) => invalidateSignIn(client, userId, organizationId, input.loginId, deviceId),
+  );
+  const cancel = useInvalidatingMutation(
+    async (loginId: string) => {
+      await device().harnessSignInCancel({ organizationId, loginId });
+    },
+    (client, _, loginId) => invalidateSignIn(client, userId, organizationId, loginId, deviceId),
+  );
+  const signOut = useInvalidatingMutation(async (harness: HarnessKind) => {
+    await device().harnessSignOut({ organizationId, harness });
+  }, refreshCatalogs);
   return { start, send, cancel, signOut, refreshCatalogs };
 }
