@@ -18,6 +18,7 @@ await mock.module("@/components/auth/sign-out/sign-out-button", () => ({
 let state: BillingView["state"] = "locked";
 const read = mock(async () => ({
   state,
+  billingSetUp: state === "active",
   trialEndsAt: null,
   complimentaryUntil: null,
   lockedAt: null,
@@ -41,6 +42,8 @@ await mock.module("@/queries/billing", () => ({
 const { BillingLockedScreen } = await import("./billing-locked-screen");
 
 test("a still-visible desktop billing lock refreshes when its window regains focus", async () => {
+  state = "locked";
+  read.mockClear();
   const Providers = await appProviders();
   const view = render(
     <Providers>
@@ -56,6 +59,35 @@ test("a still-visible desktop billing lock refreshes when its window regains foc
     });
     expect(await view.findByText("Workspace reopened")).toBeTruthy();
     expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    view.unmount();
+    Providers.client.clear();
+  }
+});
+
+test("cached active billing cannot reopen a locked workspace until a fresh read succeeds", async () => {
+  const Providers = await appProviders();
+  const { queryKey } = options("org");
+  state = "active";
+  Providers.client.setQueryData(queryKey, await read());
+  const refresh = Promise.withResolvers<never>();
+  read.mockImplementationOnce(() => refresh.promise);
+  const view = render(
+    <Providers>
+      <BillingLockedScreen organizationId="org" />
+    </Providers>,
+  );
+  try {
+    expect(view.queryByText("Workspace reopened")).toBeNull();
+    await act(async () => {
+      refresh.reject(new Error("Offline"));
+    });
+    expect(await view.findByText("Couldn’t load the workspace’s billing")).toBeTruthy();
+    expect(view.queryByText("Workspace reopened")).toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(await view.findByText("Workspace reopened")).toBeTruthy();
   } finally {
     view.unmount();
     Providers.client.clear();

@@ -232,7 +232,13 @@ async function targetOf(
 ): Promise<Target> {
   const entityTypes = [...new Set(input.recordTypes)];
   if (input.scope === "conversation")
-    return conversationTarget(db, agent, input.conversationId!, input.threadId ?? null, entityTypes);
+    return conversationTarget(
+      db,
+      agent,
+      input.conversationId!,
+      input.threadId ?? null,
+      entityTypes,
+    );
   const scopeEntityId =
     input.scope === "type" ? null : await scopeEntity(db, agent, input.scope, input.recordId!);
   return { scopeEntityId, scopeConversationId: null, scopeThreadId: null, entityTypes };
@@ -558,6 +564,13 @@ export async function deleteSubscription(db: DatabaseExecutor, row: Subscription
   hintAgentWork(db, row);
 }
 
+async function cleanUpDeletedSubscriptions(db: DatabaseExecutor, rows: SubscriptionRow[]) {
+  for (const row of rows) {
+    await dropQueued(db, row, "subscription_deleted");
+    hintAgentWork(db, row);
+  }
+}
+
 /** Deleted messages cannot remain watched roots or report destinations. */
 export async function deleteMessageSubscriptions(db: DatabaseExecutor, messageIds: string[]) {
   if (!messageIds.length) return;
@@ -570,10 +583,7 @@ export async function deleteMessageSubscriptions(db: DatabaseExecutor, messageId
       ),
     )
     .returning();
-  for (const row of rows) {
-    await dropQueued(db, row, "subscription_deleted");
-    hintAgentWork(db, row);
-  }
+  await cleanUpDeletedSubscriptions(db, rows);
 }
 
 /** Only the report for the task's latest status transition can retire its approved watch. */
@@ -585,7 +595,7 @@ export async function retireReportedWatch(
   if (!source.revision || !source.activityIds.length) return;
   const tasks = workspaceTasks(turn.organizationId);
   const s = agentSubscriptions;
-  const [retired] = await db
+  const retired = await db
     .delete(s)
     .where(
       and(
@@ -616,9 +626,7 @@ export async function retireReportedWatch(
       ),
     )
     .returning();
-  if (!retired) return;
-  await dropQueued(db, retired, "subscription_deleted");
-  hintAgentWork(db, retired);
+  await cleanUpDeletedSubscriptions(db, retired);
 }
 
 /** A subscription of the owner's agent, or AccessDeniedError. */

@@ -33,7 +33,7 @@ import {
 import { Field, FieldContent, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { managedMcpOptions, useManagedMcpMutations } from "@/queries/agents/managed-mcp";
+import { managedMcpOptions, useGoogleMcpSetup } from "@/queries/agents/managed-mcp";
 import { ArrowLeft, Eye, Pencil } from "lucide-react";
 
 const apps = {
@@ -69,7 +69,7 @@ export function GoogleWorkspaceSetup({
   onComplete?: (id: string) => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const { create, google } = useManagedMcpMutations(userId, organizationId);
+  const { create, google } = useGoogleMcpSetup(userId, organizationId);
   const [initial] = useState(connection);
   const account = initial?.googleAccount;
   const limit = initial?.googleLimit;

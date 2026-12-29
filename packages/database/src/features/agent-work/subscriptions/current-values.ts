@@ -9,6 +9,10 @@ import { taskRepository } from "../../tasks/repository";
 import type { ValueCondition } from "./object-conditions";
 import { normalizeWorkflowCondition, objectDefinition } from "./object-definitions";
 
+export function isCurrentCondition(condition: ValueCondition) {
+  return condition.operator === "current_equals";
+}
+
 /** Called after event readability checks; domain readers still authorize each live record. */
 export async function filterCurrentValues(
   reader: RepositoryContext,
@@ -16,17 +20,17 @@ export async function filterCurrentValues(
   conditions: readonly ValueCondition[],
   hits: { entityId: string }[],
 ): Promise<Set<string>> {
-  const current = conditions.filter((condition) => condition.operator === "current_equals");
+  const current = conditions.filter(isCurrentCondition);
   const ids = new Set(hits.map((hit) => hit.entityId));
   if (!current.length || !ids.size) return ids;
   const definition = await objectDefinition(reader, definitionId);
   if (!definition) return new Set();
-  const normalized = current.map((condition) => normalizeWorkflowCondition(definition, condition));
-  const extensionIds = normalized.flatMap((condition) =>
-    objectField(definition.object, condition.fieldId, "read").binding.partition === "extensions"
-      ? [condition.fieldId]
-      : [],
-  );
+  const normalized = current.map((condition) => {
+    const { fieldId, value } = normalizeWorkflowCondition(definition, condition);
+    const field = objectField(definition.object, fieldId, "read");
+    return { fieldId, value, field, extension: field.binding.partition === "extensions" };
+  });
+  const extensionIds = normalized.flatMap(({ extension, fieldId }) => (extension ? [fieldId] : []));
   const needsNative = extensionIds.length !== normalized.length;
   const matching = new Set<string>();
   // Deduplicate subjects and keep live reads serial so a large event batch cannot fan out queries.
@@ -52,8 +56,8 @@ export async function filterCurrentValues(
           : {};
       }
       const matches = normalized.every((condition) => {
-        const field = objectField(definition.object, condition.fieldId, "read");
-        const dynamic = definition.entityId || field.binding.partition === "extensions";
+        const { field } = condition;
+        const dynamic = definition.entityId || condition.extension;
         const value = dynamic ? (values[condition.fieldId] ?? null) : field.binding.read(native);
         // Missing native fields are not cleared values. Dynamic omissions are known empty cells.
         if (value === undefined) return false;

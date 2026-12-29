@@ -2,7 +2,7 @@ import { desktopDevices } from "../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { runWorkflow, step } from "../workflow";
+import { workflow, step } from "../workflow";
 import { ownerRequestedItemPredicate } from "./activity";
 import { and, count, eq, notExists, sql } from "drizzle-orm";
 import { Effect } from "effect";
@@ -78,6 +78,4 @@ export const reserveAutomaticStartEffect = Effect.fn("reserveAutomaticStartEffec
   return !!reserved;
 });
 
-export function reserveAutomaticStart(...args: Parameters<typeof reserveAutomaticStartEffect>) {
-  return runWorkflow(reserveAutomaticStartEffect(...args));
-}
+export const reserveAutomaticStart = workflow(reserveAutomaticStartEffect);
