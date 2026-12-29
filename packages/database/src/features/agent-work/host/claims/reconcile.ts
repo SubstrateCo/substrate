@@ -15,7 +15,7 @@ import { claimableStatuses } from "../../queue/items";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { runWorkflow, step } from "../../workflow";
+import { workflow, step } from "../../workflow";
 import { liveStatuses } from "../held-turn";
 import { expiredLease, turnAgent } from "../leases/lease";
 import { steerTurnsWithChangesEffect } from "../steering/steer";
@@ -137,9 +137,7 @@ const probeHostEffect = Effect.fn("probeHost")(function* (
   return { work: Boolean(row?.work), nextAvailableAt: isoOrNull(row?.next) };
 });
 
-export function probeHost(...args: Parameters<typeof probeHostEffect>) {
-  return runWorkflow(probeHostEffect(...args));
-}
+export const probeHost = workflow(probeHostEffect);
 
 /** One transaction chooses new work and input for the device's current attempts. */
 const reconcileHostEffect = Effect.fn("reconcileHost")(function* (
@@ -179,8 +177,6 @@ const reconcileHostEffect = Effect.fn("reconcileHost")(function* (
   };
 });
 
-export function reconcileHost(
+export const reconcileHost: (
   ...args: Parameters<typeof reconcileHostEffect>
-): Promise<HostReconcileResult> {
-  return runWorkflow(reconcileHostEffect(...args));
-}
+) => Promise<HostReconcileResult> = workflow(reconcileHostEffect);

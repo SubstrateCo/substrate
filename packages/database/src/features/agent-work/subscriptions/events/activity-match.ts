@@ -9,7 +9,7 @@ import { objectActivityHistory, type ObjectActivity } from "../../../../core/obj
 import { objectCandidate } from "../../../objects/events/normalize";
 import { ownerDirectMessageEffect } from "../../admission/facts";
 import { responsibleAgent } from "../../admission/record-events";
-import { runWorkflow, step, type WorkFailure } from "../../workflow";
+import { workflow, step, type WorkFailure } from "../../workflow";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import {
   admitSubscriptionMatchesEffect,
@@ -84,18 +84,6 @@ async function writerOf(db: DatabaseExecutor, organizationId: string, actorEntit
     .from(actors)
     .where(and(eq(actors.organizationId, organizationId), eq(actors.entityId, actorEntityId)));
   return actor && ({ actorEntityId, kind: actor.type } satisfies EventWriter);
-}
-
-/**
- * Matches written activity events against the organization's subscriptions, in the writer's
- * transaction. `wakes` holds `userAgentId:activityId` for events that already woke that agent
- * through a record_event item, so they do not wake it twice. `writerTurnId` is the agent turn
- * that made the change, if any.
- */
-export function matchActivities(
-  ...args: Parameters<typeof matchWrittenActivities>
-): Promise<RealtimeHint[]> {
-  return runWorkflow(matchWrittenActivities(...args));
 }
 
 const matchWrittenActivities = Effect.fn("matchWrittenActivities")(function* (
@@ -180,3 +168,11 @@ const matchWrittenActivities = Effect.fn("matchWrittenActivities")(function* (
     turnId: writerTurnId,
   });
 });
+
+/**
+ * Matches written activity events against the organization's subscriptions, in the writer's
+ * transaction. `wakes` holds `userAgentId:activityId` for events that already woke that agent
+ * through a record_event item, so they do not wake it twice. `writerTurnId` is the agent turn
+ * that made the change, if any.
+ */
+export const matchActivities = workflow(matchWrittenActivities);

@@ -15,6 +15,7 @@ test("billing rereads on payment return even while the mounted result is fresh",
   let paid = false;
   const read = mock(async (): Promise<BillingView> => ({
     state: paid ? "active" : "locked",
+    billingSetUp: paid,
     trialEndsAt: null,
     complimentaryUntil: null,
     lockedAt: null,
