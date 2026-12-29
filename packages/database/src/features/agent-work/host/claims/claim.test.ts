@@ -14,6 +14,7 @@ import { setupDatabase } from "../../../../testing/database/database";
 import { refillMs } from "../../admission/device-budget";
 import { ensureThreadFollow } from "../../subscriptions/automatic";
 import { finishHeldTurn, recoverHeldTurn, startTurn } from "../lifecycle/lifecycle";
+import { claimTurns } from "./claim";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -450,9 +451,54 @@ test("a batch holds at most 20 items; the rest wait for the next turn", async ()
   const root = await x.alice.sendMessage(x.dm.id, "Update 0");
   for (let index = 1; index < 22; index++)
     await x.alice.sendMessage(x.dm.id, `Update ${index}`, root.id);
-  const [turn] = await x.claim();
-  expect(turn!.items).toHaveLength(20);
+  await x.run(async (tx) => {
+    const [turn] = await claimTurns(tx, x.identity, {}, soon());
+    expect(turn!.items).toHaveLength(20);
+    const available = await f.db
+      .select({ id: agentWorkItems.id })
+      .from(agentWorkItems)
+      .where(eq(agentWorkItems.status, "pending"))
+      .for("update", { skipLocked: true });
+    expect(available).toHaveLength(2);
+  });
   expect((await x.items()).filter((item) => item.status === "pending")).toHaveLength(2);
+});
+
+test("one available slot locks only the winner, skipping busy and contended sessions", async () => {
+  const x = await hostFixture(f);
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 1 })
+    .where(eq(userAgents.id, x.agent.agentId));
+  const now = soon();
+  const items: (typeof agentWorkItems.$inferSelect)[] = [];
+  for (let index = 0; index < 6; index++) {
+    const ref = routineRef();
+    const session = await x.session({ key: sessionKeys.routine(ref.routineId), kind: "routine" });
+    items.push(await x.item(session, ref, { availableAt: new Date(+now - 6 + index) }));
+  }
+  await x.run(async (holder) => {
+    await holder
+      .update(agentWorkItems)
+      .set({ body: "Updated" })
+      .where(eq(agentWorkItems.id, items[1]!.id));
+    await x.run(async (tx) => {
+      const [turn] = await claimTurns(
+        tx,
+        x.identity,
+        { busySessionIds: [items[0]!.sessionId] },
+        now,
+      );
+      expect(turn!.items.map((item) => item.id)).toEqual([items[2]!.id]);
+      const available = await f.db
+        .select({ id: agentWorkItems.id })
+        .from(agentWorkItems)
+        .for("update", { skipLocked: true });
+      expect(available.map(({ id }) => id).sort()).toEqual(
+        [items[0]!, ...items.slice(3)].map(({ id }) => id).sort(),
+      );
+    });
+  });
 });
 
 test("competing claims keep the agent limit and claim each session once", async () => {

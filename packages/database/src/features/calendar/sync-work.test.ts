@@ -73,7 +73,10 @@ test("501 new events add no attendee cleanup statements to one existing event", 
   const now = new Date(+start + 5 * minute);
   const { result: claim } = await claimCalendarSync(f.db, { leaseMs: minute, now });
   const events = Array.from({ length: 501 }, (_, i) =>
-    providerEvent({ providerEventId: `new-${i}`, attendees: [providerAttendee(`${i}@example.com`)] }),
+    providerEvent({
+      providerEventId: `new-${i}`,
+      attendees: [providerAttendee(`${i}@example.com`)],
+    }),
   );
   events.push({ ...existing, attendees: [providerAttendee("keep@example.com")] });
   const { db, queries } = recordQueries();
@@ -83,8 +86,12 @@ test("501 new events add no attendee cleanup statements to one existing event", 
     result: { fullSync: false, events, cancelledEventIds: [], nextCursor: "updated" },
   });
   expect(saved.result.committed).toBe(true);
-  const rows = await f.db.select({ email: calendarEventAttendees.email }).from(calendarEventAttendees);
-  expect(rows.map((row) => row.email).sort()).toEqual(events.map((e) => e.attendees[0]!.email).sort());
+  const rows = await f.db
+    .select({ email: calendarEventAttendees.email })
+    .from(calendarEventAttendees);
+  expect(rows.map((row) => row.email).sort()).toEqual(
+    events.map((e) => e.attendees[0]!.email).sort(),
+  );
   expect(queries.filter((q) => /delete from "calendar_event_attendees"/i.test(q))).toHaveLength(1);
 });
 
