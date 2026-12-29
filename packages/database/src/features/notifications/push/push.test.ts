@@ -1,6 +1,7 @@
 import { session } from "../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError } from "../../../errors";
+import { measureDatabaseWork } from "../../../measurement";
 import { createRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -37,6 +38,31 @@ async function messageBob() {
   const sent = await alice.sendMessage(dm.id, "Ready to ship");
   return { dm, sent };
 }
+
+test("one claim per queue retires only due stale work and still finds the next alert", async () => {
+  const { dm } = await messageBob();
+  const alice = f.messaging("alice");
+  await alice.sendMessage(dm.id, "Second");
+  await f.db
+    .update(notifications)
+    .set({ readAt: sql`now()`, pushDueAt: sql`now() - interval '1 minute'` });
+  const last = await alice.sendMessage(dm.id, "Third");
+  const [live] = await f.db
+    .select()
+    .from(notifications)
+    .where(eq(notifications.messageId, last.id));
+  const measured = await measureDatabaseWork(() => claimPushes(f.db, 1));
+  expect(measured.result).toMatchObject([{ id: live!.id, attempt: 1 }]);
+  expect(measured.statements).toBe(1);
+  const pending = await f.db.select().from(notifications);
+  expect(pending.filter((row) => row.readAt && row.pushDueAt)).toHaveLength(1);
+  const empty = await measureDatabaseWork(() => claimPushes(f.db, 1));
+  expect(empty.result).toEqual([]);
+  expect(empty.statements).toBe(2);
+  expect((await f.db.select().from(notifications)).filter((row) => row.pushDueAt)).toMatchObject([
+    { id: live!.id, pushAttempts: 1 },
+  ]);
+});
 
 test("a new unread notification is claimed for one push attempt at a time", async () => {
   const { sent } = await messageBob();
