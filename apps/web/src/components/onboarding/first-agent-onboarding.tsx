@@ -47,10 +47,10 @@ function ChooseStep({
 }: {
   value: FirstAgentPath | undefined;
   onValueChange: (path: FirstAgentPath) => void;
-  onContinue: (path: FirstAgentPath) => void;
+  onContinue: () => void;
 }) {
   const { readiness } = useHarnessReadiness();
-  const [error, setError] = useState<string>();
+  const [submitted, setSubmitted] = useState(false);
   // Only a finished check says nothing is installed, so the note never flashes while it runs.
   const noHarness = harnessOptions.every((option) => readiness[option.value] === "install");
   return (
@@ -59,19 +59,16 @@ function ChooseStep({
       className="mx-auto grid w-full max-w-2xl gap-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (value) onContinue(value);
-        else setError("Choose one to continue.");
+        if (value) onContinue();
+        else setSubmitted(true);
       }}
     >
       <OnboardingHeader />
       <FirstAgentChoice
         value={value}
         noHarness={noHarness}
-        error={error}
-        onValueChange={(path) => {
-          setError(undefined);
-          onValueChange(path);
-        }}
+        error={submitted && !value ? "Choose one to continue." : undefined}
+        onValueChange={onValueChange}
       />
       <div className="flex items-center justify-end gap-2">
         <Button type="submit">Continue</Button>
@@ -141,12 +138,16 @@ export function FirstAgentOnboarding({
     conversationId?: string,
   ) => void | Promise<void>;
 }) {
-  const [path, setPath] = useState<FirstAgentPath>();
   const [choice, setChoice] = useState<FirstAgentPath>();
-  const back = () => setPath(undefined);
+  const [choosing, setChoosing] = useState(true);
+  const back = () => setChoosing(true);
   let step: ReactNode;
-  if (path === "agent") step = <AgentStep onCreated={onCreated} onBack={back} />;
-  else if (path === "assistant")
+  if (choosing)
+    step = (
+      <ChooseStep value={choice} onValueChange={setChoice} onContinue={() => setChoosing(false)} />
+    );
+  else if (choice === "agent") step = <AgentStep onCreated={onCreated} onBack={back} />;
+  else
     step = (
       <ConnectAssistantFlow
         layout={AssistantLayout}
@@ -155,6 +156,5 @@ export function FirstAgentOnboarding({
         onBack={back}
       />
     );
-  else step = <ChooseStep value={choice} onValueChange={setChoice} onContinue={setPath} />;
   return <PageBody width="reading">{step}</PageBody>;
 }

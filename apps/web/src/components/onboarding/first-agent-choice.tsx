@@ -12,16 +12,6 @@ import { Cloud, Laptop } from "lucide-react";
 /** Where the first agent runs: a harness on this desktop, or an assistant the owner already uses. */
 export type FirstAgentPath = "agent" | "assistant";
 
-const paths: readonly FirstAgentPath[] = ["agent", "assistant"];
-
-function Marks({ children }: { children: ReactNode }) {
-  return (
-    <span aria-hidden="true" className="flex h-5 shrink-0 items-center gap-2">
-      {children}
-    </span>
-  );
-}
-
 function MarkBox({ children }: { children: ReactNode }) {
   return <span className="grid size-4 place-items-center">{children}</span>;
 }
@@ -60,7 +50,9 @@ function ChoiceCard({
           <span className="text-sm text-muted-foreground">{description}</span>
           {note && <span className="text-xs text-muted-foreground">{note}</span>}
         </FieldContent>
-        {marks}
+        <span aria-hidden="true" className="flex h-5 shrink-0 items-center gap-2">
+          {marks}
+        </span>
         <RadioGroupItem id={`${id}-${value}`} value={value} />
       </Field>
     </FieldLabel>
@@ -91,8 +83,7 @@ export function FirstAgentChoice({
         aria-describedby={error ? `${id}-error` : undefined}
         value={value ?? ""}
         onValueChange={(next) => {
-          const path = paths.find((candidate) => candidate === next);
-          if (path) onValueChange(path);
+          if (next === "agent" || next === "assistant") onValueChange(next);
         }}
       >
         <ChoiceCard
@@ -102,15 +93,11 @@ export function FirstAgentChoice({
           title="On this computer"
           description="Runs with OpenCode, Claude Code or Codex."
           note={noHarness ? "No agent app is installed yet. You install one next." : undefined}
-          marks={
-            <Marks>
-              {harnessOptions.map((option) => (
-                <MarkBox key={option.value}>
-                  <HarnessIcon harness={option.value} compact />
-                </MarkBox>
-              ))}
-            </Marks>
-          }
+          marks={harnessOptions.map((option) => (
+            <MarkBox key={option.value}>
+              <HarnessIcon harness={option.value} compact />
+            </MarkBox>
+          ))}
         />
         <ChoiceCard
           id={id}
@@ -118,15 +105,11 @@ export function FirstAgentChoice({
           icon={<Cloud className="size-4" />}
           title="An assistant you already use"
           description="Connect Muse, Grok or ChatGPT."
-          marks={
-            <Marks>
-              {externalProviders.map((provider) => (
-                <MarkBox key={provider}>
-                  <ProviderMark provider={provider} size="xs" />
-                </MarkBox>
-              ))}
-            </Marks>
-          }
+          marks={externalProviders.map((provider) => (
+            <MarkBox key={provider}>
+              <ProviderMark provider={provider} size="xs" />
+            </MarkBox>
+          ))}
         />
       </RadioGroup>
       {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
