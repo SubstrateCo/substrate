@@ -1,6 +1,7 @@
 import type { PreviewCapture } from "@substrate/contracts/interfaces";
 
 import { runLegacyImport } from "./legacy.ts";
+import { runtimeManifest } from "./manifest.ts";
 import { superviseDeviceChild } from "./owned-process.ts";
 import { createPreviewBridge } from "./preview-bridge.ts";
 import { privateDirectory } from "./private-storage.ts";
@@ -11,12 +12,97 @@ import { Data, Effect, Schedule } from "effect";
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { lstat, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 
 class LocalDeviceError extends Data.TaggedError("LocalDeviceError")<{ cause: unknown }> {}
 const run = promisify(execFile);
+
+async function readOptional(path: string) {
+  return readFile(path, "utf8").catch((error) => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
+    throw error;
+  });
+}
+
+async function shutdownBootstrapArgs(dataDir: string) {
+  if (process.platform === "win32") {
+    const childToken = await readOptional(join(dataDir, "child-bootstrap-token"));
+    const manifest = childToken && (await readOptional(join(dataDir, "runtime.json")));
+    if (manifest && runtimeManifest.parse(JSON.parse(manifest)).bootstrapToken === childToken)
+      return [];
+  }
+  return ["--local-bootstrap-file", join(dataDir, "bootstrap-token")];
+}
+
+async function verifyRecordedService(executable: string, dataDir: string, apiUrl: string) {
+  const bootstrapFile = join(dataDir, "bootstrap-token");
+  if (process.platform === "win32") {
+    await verifyWindowsDeviceService({ executable, dataDir, apiUrl, bootstrapFile });
+    return;
+  }
+  const args = [
+    executable,
+    "serve",
+    "--data-dir",
+    dataDir,
+    "--api-url",
+    apiUrl,
+    "--local-bootstrap-file",
+    bootstrapFile,
+  ];
+  const timeout = 10_000;
+  const mismatch = new Error("The registered service is not this shell's device service.");
+  if (process.platform === "darwin") {
+    const label = "com.substrate.agent-device";
+    const path = join(homedir(), "Library", "LaunchAgents", `${label}.plist`);
+    if (!(await lstat(path)).isFile()) throw mismatch;
+    const { stdout } = await run("launchctl", ["print", `gui/${process.getuid!()}/${label}`], {
+      timeout,
+    });
+    const plist = await run("plutil", ["-convert", "json", "-o", "-", path], { timeout });
+    const definition: { Label?: string; Program?: string; ProgramArguments?: string[] } =
+      JSON.parse(plist.stdout);
+    if (definition.Label !== label || !isDeepStrictEqual(definition.ProgramArguments, args))
+      throw mismatch;
+    if (definition.Program !== undefined && definition.Program !== executable) throw mismatch;
+    const lines = stdout.split("\n");
+    const paths = lines.filter((line) => line.startsWith("\tpath = "));
+    const programs = lines.filter((line) => line.startsWith("\tprogram = "));
+    if (!isDeepStrictEqual(paths, [`\tpath = ${path}`])) throw mismatch;
+    if (!isDeepStrictEqual(programs, [`\tprogram = ${executable}`])) throw mismatch;
+    const start = lines.indexOf("\targuments = {");
+    if (start < 0 || start !== lines.lastIndexOf("\targuments = {")) throw mismatch;
+    const end = lines.indexOf("\t}", start + 1);
+    const expected = args.map((arg) => `\t\t${arg}`);
+    if (end < 0 || !isDeepStrictEqual(lines.slice(start + 1, end), expected)) throw mismatch;
+    return;
+  } else if (process.platform === "linux") {
+    const unit = "substrate-device.service";
+    const path = join(homedir(), ".config", "systemd", "user", unit);
+    if (!(await lstat(path)).isFile()) throw mismatch;
+    const { stdout } = await run(
+      "systemctl",
+      ["--user", "show", "--all", "--property=FragmentPath,DropInPaths,NeedDaemonReload", unit],
+      { timeout },
+    );
+    const fields = [`FragmentPath=${path}`, "DropInPaths=", "NeedDaemonReload=no"];
+    if (!isDeepStrictEqual(stdout.trimEnd().split("\n").sort(), fields.sort())) throw mismatch;
+    const quoted = args.map((arg) =>
+      JSON.stringify(arg)
+        .replaceAll("%", "%%")
+        .replaceAll("$", () => "$$"),
+    );
+    const definition = await readFile(path, "utf8");
+    if (/\\\r?\n/.test(definition)) throw mismatch;
+    const commands = definition.split("\n").filter((line) => /^\s*Exec\w+\s*=/.test(line));
+    if (!isDeepStrictEqual(commands, [`ExecStart=${quoted.join(" ")}`])) throw mismatch;
+    return;
+  }
+  throw mismatch;
+}
 
 export function createDeviceProcess(
   options: {
@@ -60,13 +146,21 @@ export function createDeviceProcess(
     return stdout.trim();
   };
   const serviceOwnerPath = join(options.userData, "local-device-service.json");
+  const prepareBootstrap = async (owner: DeviceOwner, name: string, reuse = false) => {
+    const path = join(directory(owner), name);
+    await privateDirectory(directory(owner));
+    if (reuse) {
+      const existing = (await readOptional(path))?.trim();
+      if (existing && existing.length >= 32) return { path, bootstrapToken: existing };
+    }
+    const bootstrapToken = randomBytes(32).toString("base64url");
+    await writeFile(path, bootstrapToken, { mode: 0o600 });
+    return { path, bootstrapToken };
+  };
   return {
     command,
     start: async (owner) => {
-      const path = join(directory(owner), "bootstrap-token");
-      await privateDirectory(directory(owner));
-      const bootstrapToken = randomBytes(32).toString("base64url");
-      await writeFile(path, bootstrapToken, { mode: 0o600 });
+      const { path, bootstrapToken } = await prepareBootstrap(owner, "child-bootstrap-token");
       const preview = options.capturePreview
         ? await createPreviewBridge(options.capturePreview)
         : undefined;
@@ -113,10 +207,7 @@ export function createDeviceProcess(
       if (action === "prepare-update" && process.platform !== "win32") return;
       if (!options.packaged)
         throw new Error("Background persistence requires the installed desktop app.");
-      const recorded = await readFile(serviceOwnerPath, "utf8").catch((error) => {
-        if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
-        throw error;
-      });
+      const recorded = await readOptional(serviceOwnerPath);
       if (action === "prepare-update") {
         await stopDetachedChildren(join(options.userData, "devices"));
         if (recorded === null) return;
@@ -147,8 +238,7 @@ export function createDeviceProcess(
             verified.apiUrl,
             "--executable",
             executable,
-            "--local-bootstrap-file",
-            join(recorded, "bootstrap-token"),
+            ...(await shutdownBootstrapArgs(recorded)),
           ],
           { windowsHide: true, timeout: 30_000, maxBuffer: 1024 * 1024 },
         );
@@ -158,36 +248,53 @@ export function createDeviceProcess(
       if (!owner) throw new Error("A verified owner is required for service changes.");
       if (recorded !== null && recorded !== directory(owner))
         throw new Error("Another account owns this background device.");
-      if (recorded === null) {
-        if (action === "uninstall") return;
-        const existing = await command(owner, ["service", "status"]).then(
-          () => true,
-          () => false,
-        );
-        if (existing) throw new Error("An external device service is already installed.");
+      if (recorded === null && action === "uninstall") return;
+      if (
+        recorded !== null &&
+        (!(await lstat(serviceOwnerPath)).isFile() || !(await lstat(recorded)).isDirectory())
+      )
+        throw new Error("The background service has invalid shell ownership.");
+      const presence = await command(owner, ["service", "presence"]);
+      if (presence === "installed") {
+        if (recorded === null) throw new Error("An external device service is already installed.");
+        await verifyRecordedService(executable, recorded, owner.platformOrigin);
+      } else if (presence !== "absent") {
+        throw new Error("Could not determine background service presence.");
+      } else if (action === "uninstall") {
+        await rm(serviceOwnerPath, { force: true });
+        return;
       }
+      const bootstrap =
+        action === "install"
+          ? await prepareBootstrap(owner, "bootstrap-token", presence === "installed")
+          : undefined;
       await command(owner, [
         "service",
-        action,
+        presence === "absent" ? "create" : action,
         "--api-url",
         owner.platformOrigin,
         "--executable",
         executable,
-        "--local-bootstrap-file",
-        join(directory(owner), "bootstrap-token"),
+        ...(bootstrap
+          ? ["--local-bootstrap-file", bootstrap.path]
+          : await shutdownBootstrapArgs(directory(owner))),
       ]);
-      if (action === "install")
-        await writeFile(serviceOwnerPath, directory(owner), { mode: 0o600 });
-      else await rm(serviceOwnerPath, { force: true });
-      if (action === "install")
-        await Effect.runPromise(
-          Effect.tryPromise({
-            try: async () => {
-              if (!(await discover(owner))) throw new Error("Background device is starting.");
-            },
-            catch: (cause) => new LocalDeviceError({ cause }),
-          }).pipe(Effect.retry(Schedule.spaced("200 millis")), Effect.timeout("20 seconds")),
-        );
+      if (!bootstrap) {
+        await rm(serviceOwnerPath, { force: true });
+        return;
+      }
+      await writeFile(serviceOwnerPath, directory(owner), { mode: 0o600 });
+      return Effect.runPromise(
+        Effect.tryPromise({
+          try: async () => {
+            const runtime = await discover(owner);
+            if (runtime?.bootstrapToken !== bootstrap.bootstrapToken)
+              throw new Error("Background device is starting.");
+            return runtime;
+          },
+          catch: (cause) => new LocalDeviceError({ cause }),
+        }).pipe(Effect.retry(Schedule.spaced("200 millis")), Effect.timeout("20 seconds")),
+      );
     },
   };
 }

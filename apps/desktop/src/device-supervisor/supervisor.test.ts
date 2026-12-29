@@ -116,20 +116,58 @@ for (const mode of ["bundled_local", "external_local"] as const) {
   });
 }
 
-test("always-on background persistence detaches bundled daemon when OS service install is unavailable", async () => {
+for (const outcome of ["success", "fallback"] as const) {
+  test(`persistent startup publishes only the surviving host on service ${outcome}`, async () => {
+    const serviceRuntime = { ...runtime, endpoint: "http://127.0.0.1:43122" };
+    const endpoints: { endpoint: string; attempted: boolean }[] = [];
+    let attempted = false;
+    const f = fixture({
+      settings: async () => ({ mode: "bundled_local", backgroundPersistence: true }),
+      discover: async () => (attempted && outcome === "success" ? serviceRuntime : null),
+      service: async (_owner, action) => {
+        f.calls.push(action);
+        if (action !== "install") return;
+        attempted = true;
+        if (outcome === "fallback") throw new Error("Service manager unavailable");
+      },
+      changed: ({ endpoint }) => {
+        if (endpoint) endpoints.push({ endpoint, attempted });
+      },
+    });
+    const fallback = outcome === "fallback";
+    const expected = fallback ? runtime : serviceRuntime;
+    expect(await f.supervisor.getStatus()).toMatchObject({
+      state: "running",
+      ownership: fallback ? "bundled" : "external",
+      backgroundPersistence: true,
+      endpoint: expected.endpoint,
+    });
+    expect(endpoints).toEqual([{ endpoint: expected.endpoint, attempted: true }]);
+    expect(f.calls.filter((call) => call === "install")).toHaveLength(1);
+    expect(f.calls.filter((call) => call === "spawn")).toHaveLength(fallback ? 1 : 0);
+    await f.supervisor.shutdown();
+    expect(f.calls).not.toContain("stop");
+    expect(f.calls).not.toContain("uninstall");
+    if (fallback) expect(f.calls).toContain("detach");
+  });
+}
+
+test("a service discovered after a startup timeout prevents a competing fallback child", async () => {
+  const serviceRuntime = { ...runtime, bootstrapToken: "s".repeat(43) };
+  let registered = false;
   const f = fixture({
     settings: async () => ({ mode: "bundled_local", backgroundPersistence: true }),
-    service: async () => {
-      throw new Error("Service manager unavailable");
+    discover: async () => (registered ? serviceRuntime : null),
+    service: async (_owner, action) => {
+      if (action !== "install") return;
+      registered = true;
+      throw new Error("Timed out waiting for service discovery");
     },
   });
-  expect(await f.supervisor.getStatus()).toMatchObject({
-    state: "running",
-    ownership: "bundled",
-    backgroundPersistence: true,
-  });
+  const status = await f.supervisor.getStatus();
   await f.supervisor.shutdown();
-  expect(f.calls.at(-1)).toBe("detach");
+  expect(f.calls).not.toContain("spawn");
+  expect(status).toMatchObject({ state: "running", ownership: "external", ...serviceRuntime });
 });
 
 test("external mode never pairs or spawns when no daemon exists", async () => {
@@ -323,12 +361,17 @@ for (const action of ["disable", "remote_only"] as const) {
   });
 }
 
-test("shutdown cancels owned startup and does not run queued reconciliations", async () => {
+test("shutdown cancels bundled fallback startup and skips queued reconciliations", async () => {
   const ready = Promise.withResolvers<typeof runtime>();
   const started = Promise.withResolvers<void>();
   const f = fixture({
     settings: async () => ({ mode: "bundled_local", backgroundPersistence: true }),
+    service: async (_owner, action) => {
+      f.calls.push(action);
+      throw new Error("Service manager unavailable");
+    },
     start: async () => {
+      f.calls.push("spawn");
       started.resolve();
       return {
         runtime: ready.promise,
@@ -346,9 +389,13 @@ test("shutdown cancels owned startup and does not run queued reconciliations", a
   const first = f.supervisor.getStatus();
   const queued = f.supervisor.getStatus();
   await started.promise;
+  f.ports.owner = async () => {
+    f.calls.push("owner-after-shutdown");
+    return null;
+  };
   await f.supervisor.shutdown();
   await Promise.all([first, queued]);
-  expect(f.calls).toEqual(["pair", "stop-startup"]);
+  expect(f.calls).toEqual(["pair", "install", "spawn", "stop-startup"]);
   expect(await f.supervisor.getStatus()).toMatchObject({ state: "stopped", endpoint: null });
 });
 

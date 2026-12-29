@@ -39,7 +39,7 @@ export interface SupervisorPorts {
   service(
     owner: DeviceOwner | null,
     action: "install" | "uninstall" | "prepare-update",
-  ): Promise<void>;
+  ): Promise<LocalRuntime | void>;
   changed(status: LocalDeviceStatus): void;
 }
 
@@ -97,12 +97,14 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
     backgroundPersistence: status.backgroundPersistence,
   });
   const transition = (action: () => Promise<void>) => {
+    const generation = sessionGeneration;
     const result = queue.then(async () => {
-      if (closed || preparingUpdate) return status;
-      const generation = sessionGeneration;
+      if (!currentGeneration(generation) || preparingUpdate) return status;
       try {
         if (!initialized) {
-          update(await ports.settings());
+          const saved = await ports.settings();
+          if (!currentGeneration(generation)) return status;
+          update(saved);
           initialized = true;
         }
         if (currentGeneration(generation)) await action();
@@ -136,6 +138,7 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
       if (!currentGeneration(generation)) return;
       if (!owner) throw new Error("Sign in to stop the background device.");
       await uninstallService(owner);
+      if (!currentGeneration(generation)) return;
     }
     await stopOwned();
     if (!currentGeneration(generation)) return;
@@ -155,6 +158,7 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
     const key = owner && JSON.stringify([owner.platformOrigin, owner.userId]);
     if (key !== principal) {
       await stopOwned(status.backgroundPersistence);
+      if (!current()) return;
       principal = key ?? undefined;
       clear();
     }
@@ -238,34 +242,35 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
       clear();
       return;
     }
-    const runtime = await startOwned(owner, generation);
-    if (!runtime) return;
+    let service: LocalRuntime | null = null;
+    if (status.backgroundPersistence) {
+      try {
+        const installed = await ports.service(owner, "install");
+        if (!current()) return;
+        serviceOwner = owner;
+        service = installed || null;
+      } catch {
+        service = null;
+      }
+      if (!current()) return;
+      service ??= await ports.discover(owner);
+      if (!current()) return;
+      const verified = await ports.owner();
+      if (!current()) return;
+      if (verified?.userId !== owner.userId || verified.platformOrigin !== owner.platformOrigin) {
+        clear();
+        return;
+      }
+    }
+    const runtime = service ?? (await startOwned(owner, generation));
+    if (!runtime || !current()) return;
     update({
       ...runtime,
       state: "running",
-      ownership: "bundled",
+      ownership: service ? "external" : "bundled",
       error: null,
       legacyInstallationId: null,
     });
-    if (status.backgroundPersistence) {
-      try {
-        await stopOwned();
-        if (!current()) return;
-        await ports.service(owner, "install");
-        serviceOwner = owner;
-        if (!current()) return;
-        const runtime = await ports.discover(owner);
-        if (!current()) return;
-        if (!runtime) throw new Error("The background device did not start.");
-        update({ ...runtime, ownership: "external" });
-      } catch {
-        if (!current()) return;
-        // If OS service registration is unavailable, keep a detached bundled daemon alive across quits.
-        await stopOwned();
-        const runtime = await startOwned(owner, generation);
-        if (runtime) update({ ...runtime, state: "running", ownership: "bundled", error: null });
-      }
-    }
   }
   async function startOwned(owner: DeviceOwner, generation: number) {
     const child = await ports.start(owner);
@@ -323,13 +328,15 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
     setMode: (mode: LocalDeviceMode) =>
       transition(async () => {
         if (mode === "remote_only") return enterRemoteOnly();
+        const generation = sessionGeneration;
         if (mode !== status.mode) {
           await stopOwned();
+          if (!currentGeneration(generation)) return;
           update({ mode });
           clear();
           await ports.saveSettings(settings());
         }
-        await reconcile();
+        if (currentGeneration(generation)) await reconcile();
       }),
     reconnect: (options?: { adoptAgents?: boolean }) =>
       transition(async () => {
@@ -348,13 +355,16 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
           await stopOwned();
           if (!currentGeneration(generation)) return;
           await ports.service(owner, "install");
+          if (!currentGeneration(generation)) return;
           serviceOwner = owner;
         } else {
           // Uninstall only the service explicitly installed by this shell/account.
           await uninstallService(owner);
+          if (!currentGeneration(generation)) return;
         }
         update({ backgroundPersistence: enabled });
         await ports.saveSettings(settings());
+        if (!currentGeneration(generation)) return;
         clear();
         await reconcile();
       }),

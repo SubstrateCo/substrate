@@ -182,8 +182,8 @@ export function nativeDeviceSupervisor(options: {
         await rm(path, { force: true });
       }
     },
-    start: (owner) => deviceProcess.start(owner),
-    service: (owner, action) => deviceProcess.service(owner, action),
+    start: deviceProcess.start,
+    service: deviceProcess.service,
     changed: (status) => options.changed(status),
   });
 }

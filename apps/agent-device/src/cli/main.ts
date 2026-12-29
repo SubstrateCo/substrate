@@ -90,7 +90,11 @@ const serviceCommand = (action: ServiceAction) =>
     Effect.fn(function* (options) {
       if (!isAbsolute(options.executable))
         throw new Error("Service executable must be an absolute compiled binary path.");
-      if (action === "install" && options.executable === process.execPath && !compiledExecutable)
+      if (
+        (action === "install" || action === "create") &&
+        options.executable === process.execPath &&
+        !compiledExecutable
+      )
         throw new Error(
           "Pass --executable with the compiled substrate-device binary when installing from source.",
         );
@@ -109,6 +113,8 @@ const serviceCommand = (action: ServiceAction) =>
 const service = Command.make("service").pipe(
   Command.withSubcommands([
     serviceCommand("install"),
+    serviceCommand("create"),
+    serviceCommand("presence"),
     serviceCommand("uninstall"),
     serviceCommand("status"),
   ]),
