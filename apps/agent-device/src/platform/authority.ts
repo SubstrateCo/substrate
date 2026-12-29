@@ -10,21 +10,28 @@ import type { PlatformClient } from "./client.ts";
 import { z } from "zod";
 
 export class HarnessAccessDenied extends Error {}
+type AuthorityListener = (reason?: HarnessAccessDenied | "reconnect") => void;
 export class DeviceAuthority {
   generation = 0;
-  private listeners = new Set<() => void>();
+  private listeners = new Set<AuthorityListener>();
   private cachedCatalog: Promise<HarnessCatalog> | undefined;
   constructor(readonly client: PlatformClient) {}
-  onChange(listener: () => void) {
+  get identity(): string | undefined {
+    if (!this.client.active()) return undefined;
+    const state = this.client.state();
+    if (!state.credentials.organizationIds[0]) return undefined;
+    return `${accountKey(state.platformOrigin, state.userId)}:${state.credentials.runtimeEpoch}`;
+  }
+  onChange(listener: AuthorityListener) {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
     };
   }
-  invalidate() {
+  invalidate(reason?: HarnessAccessDenied | "reconnect") {
     this.generation++;
     this.invalidateCatalog();
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) listener(reason);
   }
   invalidateCatalog() {
     this.cachedCatalog = undefined;
@@ -42,7 +49,8 @@ export class DeviceAuthority {
       organizationId,
     };
   }
-  async confirm(auth: Awaited<ReturnType<DeviceAuthority["verify"]>>) {
+  async confirm(auth: Authorization, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     if ((await this.verify()).identity !== auth.identity)
       throw new HarnessAccessDenied("Device changed.");
   }
@@ -97,3 +105,5 @@ export class DeviceAuthority {
     );
   }
 }
+
+export type Authorization = Awaited<ReturnType<DeviceAuthority["verify"]>>;
