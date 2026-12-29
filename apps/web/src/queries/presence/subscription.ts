@@ -47,7 +47,7 @@ export function createPresenceSubscription({
   let hidden = false;
   let disposed = false;
   let queued = false;
-  let watched: string[] = [];
+  let watched = new Set<string>();
   let failed = false;
   let generation = 0;
   let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -70,10 +70,10 @@ export function createPresenceSubscription({
         .sort(),
     );
     const next = [...new Set(ranked)].slice(0, presenceWatchLimit).sort();
-    const same = next.length === watched.length && next.every((id, i) => id === watched[i]);
+    const same = next.length === watched.size && next.every((id) => watched.has(id));
     if (!force && !failed && same) return;
     failed = false;
-    watched = next;
+    watched = new Set(next);
     const attempt = ++generation;
     if (force && expiry === undefined) clear();
     else {
@@ -109,8 +109,8 @@ export function createPresenceSubscription({
         replace(false, true);
         return;
       }
-      if (!watched.length) return;
-      watched = [];
+      if (!watched.size) return;
+      watched.clear();
       generation++;
       clear();
       // Also replace the transport's reconnect list while offline.
@@ -149,7 +149,7 @@ export function createPresenceSubscription({
       } else if (event.type === "status" && event.status !== "connected") {
         ready = false;
         if (event.status === "forbidden") clear();
-        else if (expiry === undefined && watched.length)
+        else if (expiry === undefined && watched.size)
           expiry = setTimeout(clear, presenceReconnectGraceMs);
       } else if (
         event.type === "change" &&
@@ -171,7 +171,7 @@ export function createPresenceSubscription({
           next = {};
         }
         for (const [actorId, state] of event.entries) {
-          if (!watched.includes(actorId)) continue;
+          if (!watched.has(actorId)) continue;
           if ((next ?? previous)?.[actorId] !== state) {
             next ??= { ...previous };
             next[actorId] = state;

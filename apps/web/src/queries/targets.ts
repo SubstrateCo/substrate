@@ -155,15 +155,15 @@ function observedInCall(query: Query) {
   return query.observers.some((observer) => !!observer.options.meta?.meetingParticipant);
 }
 
-function showsRows(query: Query, rowIds: readonly string[]) {
+function showsRows(query: Query, matchesRow: (id: string) => boolean) {
   const detail = tableRowCache.read(query);
-  if (detail) return rowIds.includes(detail.entityId);
+  if (detail) return matchesRow(detail.entityId);
   const page = tableRowsCache.read(query);
   if (!page) return true;
   // SAFETY: rows page keys end with their query input.
   const input = query.queryKey.at(-1) as { filters?: unknown[]; sort?: unknown } | undefined;
   if (input?.filters?.length || input?.sort) return true;
-  return page.rows.some((row) => rowIds.includes(row.entityId));
+  return page.rows.some((row) => matchesRow(row.entityId));
 }
 
 export function queryTargetFilter(
@@ -191,6 +191,7 @@ export function queryTargetFilter(
     ...filter
   } = target;
   const matchesLink = linksTo && entityIdMatcher(linksTo);
+  const matchesRow = withRows && entityIdMatcher(withRows);
   const matchesTask = work?.taskIds && entityIdMatcher(work.taskIds);
   const prefixLength = filter.queryKey.length;
   return {
@@ -212,7 +213,7 @@ export function queryTargetFilter(
       if (withReactionMessage && !showsReactionMessage(query, withReactionMessage)) return false;
       if (inConversation && !showsConversation(query, inConversation, inThread)) return false;
       if (inTable && tableRowCache.read(query)?.tableEntityId !== inTable) return false;
-      if (withRows && !showsRows(query, withRows)) return false;
+      if (matchesRow && !showsRows(query, matchesRow)) return false;
       if (lookupTarget && !matchesLookup(cachedShows(query).lookups ?? [], lookupTarget))
         return false;
       if (matchesLink && !cachedShows(query).links?.some(matchesLink)) return false;
