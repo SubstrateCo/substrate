@@ -1,15 +1,10 @@
 # Harness runtime
 
-- Skip tests that only show Effect interrupts a pre-aborted run. Cancel a running command and check that the runtime stops its child process and releases listeners.
-- The runtime runs native agent sessions and serves the host's tools. It knows no Substrate product concepts: no tool names, apps, skills, instruction text, error codes or turn context. Import only `@substrate/contracts/harness-runtime` (the runtime protocol, which imports no other Substrate contracts) and generic utilities.
-- The host supplies its tools as a `ToolProvider` in `HarnessHostOptions`: the MCP server identity, tool descriptions, calls, output policies, error hints and paging fields. `configure` supplies each agent's instructions text, managed skills and per-folder tool names. Substrate's provider and configuration live in `@substrate/contracts/agent-tools`.
-- ACP request normalization lives in `src/acp/requests/requests.ts` (`@substrate/harness-runtime/requests`). It maps native requests to the protocol's approval and question payloads.
-- Existing agent folders stay at `<accountDirectory>/orgs/<organizationId>/<agentId>`. New named folders use `orgs/<organizationId>/_agents/<readable-name>`; `.agent-<agentId>.directory` stores the immutable name assignment. Resolve all main-folder access through `resolveAgentDirectory`. Each folder holds its instructions file, local skills and MCP settings. It is the working directory unless the open command names a `workspace`: then the session works there, and its own folder joins as an ACP `additionalDirectories` root. Never write into a workspace. Harnesses that read no instructions file from an extra root get the instructions in the system prompt, or through their own launch configuration (`managedEnvironment`). Do not initialize Git automatically.
-- Only agents with named folders get an initial native session title. Use ACP `session/set_title` only when advertised, never on resume; a title failure must not prevent work.
-- The keeper uses a sibling folder at `orgs/<organizationId>/_memory/<agentId>`. Never nest it inside its agent's folder: native harnesses read instruction files from parent folders, and the parent's sandbox would cover the keeper's files. It gets the agent's `tools.keeper` list, no instructions and no managed skills, and opens with `memoryModel` when the agent has one, else `model`.
-- Set adapter capability flags only from evidence in the installed SDK or protocol types, and cite it in a `file:line` comment beside the flags. Leave anything unproven false.
-- Adapters emit only canonical `HarnessEvent`s. Keep raw native payloads inside the adapter. Native output outside one of our turns carries a null `turnId`.
-- Deliver the managed policy prefix through each adapter's own channel, and keep it byte-stable within an epoch.
-- Native permissions and questions use the same host request path in interactive and unattended turns. Reject requests outside a live turn.
-- A turn command's context is opaque to the runtime. The tool provider validates it with `bind` for the turn; the runtime binds the result to the session's MCP endpoint for the duration of one turn and passes it back unchanged on each call. Reject MCP calls outside a live turn.
-- An interrupt must always end in a terminal event or `session.closed`. When the worker exits, main emits `session.closed` for every open session.
+- Import only `@substrate/contracts/harness-runtime` and generic utilities. Receive tools through `ToolProvider` and instructions through `configure`. Keep product policy outside adapters.
+- Resolve main folders with `resolveAgentDirectory`. Preserve existing assignments. Require `additionalDirectories` support for workspace sessions. Never write setup files into workspaces or initialize Git.
+- Keep the keeper folder outside the agent folder. Supply only keeper tools, no managed skills or instructions. Prefer `memoryModel` when configured.
+- Cite SDK or protocol evidence beside capability flags. Leave unverified flags false. Set titles only on supported new sessions; tolerate failure.
+- Emit canonical `HarnessEvent`s. Keep native payloads inside adapters. Use null `turnId` outside turns. Keep the managed prefix byte-stable within each epoch.
+- Bind opaque context through the provider for one turn. Reject tools, permissions and questions outside live turns. Route interactive and unattended requests through the same host path.
+- Interrupts must emit a terminal event or `session.closed`. Close every open session on worker exit.
+- Test cancellation during execution. Verify child termination and listener cleanup.

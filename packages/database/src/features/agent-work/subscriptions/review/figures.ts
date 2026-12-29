@@ -4,7 +4,7 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentRequests } from "../../requests/requests.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { runWorkflow, step } from "../../workflow";
+import { workflow, step } from "../../workflow";
 import { deliversToInbox, type SubscriptionRow } from "../subscriptions";
 import { and, eq, gt, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
@@ -16,17 +16,6 @@ type Counted = Pick<
 
 const counted = (condition: SQL) =>
   sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
-
-/**
- * What each subscription's turns and proposals did since `since`, derived from the turns and
- * requests of its session. The event counts are the stored totals. An external agent's
- * subscription has no session, so its figures are its event counts and cost no read.
- */
-export function subscriptionFigures(
-  ...args: Parameters<typeof loadSubscriptionFigures>
-): Promise<Map<string, SubscriptionFigures>> {
-  return runWorkflow(loadSubscriptionFigures(...args));
-}
 
 export const loadSubscriptionFigures = Effect.fn("loadSubscriptionFigures")(function* (
   db: DatabaseExecutor,
@@ -112,3 +101,10 @@ export const loadSubscriptionFigures = Effect.fn("loadSubscriptionFigures")(func
   }
   return figures;
 });
+
+/**
+ * What each subscription's turns and proposals did since `since`, derived from the turns and
+ * requests of its session. The event counts are the stored totals. An external agent's
+ * subscription has no session, so its figures are its event counts and cost no read.
+ */
+export const subscriptionFigures = workflow(loadSubscriptionFigures);

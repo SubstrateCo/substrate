@@ -96,27 +96,27 @@ export function createScopes(deps: ScopeDependencies) {
     if (!input.organizationId) throw new ServiceError("INVALID_INPUT", "Name an organization.");
     return input.organizationId;
   }
-  async function workspace(
-    headers: Headers,
-    result: AuthSession | null,
-    expected?: string,
-    anyMembership = false,
-    allowLocked = false,
-  ): Promise<WorkspaceScope> {
-    const scope = identity(headers, result);
-    const organizationId = anyMembership
-      ? namedOrganization({ organizationId: expected })
-      : requireWorkspace(expected ?? scope.organizationId ?? "", scope.organizationId);
-    const repositories = await deps.repositories.forSession(
-      { userId: scope.userId, organizationId },
-      { allowLocked },
-    );
-    setSecurityIdentity({
-      userId: scope.userId,
-      sessionId: scope.session.session.id,
-      organizationId,
-    });
-    return { ...scope, organizationId, repositories };
+  function workspace(mode: "active" | "member" | "billing", target?: keyof ValidationTargets) {
+    return middleware(async (headers, input, session): Promise<WorkspaceScope> => {
+      const scope = identity(headers, session);
+      const organizationId =
+        mode === "member"
+          ? namedOrganization(input)
+          : requireWorkspace(
+              input.organizationId ?? scope.organizationId ?? "",
+              scope.organizationId,
+            );
+      const repositories = await deps.repositories.forSession(
+        { userId: scope.userId, organizationId },
+        { allowLocked: mode === "billing" },
+      );
+      setSecurityIdentity({
+        userId: scope.userId,
+        sessionId: scope.session.session.id,
+        organizationId,
+      });
+      return { ...scope, organizationId, repositories };
+    }, target);
   }
   function readSession(headers: Headers) {
     return deps.api.getSession({
@@ -245,26 +245,14 @@ export function createScopes(deps: ScopeDependencies) {
         return { ...scope, installationId, devices };
       }, target),
     /** The active workspace. A workspace locked for billing answers `BILLING_REQUIRED`. */
-    workspace: (target?: keyof ValidationTargets) =>
-      middleware(
-        (headers, input, session) => workspace(headers, session, input.organizationId),
-        target,
-      ),
+    workspace: (target?: keyof ValidationTargets) => workspace("active", target),
     /**
      * The active workspace, also while it is locked for billing. Only the `billing` routes use
      * it: they show the lock and let the owner pay.
      */
-    billing: (target?: keyof ValidationTargets) =>
-      middleware(
-        (headers, input, session) => workspace(headers, session, input.organizationId, false, true),
-        target,
-      ),
+    billing: (target?: keyof ValidationTargets) => workspace("billing", target),
     /** A workspace the request names, active or not, for the desktop host's agent calls. */
-    member: (target: keyof ValidationTargets) =>
-      middleware(
-        (headers, input, session) => workspace(headers, session, input.organizationId, true),
-        target,
-      ),
+    member: (target: keyof ValidationTargets) => workspace("member", target),
     device: (target: keyof ValidationTargets) =>
       middleware(async (headers, input, session): Promise<DeviceScope> => {
         const principal = await machine(headers, input);

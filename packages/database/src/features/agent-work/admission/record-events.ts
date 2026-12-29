@@ -11,7 +11,7 @@ import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { entityActivity } from "../../activity/schema";
 import { deliverResponsibleToExternal } from "../../external-assistants/inbox/delivery";
-import { runWorkflow, step } from "../workflow";
+import { workflow, step } from "../workflow";
 import { admitEffect, type RecordTrigger } from "./admission";
 import { getTableName, sql } from "drizzle-orm";
 import { Effect } from "effect";
@@ -114,10 +114,8 @@ const admitResponsibleChangesEffect = Effect.fn("admitResponsibleChangesEffect")
     : [];
   if (!triggers.length) return { items: [], delivered };
   const { items, hints } = yield* admitEffect(ctx.db, triggers);
-  for (const hint of hints) ctx.effects.hint(hint);
+  ctx.effects.replay(hints);
   return { items, delivered };
 });
 
-export function admitResponsibleChanges(...args: Parameters<typeof admitResponsibleChangesEffect>) {
-  return runWorkflow(admitResponsibleChangesEffect(...args));
-}
+export const admitResponsibleChanges = workflow(admitResponsibleChangesEffect);

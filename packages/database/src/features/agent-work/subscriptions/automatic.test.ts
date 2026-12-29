@@ -6,6 +6,7 @@ import { agentSubscriptions, agentWorkItems } from "../../../schema";
 import { conversationSubscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { raceCommit } from "../../../testing/locks";
+import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { claimThreadReply } from "../admission/messages/decision";
 import { finishTurn } from "../host/lifecycle/finish";
@@ -182,7 +183,10 @@ test("expiry cleanup is batched and drops pending events without deleting manual
     .update(agentSubscriptions)
     .set({ expiresAt: new Date(0) })
     .where(eq(agentSubscriptions.id, follow!.id));
-  expect(await deleteExpiredThreadFollows(f.db, new Date(), 1)).toBe(1);
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
+  const recorded = recordQueries();
+  expect(await deleteExpiredThreadFollows(recorded.db, new Date(), 1)).toBe(1);
+  expect(recorded.queries.some((query) => selectsFrom(query, "agent_work_items"))).toBe(false);
   expect((await x.follows()).map((row) => row.id)).toEqual([manual.id]);
   const [item] = await f.db
     .select()

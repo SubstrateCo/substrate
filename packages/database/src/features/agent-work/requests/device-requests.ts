@@ -1,6 +1,5 @@
 import {
   blockingRequestTimeoutMs,
-  liveTurnStatuses,
   requestMachine,
   type AgentRequestDelivery,
   type AgentRequestOpened,
@@ -13,11 +12,11 @@ import { type DeviceIdentity, type ResolvedDeviceIdentity } from "../../../core/
 import { AccessDeniedError, ConflictError } from "../../../errors";
 import { homedAgentIds } from "../device/device";
 import { hintAgentWork } from "../hints";
-import { requireDeviceTurn } from "../host/held-turn";
+import { hasLiveLease, requireDeviceTurn } from "../host/held-turn";
 import { inStates } from "../machine-sql";
 import { requirePlace } from "../place";
 import { agentSessions } from "../queue/sessions.schema";
-import { runWorkflow, step, failWork, type WorkFailure } from "../workflow";
+import { workflow, step, failWork, type WorkFailure } from "../workflow";
 import { agentRequests } from "./requests.schema";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
@@ -48,12 +47,7 @@ const openRequestForDeviceEffect = Effect.fn("openRequestForDeviceEffect")(funct
   input: OpenRequestInput,
 ): Effect.fn.Return<AgentRequestOpened, WorkFailure> {
   const turn = yield* step(() => requireDeviceTurn(tx, identity, input.turnId));
-  const turnActive = liveTurnStatuses.includes(turn.status) && turn.status !== "stopping";
-  const leaseValid =
-    turn.leaseDeviceId === identity.deviceId &&
-    turn.leaseExpiresAt !== null &&
-    turn.leaseExpiresAt > new Date();
-  if (!turnActive || !leaseValid)
+  if (!hasLiveLease(turn, identity.deviceId, new Date()) || turn.status === "stopping")
     return yield* failWork(new ConflictError("This device no longer runs this turn."));
   const [session] = yield* step(() =>
     tx
@@ -102,9 +96,7 @@ const openRequestForDeviceEffect = Effect.fn("openRequestForDeviceEffect")(funct
   return existing;
 });
 
-export function openRequestForDevice(...args: Parameters<typeof openRequestForDeviceEffect>) {
-  return runWorkflow(openRequestForDeviceEffect(...args));
-}
+export const openRequestForDevice = workflow(openRequestForDeviceEffect);
 
 const closable = {
   delivered: ["deliver"],
@@ -154,9 +146,7 @@ const closeRequestForDeviceEffect = Effect.fn("closeRequestForDeviceEffect")(fun
   return { changed: false };
 });
 
-export function closeRequestForDevice(...args: Parameters<typeof closeRequestForDeviceEffect>) {
-  return runWorkflow(closeRequestForDeviceEffect(...args));
-}
+export const closeRequestForDevice = workflow(closeRequestForDeviceEffect);
 
 const requestAnswersForDeviceEffect = Effect.fn("requestAnswersForDeviceEffect")(function* (
   tx: DatabaseExecutor,
@@ -189,9 +179,7 @@ const requestAnswersForDeviceEffect = Effect.fn("requestAnswersForDeviceEffect")
   );
 });
 
-export function requestAnswersForDevice(...args: Parameters<typeof requestAnswersForDeviceEffect>) {
-  return runWorkflow(requestAnswersForDeviceEffect(...args));
-}
+export const requestAnswersForDevice = workflow(requestAnswersForDeviceEffect);
 
 const requestStatusForDeviceEffect = Effect.fn("requestStatusForDeviceEffect")(function* (
   db: DatabaseExecutor,
@@ -208,6 +196,4 @@ const requestStatusForDeviceEffect = Effect.fn("requestStatusForDeviceEffect")(f
   return { status: request.status, outcome: request.outcome ?? null };
 });
 
-export function requestStatusForDevice(...args: Parameters<typeof requestStatusForDeviceEffect>) {
-  return runWorkflow(requestStatusForDeviceEffect(...args));
-}
+export const requestStatusForDevice = workflow(requestStatusForDeviceEffect);

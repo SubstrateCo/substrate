@@ -1,28 +1,22 @@
-import { triggerRegistry, type AgentSourcesResult } from "@substrate/contracts/agent-work";
+import { triggerRegistry } from "@substrate/contracts/agent-work";
 import type { HostItem } from "@substrate/contracts/agent-work/control";
 
-function sourceOf(item: HostItem): string[] {
-  const { recheck } = triggerRegistry[item.source];
-  const ref = item.sourceRef;
-  if (ref.source === "subscription_review") return ref.review?.messageIds ?? [];
+function requiredMessageIds({ source, sourceRef: ref }: HostItem): string[] {
   if (ref.source === "thread_context") return ref.messageIds;
-  if (
-    recheck === "owner_source" &&
-    (ref.source === "owner_message" || ref.source === "agent_message")
-  )
-    return [ref.messageId];
-  return [];
+  return "messageId" in ref && triggerRegistry[source].recheck === "owner_source"
+    ? [ref.messageId]
+    : [];
 }
 
 export function sourceRequest(items: HostItem[]) {
-  return items.flatMap(sourceOf);
+  const ids = items.flatMap((item) =>
+    item.sourceRef.source === "subscription_review"
+      ? (item.sourceRef.review?.messageIds ?? [])
+      : requiredMessageIds(item),
+  );
+  return [...new Set(ids)];
 }
 
-export function inaccessibleItems(items: HostItem[], sources: AgentSourcesResult) {
-  const messages = new Set(sources.messages.map((message) => message.id));
-  return items.filter(
-    (item) =>
-      item.sourceRef.source !== "subscription_review" &&
-      sourceOf(item).some((messageId) => !messages.has(messageId)),
-  );
+export function inaccessibleItems(items: HostItem[], messages: ReadonlyMap<string, unknown>) {
+  return items.filter((item) => requiredMessageIds(item).some((id) => !messages.has(id)));
 }
