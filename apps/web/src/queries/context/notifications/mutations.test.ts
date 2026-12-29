@@ -12,7 +12,11 @@ import { realtimeHealth } from "../../realtime/health";
 import { testRealtimeCache } from "../../realtime/test-support";
 import { expectInvalidates } from "../../test-support";
 import { notificationGroupsOptions, notificationUnreadOptions } from "./groups";
-import { readNotificationsOptions, setNotificationReadOptions } from "./mutations";
+import {
+  readNotificationsOptions,
+  readRecordNotificationsOptions,
+  setNotificationReadOptions,
+} from "./mutations";
 import { expect, test, vi } from "bun:test";
 
 test("a committed group read asks the server for the dot again instead of waiting for a realtime hint", async () => {
@@ -49,6 +53,17 @@ test("a committed group read asks the server for the dot again instead of waitin
     client.clear();
   }
 });
+
+test("without realtime opening a record refreshes only its workspace's notifications", () =>
+  expectInvalidates(
+    (client) =>
+      new MutationObserver(client, {
+        ...readRecordNotificationsOptions(client),
+        mutationFn: async () => null,
+      }).mutate({ organizationId: "org", entityId: "task" }),
+    [queryKeys.notificationUnread("org"), queryKeys.notificationGroups("org", "unread")],
+    [queryKeys.notificationUnread("other"), queryKeys.messageUnread("org")],
+  ));
 
 test("without realtime a thread read reconciles the message badge only for its workspace", async () => {
   const client = new QueryClient();

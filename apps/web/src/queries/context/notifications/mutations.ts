@@ -67,19 +67,24 @@ export function useReadNotifications(organizationId: string) {
   return useMutation(readNotificationsOptions(client, organizationId));
 }
 
-/**
- * Reads the viewer's alerts about a record once it opens. It is quiet: the server's realtime
- * hint refreshes the notification queries.
- */
+export function readRecordNotificationsOptions(client: QueryClient) {
+  return mutationOptions({
+    mutationFn: (target: { organizationId: string; entityId: string }) =>
+      markEntityRead({ data: target }),
+    onSuccess: (_result, { organizationId }) => {
+      if (!realtimeHealth.isLive(organizationId))
+        return invalidateTargets(client, domainTargets("notifications", organizationId));
+    },
+  });
+}
+
+/** Reads the viewer's alerts about a record once it opens. */
 export function useReadRecordNotifications(
   organizationId: string,
   entityId: string,
   opened: boolean,
 ) {
-  const { mutate } = useMutation({
-    mutationFn: (target: { organizationId: string; entityId: string }) =>
-      markEntityRead({ data: target }),
-  });
+  const { mutate } = useMutation(readRecordNotificationsOptions(useQueryClient()));
   useEffect(() => {
     if (opened) mutate({ organizationId, entityId });
   }, [opened, organizationId, entityId, mutate]);
