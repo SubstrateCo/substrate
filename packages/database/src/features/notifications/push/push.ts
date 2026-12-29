@@ -9,7 +9,7 @@ import { loadAgentPushDelivery } from "./agent-pushes";
 import { liveSubscriptions, pushLifetimeMs } from "./delivery";
 import { agentPushes, pushSubscriptions } from "./push.schema";
 import { unreadPushes, visiblePushes } from "./visible";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 
 export const pushAttemptLimit = 5;
 
@@ -142,6 +142,7 @@ export async function deferDesktopMessage(db: DatabaseExecutor, id: string) {
       and(
         eq(notifications.id, id),
         eq(notifications.pushAttempts, 1),
+        isNotNull(notifications.pushDueAt),
         sql`${notifications.readAt} IS NULL AND ${due} > now()`,
       ),
     )
@@ -187,10 +188,18 @@ export async function finishPush(
   const delay = retry ? pushRetryDelayMs(claimed.attempt) : null;
   const pushDueAt = delay === null ? null : new Date(now.getTime() + delay);
   const table = claimed.kind === "agent" ? agentPushes : notifications;
-  await db
+  const [finished] = await db
     .update(table)
     .set({ pushDueAt })
-    .where(and(eq(table.id, claimed.id), eq(table.pushAttempts, claimed.attempt)));
+    .where(
+      and(
+        eq(table.id, claimed.id),
+        eq(table.pushAttempts, claimed.attempt),
+        isNotNull(table.pushDueAt),
+      ),
+    )
+    .returning({ due: table.pushDueAt });
+  return finished?.due?.getTime();
 }
 
 /** Removes a subscription that its push service reports as gone. */

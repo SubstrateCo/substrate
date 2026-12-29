@@ -292,7 +292,7 @@ export function readOperations(
         if (options.renewal && !moved) return { read: true, moved, cleared: false };
         const cleared = await tx
           .update(notifications)
-          .set({ readAt: sql`now()` })
+          .set({ readAt: sql`now()`, pushDueAt: null })
           .where(
             and(
               eq(notifications.organizationId, scope.organizationId),
