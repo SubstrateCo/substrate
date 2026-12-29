@@ -282,9 +282,9 @@ function SwipeUpdate({
     <div
       className="relative min-w-0 touch-pan-y overflow-hidden rounded-lg"
       onPointerDown={(e) => {
+        suppressClick.current = false;
         if (e.pointerType !== "touch" || e.isPrimary === false) return;
         start.current = { x: e.clientX, y: e.clientY };
-        suppressClick.current = false;
       }}
       onPointerMove={(e) => {
         const origin = start.current;
@@ -306,7 +306,7 @@ function SwipeUpdate({
       }}
       onPointerCancel={reset}
       onClickCapture={(e) => {
-        if (!suppressClick.current) return;
+        if (!suppressClick.current || e.detail === 0) return;
         e.preventDefault();
         e.stopPropagation();
         suppressClick.current = false;
