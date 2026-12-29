@@ -54,6 +54,7 @@ export function MeetingScreenShares({
         </div>
       )}
       <div
+        role="group"
         aria-label="Shared screens"
         className="grid min-h-0 min-w-0 flex-1 auto-rows-fr grid-cols-(--meeting-share-columns) gap-3"
         style={gridStyle}

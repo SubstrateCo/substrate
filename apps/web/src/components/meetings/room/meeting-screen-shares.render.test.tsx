@@ -34,7 +34,8 @@ test("switching focus between local and remote shares can restore all screen sub
   const view = render(<MeetingScreenShares shares={shares} onVisibleSharesChange={changed} />, {
     wrapper,
   });
-  expect(view.getByTestId("local-screen")).toBeTruthy();
+  const group = view.getByRole("group", { name: "Shared screens" });
+  expect(group.contains(view.getByTestId("local-screen"))).toBe(true);
   expect(view.getByTestId("remote-screen")).toBeTruthy();
   expect(changed).toHaveBeenLastCalledWith(["self", "other"]);
 
