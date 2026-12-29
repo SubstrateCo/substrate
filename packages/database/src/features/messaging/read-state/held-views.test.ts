@@ -69,7 +69,8 @@ test("a held view keeps the lease alive in one statement for the timeline and th
   const measured = await measureDatabaseWork(() => extendHeldViews(f.db, views));
   // Before: each pane renewed over HTTP every 30 s (BEGIN, read, COMMIT and the request).
   expect(measured.statements).toBe(1);
-  expect(measured.result).toBe(2);
+  // Only the timeline is near expiry. The thread still has the longer initial lease.
+  expect(measured.result).toBe(1);
   const { timeline, thread } = await leases();
   expect(timeline!.getTime()).toBeGreaterThan(Date.now() + (heldViewingSeconds - 5) * 1000);
   expect(thread!.getTime()).toBeGreaterThan(Date.now() + 40_000);

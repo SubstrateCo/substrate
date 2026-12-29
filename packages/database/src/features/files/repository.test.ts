@@ -415,6 +415,7 @@ test("creating a task and its files is atomic, and a published file cannot be re
 test("cleanup that overlaps a publication cannot remove the published attachment", async () => {
   const target = await task();
   const file = await staged();
+  const unused = await staged();
   await f.db
     .update(storedFiles)
     .set({ createdAt: new Date(0) })
@@ -429,10 +430,18 @@ test("cleanup that overlaps a publication cannot remove the published attachment
   });
   const holder = await published.promise;
   const storage = createStorageRepository(f.db, attachmentReferences);
-  const pruning = storage.pruneUnusedFiles(new Date());
-  await untilBlockedBy(holder, pruning);
-  release.resolve();
-  await Promise.all([publishing, pruning]);
+  let finished = false;
+  const pruning = storage.pruneUnusedFiles(new Date(Date.now() + 1000)).then(() => {
+    finished = true;
+  });
+  try {
+    await untilBlockedBy(holder, pruning);
+    expect(finished).toBe(true);
+    expect(await storage.getReadable(scope(), unused.id)).toBeNull();
+  } finally {
+    release.resolve();
+    await Promise.all([publishing, pruning]);
+  }
   expect((await f.db.select().from(storedFiles)).map((row) => row.id)).toEqual([file.id]);
   await storage.pruneUnusedFiles(new Date());
   expect((await (await files()).list(target.taskEntityId))[0]!.fileId).toBe(file.id);

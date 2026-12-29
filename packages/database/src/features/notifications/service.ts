@@ -310,7 +310,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         threadId: string | null;
       }>(sql`
         WITH updated AS (
-          UPDATE ${notifications} SET read_at = now()
+          UPDATE ${notifications} SET read_at = now(), push_due_at = NULL
           WHERE ${notifications.organizationId} = ${scope.organizationId}
             AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
             AND ${notifications.readAt} IS NULL
@@ -364,7 +364,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
       const effects = ctx.effects;
       const updated = await db
         .update(notifications)
-        .set({ readAt: sql`now()` })
+        .set({ readAt: sql`now()`, pushDueAt: null })
         .where(
           and(
             eq(notifications.organizationId, scope.organizationId),

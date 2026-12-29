@@ -92,6 +92,57 @@ for (const action of ["leave", "end", "remove"] as const) {
   });
 }
 
+test("overlapping background passes inspect each retired session only once", async () => {
+  const state = await fixture();
+  value(await state.publish());
+  await state.alice.repositories.meetings.leave(state.a);
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  state.interceptNext("", async () => {
+    started.resolve();
+    await resume.promise;
+    return undefined;
+  });
+  const first = state.service.cleanupSfu();
+  try {
+    await started.promise;
+    await state.service.cleanupSfu();
+  } finally {
+    resume.resolve();
+    await first;
+  }
+  expect([...state.inspections.values()]).toEqual([1, 1]);
+  expect([...state.sessions.values()].flat().every((t) => t.status === "inactive")).toBe(true);
+});
+
+test("TURN retries advance past a full pass of failures", async () => {
+  const attempts = new Set<string>();
+  const state = await fixture({
+    ice: {
+      canRevoke: true,
+      issue: async () => ({ iceServers: [] }),
+      revoke: async (username) => {
+        attempts.add(username);
+        throw new Error("Unavailable");
+      },
+    },
+  });
+  await f.db.insert(meetingEndpoints).values(
+    Array.from({ length: 251 }, (_, i) => ({
+      organizationId: f.orgA,
+      actorOrganizationId: f.orgA,
+      actorEntityId: f.alice,
+      callId: state.a.callId,
+      endedAt: new Date(),
+      turnUsername: `failed-${i}`,
+    })),
+  );
+  await state.service.cleanupTurn();
+  expect(attempts.size).toBe(250);
+  await state.service.cleanupTurn();
+  expect(attempts.size).toBe(251);
+});
+
 test("cleanup drains multiple batches and inspects uncertain sessions only once per pass", async () => {
   const state = await fixture();
   await f.db.insert(meetingConnections).values(
