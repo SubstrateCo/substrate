@@ -24,7 +24,8 @@ const collector = host<Awaited<ReturnType<typeof open>>, Action, null, boolean>(
       );
       if (claim) claims.push(claim.leaseId);
     } catch (error) {
-      if (!(error instanceof Error && error.message === "Meeting usage source conflict.")) throw error;
+      if (!(error instanceof Error && error.message === "Meeting usage source conflict."))
+        throw error;
     }
     return null;
   },

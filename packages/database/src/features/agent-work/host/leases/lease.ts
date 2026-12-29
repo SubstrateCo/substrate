@@ -97,7 +97,12 @@ export const sweepExpiredLeasesEffect = Effect.fn("AgentWork.sweepExpiredLeases"
     const reason = homeDeviceId === turn.leaseDeviceId ? "app" : "moved";
     if (yield* endLostTurnEffect(db, turn, session, reason, now)) ended.push(turn);
   }
-  yield* step(() => hintTurnPresence(db, ended.filter((turn) => isPresent(turn.status))));
+  yield* step(() =>
+    hintTurnPresence(
+      db,
+      ended.filter((turn) => isPresent(turn.status)),
+    ),
+  );
   hint(db, ended);
   return ended.length;
 });

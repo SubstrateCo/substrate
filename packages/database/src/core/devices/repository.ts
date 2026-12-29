@@ -43,10 +43,18 @@ export async function registerDevice(
 const ownedDevice = (userId: string, installationId: string) =>
   and(eq(desktopDevices.userId, userId), eq(desktopDevices.installationId, installationId));
 
-export function deviceTouch(db: DatabaseExecutor, userId: string, installationId: string, guard?: SQL) {
-  const owned = db
-    .$with("owned_device")
-    .as(db.select().from(desktopDevices).where(and(ownedDevice(userId, installationId), guard)));
+export function deviceTouch(
+  db: DatabaseExecutor,
+  userId: string,
+  installationId: string,
+  guard?: SQL,
+) {
+  const owned = db.$with("owned_device").as(
+    db
+      .select()
+      .from(desktopDevices)
+      .where(and(ownedDevice(userId, installationId), guard)),
+  );
   const touched = db.$with("touched_device").as(
     db
       .update(desktopDevices)

@@ -24,16 +24,7 @@ import {
   storageUsage,
 } from "./quota";
 import { fileUploads, storedFiles, storageCandidates } from "./schema";
-import {
-  and,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  not,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, not, sql, type SQL } from "drizzle-orm";
 
 export async function requireScope(
   db: DatabaseExecutor,

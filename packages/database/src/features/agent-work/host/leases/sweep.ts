@@ -85,6 +85,6 @@ export async function nextAgentSweepAt(db: DatabaseExecutor, devicesSweptAt: Dat
   );
   const lease = row?.lease ? new Date(row.lease) : null;
   const devices = row?.offline ? new Date(row.offline) : null;
-  const next = lease && devices && devices < lease ? devices : lease ?? devices;
+  const next = lease && devices && devices < lease ? devices : (lease ?? devices);
   return { lease, devices, next };
 }

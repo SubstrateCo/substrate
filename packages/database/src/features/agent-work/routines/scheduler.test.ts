@@ -93,9 +93,7 @@ test("a full batch reads billing once per workspace and commits each occurrence 
   expect(fired.result).toBe(100);
   expect(fired.hints).toHaveLength(1);
   const ids = new Set(
-    (await x.items()).map(
-      ({ sourceRef }) => sourceRef.source === "routine" && sourceRef.routineId,
-    ),
+    (await x.items()).map(({ sourceRef }) => sourceRef.source === "routine" && sourceRef.routineId),
   );
   expect(ids.size).toBe(100);
   expect(ids.has(id)).toBe(true);

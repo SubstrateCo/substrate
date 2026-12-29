@@ -775,12 +775,11 @@ export function messageOperations(
       return inTransaction(db, async (tx) => {
         const { actor, context } = await authenticate(tx);
         validateEmoji(emoji);
-        const { message, conversation, joined: participant } = await requireMessage(
-          tx,
-          scope,
-          messageId,
-          actor.entityId,
-        );
+        const {
+          message,
+          conversation,
+          joined: participant,
+        } = await requireMessage(tx, scope, messageId, actor.entityId);
         if (message.deletedAt) throw new AccessDeniedError();
         await requireDiscussionPost(context, conversation);
         const joined =

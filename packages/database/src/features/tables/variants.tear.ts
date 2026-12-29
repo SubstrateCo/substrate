@@ -12,7 +12,9 @@ import { eq } from "drizzle-orm";
 
 async function open() {
   const f = await freshDatabase();
-  await f.db.insert(organizationApps).values({ organizationId: f.orgA, appId: "tables", enabled: true });
+  await f.db
+    .insert(organizationApps)
+    .values({ organizationId: f.orgA, appId: "tables", enabled: true });
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
   const repo = tablesRepository(ctx);
   const field = crypto.randomUUID();

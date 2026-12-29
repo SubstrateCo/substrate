@@ -36,7 +36,9 @@ test("reopening a visible DM needs one conversation lookup and no participant wr
   queries.length = 0;
   expect((await chat.createConversation(input)).id).toBe(dm.id);
   expect(queries.filter((query) => query.includes('"messaging_conversations"'))).toHaveLength(1);
-  expect(queries.filter((query) => query.startsWith('update "messaging_participants"'))).toEqual([]);
+  expect(queries.filter((query) => query.startsWith('update "messaging_participants"'))).toEqual(
+    [],
+  );
 });
 
 test("the most recipients use one lookup for creation and member addition", async () => {

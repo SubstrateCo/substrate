@@ -16,7 +16,10 @@ async function open() {
   const f = await freshDatabase();
   const { id } = await externalAssistant(f);
   const credential = { oauthConnectedAt: new Date(0) };
-  await f.db.update(externalAssistants).set(credential).where(eq(externalAssistants.userAgentId, id));
+  await f.db
+    .update(externalAssistants)
+    .set(credential)
+    .where(eq(externalAssistants.userAgentId, id));
   const subscribe = async (name: string) => {
     const { result } = await subscribeEvents(f.db, {
       assistantId: id,
