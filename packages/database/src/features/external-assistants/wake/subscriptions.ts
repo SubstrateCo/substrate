@@ -30,7 +30,7 @@ const eventsOf = (assistantId: string) =>
   and(eq(channel.assistantId, assistantId), eq(channel.kind, "mcp_event"));
 
 /** A channel that still receives events: not ended, and within its granted lifetime. */
-const live = and(isNull(channel.endedAt), gt(channel.expiresAt, sql`now()`));
+const live = and(isNull(channel.endedAt), gt(channel.expiresAt, sql`statement_timestamp()`));
 
 const summaryRow = z.object({ active: z.number().int(), refreshBefore: z.string().nullable() });
 
@@ -134,7 +134,7 @@ export async function eventSubscriptionSlot(
 /**
  * Creates or renews the subscription for `url`, after the caller verified the callback. A renewal
  * keeps the row, so the server-derived ID stays; it replaces the secret and moves the expiry. The
- * connection write serializes new subscriptions with credential and lifecycle changes. Ended and
+ * connection write serializes subscriptions with credential and lifecycle changes. Ended and
  * expired subscriptions are deleted here, so no background loop collects them.
  */
 export function subscribeEvents(
@@ -149,6 +149,14 @@ export function subscribeEvents(
     const { assistantId, userId, url, slot, secretCiphertext, expiresAt } = input;
     const active = sql`EXISTS (SELECT FROM ${userAgents} WHERE ${userAgents.id} = ${assistantId}
       AND ${userAgents.userId} = ${userId} AND ${userAgents.enabled} AND ${userAgents.deletedAt} IS NULL)`;
+    // Keep this separate: after a wait the next READ COMMITTED statement must see the winner.
+    // Renewals also take part: extending a channel across expiry can consume the last slot.
+    const [held] = await tx
+      .update(externalAssistants)
+      .set({ lastSeenAt: sql`${externalAssistants.lastSeenAt}` })
+      .where(binding(input))
+      .returning({ id: externalAssistants.userAgentId });
+    if (!held) return { refused: "stale" };
     if (slot !== "new") {
       // No challenge was sent. Never recreate a removed, ended or expired callback.
       const [renewed] = await tx
@@ -161,23 +169,15 @@ export function subscribeEvents(
             eq(channel.url, url),
             live,
             active,
-            sql`EXISTS (SELECT FROM ${externalAssistants} WHERE ${binding(input)})`,
           ),
         )
         .returning({ id: channel.id });
       if (!renewed) return { refused: "stale" };
     } else {
-      // Keep this separate: after a wait the next READ COMMITTED statement must see the winner.
-      const [held] = await tx
-        .update(externalAssistants)
-        .set({ lastSeenAt: sql`${externalAssistants.lastSeenAt}` })
-        .where(binding(input))
-        .returning({ id: externalAssistants.userAgentId });
-      if (!held) return { refused: "stale" };
       const events = eventsOf(assistantId);
       const [result] = await tx.execute<{ active: boolean; saved: boolean }>(sql`
         WITH cleaned AS (
-          DELETE FROM ${channel} WHERE ${events} AND (ended_at IS NOT NULL OR expires_at <= now())
+          DELETE FROM ${channel} WHERE ${events} AND (ended_at IS NOT NULL OR expires_at <= statement_timestamp())
         ), renewed AS (
           UPDATE ${channel} SET secret_ciphertext = ${secretCiphertext}, expires_at = ${expiresAt.toISOString()}
           WHERE ${events} AND ${live} AND url = ${url} AND ${active}
