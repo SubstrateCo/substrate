@@ -2,7 +2,8 @@ export type Frequency = "daily" | "weekdays" | "weekly" | "custom";
 
 export type Schedule = {
   frequency: Frequency;
-  time: string;
+  hours: number[];
+  minute: number;
   cronWeekday: number;
   cron: string;
 };
@@ -26,19 +27,19 @@ export function parseSchedule(cron: string): Schedule {
   const fields = cron.trim().split(/\s+/);
   const custom: Schedule = {
     frequency: "custom",
-    time: "09:00",
+    hours: [9],
+    minute: 0,
     cronWeekday: 1,
     cron: cron.trim(),
   };
   if (fields.length !== 5) return custom;
   const [minuteField = "", hourField = "", dayOfMonth = "", month = "", dayOfWeek = ""] = fields;
   const minute = fieldNumber(minuteField, 59);
-  const hour = fieldNumber(hourField, 23);
-  const atFixedTime = minute !== undefined && hour !== undefined;
-  const everyMonthDay = dayOfMonth === "*" && month === "*";
-  if (!atFixedTime || !everyMonthDay) return custom;
-  const time = `${pad(hour)}:${pad(minute)}`;
-  const base = { ...custom, time };
+  const hours = hourField.split(",").map((value) => fieldNumber(value, 23));
+  if (minute === undefined || dayOfMonth !== "*" || month !== "*") return custom;
+  if (!hours.every((hour) => hour !== undefined) || new Set(hours).size !== hours.length)
+    return custom;
+  const base = { ...custom, hours, minute };
   if (dayOfWeek === "*") return { ...base, frequency: "daily" };
   if (dayOfWeek === "1-5") return { ...base, frequency: "weekdays" };
   const cronWeekday = /^[0-7]$/.test(dayOfWeek) ? Number(dayOfWeek) % 7 : undefined;
@@ -48,8 +49,7 @@ export function parseSchedule(cron: string): Schedule {
 
 export function scheduleCron(schedule: Schedule) {
   if (schedule.frequency === "custom") return schedule.cron.trim();
-  const [hour = "9", minute = "0"] = schedule.time.split(":");
-  const time = `${Number(minute)} ${Number(hour)}`;
+  const time = `${schedule.minute} ${schedule.hours.join(",")}`;
   if (schedule.frequency === "daily") return `${time} * * *`;
   if (schedule.frequency === "weekdays") return `${time} * * 1-5`;
   return `${time} * * ${schedule.cronWeekday}`;
@@ -61,29 +61,57 @@ function formatClock(time: string) {
   return `${hour % 12 || 12}:${pad(minute)} ${suffix}`;
 }
 
-export function timeOptions(current: string) {
+export function clockValue(hour: number, minute: number) {
+  return `${pad(hour)}:${pad(minute)}`;
+}
+
+export function timeOptions(current: string, hours: number[] = []) {
+  if (hours.length > 1) {
+    const minute = Number(current.slice(3));
+    return Array.from({ length: 24 }, (_, hour) => hour)
+      .filter((hour) => !hours.includes(hour) || clockValue(hour, minute) === current)
+      .map((hour) => {
+        const value = clockValue(hour, minute);
+        return { value, label: formatClock(value) };
+      });
+  }
   const times = Array.from({ length: 96 }, (_, index) => {
     const minutes = index * 15;
-    return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+    return clockValue(Math.floor(minutes / 60), minutes % 60);
   });
   const all = times.includes(current) ? times : [...times, current].sort();
   return all.map((value) => ({ value, label: formatClock(value) }));
 }
 
-export function describeSchedule(cron: string) {
+const list = new Intl.ListFormat("en-GB");
+
+export function describeSchedule(cron: string, mode: "short" | "full" = "full") {
   const hourly = /^0 \*\/(1|2|3|4|6|8|12) \* \* \*$/.exec(cron.trim());
   if (hourly) return hourly[1] === "1" ? "Every hour" : `Every ${hourly[1]} hours`;
+  const minutes = /^\*\/(2|3|4|5|6|10|12|15|20|30) \* \* \* \*$/.exec(cron.trim());
+  if (minutes) return `Every ${minutes[1]} minutes`;
+  const days = /^([0-5]?\d) ([01]?\d|2[0-3]) \* \* ([0-7](?:,[0-7])+)$/.exec(cron.trim());
+  if (days) {
+    const names = days[3]!.split(",").map((day) => weekdayNames[Number(day) % 7]!.slice(0, 3));
+    return `${list.format(names)} at ${formatClock(`${days[2]}:${days[1]}`)}`;
+  }
   const schedule = parseSchedule(cron);
-  const at = formatClock(schedule.time);
+  const times = schedule.hours
+    .toSorted((a, b) => a - b)
+    .map((hour) => formatClock(`${hour}:${schedule.minute}`));
+  const at = list.format(times);
+  const compact = mode === "short" && times.length > 1;
   switch (schedule.frequency) {
     case "daily":
-      return `Every day at ${at}`;
+      return compact ? `${times.length} times a day` : `Every day at ${at}`;
     case "weekdays":
-      return `Every weekday at ${at}`;
+      return compact ? `${times.length} times each weekday` : `Weekdays at ${at}`;
     case "weekly":
-      return `Every ${weekdayNames[schedule.cronWeekday]} at ${at}`;
+      return compact
+        ? `${times.length} times each ${weekdayNames[schedule.cronWeekday]}`
+        : `Every ${weekdayNames[schedule.cronWeekday]} at ${at}`;
     case "custom":
-      return `Custom schedule (${schedule.cron})`;
+      return mode === "short" ? "Custom schedule" : `Custom schedule (${schedule.cron})`;
   }
 }
 

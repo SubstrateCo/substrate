@@ -1,7 +1,22 @@
-import { parseSchedule, scheduleCron, timeOptions } from "./schedule";
+import { describeSchedule, parseSchedule, scheduleCron, timeOptions } from "./schedule";
 import { describe, expect, test } from "bun:test";
 
 describe("routine schedules", () => {
+  test("multiple checks use a shared minute and show the exact times for review", () => {
+    const cron = "0 9,12,15,18 * * *";
+    expect(describeSchedule(cron, "short")).toBe("4 times a day");
+    expect(describeSchedule(cron)).toBe("Every day at 9:00 AM, 12:00 PM, 3:00 PM and 6:00 PM");
+    const schedule = parseSchedule(cron);
+    expect(schedule.frequency).toBe("daily");
+    expect(scheduleCron({ ...schedule, hours: [9, 15] })).toBe("0 9,15 * * *");
+    expect(describeSchedule("30 8,17 * * 1-5")).toBe("Weekdays at 8:30 AM and 5:30 PM");
+  });
+
+  test("summarizes weekday lists and keeps advanced expressions out of the list", () => {
+    expect(describeSchedule("0 9 * * 1,3,5")).toBe("Mon, Wed and Fri at 9:00 AM");
+    expect(describeSchedule("0 9 1 * *", "short")).toBe("Custom schedule");
+  });
+
   test("builder schedules round-trip through cron", () => {
     for (const cron of ["0 9 * * *", "30 17 * * 1-5", "5 8 * * 1", "0 0 * * 0"])
       expect(scheduleCron(parseSchedule(cron))).toBe(cron);

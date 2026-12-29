@@ -1,5 +1,4 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
-import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -7,6 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { ExecutionLimit } from "../conversation/execution-limit";
 import { describeSchedule } from "../routines/schedule";
+import { useRoutineDestination } from "../routines/use-routine-destination";
 import { PropertyRows, SourceWarning } from "../work-ui";
 import { AgentDecisionDeck } from "./agent-decision-deck";
 import { AttentionEntryBody } from "./attention-entry-body";
@@ -43,7 +43,6 @@ import { resourceState, type ResourceStatus } from "@/lib/resource-state";
 import { useApproveRoutine } from "@/queries/agent-work/mutations";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
-import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import { Hand, X } from "lucide-react";
@@ -51,15 +50,7 @@ import { Hand, X } from "lucide-react";
 function RoutineDecision({ routine }: { routine: AgentRoutineView }) {
   const { userId, organizationId } = useWorkspaceScope();
   const approve = useApproveRoutine(userId, organizationId);
-  const destination = useQuery(
-    conversationsQueryOptions(organizationId, routine.destination.conversationId),
-  );
-  const conversation = resourceState(destination).data?.find(
-    (row) => row.id === routine.destination.conversationId,
-  );
-  let destinationLabel = "A conversation you can’t open";
-  if (destination.isPending) destinationLabel = "Loading destination…";
-  if (conversation) destinationLabel = conversationName(conversation);
+  const destination = useRoutineDestination(routine);
   return (
     <section aria-label="Routine approval" className="grid min-w-0 gap-5">
       <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{routine.prompt}</p>
@@ -67,7 +58,7 @@ function RoutineDecision({ routine }: { routine: AgentRoutineView }) {
         rows={[
           ["Schedule", describeSchedule(routine.cron)],
           ["Time zone", routine.timezone],
-          ["Destination", destinationLabel],
+          ["Destination", destination.label],
           routine.expiresAt
             ? ["Ends", formatZonedDateTime(routine.expiresAt, routine.timezone)]
             : null,
@@ -93,7 +84,7 @@ function RoutineDecision({ routine }: { routine: AgentRoutineView }) {
             size="sm"
             touchTarget="coarse"
             pending={approve.isPending}
-            disabled={!conversation}
+            disabled={!destination.available}
             onClick={() => approve.mutate({ routineId: routine.id, revision: routine.revision })}
           >
             Approve routine

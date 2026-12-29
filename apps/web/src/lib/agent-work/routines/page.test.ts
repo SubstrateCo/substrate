@@ -28,7 +28,7 @@ test("pages across routine groups without losing or repeating a schedule", () =>
   const second = routinePage(routines, { now: 0, pageIndex: 1 });
   const third = routinePage(routines, { now: 0, pageIndex: 2 });
   expect(first.groups.map(({ group, routines }) => [group, routines.length])).toEqual([
-    ["later", 9],
+    ["active", 9],
     ["paused", 1],
   ]);
   expect(second.groups.map(({ group, routines }) => [group, routines.length])).toEqual([

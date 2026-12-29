@@ -1,9 +1,7 @@
 import type { AgentRoutineView, RoutineApprovalState } from "@substrate/contracts/agent-work";
 
-export type RoutineGroup = "needsYou" | "soon" | "later" | "paused" | "ended";
-export type RoutineFilter = "all" | "needsYou" | "active" | "paused" | "ended";
-
-const day = 24 * 60 * 60 * 1000;
+export type RoutineGroup = "needsYou" | "active" | "paused" | "ended";
+export type RoutineFilter = "all" | RoutineGroup;
 
 export const needsApproval = (routine: RoutineApprovalState) =>
   routine.approvedRevision !== routine.revision;
@@ -19,17 +17,10 @@ function routineGroup(routine: AgentRoutineView, now: number): RoutineGroup {
   if (routineEnded(routine, now)) return "ended";
   if (needsApproval(routine)) return "needsYou";
   if (!routine.enabled) return "paused";
-  const next = routine.nextFireAt ? Date.parse(routine.nextFireAt) : Number.NaN;
-  return next - now < day ? "soon" : "later";
+  return "active";
 }
 
-const filterGroups: Record<RoutineFilter, readonly RoutineGroup[]> = {
-  all: ["needsYou", "soon", "later", "paused", "ended"],
-  needsYou: ["needsYou"],
-  active: ["soon", "later"],
-  paused: ["paused"],
-  ended: ["ended"],
-};
+const groups: RoutineGroup[] = ["needsYou", "active", "paused", "ended"];
 
 function byNextRun(a: AgentRoutineView, b: AgentRoutineView) {
   const next = (routine: AgentRoutineView) =>
@@ -48,7 +39,7 @@ export function groupRoutines(
       routine.name.toLowerCase().includes(needle) ||
       routine.prompt.toLowerCase().includes(needle),
   );
-  return filterGroups[filter]
+  return (filter === "all" ? groups : [filter])
     .map((group) => ({
       group,
       routines: matches.filter((routine) => routineGroup(routine, now) === group).sort(byNextRun),

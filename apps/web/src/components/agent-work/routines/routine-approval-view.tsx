@@ -1,8 +1,10 @@
-import type { AgentRoutineView } from "@substrate/contracts/agent-work";
+import type { AgentRoutineView, AgentWorkTurnView } from "@substrate/contracts/agent-work";
 
 import { PropertyRows, SourceWarning } from "../work-ui";
 import { routineControls, type RoutineRowActions } from "./routine-controls";
+import { RoutineRunLink } from "./routine-run-link";
 import { describeSchedule } from "./schedule";
+import { useRoutineDestination } from "./use-routine-destination";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
@@ -12,7 +14,7 @@ import { RecordSection } from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useNow } from "@/hooks/timing/use-now";
-import { formatZonedDateTime } from "@/lib/format/date";
+import { formatTimeZone, formatZonedDateTime } from "@/lib/format/date";
 import {
   ArrowLeft,
   CalendarClock,
@@ -39,6 +41,7 @@ const approvalBadges = {
 
 export function RoutineApprovalView({
   routine,
+  runs,
   revision,
   loading,
   error,
@@ -47,13 +50,13 @@ export function RoutineApprovalView({
   ...actions
 }: {
   routine?: AgentRoutineView;
+  runs: AgentWorkTurnView[];
   revision?: number;
   loading: boolean;
   error: Error | null;
   onRetry: () => void;
   onShowAll?: () => void;
 } & RoutineRowActions) {
-  const now = useNow(true, 60_000);
   const back = onShowAll && (
     <Button type="button" variant="ghost" size="sm" onClick={onShowAll}>
       <ArrowLeft aria-hidden="true" />
@@ -75,7 +78,33 @@ export function RoutineApprovalView({
         action={back}
       />
     );
-  const controls = routineControls(routine, now, actions, "detail");
+  return (
+    <RoutineDetails
+      routine={routine}
+      runs={runs}
+      revision={revision}
+      actions={actions}
+      back={back}
+    />
+  );
+}
+
+function RoutineDetails({
+  routine,
+  runs,
+  revision,
+  actions,
+  back,
+}: {
+  routine: AgentRoutineView;
+  runs: AgentWorkTurnView[];
+  revision?: number;
+  actions: RoutineRowActions;
+  back: React.ReactNode;
+}) {
+  const now = useNow(true, 60_000);
+  const destination = useRoutineDestination(routine);
+  const controls = routineControls(routine, now, actions, "detail", destination.available);
   const ended = controls.status === "ended";
   const pending = controls.status === "pending";
   const { label, tone, Icon } = approvalBadges[controls.status];
@@ -103,9 +132,6 @@ export function RoutineApprovalView({
           approving.
         </InlineNotice>
       )}
-      {controls.status === "approved" && (
-        <InlineNotice icon={Check}>This routine version is already approved.</InlineNotice>
-      )}
       <RecordSection title="Instructions">
         <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{routine.prompt}</p>
       </RecordSection>
@@ -113,7 +139,8 @@ export function RoutineApprovalView({
         <PropertyRows
           rows={[
             ["Frequency", describeSchedule(routine.cron)],
-            ["Time zone", routine.timezone],
+            ["Time zone", formatTimeZone(routine.timezone, routine.nextFireAt ?? undefined)],
+            ["Send updates to", destination.label],
             ["Next run", ended ? "Ended" : nextRunLabel(routine, pending)],
             [
               "Ends",
@@ -127,11 +154,21 @@ export function RoutineApprovalView({
                 ? `${routine.runsStarted} of ${routine.maxRuns} started`
                 : `${routine.runsStarted} started · No run limit`,
             ],
-            ["Version", `Revision ${routine.revision}`],
             controls.toggle && ["Run on schedule", controls.toggle],
           ]}
         />
       </RecordSection>
+      {runs.length > 0 && (
+        <RecordSection title="Recent runs">
+          <ul className="grid gap-2">
+            {runs.map((run) => (
+              <li key={run.id}>
+                <RoutineRunLink run={run} now={now} />
+              </li>
+            ))}
+          </ul>
+        </RecordSection>
+      )}
       <div className="space-y-4">
         {!ended && <SourceWarning source="schedule" />}
         {pending && (

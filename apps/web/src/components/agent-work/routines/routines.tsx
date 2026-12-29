@@ -1,7 +1,11 @@
-import type { AgentRoutineView } from "@substrate/contracts/agent-work";
+import {
+  sessionKeys,
+  type AgentRoutineView,
+  type AgentWorkTurnView,
+} from "@substrate/contracts/agent-work";
 import type { MarketplaceRoutineDraft } from "@substrate/contracts/agents/marketplace";
 
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
@@ -12,61 +16,81 @@ import { routineWriteDraft, type RoutineDraft } from "./editor/routine-draft";
 import { RoutineEditor } from "./editor/routine-editor";
 import { RoutineApprovalView } from "./routine-approval-view";
 import { routineControls, type RoutineRowActions } from "./routine-controls";
+import { RoutineRunLink } from "./routine-run-link";
 import { describeSchedule } from "./schedule";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
 import { Pager } from "@/components/data-table/pagination/table-pagination";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
 import { PageToolbar } from "@/components/layout/page-layout";
 import { SettingsList } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import type { RoutineFilter, RoutineGroup } from "@/lib/agent-work/routines/groups";
 import { routinePage } from "@/lib/agent-work/routines/page";
-import { formatDateTime, formatTimeZone, formatZonedDateTime } from "@/lib/format/date";
+import {
+  formatDateTime,
+  formatTime,
+  formatTimeZone,
+  formatZonedDateTime,
+  isSameDay,
+  localTimeZone,
+} from "@/lib/format/date";
 import { agentLink } from "@/lib/navigation/record-links";
+import { resourceState } from "@/lib/resource-state";
 import {
   useApproveRoutine,
   useRoutineActions,
   useUpdateRoutine,
 } from "@/queries/agent-work/mutations";
-import { routinesOptions } from "@/queries/agent-work/server";
-import { CalendarClock, Hand, Plus, Repeat, Search } from "lucide-react";
+import { routinesOptions, routineOverviewOptions } from "@/queries/agent-work/server";
+import { useRealtimeLive } from "@/queries/realtime/health";
+import {
+  CalendarClock,
+  CalendarCheck,
+  CirclePause,
+  Hand,
+  MessageSquare,
+  Plus,
+  Repeat,
+  Search,
+} from "lucide-react";
 import { toast } from "sonner";
 
 const groupTitles: Record<RoutineGroup, string> = {
-  needsYou: "Needs you",
-  soon: "Next 24 hours",
-  later: "Later",
+  needsYou: "Needs your approval",
+  active: "Active",
   paused: "Paused",
   ended: "Ended",
 };
 
 const filterOptions = [
-  { value: "needsYou", label: "Needs you" },
+  { value: "needsYou", label: "Needs your approval" },
   { value: "active", label: "Active" },
   { value: "paused", label: "Paused" },
   { value: "ended", label: "Ended" },
 ] as const satisfies readonly { value: RoutineFilter; label: string }[];
 
+function nextRunLabel(next: string, now: number) {
+  if (isSameDay(next, now)) return `today at ${formatTime(next)}`;
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (isSameDay(next, tomorrow)) return `tomorrow at ${formatTime(next)}`;
+  return formatDateTime(next, now);
+}
+
 function RoutineRow({
   routine,
+  run,
   now,
   actions,
 }: {
   routine: AgentRoutineView;
+  run?: AgentWorkTurnView;
   now: number;
   actions: RoutineRowActions;
 }) {
@@ -75,76 +99,88 @@ function RoutineRow({
   const ended = controls.status === "ended";
   const next = controls.status === "approved" && routine.enabled && routine.nextFireAt;
   const deadline = routine.expiresAt && formatZonedDateTime(routine.expiresAt, routine.timezone);
+  const pending = controls.status === "pending";
+  const Icon = {
+    pending: Hand,
+    ended: CalendarCheck,
+    approved: routine.enabled ? Repeat : CirclePause,
+  }[controls.status];
+  const target = agentLink(organizationId, routine.userAgentId, {
+    view: "routines",
+    routineId: routine.id,
+  });
+  const schedule = describeSchedule(routine.cron, "short");
+  const zone = formatTimeZone(routine.timezone, routine.nextFireAt ?? undefined);
   return (
-    <Item asChild size="xs">
-      <li className="group/row">
+    <Item asChild wrap="never" mediaAlignment="center">
+      <li>
         <ItemMedia variant="icon">
-          <CalendarClock aria-hidden="true" className="text-muted-foreground" />
+          <span
+            className={`grid size-9 place-items-center rounded-lg bg-muted ${pending ? "text-warning-text" : "text-muted-foreground"}`}
+          >
+            <Icon aria-hidden="true" className="size-4" />
+          </span>
         </ItemMedia>
         <ItemContent>
-          <div className="grid min-w-0 gap-2 @3xl/routines:grid-cols-3 @3xl/routines:gap-6">
-            <div className="min-w-0 space-y-1 @3xl/routines:col-span-2">
-              <div className="flex min-w-0">
-                <ItemTitle>
-                  <Link
-                    {...agentLink(organizationId, routine.userAgentId, {
-                      view: "routines",
-                      routineId: routine.id,
-                    })}
-                    className="truncate hover:underline"
-                  >
-                    {routine.name}
-                  </Link>
-                </ItemTitle>
-              </div>
-              <ItemDescription>{routine.prompt}</ItemDescription>
-              {!ended && <SourceWarning source="schedule" />}
-              {controls.status !== "approved" && (
-                <div className="pt-1">
-                  {ended ? (
-                    <Tag>Ended</Tag>
-                  ) : (
-                    <span className="flex items-center gap-2 text-xs text-warning-text">
-                      <Hand aria-hidden className="size-3.5 shrink-0" />
-                      Approval required before this routine can run
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="min-w-0 space-y-1">
-              <ActionTooltip
-                label={formatTimeZone(routine.timezone, routine.nextFireAt ?? undefined)}
-              >
-                <ItemDescription tabIndex={0}>{describeSchedule(routine.cron)}</ItemDescription>
-              </ActionTooltip>
-              {!!next && (
-                <ItemDescription
-                  title={`${formatZonedDateTime(next, routine.timezone)} in the schedule’s time zone`}
-                >
-                  Next run {formatDateTime(next)}
-                </ItemDescription>
-              )}
-              {deadline && (
-                <ItemDescription title={deadline}>
-                  {ended ? "Deadline" : "Ends"} {deadline}
-                </ItemDescription>
-              )}
-              {routine.maxRuns !== null && (
-                <ItemDescription>
-                  {routine.runsStarted} of {routine.maxRuns} runs started
-                </ItemDescription>
-              )}
-            </div>
-          </div>
+          <Link
+            {...target}
+            className="w-fit max-w-full text-sm font-medium wrap-anywhere hover:underline"
+          >
+            {routine.name}
+          </Link>
+          <p className="text-sm text-muted-foreground">
+            <ActionTooltip
+              label={
+                schedule === "Custom schedule"
+                  ? `Open for schedule details · ${zone}`
+                  : `${describeSchedule(routine.cron)} · ${zone}`
+              }
+            >
+              <span tabIndex={0}>
+                {schedule}
+                {routine.timezone !== localTimeZone() &&
+                  schedule.includes(" at ") &&
+                  ` (${routine.timezone.replaceAll("_", " ")})`}
+              </span>
+            </ActionTooltip>
+            {next && (
+              <span title={formatZonedDateTime(next, routine.timezone)}>
+                {" "}
+                · Next run {nextRunLabel(next, now)}
+              </span>
+            )}
+            {deadline && (
+              <>
+                {" "}
+                · {ended ? "Deadline" : "Ends"} {deadline}
+              </>
+            )}
+            {routine.maxRuns !== null && (
+              <>
+                {" "}
+                · {routine.runsStarted} of {routine.maxRuns} runs started
+              </>
+            )}
+          </p>
+          {run && <RoutineRunLink run={run} now={now} />}
+          {!ended && <SourceWarning source="schedule" />}
         </ItemContent>
-        <div className="flex self-start @3xl/routines:w-44 @3xl/routines:justify-end">
-          <ItemActions>
-            {controls.editDelete}
-            {controls.approve}
-            {controls.toggle}
-          </ItemActions>
-        </div>
+        <ItemActions>
+          {pending && (
+            <Button asChild size="sm" variant="outline">
+              <Link {...target} aria-label={`Review ${routine.name}`}>
+                Review
+              </Link>
+            </Button>
+          )}
+          {controls.toggle && (
+            <span className="hidden text-sm text-muted-foreground @md/routines:inline">
+              {routine.enabled ? "On" : "Paused"}
+            </span>
+          )}
+          {controls.toggle}
+          {controls.editDelete}
+        </ItemActions>
       </li>
     </Item>
   );
@@ -222,7 +258,27 @@ export function Routines({
   const crud = useAutomationCrud<AgentRoutineView>(actions, "Routine", () =>
     setScopeError(undefined),
   );
-  const list = routines.data ?? [];
+  const list = resourceState(routines).data ?? [];
+  const live = useRealtimeLive(organizationId);
+  const activity = useInfiniteQuery(
+    routineOverviewOptions(userId, organizationId, list.length ? [agentId] : [], undefined, live),
+  );
+  const recent = resourceState(activity).data?.pages[0]?.[0]?.activity;
+  const runs = new Map<string, AgentWorkTurnView[]>();
+  if (recent) {
+    const turns = [...recent.currentTurns, ...recent.turns].sort(
+      (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+    );
+    for (const turn of turns) {
+      if (!turn.placeVisible || turn.userAgentId !== agentId || !turn.sessionKey) continue;
+      const previous = runs.get(turn.sessionKey);
+      if (previous) previous.push(turn);
+      else runs.set(turn.sessionKey, [turn]);
+    }
+  }
+  const runsFor = (routine: AgentRoutineView) =>
+    runs.get(sessionKeys.routine(routine.id, routine.revision)) ?? [];
+  const showSearch = list.length > 4 || !!query || filter !== "all";
   const editing = list.find((routine) => routine.id === crud.editor.value);
   const editingId =
     crud.editor.value !== "new" && !crud.editor.value?.startsWith("template:")
@@ -233,7 +289,8 @@ export function Routines({
   const selected = selectedId ? list.find((routine) => routine.id === selectedId) : undefined;
   const page = routinePage(list, { now, query, filter, pageIndex });
   const rowActions: RoutineRowActions = {
-    onEdit: (routine) =>
+    onEdit: (routine) => crud.editor.open(routine.id),
+    onAskAgent: (routine) =>
       askAgent(
         {
           ownAgentId: routine.userAgentId,
@@ -256,22 +313,28 @@ export function Routines({
       ),
   };
   const addButton = (
-    <Button
-      type="button"
-      size="sm"
-      onClick={() =>
-        askAgent(
-          {
-            ownAgentId: agentId,
-            body: `Create a routine for me. Schedule and time zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}), instructions and report destination: `,
-          },
-          () => crud.editor.open("new"),
-        )
-      }
-    >
-      <Plus aria-hidden="true" />
-      New routine
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={() =>
+          askAgent(
+            {
+              ownAgentId: agentId,
+              body: `Create a routine for me. Schedule and time zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}), instructions and report destination: `,
+            },
+            () => crud.editor.open("new"),
+          )
+        }
+      >
+        <MessageSquare aria-hidden /> Create with agent
+      </Button>
+      <Button type="button" size="sm" onClick={() => crud.editor.open("new")}>
+        <Plus aria-hidden="true" />
+        New routine
+      </Button>
+    </>
   );
   const save = (draft: RoutineDraft) => {
     if (missingTarget) return;
@@ -313,7 +376,7 @@ export function Routines({
                     <ItemContent>
                       <ItemTitle>{draft.name}</ItemTitle>
                       <p className="text-sm text-muted-foreground">
-                        {describeSchedule(draft.cron)} · Off
+                        {describeSchedule(draft.cron, "short")} · Off
                       </p>
                     </ItemContent>
                     <ItemActions>
@@ -337,7 +400,7 @@ export function Routines({
         crud.deleteDialogProps(
           crud.deletion.value,
           `Delete ${crud.deletion.value.name}?`,
-          `Its future runs stop (${describeSchedule(crud.deletion.value.cron)}). Its memory is removed when its home desktop next syncs. Work it already did stays in ${name}’s work and your conversations. You can’t undo this.`,
+          `Its future runs stop (${describeSchedule(crud.deletion.value.cron, "short")}). Its memory is removed when its home desktop next syncs. Work it already did stays in ${name}’s work and your conversations. You can’t undo this.`,
           `${crud.deletion.value.name} deleted.`,
         )
       }
@@ -345,6 +408,7 @@ export function Routines({
       {selectedId ? (
         <RoutineApprovalView
           routine={selected}
+          runs={selected ? runsFor(selected) : []}
           revision={selectedRevision}
           loading={routines.isPending}
           error={routines.error}
@@ -356,32 +420,38 @@ export function Routines({
         <div className="@container/routines grid min-w-0 gap-4">
           {list.length > 0 && (
             <PageToolbar
-              search={{
-                label: "Search routines",
-                placeholder: `Search ${list.length} routines`,
-                value: query,
-                onChange: (value) => {
-                  setQuery(value);
-                  setPageIndex(0);
-                },
-              }}
+              search={
+                showSearch
+                  ? {
+                      label: "Search routines",
+                      placeholder: `Search ${list.length} routines`,
+                      value: query,
+                      onChange: (value) => {
+                        setQuery(value);
+                        setPageIndex(0);
+                      },
+                    }
+                  : undefined
+              }
               filters={
-                <FilterBar
-                  aria-label="Routine filters"
-                  value={filter === "all" ? {} : { status: { operator: "is", values: [filter] } }}
-                  fields={[optionField("status", "Status", Repeat, filterOptions)]}
-                  onValueChange={(value) => {
-                    setFilter(
-                      filterOptions.find((option) => option.value === value.status?.values[0])
-                        ?.value ?? "all",
-                    );
-                    setPageIndex(0);
-                  }}
-                  onClear={() => {
-                    setFilter("all");
-                    setPageIndex(0);
-                  }}
-                />
+                showSearch && (
+                  <FilterBar
+                    aria-label="Routine filters"
+                    value={filter === "all" ? {} : { status: { operator: "is", values: [filter] } }}
+                    fields={[optionField("status", "Status", Repeat, filterOptions)]}
+                    onValueChange={(value) => {
+                      setFilter(
+                        filterOptions.find((option) => option.value === value.status?.values[0])
+                          ?.value ?? "all",
+                      );
+                      setPageIndex(0);
+                    }}
+                    onClear={() => {
+                      setFilter("all");
+                      setPageIndex(0);
+                    }}
+                  />
+                )
               }
               actions={addButton}
             />
@@ -403,12 +473,19 @@ export function Routines({
                 variant="compact"
                 icon={CalendarClock}
                 title="No routines yet"
+                description="Schedule a daily briefing, check for replies or get a weekly project update."
                 action={addButton}
               />
             }
             noMatch={<ContentNotice variant="compact" icon={Search} title="No routines match" />}
             renderRow={(routine) => (
-              <RoutineRow key={routine.id} routine={routine} now={now} actions={rowActions} />
+              <RoutineRow
+                key={routine.id}
+                routine={routine}
+                run={runsFor(routine)[0]}
+                now={now}
+                actions={rowActions}
+              />
             )}
           />
           {!routines.isPending && !routines.error && page.pageCount > 1 && (

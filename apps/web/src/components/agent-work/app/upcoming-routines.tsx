@@ -57,7 +57,7 @@ export function UpcomingRoutines({
                   {nextFireAt ? formatDateTime(nextFireAt) : "Not scheduled yet"}
                 </p>
                 <ItemDescription>
-                  {describeSchedule(routine.cron)} · {timezone}
+                  {describeSchedule(routine.cron, "short")} · {timezone}
                 </ItemDescription>
               </>
             )}

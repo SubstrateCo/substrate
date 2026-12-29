@@ -44,8 +44,7 @@ test("groups routines by what needs the owner, then by when they run next", () =
     groupRoutines(all, { now }).map(({ group, routines }) => [group, routines.map((r) => r.name)]),
   ).toEqual([
     ["needsYou", ["Agent wrote this"]],
-    ["soon", ["Standup", "Inbox digest"]],
-    ["later", ["Vendor review"]],
+    ["active", ["Standup", "Inbox digest", "Vendor review"]],
     ["paused", ["Old report"]],
   ]);
 });
@@ -63,7 +62,7 @@ test("the active filter excludes a matching paused routine", () => {
     [soonLater, routine("Paused digest", { enabled: false, nextFireAt: null })],
     { now, filter: "active", query: "DIGEST" },
   );
-  expect(groups).toEqual([{ group: "soon", routines: [soonLater] }]);
+  expect(groups).toEqual([{ group: "active", routines: [soonLater] }]);
 });
 
 test("ended routines are separate from active, paused, and approval groups", () => {

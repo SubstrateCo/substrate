@@ -6,6 +6,7 @@ import { useId, useRef, useState } from "react";
 
 import { SourceWarning, TextField } from "../../work-ui";
 import {
+  clockValue,
   describeSchedule,
   parseSchedule,
   scheduleCron,
@@ -40,15 +41,87 @@ import {
 } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { formatTimeZone } from "@/lib/format/date";
+import { Plus, X } from "lucide-react";
 
 const frequencies = [
   { value: "daily", label: "Every day" },
   { value: "weekdays", label: "Weekdays" },
   { value: "weekly", label: "Weekly" },
-  { value: "custom", label: "Custom" },
+  { value: "custom", label: "Advanced" },
 ] as const satisfies readonly { value: Frequency; label: string }[];
 
 const weekdays = weekdayNames.map((day, index) => ({ value: String(index), label: day }));
+
+function ScheduleTimes({
+  schedule,
+  onChange,
+  disabled,
+}: {
+  schedule: Schedule;
+  onChange: (change: Partial<Schedule>) => void;
+  disabled: boolean;
+}) {
+  const { hours, minute } = schedule;
+  const multiple = hours.length > 1;
+  const nextHour = Array.from({ length: 24 }, (_, i) => (hours.at(-1)! + i + 1) % 24).find(
+    (hour) => !hours.includes(hour),
+  );
+  return (
+    <div className="grid gap-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        {hours.map((hour, index) => {
+          const time = clockValue(hour, minute);
+          return (
+            <div key={hour} className="flex items-end gap-1">
+              <div className="min-w-0 flex-1">
+                <SelectField
+                  label={multiple ? `Time ${index + 1}` : "At"}
+                  value={time}
+                  options={timeOptions(time, hours)}
+                  disabled={disabled}
+                  onChange={(value) => {
+                    const [h, m] = value.split(":").map(Number);
+                    onChange({
+                      hours: hours.map((old, i) => (i === index ? h! : old)),
+                      minute: m!,
+                    });
+                  }}
+                />
+              </div>
+              {multiple && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={disabled}
+                  aria-label={`Remove time ${index + 1}`}
+                  onClick={() => onChange({ hours: hours.filter((_, i) => i !== index) })}
+                >
+                  <X aria-hidden />
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {nextHour !== undefined && (
+        <div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={() => onChange({ hours: [...hours, nextHour] })}
+          >
+            <Plus aria-hidden />
+            Add another time
+          </Button>
+        </div>
+      )}
+      {multiple && <FieldDescription>All times use the same minute of the hour.</FieldDescription>}
+    </div>
+  );
+}
 
 function TimeZonePicker({
   id,
@@ -190,7 +263,9 @@ export function RoutineEditor({
         <FieldSet>
           <FieldLegend>Schedule</FieldLegend>
           {schedule.frequency !== "custom" && (
-            <FieldDescription aria-live="polite">{describeSchedule(cron)}.</FieldDescription>
+            <FieldDescription aria-live="polite">
+              {describeSchedule(cron, "short")}.
+            </FieldDescription>
           )}
           <SegmentedControl
             aria-label="Repeats"
@@ -213,11 +288,12 @@ export function RoutineEditor({
               onChange={(value) => setScheduleField({ cron: value })}
             />
           )}
+          {schedule.frequency !== "custom" && (
+            <ScheduleTimes schedule={schedule} onChange={setScheduleField} disabled={pending} />
+          )}
           <div
             className={
-              schedule.frequency === "weekly"
-                ? "grid min-w-0 gap-4 sm:grid-cols-3"
-                : "grid min-w-0 gap-4 sm:grid-cols-2"
+              schedule.frequency === "weekly" ? "grid min-w-0 gap-4 sm:grid-cols-2" : "min-w-0"
             }
           >
             {schedule.frequency === "weekly" && (
@@ -226,14 +302,6 @@ export function RoutineEditor({
                 value={String(schedule.cronWeekday)}
                 onChange={(value) => setScheduleField({ cronWeekday: Number(value) })}
                 options={weekdays}
-              />
-            )}
-            {schedule.frequency !== "custom" && (
-              <SelectField
-                label="At"
-                value={schedule.time}
-                onChange={(value) => setScheduleField({ time: value })}
-                options={timeOptions(schedule.time)}
               />
             )}
             <LabeledField

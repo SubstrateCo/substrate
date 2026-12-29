@@ -1,13 +1,20 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 
-import { EditDeleteActions } from "../work-ui";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { needsApproval, routineEnded } from "@/lib/agent-work/routines/groups";
-import { Check } from "lucide-react";
+import { Check, MessageSquare, Pencil, Trash2 } from "lucide-react";
 
 export type RoutineRowActions = {
   onEdit: (routine: AgentRoutineView) => void;
+  onAskAgent: (routine: AgentRoutineView) => void;
   onDelete: (routine: AgentRoutineView) => void;
   onApprove: (routine: AgentRoutineView) => void;
   onEnabledChange: (routine: AgentRoutineView, enabled: boolean) => void;
@@ -25,31 +32,40 @@ export function routineControls(
   now: number,
   actions: RoutineRowActions,
   placement: "row" | "detail",
+  canApprove = false,
 ) {
   const status = approvalStatus(routine, now);
   const inline = placement === "detail";
   return {
     status,
     editDelete: (
-      <EditDeleteActions
-        inline={inline}
-        name={routine.name}
-        onEdit={() => actions.onEdit(routine)}
-        onDelete={() => actions.onDelete(routine)}
-      />
+      <DropdownMenu>
+        <MoreActionsTrigger label={`Actions for ${routine.name}`} />
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => actions.onEdit(routine)}>
+            <Pencil aria-hidden /> Edit routine
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => actions.onAskAgent(routine)}>
+            <MessageSquare aria-hidden /> Ask agent to edit
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => actions.onDelete(routine)}>
+            <Trash2 aria-hidden /> Delete routine
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     ),
-    approve: status === "pending" && (
+    approve: inline && status === "pending" && (
       <PendingButton
         type="button"
         size="sm"
-        variant={inline ? undefined : "outline"}
         aria-label={`Approve ${routine.name}`}
-        disabled={!!actions.approvingId}
+        disabled={!canApprove || !!actions.approvingId}
         pending={actions.approvingId === routine.id}
         onClick={() => actions.onApprove(routine)}
       >
-        {inline && <Check aria-hidden="true" />}
-        {inline ? "Approve routine" : "Approve"}
+        <Check aria-hidden="true" />
+        Approve routine
       </PendingButton>
     ),
     toggle: status === "approved" && (
