@@ -139,42 +139,35 @@ export function TaskWorkflowProperty({
   );
 }
 
+type ScalarValue = z.infer<typeof scalarValue>;
+
+function useScalarDraft(value: ScalarValue | undefined) {
+  const text = String(value ?? "");
+  const [draft, setDraft] = useState<{ base: ScalarValue | undefined; text: string }>();
+  const changed = draft !== undefined && draft.base !== value;
+  const cancel = () => setDraft(undefined);
+  if (changed && draft.text === text) cancel();
+  const edit = (text: string) => setDraft({ base: draft ? draft.base : value, text });
+  return { draft: draft?.text ?? text, conflict: changed, cancel, edit };
+}
+
 export function TaskCustomField({
   field,
   readable,
-  ...props
+  task,
+  canEdit,
+  pending,
+  onChange,
 }: Props & {
   field: TaskField;
   readable: boolean;
 }) {
-  const { task, canEdit, pending, onChange } = props;
   const extensions = task.extensions;
-  const stored = extensions?.values[field.id];
-  const parsed = scalarValue.safeParse(stored);
-  const value = parsed.success ? parsed.data : undefined;
-  const [draft, setDraft] = useState(String(value ?? ""));
-  const [previous, setPrevious] = useState(value);
-  const [edited, setEdited] = useState(false);
-  if (previous !== value && (!edited || draft === String(value ?? ""))) {
-    setPrevious(value);
-    setDraft(String(value ?? ""));
-    setEdited(false);
-  }
-  const conflict = previous !== value && draft !== String(value ?? "");
-  const cancel = () => {
-    setPrevious(value);
-    setDraft(String(value ?? ""));
-    setEdited(false);
-  };
-  const edit = (next: string) => {
-    setDraft(next);
-    setEdited(true);
-  };
+  const value = scalarValue.safeParse(extensions?.values[field.id]).data;
+  const { draft, conflict, cancel, edit } = useScalarDraft(value);
   if (!readable) return null;
-  const save = (next: string | number | boolean | null) => {
-    const unchanged = next === value || (next === null && value === undefined);
-    const editable = canEdit && !pending && !conflict;
-    if (!extensions || !editable || unchanged) return;
+  const save = (next: ScalarValue | null) => {
+    if (!extensions || !canEdit || pending || conflict || next === (value ?? null)) return;
     onChange({
       extensions: {
         expectedSchemaVersion: extensions.schemaVersion,
@@ -224,9 +217,7 @@ export function TaskCustomField({
           value={draft}
           disabled={pending}
           onChange={(event) => edit(event.target.value)}
-          onBlur={(event) =>
-            save(event.currentTarget.value === "" ? null : event.currentTarget.value)
-          }
+          onBlur={(event) => save(event.currentTarget.value || null)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
@@ -258,9 +249,7 @@ export function TaskCustomField({
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();
-            if (event.key === "Escape") {
-              cancel();
-            }
+            if (event.key === "Escape") cancel();
           }}
         />
       );

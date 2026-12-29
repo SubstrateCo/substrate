@@ -16,7 +16,14 @@ import {
   taskAssignees,
   type TaskFilters,
 } from "../list/task-filters";
-import { TaskListItem, TaskAssigneeAvatar, TaskPriorityCue } from "../list/task-list-item";
+import {
+  TaskListItem,
+  TaskAssigneeAvatar,
+  TaskCompletionAction,
+  TaskPriorityCue,
+  type TaskItemProps,
+} from "../list/task-list-item";
+import { EmptyTaskList, taskViews } from "../list/task-list-layout";
 import { TaskListToolbar } from "../list/task-list-toolbar";
 import { TaskStatusSection } from "../list/task-status-section";
 import { useTaskViewOptions } from "../list/task-view-options";
@@ -25,7 +32,6 @@ import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail, Task } from "../types";
 import {
   configuredTaskGroups,
-  quickCompletion,
   taskForView,
   taskState,
   taskStateWrite,
@@ -34,14 +40,12 @@ import {
 } from "./task-runtime";
 import { TaskStateMenu } from "./task-state-menu";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import type { FilterValue, FilterField } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { BoardCard, BoardColumn } from "@/components/layout/board";
 import { PageBody } from "@/components/layout/page-layout";
 import { DueDate } from "@/components/time/due-date";
-import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
@@ -54,12 +58,39 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { Archive, Check, Columns3, ListTodo, Plus, Tag } from "lucide-react";
+import { ListTodo, Plus, Tag } from "lucide-react";
 
-const views = [
-  { value: "list", label: "List", icon: ListTodo },
-  { value: "board", label: "Board", icon: Columns3 },
-] as const;
+type ConfiguredFilter = "type" | "state";
+
+function configurationFilters(
+  available: Record<ConfiguredFilter, boolean>,
+  variants: ProjectTaskConfiguration["catalog"]["variants"],
+  groups: ReturnType<typeof configuredTaskGroups>,
+  selected: FilterValue<ConfiguredFilter>,
+) {
+  const fields: FilterField<ConfiguredFilter>[] = [];
+  const value: FilterValue<ConfiguredFilter> = {};
+  for (const id of ["type", "state"] as const) {
+    if (!available[id]) continue;
+    const type = id === "type";
+    const options = type ? variants : groups.filter((group) => group.id !== "unconfigured");
+    fields.push({
+      id,
+      label: type ? "Type" : "Status",
+      icon: type ? Tag : ListTodo,
+      kind: "option",
+      multiple: true,
+      options: options.map(({ id, name }) => ({ value: id, label: name })),
+    });
+    const filter = selected[id];
+    if (!filter) continue;
+    const values = filter.values.filter(
+      (key) => key !== "unconfigured" && options.some((option) => option.id === key),
+    );
+    if (values.length) value[id] = { ...filter, values };
+  }
+  return { fields, value };
+}
 
 export function ConfiguredTaskList({
   display,
@@ -83,7 +114,7 @@ export function ConfiguredTaskList({
   const { organizationId } = useWorkspaceScope();
   const [view, setView] = useState<"list" | "board">("list");
   const [saved, setFilters] = useState<TaskFilters>(defaultTaskFilters);
-  const [selectedFilters, setConfiguredFilters] = useState<FilterValue<"type" | "state">>({});
+  const [selectedFilters, setConfiguredFilters] = useState<FilterValue<ConfiguredFilter>>({});
   const [creating, setCreating] = useState<{ stateId?: string; variantId?: string }>();
   const [activeId, setActiveId] = useState<string>();
   const createButton = useRef<HTMLButtonElement>(null);
@@ -107,21 +138,13 @@ export function ConfiguredTaskList({
     configuration.catalog,
   );
   const stateGroups = configuredTaskGroups(configuration, liveTasks);
-  const configuredFilters: FilterValue<"type" | "state"> = {};
-  for (const field of ["type", "state"] as const) {
-    const selected = selectedFilters[field];
-    if (!selected || !fields[field]) continue;
-    const options = field === "type" ? configuration.catalog.variants : stateGroups;
-    const values = selected.values.filter((id) =>
-      options.some((option) => option.id === id && id !== "unconfigured"),
-    );
-    if (values.length) configuredFilters[field] = { ...selected, values };
-  }
+  const { variants } = configuration.catalog;
+  const configured = configurationFilters(fields, variants, stateGroups, selectedFilters);
   const filtered = hasActiveFilters(filters);
   let tasks =
     filtered || filters.sort !== "default" ? filterTasks(liveTasks, filters, blocked) : liveTasks;
-  const types = configuredFilters.type && new Set(configuredFilters.type.values);
-  const states = configuredFilters.state && new Set(configuredFilters.state.values);
+  const types = configured.value.type && new Set(configured.value.type.values);
+  const states = configured.value.state && new Set(configured.value.state.values);
   if (types || states) {
     tasks = tasks.filter(
       (task) =>
@@ -137,62 +160,29 @@ export function ConfiguredTaskList({
     const variant = task && taskState(task) && taskStateWrite(task, stateId);
     if (canEdit && variant && !update.isPending) update.mutate({ taskEntityId: id, variant });
   };
-  const creationTarget = (groupId: string) => {
+  const createInGroup = (groupId: string) => {
+    if (!canEdit || !onCreate) return;
     if ((groupBy !== "state" && groupBy !== "type") || groupId === "unconfigured") return;
-    const state = stateGroups.find((group) => group.id === groupId);
-    const variant =
-      groupBy === "type"
-        ? configuration.catalog.variants.find(
-            (candidate) => candidate.id === groupId && !candidate.retired,
-          )
-        : configuration.catalog.variants.find(
-            (candidate) => candidate.lifecycleId === state?.lifecycle.id && !candidate.retired,
-          );
+    const group =
+      groupBy === "state" ? stateGroups.find((group) => group.id === groupId) : undefined;
     if (
-      !variant ||
-      (groupBy === "state" &&
-        (state?.state.retired ||
-          (state?.lifecycle.transitions !== undefined &&
-            state.lifecycle.initialStateId !== groupId)))
+      group?.state.retired ||
+      (group?.lifecycle.transitions !== undefined && group.lifecycle.initialStateId !== groupId)
     )
       return;
-    return { variantId: variant.id, stateId: groupBy === "state" ? groupId : undefined };
+    const variant = variants.find(
+      (candidate) =>
+        !candidate.retired &&
+        (groupBy === "type"
+          ? candidate.id === groupId
+          : candidate.lifecycleId === group?.lifecycle.id),
+    );
+    if (!variant) return;
+    return () => {
+      focus.remember();
+      setCreating({ variantId: variant.id, stateId: groupBy === "state" ? groupId : undefined });
+    };
   };
-  const startCreation = (groupId: string) => {
-    const target = creationTarget(groupId);
-    if (!canEdit || !onCreate || !target) return;
-    focus.remember();
-    setCreating(target);
-  };
-  const filterFields: FilterField<"type" | "state">[] = fields.type
-    ? [
-        {
-          id: "type" as const,
-          label: "Type",
-          icon: Tag,
-          kind: "option" as const,
-          multiple: true,
-          options: configuration.catalog.variants.map((variant) => ({
-            value: variant.id,
-            label: variant.name,
-          })),
-        },
-      ]
-    : [];
-  if (fields.state)
-    filterFields.push({
-      id: "state",
-      label: "Status",
-      icon: ListTodo,
-      kind: "option",
-      multiple: true,
-      options: stateGroups
-        .filter((group) => group.id !== "unconfigured")
-        .map((group) => ({
-          value: group.id,
-          label: group.name,
-        })),
-    });
   const board = view === "board";
   const labelsForTask = useTaskLabels(board ? undefined : detail.project.taskLabels);
   const actorsById = new Map<string, ProjectDetail["actors"][number]>();
@@ -208,42 +198,27 @@ export function ConfiguredTaskList({
     }
   }
   const item = (task: Task) => {
-    const onChange = canEdit && display.status && taskState(task) ? changeState : undefined;
-    const dragDisabled = groupBy !== "state" || update.isPending;
-    const assignee = task.assigneeActorEntityId
-      ? actorsById.get(task.assigneeActorEntityId)
-      : undefined;
-    const pending = update.isPending;
-    if (!board)
-      return (
-        <TaskListItem
-          display={display}
-          key={task.entityId}
-          task={task}
-          assignee={assignee}
-          parentTitle={
-            task.parentTaskEntityId ? parentTitles.get(task.parentTaskEntityId) : undefined
-          }
-          labelsForTask={labelsForTask}
-          blocked={blocked.has(task.entityId)}
-          selected={selectedId === task.entityId}
-          onSelect={onSelect}
-          onStateChange={onChange}
-          dragDisabled={dragDisabled}
-          statusPending={pending}
-        />
-      );
-    return (
-      <ConfiguredBoardCard
-        display={display}
+    const props = {
+      display,
+      task,
+      selected: selectedId === task.entityId,
+      onSelect,
+      onStateChange: canEdit && display.status && taskState(task) ? changeState : undefined,
+      dragDisabled: groupBy !== "state" || update.isPending,
+      statusPending: update.isPending,
+      assignee: task.assigneeActorEntityId ? actorsById.get(task.assigneeActorEntityId) : undefined,
+    };
+    return board ? (
+      <ConfiguredBoardCard key={task.entityId} {...props} />
+    ) : (
+      <TaskListItem
         key={task.entityId}
-        task={task}
-        selected={task.entityId === selectedId}
-        onSelect={onSelect}
-        onChange={onChange}
-        dragDisabled={dragDisabled}
-        pending={pending}
-        assignee={assignee}
+        {...props}
+        parentTitle={
+          task.parentTaskEntityId ? parentTitles.get(task.parentTaskEntityId) : undefined
+        }
+        labelsForTask={labelsForTask}
+        blocked={blocked.has(task.entityId)}
       />
     );
   };
@@ -265,24 +240,12 @@ export function ConfiguredTaskList({
           update.isPending ||
           (!!active && !taskStateWrite(active, group.id))
         }
-        onCreate={
-          canEdit && onCreate && creationTarget(group.id)
-            ? () => startCreation(group.id)
-            : undefined
-        }
+        onCreate={createInGroup(group.id)}
       >
         {group.tasks.map(item)}
       </ConfiguredGroup>
     ));
   };
-  const archivedOnly = !liveTasks.length && detail.archivedCount > 0;
-  let emptyDescription: string | undefined;
-  if (archivedOnly) {
-    emptyDescription =
-      detail.archivedCount === 1
-        ? "The only task in this project is archived."
-        : `All ${detail.archivedCount} tasks in this project are archived.`;
-  }
   return (
     <section aria-label="Project tasks" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       <PageBody
@@ -299,8 +262,7 @@ export function ConfiguredTaskList({
             shown={tasks.length}
             total={liveTasks.length}
             configurationFilters={{
-              fields: filterFields,
-              value: configuredFilters,
+              ...configured,
               onChange: setConfiguredFilters,
             }}
             viewControl={
@@ -309,7 +271,7 @@ export function ConfiguredTaskList({
                 <SegmentedControl
                   aria-label="Task view"
                   value={view}
-                  options={views}
+                  options={taskViews}
                   onValueChange={setView}
                 />
               </>
@@ -360,18 +322,9 @@ export function ConfiguredTaskList({
           </DragOverlay>
         </DndContext>
         {!tasks.length && !board && groupBy === "none" && (
-          <ContentNotice
-            icon={archivedOnly ? Archive : ListTodo}
-            title={archivedOnly ? "No active tasks" : "No tasks yet"}
-            description={emptyDescription}
-            action={
-              archivedOnly &&
-              onShowArchived && (
-                <Button variant="outline" onClick={onShowArchived}>
-                  View archived tasks
-                </Button>
-              )
-            }
+          <EmptyTaskList
+            archivedCount={liveTasks.length ? 0 : detail.archivedCount}
+            onShowArchived={onShowArchived}
           />
         )}
       </PageBody>
@@ -471,26 +424,16 @@ function ConfiguredBoardCard({
   task,
   selected,
   onSelect,
-  onChange,
-  pending,
+  onStateChange,
+  statusPending,
   assignee,
-}: {
-  display: TaskDisplayFields;
-  dragDisabled: boolean;
-  task: Task;
-  selected: boolean;
-  onSelect: (id: string) => void;
-  onChange?: (id: string, stateId: string) => void;
-  pending: boolean;
-  assignee?: ProjectDetail["actors"][number];
-}) {
+}: TaskItemProps) {
   const id = useId();
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id,
     data: { taskId: task.entityId },
-    disabled: dragDisabled || !onChange || pending,
+    disabled: dragDisabled || !onStateChange || statusPending,
   });
-  const completion = display.status && quickCompletion(task);
   return (
     <BoardCard ref={setNodeRef} size="sm" selected={selected} dragging={isDragging} {...listeners}>
       <TaskOpenLink
@@ -503,17 +446,16 @@ function ConfiguredBoardCard({
         {taskTitle(task)}
       </TaskOpenLink>
       <div className="relative z-10 flex items-center gap-2 text-xs text-muted-foreground">
-        {display.status && <TaskStateMenu task={task} onChange={onChange} disabled={pending} />}
-        {display.status && <span className="min-w-0 flex-1 truncate">{taskState(task)?.name}</span>}
-        {completion && onChange && (
-          <IconAction
-            size="icon-xs"
-            label={`Complete ${taskTitle(task)}`}
-            disabled={pending}
-            onClick={() => onChange(task.entityId, completion.id)}
-          >
-            <Check aria-hidden />
-          </IconAction>
+        {display.status && (
+          <>
+            <TaskStateMenu task={task} onChange={onStateChange} disabled={statusPending} />
+            <span className="min-w-0 flex-1 truncate">{taskState(task)?.name}</span>
+            <TaskCompletionAction
+              task={task}
+              onStateChange={onStateChange}
+              statusPending={statusPending}
+            />
+          </>
         )}
         {display.priority && <TaskPriorityCue priority={task.priority} board />}
         {display.assignee && (

@@ -23,7 +23,7 @@ import {
   type TaskView,
 } from "./task-filters";
 import { TaskListItem, TaskListRowPreview, type TaskRowsProps } from "./task-list-item";
-import { TaskGroupHeaderLayout } from "./task-list-layout";
+import { EmptyTaskList, TaskGroupHeaderLayout, taskViews } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { taskStatusGroups } from "./task-status-groups";
 import { TaskStatusSection } from "./task-status-section";
@@ -44,12 +44,7 @@ import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { useTaskConfiguration } from "@/queries/tasks/use-task-configuration";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
-import { Archive, Columns3, ListTodo, Plus, SearchX } from "lucide-react";
-
-const viewOptions = [
-  { value: "list", label: "List", icon: ListTodo },
-  { value: "board", label: "Board", icon: Columns3 },
-] as const;
+import { SearchX } from "lucide-react";
 
 function useTaskListSearch() {
   const search = useSearch({
@@ -152,7 +147,7 @@ function NativeTaskList({
       <SegmentedControl
         aria-label="Task view"
         value={view}
-        options={viewOptions}
+        options={taskViews}
         iconOnly={mobile}
         onValueChange={onViewChange}
       />
@@ -216,34 +211,12 @@ function NativeTaskList({
       />
     );
   } else if (!liveTasks.length) {
-    let description = onCreate
-      ? undefined
-      : "Tasks appear here when a project editor creates them.";
-    if (archivedCount)
-      description =
-        archivedCount === 1
-          ? "The only task in this project is archived."
-          : `All ${archivedCount} tasks in this project are archived.`;
     body = (
-      <ContentNotice
-        icon={archivedCount ? Archive : ListTodo}
-        title={archivedCount ? "No active tasks" : "No tasks yet"}
-        description={description}
-        action={
-          onCreate ? (
-            <Button onClick={() => onCreate()}>
-              <Plus aria-hidden />
-              New task
-            </Button>
-          ) : (
-            !!archivedCount &&
-            onShowArchived && (
-              <Button variant="outline" onClick={onShowArchived}>
-                View archived tasks
-              </Button>
-            )
-          )
-        }
+      <EmptyTaskList
+        archivedCount={archivedCount}
+        onCreate={onCreate}
+        onShowArchived={onShowArchived}
+        description={onCreate ? undefined : "Tasks appear here when a project editor creates them."}
       />
     );
   } else {

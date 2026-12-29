@@ -171,6 +171,26 @@ export function TaskListRowPreview({
   );
 }
 
+export function TaskCompletionAction({
+  task,
+  onStateChange,
+  statusPending,
+}: Pick<TaskItemProps, "task" | "onStateChange" | "statusPending">) {
+  if (!onStateChange) return null;
+  const completion = quickCompletion(task);
+  if (!completion) return null;
+  return (
+    <IconAction
+      size="icon-xs"
+      label={`Complete ${taskTitle(task)}`}
+      disabled={statusPending}
+      onClick={() => onStateChange(task.entityId, completion.id)}
+    >
+      <Check aria-hidden />
+    </IconAction>
+  );
+}
+
 export const TaskListItem = memo(function TaskListItem({
   display,
   task,
@@ -186,7 +206,6 @@ export const TaskListItem = memo(function TaskListItem({
   labelsForTask,
 }: TaskItemProps) {
   const selectedLabels = labelsForTask?.(task.labelIds);
-  const completion = display.status && onStateChange && quickCompletion(task);
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id: task.entityId,
     disabled: dragDisabled || (!onStatusChange && !onStateChange) || statusPending,
@@ -206,15 +225,12 @@ export const TaskListItem = memo(function TaskListItem({
       }
       trailing={
         <>
-          {completion && (
-            <IconAction
-              size="icon-xs"
-              label={`Complete ${taskTitle(task)}`}
-              disabled={statusPending}
-              onClick={() => onStateChange(task.entityId, completion.id)}
-            >
-              <Check aria-hidden />
-            </IconAction>
+          {display.status && onStateChange && (
+            <TaskCompletionAction
+              task={task}
+              onStateChange={onStateChange}
+              statusPending={statusPending}
+            />
           )}
           {display.assignee && (
             <TaskAssigneeAvatar

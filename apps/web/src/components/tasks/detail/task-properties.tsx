@@ -20,50 +20,47 @@ export function TaskProperties({
   canEdit,
   pending,
   onChange,
-  currentActor,
   items,
   status,
 }: {
   editable: (id: string) => boolean;
   task: Task;
-  detail: Pick<ProjectDetail, "actors" | "project">;
+  detail: Pick<ProjectDetail, "actors" | "project"> & { currentActorEntityId: string };
   canEdit: boolean;
   pending: boolean;
   onChange: (patch: Partial<TaskDraft>) => void;
-  currentActor?: ProjectDetail["actors"][number];
   items: readonly string[];
   status?: ReactNode;
 }) {
   const [labelsOpen, setLabelsOpen] = useState(false);
-  const includes = (id: string) => items.includes(id);
+  const currentActor =
+    items.includes("assignee") && canEdit && !task.assigneeActorEntityId
+      ? detail.actors.find((actor) => actor.entityId === detail.currentActorEntityId)
+      : undefined;
+  const change = <K extends keyof TaskDraft>(id: K) =>
+    canEdit && editable(id) ? (value: TaskDraft[K]) => onChange({ [id]: value }) : undefined;
   return (
     <div className="grid min-w-0 gap-4">
       <PropertyList>
-        {includes("status") &&
+        {items.includes("status") &&
           (status ?? (
             <Property label="Status">
               <SelectProperty
                 label="Status"
                 value={task.status}
                 options={taskStatusOptions}
-                onChange={
-                  canEdit && editable("status") ? (status) => onChange({ status }) : undefined
-                }
+                onChange={change("status")}
               />
             </Property>
           ))}
-        {includes("assignee") && (
+        {items.includes("assignee") && (
           <ActorProperty
             kind="task"
             value={task.assigneeActorEntityId}
             actors={canEdit ? assignableActors(detail, task.assigneeActorEntityId) : detail.actors}
-            onChange={
-              canEdit && editable("assigneeActorEntityId")
-                ? (assigneeActorEntityId) => onChange({ assigneeActorEntityId })
-                : undefined
-            }
+            onChange={change("assigneeActorEntityId")}
             action={
-              canEdit && currentActor?.assignable && !task.assigneeActorEntityId ? (
+              currentActor?.assignable ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -77,32 +74,28 @@ export function TaskProperties({
             }
           />
         )}
-        {includes("dueDate") && (
+        {items.includes("dueDate") && (
           <Property label="Due date">
             <DateProperty
               label="Due date"
               value={task.dueDate}
               highlightOverdue
-              onChange={
-                canEdit && editable("dueDate") ? (dueDate) => onChange({ dueDate }) : undefined
-              }
+              onChange={change("dueDate")}
             />
           </Property>
         )}
-        {includes("priority") && (
+        {items.includes("priority") && (
           <Property label="Priority">
             <SelectProperty
               label="Priority"
               value={task.priority}
               options={taskPriorityOptions}
-              onChange={
-                canEdit && editable("priority") ? (priority) => onChange({ priority }) : undefined
-              }
+              onChange={change("priority")}
             />
           </Property>
         )}
       </PropertyList>
-      {includes("labels") && (
+      {items.includes("labels") && (
         <Collapsible open={labelsOpen} onOpenChange={setLabelsOpen} asChild>
           <div className="grid min-w-0 gap-2">
             <div className="-ml-2 grid w-fit justify-self-start">

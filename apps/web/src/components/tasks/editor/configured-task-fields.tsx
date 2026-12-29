@@ -52,45 +52,44 @@ export function ConfiguredTaskFields({
           const id = `task-field-${field.id}`;
           const required = requirements.get(field.id);
           const invalid = invalidIds.has(field.id);
+          const control = {
+            id,
+            "aria-required": required,
+            "aria-invalid": invalid,
+            "aria-describedby": invalid ? `${id}-error` : undefined,
+          };
+          const label = (
+            <FieldLabel htmlFor={id}>
+              {field.name}
+              {required ? " (required)" : ""}
+            </FieldLabel>
+          );
+          const error = invalid && (
+            <FieldError id={`${id}-error`}>Enter {field.name.toLocaleLowerCase()}.</FieldError>
+          );
           if (field.type === "boolean") {
             return (
               <Field key={field.id} orientation="horizontal" data-invalid={invalid || undefined}>
                 <Checkbox
-                  id={id}
+                  {...control}
                   checked={draft.values[field.id] === true}
-                  aria-required={required}
-                  aria-invalid={invalid}
-                  aria-describedby={invalid ? `${id}-error` : undefined}
                   onCheckedChange={(value) => draft.setValue(field.id, value === true)}
                 />
                 <FieldContent>
-                  <FieldLabel htmlFor={id}>
-                    {field.name}
-                    {required ? " (required)" : ""}
-                  </FieldLabel>
-                  {invalid && (
-                    <FieldError id={`${id}-error`}>
-                      Enter {field.name.toLocaleLowerCase()}.
-                    </FieldError>
-                  )}
+                  {label}
+                  {error}
                 </FieldContent>
               </Field>
             );
           }
           return (
             <Field key={field.id} data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor={id}>
-                {field.name}
-                {required ? " (required)" : ""}
-              </FieldLabel>
+              {label}
               <Input
-                id={id}
+                {...control}
                 type={field.type === "number" ? "number" : "text"}
                 step={field.type === "number" ? "any" : undefined}
                 value={String(draft.values[field.id] ?? "")}
-                aria-required={required}
-                aria-invalid={invalid}
-                aria-describedby={invalid ? `${id}-error` : undefined}
                 onChange={(event) => {
                   if (field.type === "number") {
                     draft.setValue(
@@ -100,9 +99,7 @@ export function ConfiguredTaskFields({
                   } else draft.setValue(field.id, event.target.value);
                 }}
               />
-              {invalid && (
-                <FieldError id={`${id}-error`}>Enter {field.name.toLocaleLowerCase()}.</FieldError>
-              )}
+              {error}
             </Field>
           );
         })}

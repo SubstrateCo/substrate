@@ -10,6 +10,7 @@ import { ArchivedNotice } from "../archive/archived-task-list";
 import { TaskEditForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
 import { ProjectIcon } from "../projects/project-icon";
+import type { TaskDisplayFields } from "../task-fields";
 import type { ProjectDetail } from "../types";
 import { useTaskFields } from "../use-task-fields";
 import { TaskActions } from "./actions/task-actions";
@@ -109,71 +110,67 @@ export type TaskInspectorDetail = Pick<
     currentActorEntityId: string;
   };
 
-export function TaskDetailContent({
-  detail,
-  task,
-  projectEntityId,
-  taskId,
-  onSelectTask,
-  onSubtask,
-  visible,
-}: TaskSelection & {
+type TaskDetailProps = TaskSelection & {
   detail: TaskInspectorDetail;
   task: ProjectDetail["tasks"][number];
-}) {
+};
+
+function useTaskLocation(
+  { detail, task, projectEntityId, visible, onSelectTask }: TaskDetailProps,
+  display: TaskDisplayFields,
+) {
   const { organizationId } = useWorkspaceScope();
-  const configuration = useTaskConfiguration(organizationId, projectEntityId).data;
-  const { display, editable, read } = useTaskFields(projectEntityId);
-  const archive = useTaskArchive(organizationId);
-  const shareLink = useShareLink();
   const parentId = display.parent ? task.parentTaskEntityId : null;
   const listedParent = parentId
-    ? [...detail.tasks, ...(detail.archivedParents ?? [])].find((row) => row.entityId === parentId)
+    ? (detail.tasks.find((row) => row.entityId === parentId) ??
+      detail.archivedParents?.find((row) => row.entityId === parentId))
     : undefined;
   const unlistedParent = useQuery({
     ...projectTaskOptions(organizationId, projectEntityId, parentId ?? ""),
     enabled: visible && !!parentId && !listedParent,
   });
-  const sectionsPending = useRecordSectionsPending(organizationId, taskId, false, visible, {
-    discussion: true,
-    relatedContext: true,
-    sourceAttachmentsProjectId: projectEntityId,
-  });
-  useReadRecordNotifications(organizationId, taskId, visible);
-  const taskRead = useQuery({ ...taskQueryOptions(organizationId, taskId), enabled: visible });
-  const update = useTaskUpdate(organizationId, projectEntityId, {
-    errorMessage: "Couldn’t update this task. Your change was undone.",
-  });
-  const mobile = !useMinWidth("sm");
+  const parent = listedParent ?? unlistedParent.data;
+  return (
+    <nav
+      aria-label="Task location"
+      className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted-foreground"
+    >
+      {display.project && (
+        <>
+          <ProjectIcon image={detail.project.image} className="size-3.5" />
+          <span className="truncate" title={detail.project.name}>
+            {detail.project.name}
+          </span>
+        </>
+      )}
+      {parentId && (
+        <>
+          <ChevronRight aria-hidden="true" className="size-3 shrink-0" />
+          {parent ? (
+            <span className="grid min-w-0 grid-cols-1 hover:text-foreground">
+              <ActionTooltip label={parent.title}>
+                <Pressable onClick={() => onSelectTask(parent.entityId)}>
+                  <span className="block truncate rounded-sm">{parent.title}</span>
+                </Pressable>
+              </ActionTooltip>
+            </span>
+          ) : (
+            <span className="truncate">{hiddenTask}</span>
+          )}
+        </>
+      )}
+    </nav>
+  );
+}
+
+function useTaskEditing(taskId: string, sectionsPending: boolean) {
   const [editDirty, setEditDirty] = useState(false);
   const dirty = useContext(TaskInspectorActive) && editDirty;
   useRegisterDraft(taskId, dirty);
   const [editing, setEditing] = useState(false);
   const editButtonId = useId();
   const focusAfterRender = useFocusAfterRender();
-
-  const archived = isArchivedTask(task);
-  const { canEdit, canArchive, canDelete } = taskCapabilities({
-    level: detail.level,
-    archived,
-    projectArchived: !!detail.project.archivedAt,
-  });
-  const relations = useRecordFieldValues({
-    objectKey: "task",
-    entityId: taskId,
-    canEdit,
-    enabled: visible,
-    editable,
-  });
   if (editing && sectionsPending) setEditing(false);
-  if (sectionsPending || (visible && taskRead.isPending))
-    return <RecordDetailLoading label="task" />;
-
-  const parent = listedParent ?? unlistedParent.data;
-  const description = display.description ? taskRead.data?.description : undefined;
-  const archivePending = archive.pendingId === task.entityId;
-  const updateTask = (patch: TaskConfigurationPatch) =>
-    update.mutate({ taskEntityId: task.entityId, ...patch });
   const stopEditing = () => {
     setEditDirty(false);
     setEditing(false);
@@ -185,6 +182,54 @@ export function TaskDetailContent({
         : button;
     });
   };
+  return { dirty, editing, editButtonId, setEditDirty, setEditing, stopEditing };
+}
+
+export function TaskDetailContent(props: TaskDetailProps) {
+  const { detail, task, projectEntityId, taskId, onSelectTask, onSubtask, visible } = props;
+  const { organizationId } = useWorkspaceScope();
+  const configuration = useTaskConfiguration(organizationId, projectEntityId).data;
+  const { display, editable, read } = useTaskFields(projectEntityId);
+  const archive = useTaskArchive(organizationId);
+  const shareLink = useShareLink();
+  const location = useTaskLocation(props, display);
+  const sectionsPending = useRecordSectionsPending(organizationId, taskId, false, visible, {
+    discussion: true,
+    relatedContext: true,
+    sourceAttachmentsProjectId: projectEntityId,
+  });
+  useReadRecordNotifications(organizationId, taskId, visible);
+  const taskRead = useQuery({ ...taskQueryOptions(organizationId, taskId), enabled: visible });
+  const update = useTaskUpdate(organizationId, projectEntityId, {
+    errorMessage: "Couldn’t update this task. Your change was undone.",
+  });
+  const mobile = !useMinWidth("sm");
+  const { dirty, editing, editButtonId, setEditDirty, setEditing, stopEditing } = useTaskEditing(
+    taskId,
+    sectionsPending,
+  );
+
+  const archived = isArchivedTask(task);
+  const projectArchived = !!detail.project.archivedAt;
+  const { canEdit, canArchive, canDelete } = taskCapabilities({
+    level: detail.level,
+    archived,
+    projectArchived,
+  });
+  const relations = useRecordFieldValues({
+    objectKey: "task",
+    entityId: taskId,
+    canEdit,
+    enabled: visible,
+    editable,
+  });
+  if (sectionsPending || (visible && taskRead.isPending))
+    return <RecordDetailLoading label="task" />;
+
+  const description = display.description ? taskRead.data?.description : undefined;
+  const archivePending = archive.pendingId === task.entityId;
+  const updateTask = (patch: TaskConfigurationPatch) =>
+    update.mutate({ taskEntityId: task.entityId, ...patch });
   const textReady = !display.description || description !== undefined;
   const startEditing =
     canEdit && editable("title") && textReady ? () => setEditing(true) : undefined;
@@ -198,12 +243,8 @@ export function TaskDetailContent({
     read,
     Object.keys(relations.fields),
   );
-  const configurationProps = {
-    task: configuredTask,
-    canEdit,
-    pending: update.isPending,
-    onChange: updateTask,
-  };
+  const changes = { canEdit, pending: update.isPending, onChange: updateTask };
+  const configurationProps = { task: configuredTask, ...changes };
   const customFields = Object.fromEntries(
     fields.map(({ id, scalar, readable }) => [
       id,
@@ -229,14 +270,12 @@ export function TaskDetailContent({
       editable={editable}
       task={task}
       detail={detail}
-      canEdit={canEdit}
-      pending={update.isPending}
-      onChange={updateTask}
+      {...changes}
       items={items}
       status={workflow && <TaskWorkflowProperty {...configurationProps} workflow={workflow} />}
-      currentActor={detail.actors.find((actor) => actor.entityId === detail.currentActorEntityId)}
     />
   );
+  const record = { entityId: task.entityId, visible };
   const sections = {
     blockers: display.status && (
       <TaskBlockers links={detail.links} taskId={task.entityId} organizationId={organizationId} />
@@ -271,9 +310,8 @@ export function TaskDetailContent({
       <RecordAttachments
         key={`${organizationId}:${task.entityId}`}
         entityType="task"
-        entityId={task.entityId}
+        {...record}
         canEdit={canEdit}
-        visible={visible}
       />
     ),
     sourceAttachments: (
@@ -287,23 +325,17 @@ export function TaskDetailContent({
         visible={visible}
       />
     ),
-    discussion: (
-      <RecordDiscussion
-        visible={visible}
-        entityId={task.entityId}
-        archived={!!detail.project.archivedAt || archived}
-      />
-    ),
+    discussion: <RecordDiscussion {...record} archived={projectArchived || archived} />,
     context: (
       <>
-        <WorkDiscussions entityId={task.entityId} visible={visible} omitOwnDiscussion />
+        <WorkDiscussions {...record} omitOwnDiscussion />
         <RelatedPanel
           entityId={task.entityId}
           canEdit={canEdit}
           show="links"
           excludeRelations={["blocks", "duplicates"]}
         />
-        <RecordActivity entityId={task.entityId} label="Task activity" visible={visible} />
+        <RecordActivity {...record} label="Task activity" />
       </>
     ),
   };
@@ -332,35 +364,7 @@ export function TaskDetailContent({
               </div>
             )
           }
-          headerTitle={
-            <nav
-              aria-label="Task location"
-              className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted-foreground"
-            >
-              {display.project && <ProjectIcon image={detail.project.image} className="size-3.5" />}
-              {display.project && (
-                <span className="truncate" title={detail.project.name}>
-                  {detail.project.name}
-                </span>
-              )}
-              {parentId && (
-                <>
-                  <ChevronRight aria-hidden="true" className="size-3 shrink-0" />
-                  {parent ? (
-                    <span className="grid min-w-0 grid-cols-1 hover:text-foreground">
-                      <ActionTooltip label={parent.title}>
-                        <Pressable onClick={() => onSelectTask(parent.entityId)}>
-                          <span className="block truncate rounded-sm">{parent.title}</span>
-                        </Pressable>
-                      </ActionTooltip>
-                    </span>
-                  ) : (
-                    <span className="truncate">{hiddenTask}</span>
-                  )}
-                </>
-              )}
-            </nav>
-          }
+          headerTitle={location}
           tools={{
             menu: (
               <>

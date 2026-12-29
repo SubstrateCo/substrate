@@ -193,15 +193,16 @@ export function TaskCreateForm({
     initialVariantId,
   );
   const uploads = useAttachmentUploads(useUploadLimit(organizationId));
-  const requestId = useRef(crypto.randomUUID());
+  const [requestId] = useState(() => crypto.randomUUID());
   const [discussionSource, setDiscussionSource] =
     useState<Parameters<typeof TaskDiscussionPicker>[0]["value"]>(null);
   const pending = save.isPending;
-  const attachmentsReady = !uploads.items.length || uploads.ready;
+  const disabled =
+    (!!uploads.items.length && !uploads.ready) || !configuration.data || !editable("title");
   const assignees = assignableActors(detail);
   const { form, submit, onKeyDown } = useTaskForm({
     assignees,
-    pending: pending || !attachmentsReady || !configuration.data || !editable("title"),
+    pending: pending || disabled,
     initialStatus,
     onSubmit: (draft) => {
       const configured = configuredDraft.write();
@@ -220,7 +221,7 @@ export function TaskCreateForm({
         ...configured,
         parentTaskEntityId,
         attachmentFileIds: uploads.fileIds,
-        requestId: requestId.current,
+        requestId,
         sourceMessageId: discussionSource?.id,
         useSourceThreadAsDiscussion: !!discussionSource,
       });
@@ -238,7 +239,7 @@ export function TaskCreateForm({
     <FormDialog
       onKeyDown={onKeyDown}
       pending={pending}
-      disabled={!attachmentsReady || !configuration.data || !editable("title")}
+      disabled={disabled}
       error={save.error ?? configuration.error ?? configuredDraft.error ?? draftError}
       errorDescription={draftError?.message ?? configuredDraft.error?.message ?? errorDescription}
       onSubmit={submit}

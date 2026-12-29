@@ -1,7 +1,55 @@
 import type { ComponentProps, ReactNode, RefCallback } from "react";
 
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { rowStateVariants } from "@/components/layout/row-state";
+import { Button } from "@/components/ui/button";
 import { cn } from "cn";
+import { Archive, Columns3, ListTodo, Plus } from "lucide-react";
+
+export const taskViews = [
+  { value: "list", label: "List", icon: ListTodo },
+  { value: "board", label: "Board", icon: Columns3 },
+] as const;
+
+export function EmptyTaskList({
+  archivedCount,
+  onCreate,
+  onShowArchived,
+  description,
+}: {
+  archivedCount: number;
+  onCreate?: () => void;
+  onShowArchived?: () => void;
+  description?: string;
+}) {
+  if (archivedCount)
+    description =
+      archivedCount === 1
+        ? "The only task in this project is archived."
+        : `All ${archivedCount} tasks in this project are archived.`;
+  return (
+    <ContentNotice
+      icon={archivedCount ? Archive : ListTodo}
+      title={archivedCount ? "No active tasks" : "No tasks yet"}
+      description={description}
+      action={
+        onCreate ? (
+          <Button onClick={() => onCreate()}>
+            <Plus aria-hidden />
+            New task
+          </Button>
+        ) : (
+          !!archivedCount &&
+          onShowArchived && (
+            <Button variant="outline" onClick={onShowArchived}>
+              View archived tasks
+            </Button>
+          )
+        )
+      }
+    />
+  );
+}
 
 export const taskRowContentClassName =
   "flex min-h-11 min-w-0 flex-1 items-center gap-2 py-1 pl-1 @md:h-full @md:min-h-0 @md:gap-3 @md:py-0";
