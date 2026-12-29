@@ -6,14 +6,16 @@ import { deviceCredentialOutput } from "@substrate/contracts/device-api/devices"
 import { harnessKinds } from "@substrate/contracts/harness-runtime";
 import type { PreviewCapture } from "@substrate/contracts/interfaces";
 
+import { legacyAccountDirectory, readLegacyInstallation } from "./legacy.ts";
 import { readRuntimeManifest } from "./manifest.ts";
 import { privateDirectory, verifyWindowsAccess } from "./private-storage.ts";
 import { createDeviceProcess } from "./process.ts";
 import { createDeviceSupervisor, type DeviceOwner, type LocalIdentity } from "./supervisor.ts";
+import { safeStorage } from "electron";
 import { createHash } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { z } from "zod";
 
 const preferences = z.object({ mode: localDeviceMode, backgroundPersistence: z.boolean() });
@@ -104,19 +106,11 @@ export function nativeDeviceSupervisor(options: {
           .map((org) => org.id),
       };
     },
-    legacyInstallationId: async () => {
-      try {
-        return z
-          .uuid()
-          .parse((await readFile(join(options.userData, "installation-id"), "utf8")).trim());
-      } catch (error) {
-        if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
-        throw error;
-      }
-    },
+    legacyInstallationId: () => readLegacyInstallation(options.userData),
     discover,
     prepare,
     pair: async (owner, identity, adoptInstallationId) => {
+      const legacy = await legacyAccountDirectory(options.userData, basename(directory(owner)));
       let adoptAgentsFromDeviceId: string | undefined;
       if (adoptInstallationId) {
         // Legacy catalog marks the current installation server-side; never infer identity from a UUID.
@@ -172,12 +166,17 @@ export function nativeDeviceSupervisor(options: {
           JSON.stringify({
             platformOrigin: owner.platformOrigin,
             clientOrigins: [options.rendererURL],
+            legacyAccountDirectory: legacy,
             userId: owner.userId,
             credentials,
           }),
           { mode: 0o600, flag: "wx" },
         );
-        await deviceProcess.command(owner, ["local-bootstrap", "--pairing-file", path]);
+        await deviceProcess.command(
+          owner,
+          ["local-bootstrap", "--pairing-file", path],
+          legacy ? decryptLegacySecret : undefined,
+        );
         options.onInstallation(identity.installationId);
       } finally {
         await rm(path, { force: true });
@@ -187,4 +186,13 @@ export function nativeDeviceSupervisor(options: {
     service: (owner, action) => deviceProcess.service(owner, action),
     changed: (status) => options.changed(status),
   });
+}
+
+function decryptLegacySecret(ciphertext: Buffer) {
+  if (
+    !safeStorage.isEncryptionAvailable() ||
+    (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text")
+  )
+    throw new Error("Unlock secure storage to migrate this account.");
+  return safeStorage.decryptString(ciphertext);
 }
