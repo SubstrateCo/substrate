@@ -1,6 +1,6 @@
 import type { RecordVariant } from "@substrate/contracts/objects/variants";
 import { taskStatusValues } from "@substrate/contracts/tasks";
-import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+import type { ProjectTaskConfiguration, TaskField } from "@substrate/contracts/tasks/configuration";
 import type { TaskLayout, TaskLayoutSection } from "@substrate/contracts/tasks/layouts";
 
 import { useContext, useState, type ReactNode } from "react";
@@ -88,13 +88,8 @@ export function TaskLayoutSampleBlock({
 }) {
   const unavailable = useContext(UnavailableTaskFields);
   if (unavailable.has(id)) return editing ? <EmptySampleBlock name="Unavailable field" /> : null;
-  const sample = sampleTaskContent[mode];
-  if (!sampleItemHasContent(id, mode))
-    return editing ? (
-      <EmptySampleBlock
-        name={nativeLayoutItems.find((item) => item.id === id)?.name ?? "Unavailable field"}
-      />
-    ) : null;
+  const name = nativeLayoutItems.find((item) => item.id === id)?.name ?? "Unavailable field";
+  if (!sampleItemHasContent(id, mode)) return editing ? <EmptySampleBlock name={name} /> : null;
   const field = configuration.fields.find((candidate) => candidate.id === id);
   if (field) {
     const definition = variant?.fields.find((candidate) => candidate.fieldId === field.id);
@@ -107,23 +102,7 @@ export function TaskLayoutSampleBlock({
       ) : null;
     const generated = sampleFieldValue(field.type, mode, configuration.fields.indexOf(field));
     const value = mode === "populated" ? (definition?.defaultValue ?? generated) : generated;
-    let content: ReactNode;
-    if (value === undefined) content = <NotSet />;
-    else if (field.type === "boolean")
-      content = <Checkbox checked={value === true} disabled aria-label={field.name} />;
-    else content = String(value);
-    return (
-      <PropertyList>
-        {field.type === "text" ? (
-          <div className="grid min-w-0 gap-1">
-            <dt className="text-xs wrap-anywhere text-muted-foreground">{field.name}</dt>
-            <dd className="min-w-0 text-sm wrap-anywhere whitespace-pre-wrap">{content}</dd>
-          </div>
-        ) : (
-          <Property label={field.name}>{content}</Property>
-        )}
-      </PropertyList>
-    );
+    return <SampleField field={field} value={value} />;
   }
   if (id === "status") {
     const lifecycle = configuration.catalog.lifecycles.find(
@@ -139,6 +118,38 @@ export function TaskLayoutSampleBlock({
       </SampleProperty>
     );
   }
+  return <NativeSample id={id} name={name} mode={mode} />;
+}
+
+function SampleField({
+  field,
+  value,
+}: {
+  field: TaskField;
+  value: ReturnType<typeof sampleFieldValue>;
+}) {
+  let content: ReactNode;
+  if (value === undefined) content = <NotSet />;
+  else if (field.type === "boolean")
+    content = <Checkbox checked={value === true} disabled aria-label={field.name} />;
+  else content = String(value);
+  return (
+    <PropertyList>
+      {field.type === "text" ? (
+        <div className="grid min-w-0 gap-1">
+          <dt className="text-xs wrap-anywhere text-muted-foreground">{field.name}</dt>
+          <dd className="min-w-0 text-sm wrap-anywhere whitespace-pre-wrap">{content}</dd>
+        </div>
+      ) : (
+        <Property label={field.name}>{content}</Property>
+      )}
+    </PropertyList>
+  );
+}
+
+function NativeSample({ id, name, mode }: { id: string; name: string; mode: SampleContentMode }) {
+  const unavailable = useContext(UnavailableTaskFields);
+  const sample = sampleTaskContent[mode];
   if (id === "assignee")
     return (
       <SampleProperty name="Assignee">
@@ -167,40 +178,8 @@ export function TaskLayoutSampleBlock({
         </Property>
       </PropertyList>
     );
-  if (id === "labels")
-    return (
-      <Collapsible defaultOpen={false} asChild>
-        <div className="grid min-w-0 gap-2">
-          <div className="-ml-2 grid w-fit justify-self-start">
-            <CollapsibleTrigger asChild>
-              <Button type="button" variant="disclosure" size="xs">
-                {mode === "empty" ? "Labels" : "Labels · 2"}
-                <ChevronDown aria-hidden="true" />
-              </Button>
-            </CollapsibleTrigger>
-          </div>
-          <CollapsibleContent>
-            <TaskLabelPicker
-              labels={[
-                {
-                  id: "release",
-                  name: mode === "long" ? "Regional customer support readiness" : "Release",
-                  color: "var(--muted-foreground)",
-                },
-                {
-                  id: "product",
-                  name: mode === "long" ? "International product release" : "Product",
-                  color: "var(--muted-foreground)",
-                },
-              ]}
-              value={mode === "empty" ? [] : ["release", "product"]}
-            />
-          </CollapsibleContent>
-        </div>
-      </Collapsible>
-    );
+  if (id === "labels") return <SampleLabels mode={mode} />;
   if (id === "description") return <SampleDescription description={sample.description} />;
-  const name = nativeLayoutItems.find((item) => item.id === id)?.name ?? "Unavailable field";
   if (id === "subtasks")
     return (
       <RecordSection title="Subtasks" count={unavailable.has("status") ? undefined : "1/2"}>
@@ -214,20 +193,53 @@ export function TaskLayoutSampleBlock({
         <SampleTaskRow title="Approve the release plan" />
       </RecordSection>
     );
-  if (id === "attachments" || id === "sourceAttachments")
-    return (
-      <RecordSection title={name}>
-        <Item size="xs" wrap="never">
-          <ItemMedia variant="icon">
-            <FileText aria-hidden="true" />
-          </ItemMedia>
-          <ItemContent>
-            <ItemTitle>{sample.fileName}</ItemTitle>
-            <ItemDescription>PDF · 248 KB</ItemDescription>
-          </ItemContent>
-        </Item>
-      </RecordSection>
-    );
+  return <SampleReference id={id} name={name} mode={mode} />;
+}
+
+function SampleLabels({ mode }: { mode: SampleContentMode }) {
+  return (
+    <Collapsible defaultOpen={false} asChild>
+      <div className="grid min-w-0 gap-2">
+        <div className="-ml-2 grid w-fit justify-self-start">
+          <CollapsibleTrigger asChild>
+            <Button type="button" variant="disclosure" size="xs">
+              {mode === "empty" ? "Labels" : "Labels · 2"}
+              <ChevronDown aria-hidden="true" />
+            </Button>
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent>
+          <TaskLabelPicker
+            labels={[
+              {
+                id: "release",
+                name: mode === "long" ? "Regional customer support readiness" : "Release",
+                color: "var(--muted-foreground)",
+              },
+              {
+                id: "product",
+                name: mode === "long" ? "International product release" : "Product",
+                color: "var(--muted-foreground)",
+              },
+            ]}
+            value={mode === "empty" ? [] : ["release", "product"]}
+          />
+        </CollapsibleContent>
+      </div>
+    </Collapsible>
+  );
+}
+
+function SampleReference({
+  id,
+  name,
+  mode,
+}: {
+  id: string;
+  name: string;
+  mode: SampleContentMode;
+}) {
+  const sample = sampleTaskContent[mode];
   if (id === "discussion")
     return (
       <RecordSection title="Discussion">
@@ -242,21 +254,27 @@ export function TaskLayoutSampleBlock({
         </Item>
       </RecordSection>
     );
+  let Icon = Link2;
+  let title = "Launch plan";
+  let description = "Project · Product release";
+  if (id === "attachments" || id === "sourceAttachments") {
+    Icon = FileText;
+    title = sample.fileName;
+    description = "PDF · 248 KB";
+  } else if (id === "context") {
+    Icon = MessageSquareText;
+    title = "Product launch planning";
+    description = "Team discussion · 3 replies";
+  }
   return (
     <RecordSection title={name}>
       <Item size="xs" wrap="never">
         <ItemMedia variant="icon">
-          {id === "context" ? (
-            <MessageSquareText aria-hidden="true" />
-          ) : (
-            <Link2 aria-hidden="true" />
-          )}
+          <Icon aria-hidden="true" />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>{id === "context" ? "Product launch planning" : "Launch plan"}</ItemTitle>
-          <ItemDescription>
-            {id === "context" ? "Team discussion · 3 replies" : "Project · Product release"}
-          </ItemDescription>
+          <ItemTitle>{title}</ItemTitle>
+          <ItemDescription>{description}</ItemDescription>
         </ItemContent>
       </Item>
     </RecordSection>

@@ -49,6 +49,7 @@ import { ChevronDown, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 type ProjectPaneProps = { projectEntityId: string; taskId?: string; tab: ProjectTab };
+type NewTask = { parentTaskEntityId?: string; status?: TaskStatus };
 
 export function ProjectPane(props: ProjectPaneProps) {
   return (
@@ -67,10 +68,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
   const navigate = useNavigate();
   const dismiss = usePanelReturn();
   const mobile = !useMinWidth("md");
-  const [creating, setCreating] = useState<{
-    parentTaskEntityId?: string;
-    status?: TaskStatus;
-  } | null>(null);
+  const [creating, setCreating] = useState<NewTask | null>(null);
   const newTaskButton = useRef<HTMLButtonElement>(null);
   const creationFocus = useFocusReturn(newTaskButton);
   const openTaskId = taskId ?? null;
@@ -103,10 +101,8 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
     );
   }
   const { canEdit } = capabilities;
-  const selected = opened?.state.status === "ready" ? opened.state.task : undefined;
+  const taskState = opened?.state;
   const archivedAt = detail.project.archivedAt;
-  const exportUrl = (format: NonNullable<ProjectExport["format"]>) =>
-    projectExportUrl({ organizationId, projectEntityId, format });
   const selectTab = (next: ProjectTab) =>
     void navigate({
       to: "/tasks",
@@ -131,10 +127,11 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
     });
     setCreating(null);
   };
-  const createTask = (status?: TaskStatus) => {
+  const createTask = (options: NewTask = {}) => {
     creationFocus.remember();
-    setCreating({ status });
+    setCreating(options);
   };
+  const listProps = { detail, canEdit, selectedId: openTaskId, onSelect: () => setCreating(null) };
   return (
     <>
       <PageContent>
@@ -147,47 +144,13 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 leading={<PageMobileBackButton label="Back to projects" />}
                 icon={<ProjectIcon image={detail.project.image} className="size-4" />}
                 title={
-                  <DropdownMenu>
-                    <span className="grid w-fit max-w-full grid-cols-1">
-                      <DropdownMenuTrigger asChild>
-                        <Pressable variant="segment" focus="inset">
-                          <span className="flex h-8 items-center gap-1">
-                            <span className="flex min-w-0 items-baseline gap-1">
-                              <span className="truncate">{projectName(detail.project)}</span>
-                              {tab !== "tasks" && (
-                                <span className="shrink-0 text-sm font-normal text-muted-foreground">
-                                  / {projectTabs.find((item) => item.value === tab)?.label}
-                                </span>
-                              )}
-                            </span>
-                            <ChevronDown
-                              aria-hidden="true"
-                              className="size-4 shrink-0 text-muted-foreground"
-                            />
-                          </span>
-                        </Pressable>
-                      </DropdownMenuTrigger>
-                    </span>
-                    <DropdownMenuContent align="start">
-                      <DropdownMenuRadioGroup
-                        value={tab}
-                        onValueChange={(next) => {
-                          if (isProjectTab(next) && next !== tab) selectTab(next);
-                        }}
-                      >
-                        {projectTabs.map(({ value, label }) => (
-                          <DropdownMenuRadioItem key={value} value={value}>
-                            {label}
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </DropdownMenuRadioGroup>
-                      <DropdownMenuSeparator />
-                      <DownloadMenuItems
-                        scope="Project details and all tasks"
-                        urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
-                      />
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <ProjectMenu
+                    name={projectName(detail.project)}
+                    organizationId={organizationId}
+                    projectEntityId={projectEntityId}
+                    tab={tab}
+                    selectTab={selectTab}
+                  />
                 }
                 actions={
                   <div
@@ -232,22 +195,12 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
           <div className="flex min-h-0 flex-1 flex-col text-sm" hidden={tab !== "tasks"}>
             <TaskList
               key={detail.project.entityId}
-              detail={detail}
-              canEdit={canEdit}
-              selectedId={openTaskId}
-              onSelect={() => setCreating(null)}
+              {...listProps}
               onShowArchived={() => selectTab("archived")}
-              onCreate={canEdit ? createTask : undefined}
+              onCreate={canEdit ? (status) => createTask({ status }) : undefined}
             />
           </div>
-          {tab === "archived" && (
-            <ArchivedTaskList
-              detail={detail}
-              canEdit={canEdit}
-              selectedId={openTaskId}
-              onSelect={() => setCreating(null)}
-            />
-          )}
+          {tab === "archived" && <ArchivedTaskList {...listProps} />}
           {tab === "discussions" && (
             <PageBody scroll="body">
               <WorkDiscussions
@@ -288,25 +241,22 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
         open={Boolean(openTaskId && (tab === "tasks" || tab === "archived"))}
         onClose={() => dismiss({ taskId: undefined })}
       >
-        {selected ? (
+        {taskState?.status === "ready" ? (
           <TaskDetailContent
             detail={detail}
-            task={selected}
+            task={taskState.task}
             visible
-            key={selected.entityId}
+            key={taskState.task.entityId}
             projectEntityId={projectEntityId}
-            taskId={selected.entityId}
-            onSubtask={() => {
-              creationFocus.remember();
-              setCreating({ parentTaskEntityId: selected.entityId });
-            }}
+            taskId={taskState.task.entityId}
+            onSubtask={() => createTask({ parentTaskEntityId: taskState.task.entityId })}
             onSelectTask={selectTask}
           />
         ) : (
           opened &&
-          opened.state.status !== "ready" && (
+          taskState && (
             <OpenedTaskState
-              status={opened.state.status}
+              status={taskState.status}
               description="This task was removed or you no longer have access. Choose another task."
               onRetry={opened.refetch}
             />
@@ -331,5 +281,62 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
         />
       )}
     </>
+  );
+}
+
+function ProjectMenu({
+  name,
+  organizationId,
+  projectEntityId,
+  tab,
+  selectTab,
+}: {
+  name: string;
+  organizationId: string;
+  projectEntityId: string;
+  tab: ProjectTab;
+  selectTab: (tab: ProjectTab) => void;
+}) {
+  const exportUrl = (format: NonNullable<ProjectExport["format"]>) =>
+    projectExportUrl({ organizationId, projectEntityId, format });
+  return (
+    <DropdownMenu>
+      <span className="grid w-fit max-w-full grid-cols-1">
+        <DropdownMenuTrigger asChild>
+          <Pressable variant="segment" focus="inset">
+            <span className="flex h-8 items-center gap-1">
+              <span className="flex min-w-0 items-baseline gap-1">
+                <span className="truncate">{name}</span>
+                {tab !== "tasks" && (
+                  <span className="shrink-0 text-sm font-normal text-muted-foreground">
+                    / {projectTabs.find((item) => item.value === tab)?.label}
+                  </span>
+                )}
+              </span>
+              <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            </span>
+          </Pressable>
+        </DropdownMenuTrigger>
+      </span>
+      <DropdownMenuContent align="start">
+        <DropdownMenuRadioGroup
+          value={tab}
+          onValueChange={(next) => {
+            if (isProjectTab(next) && next !== tab) selectTab(next);
+          }}
+        >
+          {projectTabs.map(({ value, label }) => (
+            <DropdownMenuRadioItem key={value} value={value}>
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DownloadMenuItems
+          scope="Project details and all tasks"
+          urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

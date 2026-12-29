@@ -107,7 +107,7 @@ describe("task layout live editor", () => {
     const section = layout.sections[0]!;
     section.items = ["priority", "estimate", "assignee"];
     const read = (id: string) => ["assigneeActorEntityId", "parentTaskEntityId"].includes(id);
-    const unavailable = unavailableTaskFields(value, taskDisplayFields(read), read);
+    const { unavailable } = unavailableTaskFields(value, taskDisplayFields(read), read, null);
     const tree = (hidden: Set<string>) => (
       <UnavailableTaskFields value={hidden}>
         <LayoutPreview layout={layout} configuration={value} />

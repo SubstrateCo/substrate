@@ -48,7 +48,8 @@ export function LayoutEditor({
   onClose: () => void;
 }) {
   const [showPreview, setPreview] = useState(false);
-  const preview = showPreview || !configuration.canEdit;
+  const editing = configuration.canEdit && !showPreview;
+  const preview = !editing;
   const [selection, select] = useState<LayoutSelection>({});
   const [wide, setWide] = useState(true);
   const [sampleMode, setSampleMode] = useState<SampleContentMode>("populated");
@@ -76,12 +77,15 @@ export function LayoutEditor({
   const variant =
     configuration.catalog.variants.find((candidate) => candidate.id === variantId) ??
     configuration.catalog.variants.at(0);
-  const editing = configuration.canEdit && !preview;
+  const undo = () => step(undoLayoutEdit(history));
+  const redo = () => step(redoLayoutEdit(history));
+  const atCapacity = configuration.layouts.length >= taskConfigurationLimits.layouts;
+  const narrow = preview && !wide;
   return (
     <SheetEditorWorkspace
       onClose={onClose}
-      onUndo={editing ? () => step(undoLayoutEdit(history)) : undefined}
-      onRedo={editing ? () => step(redoLayoutEdit(history)) : undefined}
+      onUndo={editing ? undo : undefined}
+      onRedo={editing ? redo : undefined}
       onClearSelection={
         editing && (selection.item || selection.panel)
           ? () => select({ section: selection.section })
@@ -102,7 +106,7 @@ export function LayoutEditor({
       }
       actions={
         <>
-          {!preview && (
+          {editing && (
             <>
               <span className="mr-3 hidden text-xs text-muted-foreground lg:inline">
                 Save changes in project settings
@@ -115,67 +119,60 @@ export function LayoutEditor({
                 <IconAction
                   type="button"
                   label="Undo layout change"
-                  disabled={!history.past.length || !configuration.canEdit}
-                  onClick={() => step(undoLayoutEdit(history))}
+                  disabled={!history.past.length}
+                  onClick={undo}
                 >
                   <Undo2 aria-hidden="true" />
                 </IconAction>
                 <IconAction
                   type="button"
                   label="Redo layout change"
-                  disabled={!history.future.length || !configuration.canEdit}
-                  onClick={() => step(redoLayoutEdit(history))}
+                  disabled={!history.future.length}
+                  onClick={redo}
                 >
                   <Redo2 aria-hidden="true" />
                 </IconAction>
               </div>
-              {configuration.canEdit && (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <IconAction type="button" label="Layout settings">
-                      <SlidersHorizontal aria-hidden="true" />
-                    </IconAction>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" width="wide" variant="menu">
-                    <div className="grid gap-3 p-3">
-                      <div className="grid gap-2">
-                        <Label htmlFor={`layout-name-${layout.id}`}>Layout name</Label>
-                        <Input
-                          id={`layout-name-${layout.id}`}
-                          value={layout.name}
-                          maxLength={200}
-                          onChange={(event) => edit({ ...layout, name: event.target.value })}
-                        />
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={onDuplicate}
-                        disabled={configuration.layouts.length >= taskConfigurationLimits.layouts}
-                      >
-                        <Copy aria-hidden="true" />
-                        Duplicate layout
-                      </Button>
-                      {configuration.layouts.length >= taskConfigurationLimits.layouts && (
-                        <p className="text-sm text-muted-foreground">
-                          Layout limit reached ({taskConfigurationLimits.layouts}). Edit an existing
-                          layout, or discard unsaved changes to add a different layout.
-                        </p>
-                      )}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setReset(true)}
-                      >
-                        <RotateCcw aria-hidden="true" />
-                        Reset layout
-                      </Button>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <IconAction type="button" label="Layout settings">
+                    <SlidersHorizontal aria-hidden="true" />
+                  </IconAction>
+                </PopoverTrigger>
+                <PopoverContent align="end" width="wide" variant="menu">
+                  <div className="grid gap-3 p-3">
+                    <div className="grid gap-2">
+                      <Label htmlFor={`layout-name-${layout.id}`}>Layout name</Label>
+                      <Input
+                        id={`layout-name-${layout.id}`}
+                        value={layout.name}
+                        maxLength={200}
+                        onChange={(event) => edit({ ...layout, name: event.target.value })}
+                      />
                     </div>
-                  </PopoverContent>
-                </Popover>
-              )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={onDuplicate}
+                      disabled={atCapacity}
+                    >
+                      <Copy aria-hidden="true" />
+                      Duplicate layout
+                    </Button>
+                    {atCapacity && (
+                      <p className="text-sm text-muted-foreground">
+                        Layout limit reached ({taskConfigurationLimits.layouts}). Edit an existing
+                        layout, or discard unsaved changes to add a different layout.
+                      </p>
+                    )}
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setReset(true)}>
+                      <RotateCcw aria-hidden="true" />
+                      Reset layout
+                    </Button>
+                  </div>
+                </PopoverContent>
+              </Popover>
             </>
           )}
           {configuration.canEdit && (
@@ -201,7 +198,7 @@ export function LayoutEditor({
         className="flex min-h-0 flex-1"
         data-testid="task-layout-editor"
         data-preview={preview}
-        data-width={!preview || wide ? "wide" : "narrow"}
+        data-width={narrow ? "narrow" : "wide"}
         data-sample-content={sampleMode}
       >
         <LayoutCanvas
@@ -210,7 +207,7 @@ export function LayoutEditor({
           selection={selection}
           onSelect={select}
           editing={editing}
-          narrow={preview && !wide}
+          narrow={narrow}
           renderItem={(id) => (
             <TaskLayoutSampleBlock
               key={`${id}:${sampleMode}`}

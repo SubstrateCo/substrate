@@ -8,6 +8,7 @@ import { deepEqual } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { useTaskFields } from "../../use-task-fields";
+import { leavingProject } from "../project-navigation";
 import { TaskFields } from "./task-fields";
 import { TaskLayouts } from "./task-layouts";
 import { TaskTypes } from "./task-types";
@@ -83,30 +84,17 @@ function ConfigurationEditor({
   const [draft, setDraft] = useState<ProjectTaskConfiguration | null>(null);
   const desktop = useMinWidth("md");
   const { display, read, fields } = useTaskFields(projectEntityId);
-  const unavailable = unavailableTaskFields(latest, display, read);
+  const { unavailable, staleLookup } = unavailableTaskFields(latest, display, read, draft);
   const save = usePublishTaskConfiguration(organizationId, projectEntityId);
   const value = { ...(draft ?? latest), canEdit: latest.canEdit };
   const dirty = draft !== null && !deepEqual(draft, latest);
   const schemaChanged =
     fields.status === "ready" && value.extensionSchemaVersion !== fields.data.schemaVersion;
-  // A target can disappear without a revision change on this project.
-  let staleLookup = false;
-  for (const field of draft?.fields ?? []) {
-    if (field.type !== "lookup") continue;
-    if (
-      latest.lookupTargets?.some(
-        (source) =>
-          source.referenceFieldId === field.referenceFieldId &&
-          source.fields.some((target) => target.id === field.targetFieldId),
-      )
-    )
-      continue;
-    staleLookup = true;
-    unavailable.add(field.id);
-  }
   const conflict = dirty && (value.revision !== latest.revision || schemaChanged || staleLookup);
+  const disabled = save.isPending || fields.status !== "ready";
+  const canPublish = dirty && !conflict && fields.status === "ready";
   const onChange = (next: ProjectTaskConfiguration) => {
-    if (save.isPending || !latest.canEdit || fields.status !== "ready") return;
+    if (disabled || !latest.canEdit) return;
     save.reset();
     setDraft(next);
   };
@@ -115,8 +103,7 @@ function ConfigurationEditor({
     save.reset();
   };
   const publish = () => {
-    const blocked = save.isPending || conflict || !latest.canEdit;
-    if (!dirty || blocked || fields.status !== "ready") return;
+    if (!canPublish || save.isPending || !latest.canEdit) return;
     save.mutate(
       {
         expectedRevision: value.revision,
@@ -162,14 +149,7 @@ function ConfigurationEditor({
         dirty={dirty}
         name="Task configuration"
         description="Your task types, workflows, fields, and layouts aren’t saved."
-        shouldBlock={({ next, current }) => {
-          const tasksRoute = "/_authenticated/_frame/_workspace/tasks/";
-          if (next.routeId !== tasksRoute || current.routeId !== tasksRoute) return true;
-          return (
-            (next.search.projectId ?? (desktop ? current.search.projectId : undefined)) !==
-              projectEntityId || next.search.workspaceId !== current.search.workspaceId
-          );
-        }}
+        shouldBlock={leavingProject(projectEntityId, desktop)}
       />
       <PageBody
         scroll="body"
@@ -178,7 +158,7 @@ function ConfigurationEditor({
           <div className="border-t bg-background p-4">
             {latest.canEdit ? (
               <SettingsFooter
-                dirty={dirty && !conflict && fields.status === "ready"}
+                dirty={canPublish}
                 pending={save.isPending}
                 error={error}
                 onSave={publish}
@@ -193,10 +173,7 @@ function ConfigurationEditor({
         }
       >
         <UnavailableTaskFields value={unavailable}>
-          <fieldset
-            disabled={save.isPending || fields.status !== "ready"}
-            className="min-w-0 flex-1 space-y-6 p-4 sm:p-6"
-          >
+          <fieldset disabled={disabled} className="min-w-0 flex-1 space-y-6 p-4 sm:p-6">
             {section === "types" && (
               <fieldset disabled={!latest.canEdit} className="min-w-0">
                 <TaskTypes value={value} onChange={onChange} />
@@ -215,7 +192,7 @@ function ConfigurationEditor({
               <ProjectFieldSettings
                 projectEntityId={projectEntityId}
                 dirty={dirty}
-                disabled={save.isPending || fields.status !== "ready"}
+                disabled={disabled}
               />
             )}
             {section === "layouts" && <TaskLayouts value={value} onChange={onChange} />}

@@ -73,24 +73,17 @@ export function ProjectSidebar({
   let emptyTitle = "No projects yet";
   if (query) emptyTitle = "No matching projects";
   else if (archivedProjects.length) emptyTitle = "No active projects";
+  const actions = (active: boolean) => (
+    <>
+      <IconAction label="New project" ref={active ? createButtonRef : undefined} onClick={onCreate}>
+        <Plus aria-hidden="true" />
+      </IconAction>
+      {active && groupDialog.headerAction}
+    </>
+  );
   return (
     <PageSidebar aria-label="Projects">
-      <PageSidebarHeader
-        title="Projects"
-        desktopOnly
-        actions={
-          <>
-            <IconAction
-              label="New project"
-              ref={mobile ? undefined : createButtonRef}
-              onClick={onCreate}
-            >
-              <Plus aria-hidden="true" />
-            </IconAction>
-            {!mobile && groupDialog.headerAction}
-          </>
-        }
-      />
+      <PageSidebarHeader title="Projects" desktopOnly actions={actions(!mobile)} />
       <div className="md:hidden">
         <div className="sr-only">
           <Heading level={1} variant="title">
@@ -100,18 +93,7 @@ export function ProjectSidebar({
         <PageToolbar
           variant="pane"
           search={{ label: "Search projects", value: search, onChange: setSearch }}
-          actions={
-            <>
-              <IconAction
-                label="New project"
-                ref={mobile ? createButtonRef : undefined}
-                onClick={onCreate}
-              >
-                <Plus aria-hidden="true" />
-              </IconAction>
-              {mobile && groupDialog.headerAction}
-            </>
-          }
+          actions={actions(mobile)}
         />
       </div>
       <PageSidebarContent>

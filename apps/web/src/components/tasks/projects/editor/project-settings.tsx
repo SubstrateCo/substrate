@@ -7,6 +7,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { Project } from "../../types";
+import { leavingProject } from "../project-navigation";
 import { ProjectAudienceField } from "./project-audience";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
@@ -168,14 +169,7 @@ export function ProjectForm({
           }
           guardName="Project details"
           guardDescription="Your project details aren’t saved."
-          shouldBlock={({ next, current }) => {
-            const tasksRoute = "/_authenticated/_frame/_workspace/tasks/";
-            if (next.routeId !== tasksRoute || current.routeId !== tasksRoute) return true;
-            return (
-              (next.search.projectId ?? (desktop ? current.search.projectId : undefined)) !==
-                project.entityId || next.search.workspaceId !== current.search.workspaceId
-            );
-          }}
+          shouldBlock={leavingProject(project.entityId, desktop)}
           onSubmit={() => void submit()}
           onDiscard={() => {
             setDraftError(undefined);

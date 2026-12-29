@@ -64,11 +64,9 @@ export function TaskFields({
   const [selectedId, setSelectedId] = useState(() => fields.at(0)?.id);
   const [search, setSearch] = useState("");
   const [removed, setRemoved] = useState(new Map<string, VariantField>());
-  if (initial.revision !== value.revision) {
-    setInitial(value);
-    setRemoved(new Map<string, VariantField>());
-  }
-  if (value.catalog === savedValue?.catalog && removed.size)
+  const changedRevision = initial.revision !== value.revision;
+  if (changedRevision) setInitial(value);
+  if (removed.size && (changedRevision || value.catalog === savedValue?.catalog))
     setRemoved(new Map<string, VariantField>());
   const saved = savedValue ?? initial;
   const selected = fields.find((field) => field.id === selectedId) ?? fields.at(0);
@@ -84,9 +82,8 @@ export function TaskFields({
     setSelectedId(field.id);
     setSearch("");
   };
-  const visible = fields.filter((field) =>
-    field.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
-  );
+  const query = search.trim().toLocaleLowerCase();
+  const visible = fields.filter((field) => field.name.toLocaleLowerCase().includes(query));
   return (
     <section aria-label="Custom fields">
       <div className="flex min-w-0 flex-col gap-6 lg:flex-row">
@@ -166,21 +163,17 @@ export function TaskFields({
   );
 }
 
-function FieldDetail({
-  value,
-  onChange,
-  field,
-  saved,
-  canManageFields,
-  removed,
-  onRemember,
-}: Props & {
+type FieldDetailProps = Props & {
   field: TaskField;
   saved: ProjectTaskConfiguration;
   canManageFields: boolean;
   removed: Map<string, VariantField>;
   onRemember: (key: string, selection: VariantField | undefined) => void;
-}) {
+};
+
+function FieldDetail({ canManageFields, ...rules }: FieldDetailProps) {
+  const { value, onChange, field, saved, removed } = rules;
+  const name = field.name || "Unnamed field";
   const existing = saved.fields.some((item) => item.id === field.id);
   const apps = useOrganizationApps();
   const unavailable = useContext(UnavailableTaskFields);
@@ -202,8 +195,9 @@ function FieldDetail({
       },
     ];
   });
+  const removedSelections = [...removed].filter(([key]) => key.startsWith(`${field.id}:`));
   const required =
-    [...removed].some(([key, item]) => key.startsWith(`${field.id}:`) && item.required) ||
+    removedSelections.some(([, item]) => item.required) ||
     value.catalog.variants.some((variant) =>
       variant.fields.some((item) => item.fieldId === field.id && item.required),
     ) ||
@@ -214,162 +208,19 @@ function FieldDetail({
     );
   const hasDefaults =
     taskFieldHasDefaults(value, field.id) ||
-    [...removed.entries()].some(
-      ([key, item]) => key.startsWith(`${field.id}:`) && item.defaultValue !== undefined,
-    );
-  const canChangeType = canManageFields && value.canEdit && !existing && !hasDefaults;
+    removedSelections.some(([, item]) => item.defaultValue !== undefined);
+  const canRename = canManageFields && value.canEdit;
+  const canChangeType = canRename && !existing && !hasDefaults;
   const scalar = isScalarTaskField(field);
   let nameError;
   if (!field.name.trim()) nameError = "Enter a field name.";
   else if (!scalar && field.name.trim().length > 100) nameError = "Use 100 characters or fewer.";
-  const savedAssignments = saved.catalog.variants.some((variant) =>
-    variant.fields.some((selection) => selection.fieldId === field.id),
-  );
-  const set = (variantId: string, next: VariantField | undefined) => {
-    onChange({
-      ...value,
-      catalog: {
-        ...value.catalog,
-        variants: value.catalog.variants.map((variant) => {
-          if (variant.id !== variantId) return variant;
-          if (!next)
-            return {
-              ...variant,
-              fields: variant.fields.filter((item) => item.fieldId !== field.id),
-            };
-          const fields = variant.fields.some((item) => item.fieldId === field.id)
-            ? variant.fields.map((item) => (item.fieldId === field.id ? next : item))
-            : [...variant.fields, next];
-          return { ...variant, fields };
-        }),
-      },
-    });
-  };
-  const controls = (variant: TaskType) => {
-    const selection = variant.fields.find((item) => item.fieldId === field.id);
-    const savedType = saved.catalog.variants.find((item) => item.id === variant.id);
-    const assigned = savedType?.fields.some((item) => item.fieldId === field.id);
-    const id = `${field.id}-${variant.id}`;
-    return {
-      applies: (
-        <div className="flex min-h-10 items-center">
-          <Field orientation="horizontal">
-            <Checkbox
-              id={`${id}-applies`}
-              checked={!!selection}
-              disabled={!value.canEdit || assigned}
-              aria-label={`Applies to ${variant.name}`}
-              aria-describedby={assigned ? "saved-field-rules" : undefined}
-              onCheckedChange={(checked) => {
-                if (assigned || !value.canEdit) return;
-                const key = `${field.id}:${variant.id}`;
-                if (checked === true) {
-                  const restored = removed.get(key) ?? { fieldId: field.id };
-                  onRemember(key, undefined);
-                  set(variant.id, restored);
-                } else {
-                  if (selection) onRemember(key, selection);
-                  set(variant.id, undefined);
-                }
-              }}
-            />
-            <FieldContent>
-              <FieldLabel htmlFor={`${id}-applies`}>{variant.name}</FieldLabel>
-            </FieldContent>
-            {variant.id === (value.catalog.defaultVariantId ?? value.catalog.variants[0]?.id) && (
-              <Tag size="sm">Default</Tag>
-            )}
-          </Field>
-        </div>
-      ),
-      required: (
-        <Checkbox
-          id={`${id}-required`}
-          checked={!!selection?.required}
-          disabled={!value.canEdit || !selection || !!savedType}
-          aria-label={`Required for ${variant.name}`}
-          aria-describedby={savedType ? "saved-field-rules" : undefined}
-          onCheckedChange={(checked) => {
-            if (selection && !savedType && value.canEdit)
-              set(variant.id, { ...selection, required: checked === true });
-          }}
-        />
-      ),
-      defaultValue: selection ? (
-        <fieldset disabled={!value.canEdit} aria-label={`Default for ${variant.name}`}>
-          {field.type === "boolean" ? (
-            <Select
-              value={
-                selection.defaultValue === undefined ? "unset" : String(selection.defaultValue)
-              }
-              onValueChange={(next) => {
-                const { defaultValue: _default, ...rest } = selection;
-                set(
-                  variant.id,
-                  next === "unset" ? rest : { ...rest, defaultValue: next === "true" },
-                );
-              }}
-            >
-              <SelectTrigger aria-label={`Default value for ${variant.name}`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="unset">No default</SelectItem>
-                <SelectItem value="true">Checked</SelectItem>
-                <SelectItem value="false">Unchecked</SelectItem>
-              </SelectContent>
-            </Select>
-          ) : (
-            <Input
-              aria-label={`Default value for ${variant.name}`}
-              type={field.type === "number" ? "number" : "text"}
-              step={field.type === "number" ? "any" : undefined}
-              placeholder="No default"
-              value={selection.defaultValue === undefined ? "" : String(selection.defaultValue)}
-              onChange={(event) => {
-                const text = event.target.value;
-                const { defaultValue: _default, ...rest } = selection;
-                if (!text) return set(variant.id, rest);
-                if (field.type === "number" && !Number.isFinite(event.target.valueAsNumber)) return;
-                set(variant.id, {
-                  ...rest,
-                  defaultValue: field.type === "number" ? event.target.valueAsNumber : text,
-                });
-              }}
-            />
-          )}
-        </fieldset>
-      ) : (
-        <span className="text-sm text-muted-foreground">Not applicable</span>
-      ),
-    };
-  };
-  const columns = column.columns([
-    column.display({
-      id: "type",
-      header: "Applies to task type",
-      meta: { width: "fill", controls: true },
-      cell: ({ row }) => controls(row.original).applies,
-    }),
-    column.display({
-      id: "required",
-      header: "Required",
-      meta: { width: "w-24", controls: true },
-      cell: ({ row }) => controls(row.original).required,
-    }),
-    column.display({
-      id: "default",
-      header: "Default value",
-      meta: { width: "w-56", controls: true },
-      cell: ({ row }) => controls(row.original).defaultValue,
-    }),
-  ]);
   return (
     <section
-      aria-label={`${field.name || "Unnamed field"} settings`}
+      aria-label={`${name} settings`}
       className="grid max-w-4xl min-w-0 flex-1 content-start gap-6"
     >
-      <PageHeader title={field.name || "Unnamed field"} />
+      <PageHeader title={name} />
       <SettingsSection
         title="Definition"
         description={
@@ -380,10 +231,7 @@ function FieldDetail({
       >
         <SettingsCard>
           <div className="grid gap-2">
-            <fieldset
-              disabled={!canManageFields || !value.canEdit}
-              className="flex min-w-0 flex-col gap-4 sm:flex-row"
-            >
+            <fieldset disabled={!canRename} className="flex min-w-0 flex-col gap-4 sm:flex-row">
               <div className="min-w-0 flex-1">
                 <Field>
                   <FieldLabel htmlFor={`field-${field.id}`}>Field name</FieldLabel>
@@ -394,7 +242,7 @@ function FieldDetail({
                     aria-invalid={!!nameError}
                     aria-describedby={nameError ? `field-${field.id}-error` : undefined}
                     onChange={(event) => {
-                      if (!canManageFields || !value.canEdit) return;
+                      if (!canRename) return;
                       onChange({
                         ...value,
                         fields: value.fields.map((item) =>
@@ -432,46 +280,190 @@ function FieldDetail({
           </div>
         </SettingsCard>
       </SettingsSection>
-      <SettingsSection title="Task type rules">
-        <div className="grid min-w-0 gap-3">
-          {!!saved.catalog.variants.length && (savedAssignments || scalar) && (
-            <p id="saved-field-rules" className="text-sm text-muted-foreground">
-              {savedAssignments && "Saved assignments cannot be removed. "}
-              {scalar && "Requirements on saved task types need a migration."}
-            </p>
-          )}
-          {!value.catalog.variants.some((variant) =>
-            variant.fields.some((item) => item.fieldId === field.id),
-          ) && <FieldError>Choose at least one task type before saving.</FieldError>}
-          <AppTable
-            name={`Task types for ${field.name}`}
-            columns={scalar ? columns : columns.slice(0, 1)}
-            data={value.catalog.variants}
-            getRowId={(variant) => variant.id}
-            pagination={{ mode: "client", pageSize: 100 }}
-            empty={{ title: "No task types", icon: Type }}
-            renderMobileRow={(variant) => {
-              const row = controls(variant);
-              return (
-                <div className="grid gap-3 py-2">
-                  <div className="flex min-h-11 items-center">{row.applies}</div>
-                  {scalar && (
-                    <>
-                      <Field orientation="horizontal">
-                        <FieldLabel htmlFor={`${field.id}-${variant.id}-required`}>
-                          Required
-                        </FieldLabel>
-                        {row.required}
-                      </Field>
-                      {row.defaultValue}
-                    </>
-                  )}
-                </div>
-              );
-            }}
-          />
-        </div>
-      </SettingsSection>
+      <FieldRules {...rules} />
     </section>
+  );
+}
+
+function FieldRules({
+  value,
+  onChange,
+  field,
+  saved,
+  removed,
+  onRemember,
+}: Omit<FieldDetailProps, "canManageFields">) {
+  const scalar = isScalarTaskField(field);
+  const savedAssignments = saved.catalog.variants.some((variant) =>
+    variant.fields.some((selection) => selection.fieldId === field.id),
+  );
+  const controls = (variant: TaskType) => {
+    const selection = variant.fields.find((item) => item.fieldId === field.id);
+    const set = (next: VariantField | undefined) => {
+      let fields: VariantField[];
+      if (!next) fields = variant.fields.filter((item) => item.fieldId !== field.id);
+      else if (selection)
+        fields = variant.fields.map((item) => (item.fieldId === field.id ? next : item));
+      else fields = [...variant.fields, next];
+      const variants = value.catalog.variants.map((item) =>
+        item.id === variant.id ? { ...item, fields } : item,
+      );
+      onChange({ ...value, catalog: { ...value.catalog, variants } });
+    };
+    const savedType = saved.catalog.variants.find((item) => item.id === variant.id);
+    const assigned = savedType?.fields.some((item) => item.fieldId === field.id);
+    const id = `${field.id}-${variant.id}`;
+    return {
+      applies: (
+        <div className="flex min-h-10 items-center">
+          <Field orientation="horizontal">
+            <Checkbox
+              id={`${id}-applies`}
+              checked={!!selection}
+              disabled={!value.canEdit || assigned}
+              aria-label={`Applies to ${variant.name}`}
+              aria-describedby={assigned ? "saved-field-rules" : undefined}
+              onCheckedChange={(checked) => {
+                if (assigned || !value.canEdit) return;
+                const key = `${field.id}:${variant.id}`;
+                if (checked === true) {
+                  const restored = removed.get(key) ?? { fieldId: field.id };
+                  onRemember(key, undefined);
+                  set(restored);
+                } else {
+                  if (selection) onRemember(key, selection);
+                  set(undefined);
+                }
+              }}
+            />
+            <FieldContent>
+              <FieldLabel htmlFor={`${id}-applies`}>{variant.name}</FieldLabel>
+            </FieldContent>
+            {variant.id === (value.catalog.defaultVariantId ?? value.catalog.variants[0]?.id) && (
+              <Tag size="sm">Default</Tag>
+            )}
+          </Field>
+        </div>
+      ),
+      required: (
+        <Checkbox
+          id={`${id}-required`}
+          checked={!!selection?.required}
+          disabled={!value.canEdit || !selection || !!savedType}
+          aria-label={`Required for ${variant.name}`}
+          aria-describedby={savedType ? "saved-field-rules" : undefined}
+          onCheckedChange={(checked) => {
+            if (selection && !savedType && value.canEdit)
+              set({ ...selection, required: checked === true });
+          }}
+        />
+      ),
+      defaultValue: selection ? (
+        <fieldset disabled={!value.canEdit} aria-label={`Default for ${variant.name}`}>
+          {field.type === "boolean" ? (
+            <Select
+              value={
+                selection.defaultValue === undefined ? "unset" : String(selection.defaultValue)
+              }
+              onValueChange={(next) => {
+                const { defaultValue: _default, ...rest } = selection;
+                set(next === "unset" ? rest : { ...rest, defaultValue: next === "true" });
+              }}
+            >
+              <SelectTrigger aria-label={`Default value for ${variant.name}`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="unset">No default</SelectItem>
+                <SelectItem value="true">Checked</SelectItem>
+                <SelectItem value="false">Unchecked</SelectItem>
+              </SelectContent>
+            </Select>
+          ) : (
+            <Input
+              aria-label={`Default value for ${variant.name}`}
+              type={field.type === "number" ? "number" : "text"}
+              step={field.type === "number" ? "any" : undefined}
+              placeholder="No default"
+              value={selection.defaultValue === undefined ? "" : String(selection.defaultValue)}
+              onChange={(event) => {
+                const text = event.target.value;
+                const { defaultValue: _default, ...rest } = selection;
+                if (!text) return set(rest);
+                if (field.type === "number" && !Number.isFinite(event.target.valueAsNumber)) return;
+                set({
+                  ...rest,
+                  defaultValue: field.type === "number" ? event.target.valueAsNumber : text,
+                });
+              }}
+            />
+          )}
+        </fieldset>
+      ) : (
+        <span className="text-sm text-muted-foreground">Not applicable</span>
+      ),
+    };
+  };
+  const columns = column.columns([
+    column.display({
+      id: "type",
+      header: "Applies to task type",
+      meta: { width: "fill", controls: true },
+      cell: ({ row }) => controls(row.original).applies,
+    }),
+    column.display({
+      id: "required",
+      header: "Required",
+      meta: { width: "w-24", controls: true },
+      cell: ({ row }) => controls(row.original).required,
+    }),
+    column.display({
+      id: "default",
+      header: "Default value",
+      meta: { width: "w-56", controls: true },
+      cell: ({ row }) => controls(row.original).defaultValue,
+    }),
+  ]);
+  return (
+    <SettingsSection title="Task type rules">
+      <div className="grid min-w-0 gap-3">
+        {!!saved.catalog.variants.length && (savedAssignments || scalar) && (
+          <p id="saved-field-rules" className="text-sm text-muted-foreground">
+            {savedAssignments && "Saved assignments cannot be removed. "}
+            {scalar && "Requirements on saved task types need a migration."}
+          </p>
+        )}
+        {!value.catalog.variants.some((variant) =>
+          variant.fields.some((item) => item.fieldId === field.id),
+        ) && <FieldError>Choose at least one task type before saving.</FieldError>}
+        <AppTable
+          name={`Task types for ${field.name}`}
+          columns={scalar ? columns : columns.slice(0, 1)}
+          data={value.catalog.variants}
+          getRowId={(variant) => variant.id}
+          pagination={{ mode: "client", pageSize: 100 }}
+          empty={{ title: "No task types", icon: Type }}
+          renderMobileRow={(variant) => {
+            const row = controls(variant);
+            return (
+              <div className="grid gap-3 py-2">
+                <div className="flex min-h-11 items-center">{row.applies}</div>
+                {scalar && (
+                  <>
+                    <Field orientation="horizontal">
+                      <FieldLabel htmlFor={`${field.id}-${variant.id}-required`}>
+                        Required
+                      </FieldLabel>
+                      {row.required}
+                    </Field>
+                    {row.defaultValue}
+                  </>
+                )}
+              </div>
+            );
+          }}
+        />
+      </div>
+    </SettingsSection>
   );
 }

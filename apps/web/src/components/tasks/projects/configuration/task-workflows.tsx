@@ -44,16 +44,12 @@ export function TaskWorkflows({
         )
           return;
         if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-        if (event.key.toLowerCase() === "z") {
-          event.preventDefault();
-          event.stopPropagation();
-          if (event.shiftKey) history.redo();
-          else history.undo();
-        } else if (event.key.toLowerCase() === "y") {
-          event.preventDefault();
-          event.stopPropagation();
-          history.redo();
-        }
+        const key = event.key.toLowerCase();
+        if (key !== "z" && key !== "y") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (key === "y" || event.shiftKey) history.redo();
+        else history.undo();
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -107,15 +103,14 @@ export function TaskWorkflows({
           You can view workflows. Project configuration changes are read-only.
         </p>
       )}
-      {workflow && (
+      {workflow ? (
         <WorkflowEditor
           key={workflow.id}
           value={value}
           workflow={workflow}
           onChange={history.commit}
         />
-      )}
-      {!workflow && value.catalog.lifecycles.length > 0 && (
+      ) : value.catalog.lifecycles.length > 0 ? (
         <ul className="divide-y overflow-hidden rounded-xl border">
           {value.catalog.lifecycles.map((item) => {
             const usedBy = value.catalog.variants.filter(
@@ -149,8 +144,7 @@ export function TaskWorkflows({
             );
           })}
         </ul>
-      )}
-      {!workflow && value.catalog.lifecycles.length === 0 && (
+      ) : (
         <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed p-8 text-center">
           <GitBranch className="size-8 text-muted-foreground" />
           <div>

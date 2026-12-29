@@ -25,20 +25,7 @@ import {
 } from "@/queries/tasks/options";
 import { FolderKanban, Plus, Unlink } from "lucide-react";
 
-export function TasksWorkspace({
-  projectId,
-  taskId,
-  tab = "tasks",
-}: {
-  projectId?: string;
-  taskId?: string;
-  tab?: ProjectTab;
-}) {
-  const { organizationId, userId } = useWorkspaceScope();
-  const desktop = useMinWidth("md");
-  const lastProjectId = usePreference(preferences.lastProject({ userId, organizationId }));
-  const projects = useQuery(projectsQueryOptions(organizationId));
-  const navigate = useNavigate({ from: "/tasks/" });
+function useRelocatedProjectId(organizationId: string, projectId?: string, taskId?: string) {
   const projectHasTask = useQuery({
     ...projectQueryOptions(organizationId, projectId),
     enabled: false,
@@ -49,10 +36,16 @@ export function TasksWorkspace({
     ...taskLocationQueryOptions(organizationId, taskId),
     enabled: needsLocation,
   });
-  const relocatedProjectId =
-    needsLocation && !taskLocation.error && taskLocation.data?.projectEntityId !== projectId
-      ? taskLocation.data?.projectEntityId
-      : undefined;
+  if (!needsLocation || taskLocation.error) return;
+  const destination = taskLocation.data?.projectEntityId;
+  return destination !== projectId ? destination : undefined;
+}
+
+function useProjectSelection(projectId?: string) {
+  const { organizationId, userId } = useWorkspaceScope();
+  const desktop = useMinWidth("md");
+  const lastProjectId = usePreference(preferences.lastProject({ userId, organizationId }));
+  const projects = useQuery(projectsQueryOptions(organizationId));
   const [lastSelection, setLastSelection] = useState<{
     organizationId: string;
     projectId?: string;
@@ -70,11 +63,32 @@ export function TasksWorkspace({
     lastSelection.projectId !== selectedProjectId
   )
     setLastSelection({ organizationId, projectId: selectedProjectId });
-  const defaultSelection = !projectId && !taskId && projects.isSuccess;
   const visibleProject = projectId && projectIds.includes(projectId) ? projectId : undefined;
   useEffect(() => {
     if (visibleProject) preferences.lastProject({ userId, organizationId }).write(visibleProject);
   }, [organizationId, userId, visibleProject]);
+  return {
+    organizationId,
+    projects,
+    projectList,
+    selectedProjectId,
+    unavailable: resource.status === "unavailable",
+  };
+}
+
+export function TasksWorkspace({
+  projectId,
+  taskId,
+  tab = "tasks",
+}: {
+  projectId?: string;
+  taskId?: string;
+  tab?: ProjectTab;
+}) {
+  const { organizationId, projects, projectList, selectedProjectId, unavailable } =
+    useProjectSelection(projectId);
+  const navigate = useNavigate({ from: "/tasks/" });
+  const relocatedProjectId = useRelocatedProjectId(organizationId, projectId, taskId);
   const [creating, setCreating] = useState(false);
   const createProjectButton = useRef<HTMLButtonElement>(null);
   const focusReturn = useFocusReturn(createProjectButton);
@@ -89,8 +103,8 @@ export function TasksWorkspace({
     loading: projects.isPending,
     error: projects.error,
   });
-  const unavailable = resource.status === "unavailable";
-  if (defaultSelection && selectedProjectId && !creating)
+  const retry = unavailable ? undefined : () => void projects.refetch();
+  if (!projectId && !taskId && projects.isSuccess && selectedProjectId && !creating)
     return <RestoreSelection to="/tasks" id={selectedProjectId} />;
   return (
     <PageLayout
@@ -118,7 +132,7 @@ export function TasksWorkspace({
         selectedId={selectedProjectId}
         loading={projects.isPending}
         error={projects.error}
-        onRetry={unavailable ? undefined : () => void projects.refetch()}
+        onRetry={retry}
         onCreate={openCreate}
         createButtonRef={createProjectButton}
         onSelect={() => setCreating(false)}
@@ -140,7 +154,7 @@ export function TasksWorkspace({
                   description={
                     unavailable ? "Check that you still have access to this workspace." : undefined
                   }
-                  onRetry={unavailable ? undefined : () => void projects.refetch()}
+                  onRetry={retry}
                 />
               )}
               {phase.status === "empty" && (
