@@ -41,6 +41,7 @@ await mock.module("@/components/forms/option-select", () => ({
 }));
 
 const { TaskConfiguredLayout } = await import("./task-layout");
+const { resolveTaskDetail } = await import("./resolve-task-detail");
 const { TaskCustomField, TaskTypeProperty, TaskWorkflowProperty } =
   await import("./task-configuration-properties");
 const configuration: ProjectTaskConfiguration = {
@@ -77,6 +78,8 @@ const variants: VariantMetadata = {
   availableStateIds: ["done"],
 };
 const task = { variants, extensions: { schemaVersion: 2, version: 7, values: {} } };
+const resolved = (metadata: VariantMetadata) =>
+  resolveTaskDetail(configuration, metadata, () => true, []);
 
 test("configured sections fold and retain omitted controls without rendering duplicates", () => {
   const ui = render(
@@ -115,7 +118,13 @@ test("configured sections fold and retain omitted controls without rendering dup
 
 test("workflow only offers reachable states and requires fields before transition", () => {
   const onChange = mock(() => {});
-  const props = { task, configuration, canEdit: true, pending: false, onChange };
+  const props = {
+    task,
+    workflow: resolved(variants).workflow!,
+    canEdit: true,
+    pending: false,
+    onChange,
+  };
   const ui = render(<TaskWorkflowProperty {...props} />);
   try {
     expect(ui.queryByRole("button", { name: "Unreachable" })).toBeNull();
@@ -144,7 +153,7 @@ test("custom field saves and clears use the latest scalar extension versions", (
   const onChange = mock(() => {});
   const props = {
     task,
-    configuration,
+    readable: true,
     canEdit: true,
     pending: false,
     onChange,
@@ -187,7 +196,7 @@ test("custom text fields expose full multiline and unbroken values and save with
       ...task,
       extensions: { schemaVersion: 2, version: 7, values: { resolution: longValue } },
     },
-    configuration,
+    readable: true,
     field: configuration.fields[0]!,
     canEdit: true,
     pending: false,
@@ -226,7 +235,7 @@ test("custom text editing keeps Escape cancellation, Enter save and pending prot
       ...task,
       extensions: { schemaVersion: 2, version: 7, values: { resolution: "Saved" } },
     },
-    configuration,
+    readable: true,
     field: configuration.fields[0]!,
     canEdit: true,
     pending: false,
@@ -268,7 +277,7 @@ test("custom numeric inline editing preserves zero and current extension version
   const onChange = mock(() => {});
   const props = {
     task: { ...task, extensions: { schemaVersion: 2, version: 7, values: { estimate: 2.5 } } },
-    configuration: { ...configuration, fields: [...configuration.fields, field] },
+    readable: true,
     field,
     canEdit: true,
     pending: false,
@@ -318,7 +327,7 @@ test.each([false, true])(
         ...task,
         extensions: { schemaVersion: 2, version: 7, values: { approval: checked } },
       },
-      configuration: { ...configuration, fields: [...configuration.fields, field] },
+      readable: true,
       field,
       canEdit: true,
       pending: false,
@@ -353,11 +362,12 @@ test.each([false, true])(
 );
 
 test("one task type needs no selector, and read-only tasks expose no workflow write control", () => {
-  const props = { task, configuration, canEdit: false, pending: false, onChange: mock(() => {}) };
+  const props = { task, canEdit: false, pending: false, onChange: mock(() => {}) };
+  const { variant, workflow } = resolved(variants);
   const ui = render(
     <>
-      <TaskTypeProperty {...props} />
-      <TaskWorkflowProperty {...props} />
+      <TaskTypeProperty {...props} catalog={variants.catalog} selected={variant} />
+      <TaskWorkflowProperty {...props} workflow={workflow!} />
     </>,
   );
   try {
@@ -381,7 +391,8 @@ test("type changes use the selected task version rather than the configuration r
   const ui = render(
     <TaskTypeProperty
       task={{ ...task, variants: { ...variants, catalog } }}
-      configuration={configuration}
+      catalog={catalog}
+      selected={resolved({ ...variants, catalog }).variant}
       canEdit
       pending={false}
       onChange={onChange}
@@ -406,7 +417,8 @@ test("lifecycle-backed task types explain unsupported conversion on demand witho
   const ui = render(
     <TaskTypeProperty
       task={{ ...task, variants: { ...variants, catalog } }}
-      configuration={configuration}
+      catalog={catalog}
+      selected={resolved({ ...variants, catalog }).variant}
       canEdit
       pending={false}
       onChange={onChange}
@@ -428,27 +440,17 @@ test("lifecycle-backed task types explain unsupported conversion on demand witho
 });
 
 test("a task without lifecycle membership does not display a default workflow state", () => {
-  const ui = render(
-    <TaskWorkflowProperty
-      task={{
-        ...task,
-        variants: { catalog: configuration.catalog, revision: 4, availableStateIds: [] },
-      }}
-      configuration={configuration}
-      canEdit
-      pending={false}
-      onChange={mock(() => {})}
-    />,
-  );
-  try {
-    expect(ui.queryByText("Open")).toBeNull();
-    expect(ui.queryByRole("group", { name: "Status" })).toBeNull();
-  } finally {
-    ui.unmount();
-  }
+  expect(resolved({ ...variants, selection: undefined }).workflow).toBeUndefined();
 });
 
-test("custom fields for another type stay hidden even when a layout references them", () => {
+test("workflow controls wait for matching project and task revisions", () => {
+  const stale = resolved({ ...variants, revision: 3 });
+  expect(stale.waitingForWorkflow).toBe(true);
+  expect(stale.workflow).toBeUndefined();
+  expect(resolved(variants).workflow?.state.name).toBe("Open");
+});
+
+test("another type's fields stay out of the sheet and workflow hints", () => {
   const field = configuration.fields[0]!;
   const catalog = {
     ...configuration.catalog,
@@ -457,19 +459,21 @@ test("custom fields for another type stay hidden even when a layout references t
       { id: "issue", name: "Issue", fields: [{ fieldId: field.id }] },
     ],
   };
+  const { fields, workflow } = resolved({ ...variants, catalog });
+  expect(fields).toHaveLength(0);
   const ui = render(
-    <TaskCustomField
-      task={{ ...task, variants: { ...variants, catalog } }}
-      configuration={configuration}
-      field={field}
+    <TaskWorkflowProperty
+      task={task}
+      workflow={workflow!}
       canEdit
       pending={false}
-      onChange={mock(() => {})}
+      onChange={mock()}
     />,
   );
   try {
-    expect(ui.queryByText("Resolution")).toBeNull();
-    expect(ui.queryByLabelText("Resolution")).toBeNull();
+    expect(
+      ui.getByRole("button", { name: "Done · Requires an unavailable field" }).matches(":disabled"),
+    ).toBe(true);
   } finally {
     ui.unmount();
   }
@@ -497,7 +501,7 @@ test("required native fields and false and zero extension values permit a reacha
           values: { resolution: "Fixed", approved: false, points: 0 },
         },
       }}
-      configuration={configuration}
+      workflow={resolved({ ...variants, catalog }).workflow!}
       canEdit
       pending={false}
       onChange={onChange}

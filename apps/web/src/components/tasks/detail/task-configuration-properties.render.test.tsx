@@ -1,20 +1,16 @@
 import "@/components/test-support";
-import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
-
 import { expect, mock, test } from "bun:test";
 const { fireEvent, render } = await import("@testing-library/react");
 const { TaskCustomField } = await import("./task-configuration-properties");
 
 for (const type of ["text", "number"] as const) {
   test(`${type} field keeps a local draft and blocks a conflicting remote update until canceled`, () => {
-    const configuration = standardTaskConfiguration("00000000-0000-4000-8000-000000000010");
     const field = { id: "estimate", name: "Estimate", type };
-    configuration.fields = [field];
     const onChange = mock();
     const editor = (value: string | number, version: number) => (
       <TaskCustomField
         field={field}
-        configuration={configuration}
+        readable
         task={{ extensions: { values: { estimate: value }, schemaVersion: 1, version } }}
         canEdit
         pending={false}

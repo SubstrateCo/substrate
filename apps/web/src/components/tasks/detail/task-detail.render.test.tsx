@@ -530,15 +530,15 @@ test("task layout places a lookup once, suppresses retired fields and hides othe
   const f = setup();
   configuration = standardTaskConfiguration("01000000-0000-7000-8000-000000000000");
   configuration.revision = 1;
-  const fields = ["placed", "restricted", "removed"].map((id) => ({
+  const fields = ["placed", "restricted", "removed", "fallback", "other"].map((id) => ({
     id,
     name: `Lookup ${id}`,
     type: "lookup" as const,
     referenceFieldId: "related",
     targetFieldId: "title",
   }));
-  configuration.fields = fields;
-  configuration.catalog.variants[0]!.fields = [{ fieldId: "restricted" }];
+  configuration.fields = fields.slice(0, 3);
+  configuration.catalog.variants[0]!.fields = [{ fieldId: "restricted" }, { fieldId: "other" }];
   configuration.layouts[0]!.sections[0]!.items = ["placed", "removed", "restricted"];
   retired.add("removed");
   task.variants = { catalog: configuration.catalog, revision: 1, availableStateIds: [] };
@@ -555,6 +555,8 @@ test("task layout places a lookup once, suppresses retired fields and hides othe
   );
   try {
     expect(await ui.findByText("placed")).toBeTruthy();
+    expect(ui.getByText("fallback")).toBeDefined();
+    expect(ui.queryByText("other")).toBeNull();
     expect(ui.queryByText("restricted")).toBeNull();
     expect(ui.queryByText("removed")).toBeNull();
     expect(ui.queryByRole("spinbutton", { name: "Lookup placed" })).toBeNull();
@@ -577,7 +579,13 @@ test("task sheet field order survives reload without replacing explicit layout o
     { id: "alpha", name: "Alpha shared", type: "text" },
   ];
   const variant = configuration.catalog.variants[0]!;
-  variant.fields = [{ fieldId: "second" }, { fieldId: "first" }, { fieldId: "placed" }];
+  let membershipReads = 0;
+  variant.fields = ["second", "first", "placed"].map((id) => ({
+    get fieldId() {
+      membershipReads++;
+      return id;
+    },
+  }));
   configuration.layouts[0]!.sections[0]!.items = ["placed"];
   task.variants = {
     catalog: configuration.catalog,
@@ -599,8 +607,10 @@ test("task sheet field order survives reload without replacing explicit layout o
     await act(settle);
     expect(order()).toEqual(names);
     configuration = { ...configuration, fields: configuration.fields.toReversed() };
+    membershipReads = 0;
     ui.rerender(tree());
     expect(order()).toEqual(names);
+    expect(membershipReads).toBeLessThanOrEqual(2 * variant.fields.length);
     expect(configuration.layouts[0]!.sections[0]!.items).toEqual(["placed"]);
   } finally {
     ui.unmount();

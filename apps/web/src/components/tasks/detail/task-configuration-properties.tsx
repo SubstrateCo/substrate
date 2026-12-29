@@ -1,9 +1,11 @@
-import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+import type { RecordVariant, VariantMetadata } from "@substrate/contracts/objects/variants";
+import type { TaskField } from "@substrate/contracts/tasks/configuration";
 
 import { useState } from "react";
 
 import { requiredTaskFieldIds } from "../configured/task-runtime";
 import type { Task, TaskDraft } from "../types";
+import type { TaskWorkflow } from "./resolve-task-detail";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
@@ -19,26 +21,29 @@ const inlineControl =
   "w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm hover:bg-row-hover focus:border-ring focus:bg-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
 const workflowTypeNote = "Workflow task types cannot be changed.";
 
-export type TaskConfigurationMetadata = Pick<Task, "variants" | "extensions">;
 export type TaskConfigurationPatch = Partial<TaskDraft>;
 
 type Props = {
-  task: TaskConfigurationMetadata & Partial<Omit<TaskDraft, "extensions">>;
-  configuration: Pick<ProjectTaskConfiguration, "catalog" | "fields">;
+  task: Pick<Task, "variants" | "extensions"> & Partial<Omit<TaskDraft, "extensions">>;
   canEdit: boolean;
   pending: boolean;
   onChange: (patch: TaskConfigurationPatch) => void;
 };
 
-export function TaskTypeProperty({ task, configuration, canEdit, pending, onChange }: Props) {
+export function TaskTypeProperty({
+  task,
+  catalog,
+  selected,
+  canEdit,
+  pending,
+  onChange,
+}: Props & { catalog: VariantMetadata["catalog"]; selected: RecordVariant | undefined }) {
   const metadata = task.variants;
-  const catalog = metadata?.catalog ?? configuration.catalog;
   const variants = catalog.variants.filter(
     (variant) => !variant.retired || variant.id === metadata?.selection?.variantId,
   );
   if (variants.length < 2) return null;
   const value = metadata?.selection?.variantId;
-  const selected = catalog.variants.find((variant) => variant.id === value);
   const conversionBlocked = !!selected?.lifecycleId;
   let control = selected?.name ?? <NotSet />;
   if (canEdit && metadata && !conversionBlocked) {
@@ -78,19 +83,19 @@ export function TaskTypeProperty({ task, configuration, canEdit, pending, onChan
   );
 }
 
-export function TaskWorkflowProperty({ task, configuration, canEdit, pending, onChange }: Props) {
-  const metadata = task.variants;
-  const selection = metadata?.selection;
-  const catalog = metadata?.catalog ?? configuration.catalog;
-  const variant = catalog.variants.find((candidate) => candidate.id === selection?.variantId);
-  const lifecycle = catalog.lifecycles.find((candidate) => candidate.id === variant?.lifecycleId);
-  const currentId = selection?.stateId;
-  if (!metadata || !lifecycle || !currentId) return null;
-  if (!lifecycle.states.some((state) => state.id === currentId)) return null;
+export function TaskWorkflowProperty({
+  task,
+  workflow,
+  canEdit,
+  pending,
+  onChange,
+}: Props & { workflow: TaskWorkflow }) {
+  const { metadata, selection, variant, lifecycle, state, fieldNames } = workflow;
+  const currentId = state.id;
+  const nativeValues = new Map(Object.entries(task));
   const missing = (stateId: string) =>
     requiredTaskFieldIds(variant, lifecycle, stateId, currentId).filter((id) => {
-      const value =
-        task.extensions?.values[id] ?? Object.entries(task).find(([key]) => key === id)?.[1];
+      const value = task.extensions?.values[id] ?? nativeValues.get(id);
       return value === undefined || value === null || value === "";
     });
   const options = lifecycle.states
@@ -101,7 +106,7 @@ export function TaskWorkflowProperty({ task, configuration, canEdit, pending, on
         value: state.id,
         label:
           required.length && state.id !== currentId
-            ? `${state.name} · Requires ${required.map((id) => configuration.fields.find((field) => field.id === id)?.name ?? "an unavailable field").join(", ")}`
+            ? `${state.name} · Requires ${required.map((id) => fieldNames.get(id) ?? "an unavailable field").join(", ")}`
             : state.name,
         disabled: state.id !== currentId && (state.retired || required.length > 0),
       };
@@ -127,7 +132,7 @@ export function TaskWorkflowProperty({ task, configuration, canEdit, pending, on
             trigger={{ variant: "ghost", size: "sm", "aria-label": "Status" }}
           />
         ) : (
-          (lifecycle.states.find((state) => state.id === currentId)?.name ?? <NotSet />)
+          state.name
         )}
       </Property>
     </PropertyList>
@@ -136,9 +141,11 @@ export function TaskWorkflowProperty({ task, configuration, canEdit, pending, on
 
 export function TaskCustomField({
   field,
+  readable,
   ...props
 }: Props & {
-  field: ProjectTaskConfiguration["fields"][number];
+  field: TaskField;
+  readable: boolean;
 }) {
   const { task, canEdit, pending, onChange } = props;
   const extensions = task.extensions;
@@ -163,15 +170,7 @@ export function TaskCustomField({
     setDraft(next);
     setEdited(true);
   };
-  const catalog = task.variants?.catalog ?? props.configuration.catalog;
-  const variant = catalog.variants.find(
-    (candidate) => candidate.id === task.variants?.selection?.variantId,
-  );
-  const mentioned = catalog.variants.some((candidate) =>
-    candidate.fields.some((item) => item.fieldId === field.id),
-  );
-  const applicable = !mentioned || variant?.fields.some((item) => item.fieldId === field.id);
-  if (!applicable || !props.configuration.fields.some((item) => item.id === field.id)) return null;
+  if (!readable) return null;
   const save = (next: string | number | boolean | null) => {
     const unchanged = next === value || (next === null && value === undefined);
     const editable = canEdit && !pending && !conflict;

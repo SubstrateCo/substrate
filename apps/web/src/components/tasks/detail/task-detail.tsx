@@ -7,19 +7,18 @@ import { createContext, Fragment, useContext, useId, useState, type ReactNode } 
 
 import { archivedByName, useTaskArchive } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-task-list";
-import { orderedTaskFields } from "../configured/field-order";
 import { TaskEditForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
 import { ProjectIcon } from "../projects/project-icon";
 import type { ProjectDetail } from "../types";
 import { useTaskFields } from "../use-task-fields";
 import { TaskActions } from "./actions/task-actions";
+import { resolveTaskDetail } from "./resolve-task-detail";
 import { TaskBlockers } from "./task-blockers";
 import {
   TaskCustomField,
   TaskTypeProperty,
   TaskWorkflowProperty,
-  type TaskConfigurationMetadata,
   type TaskConfigurationPatch,
 } from "./task-configuration-properties";
 import { TaskDescription } from "./task-description";
@@ -44,7 +43,6 @@ import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-chang
 import { useRegisterDraft } from "@/components/feedback/unsaved/unsaved-drafts-context";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
-import { isScalarTaskField } from "@/components/objects/field-types";
 import { useRecordFieldValues } from "@/components/objects/use-record-field-values";
 import { RecordActivity } from "@/components/records/activity/record-activity";
 import {
@@ -193,54 +191,35 @@ export function TaskDetailContent({
   const subtasks = detail.tasks.filter(
     (candidate) => candidate.parentTaskEntityId === task.entityId,
   );
-  const configuredTask: typeof task & TaskConfigurationMetadata = { ...task, ...taskRead.data };
-  const selectedVariant =
-    configuredTask.variants?.selection?.variantId ?? configuration?.catalog.defaultVariantId;
-  const layoutId = selectedVariant ? configuration?.layoutByVariant[selectedVariant] : undefined;
-  // Revision zero is the implicit standard setup, not a customized sheet.
-  const layout =
-    configuration && configuration.revision > 0
-      ? configuration.layouts.find((candidate) => candidate.id === layoutId)
-      : undefined;
-  const propertiesConfiguration =
-    (configuration && {
-      ...configuration,
-      fields: configuration.fields.filter((field) => read(field.id)),
-    }) ??
-    (configuredTask.variants
-      ? { catalog: configuredTask.variants.catalog, fields: [] }
-      : undefined);
-  const configurationProps = propertiesConfiguration
-    ? {
-        task: configuredTask,
-        configuration: propertiesConfiguration,
-        canEdit,
-        pending: update.isPending,
-        onChange: updateTask,
-      }
-    : undefined;
-  const catalog = configuredTask.variants?.catalog ?? configuration?.catalog;
-  const selection = configuredTask.variants?.selection;
-  const currentVariant = catalog?.variants.find(
-    (candidate) => candidate.id === selection?.variantId,
+  const configuredTask = { ...task, ...taskRead.data };
+  const { layout, catalog, variant, workflow, waitingForWorkflow, fields } = resolveTaskDetail(
+    configuration,
+    configuredTask.variants,
+    read,
+    Object.keys(relations.fields),
   );
-  const currentLifecycle = catalog?.lifecycles.find(
-    (candidate) => candidate.id === currentVariant?.lifecycleId,
+  const configurationProps = {
+    task: configuredTask,
+    canEdit,
+    pending: update.isPending,
+    onChange: updateTask,
+  };
+  const customFields = Object.fromEntries(
+    fields.map(({ id, scalar, readable }) => [
+      id,
+      scalar ? (
+        <TaskCustomField
+          key={`${task.entityId}:${id}`}
+          {...configurationProps}
+          readable={readable}
+          canEdit={canEdit && readable && editable(id)}
+          field={scalar}
+        />
+      ) : (
+        relations.fields[id]
+      ),
+    ]),
   );
-  const hasWorkflowState = currentLifecycle?.states.some(
-    (state) => state.id === selection?.stateId,
-  );
-  const workflow =
-    configuredTask.variants &&
-    configuredTask.variants.revision > 0 &&
-    hasWorkflowState &&
-    configurationProps ? (
-      <TaskWorkflowProperty {...configurationProps} />
-    ) : undefined;
-  // The project catalog and the task can refresh independently after a workflow change.
-  const waitingForWorkflow =
-    !!configuration?.catalogRevision &&
-    configuredTask.variants?.revision !== configuration.catalogRevision;
   const visibleProperties = taskPropertyItems.filter((id) => {
     if (id === "status" && waitingForWorkflow) return false;
     return id === "labels" || display[id];
@@ -254,7 +233,7 @@ export function TaskDetailContent({
       pending={update.isPending}
       onChange={updateTask}
       items={items}
-      status={workflow}
+      status={workflow && <TaskWorkflowProperty {...configurationProps} workflow={workflow} />}
       currentActor={detail.actors.find((actor) => actor.entityId === detail.currentActorEntityId)}
     />
   );
@@ -328,38 +307,6 @@ export function TaskDetailContent({
       </>
     ),
   };
-  const mentionedFields = new Set(
-    catalog?.variants.flatMap((variant) => variant.fields.map((field) => field.fieldId)),
-  );
-  const customFields = Object.fromEntries(
-    orderedTaskFields(configuration?.fields ?? [], currentVariant?.fields)
-      .filter(
-        (field) =>
-          !mentionedFields.has(field.id) ||
-          currentVariant?.fields.some((candidate) => candidate.fieldId === field.id),
-      )
-      .map((field) => [
-        field.id,
-        !isScalarTaskField(field)
-          ? read(field.id) && relations.fields[field.id]
-          : configurationProps && (
-              <TaskCustomField
-                key={`${task.entityId}:${field.id}`}
-                {...configurationProps}
-                canEdit={canEdit && editable(field.id)}
-                field={field}
-              />
-            ),
-      ]),
-  );
-  for (const [id, control] of Object.entries(relations.fields)) {
-    if (
-      read(id) &&
-      !configuration?.fields.some((field) => field.id === id) &&
-      !mentionedFields.has(id)
-    )
-      customFields[id] = control;
-  }
   return (
     <>
       <UnsavedChangesGuard
@@ -493,7 +440,9 @@ export function TaskDetailContent({
           }
           properties={
             <>
-              {configurationProps && <TaskTypeProperty {...configurationProps} />}
+              {catalog && (
+                <TaskTypeProperty {...configurationProps} catalog={catalog} selected={variant} />
+              )}
               {!layout && properties()}
               {!layout && Object.values(customFields)}
               {relations.notice}
