@@ -114,7 +114,7 @@ export function useAgentForm(props: {
     return true;
   }
 
-  function flush() {
+  const flush = function flush() {
     clearTimeout(timer.current);
     if (active.current) return active.current;
     setFailed(false);
@@ -152,7 +152,7 @@ export function useAgentForm(props: {
         setSaving(false);
       });
     return active.current;
-  }
+  };
 
   const textListeners = {
     onChange: () => {

@@ -177,9 +177,8 @@ function SettingsDialog({
       onClose();
     } catch {
       // The mutation owns the save error; keep the draft for retry.
-    } finally {
-      saving.current = false;
     }
+    saving.current = false;
   };
   return (
     <>

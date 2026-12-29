@@ -5,6 +5,11 @@ export function useDirectorySearch(onReset?: () => void) {
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
 
+  function page(next: number) {
+    onReset?.();
+    setOffset(next);
+  }
+
   function search(refetch: () => void) {
     const next = draft.trim();
     page(0);
@@ -16,11 +21,6 @@ export function useDirectorySearch(onReset?: () => void) {
     page(0);
     setDraft("");
     setQuery("");
-  }
-
-  function page(next: number) {
-    onReset?.();
-    setOffset(next);
   }
 
   return {
