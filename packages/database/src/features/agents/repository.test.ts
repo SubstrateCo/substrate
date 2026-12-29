@@ -5,8 +5,6 @@ import { userAgentActor } from "../../core/actors/provisioning/provisioning";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
-import { deviceOrganizationGrants } from "../../core/devices/grants.schema";
-import { desktopDevices } from "../../core/devices/schema";
 import { commit } from "../../core/effects";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { createRepositories } from "../../repositories";
@@ -551,60 +549,4 @@ test("run settings refresh only the owner's agents, not names across the workspa
   });
   // Other members see the agent's name and picture; its triggers show only in the owner's list.
   expect(hints).toEqual([{ audience: realtimeKeys.user("alice"), domain: "agents" }]);
-});
-
-for (const invalid of [
-  "revoked",
-  "standalone-no-grant",
-  "other-org-grant",
-  "other-owner",
-] as const) {
-  test(`save and home-device moves reject ${invalid} targets`, async () => {
-    const original = await agents().saveAgent(agent);
-    const [device] = await f.db
-      .insert(desktopDevices)
-      .values({
-        userId: invalid === "other-owner" ? "bob" : "alice",
-        installationId: crypto.randomUUID(),
-        name: "Target",
-        platform: "linux",
-        deviceKind: invalid === "standalone-no-grant" ? "standalone_daemon" : "desktop_bundled",
-        revokedAt: invalid === "revoked" ? new Date() : null,
-      })
-      .returning();
-    if (invalid === "other-org-grant") {
-      await f.db
-        .insert(member)
-        .values({ id: crypto.randomUUID(), userId: "alice", organizationId: f.orgB });
-      await f.db
-        .insert(deviceOrganizationGrants)
-        .values({ deviceId: device!.id, userId: "alice", organizationId: f.orgB });
-    }
-    expect(
-      await rejection(agents().saveAgent({ ...agent, name: "New", homeDeviceId: device!.id })),
-    ).toBeInstanceOf(AccessDeniedError);
-    expect(await rejection(agents().setHomeDevice(original.id, device!.id))).toBeInstanceOf(
-      AccessDeniedError,
-    );
-  });
-}
-
-test("a standalone device with a workspace grant can be saved and selected as home", async () => {
-  const [device] = await f.db
-    .insert(desktopDevices)
-    .values({
-      userId: "alice",
-      installationId: crypto.randomUUID(),
-      name: "Target",
-      platform: "linux",
-      deviceKind: "standalone_daemon",
-    })
-    .returning();
-  await f.db
-    .insert(deviceOrganizationGrants)
-    .values({ deviceId: device!.id, userId: "alice", organizationId: f.orgA });
-  const saved = await agents().saveAgent({ ...agent, homeDeviceId: device!.id });
-  await agents().setHomeDevice(saved.id, device!.id);
-  const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));
-  expect(row!.homeDeviceId).toBe(device!.id);
 });

@@ -20,29 +20,10 @@ async function packaged(files: string[]) {
 
 const electronFiles = ["Substrate.exe", "d3dcompiler_47.dll", "dxcompiler.dll", "dxil.dll"];
 
-test("Windows packages keep shell assets and sign the bundled device executable", async () => {
+test("Windows packages drop the DirectX shader compiler and keep the rest of Electron", async () => {
   const appOutDir = await packaged(electronFiles);
-  const resource = join(appOutDir, "resources", "agent-device");
-  await mkdir(resource, { recursive: true });
-  const binary = join(resource, "substrate-device.exe");
-  await writeFile(binary, "compiled device");
-  const signed: string[] = [];
-  await afterPack({
-    appOutDir,
-    electronPlatformName: "win32",
-    packager: {
-      signIf: async (path) => {
-        signed.push(path);
-        return true;
-      },
-    },
-  });
-  expect((await readdir(appOutDir)).sort()).toEqual([
-    "Substrate.exe",
-    "d3dcompiler_47.dll",
-    "resources",
-  ]);
-  expect(signed).toEqual([binary]);
+  await afterPack({ appOutDir, electronPlatformName: "win32" });
+  expect((await readdir(appOutDir)).sort()).toEqual(["Substrate.exe", "d3dcompiler_47.dll"]);
 });
 
 test("other platforms keep their packaged files", async () => {

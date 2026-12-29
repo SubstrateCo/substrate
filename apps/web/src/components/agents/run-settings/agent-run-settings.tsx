@@ -8,7 +8,6 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { DesktopPicker } from "@/components/agents/device/desktop-picker";
-import { RemoteWorkspaceBrowser } from "@/components/devices/workspace-browser";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -19,7 +18,6 @@ import {
   SettingsToggle,
 } from "@/components/layout/settings";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { localDeviceBridge } from "@/lib/desktop/bridges";
 import { resourceState } from "@/lib/resource-state";
 import { agentActivityOptions, agentWorkRefetch } from "@/queries/agent-work/server";
 import { agentDevicesOptions } from "@/queries/agents/catalog";
@@ -29,7 +27,6 @@ import {
   localConfigurationOptions,
 } from "@/queries/agents/local-configuration";
 import { useAgentRunSettingsMutations, useUpdateAgent } from "@/queries/agents/mutations";
-import { useDeviceRuntime, useDeviceTarget } from "@/queries/device/hooks";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { toast } from "sonner";
 
@@ -188,12 +185,6 @@ export function AgentWorkingFolder({
   homeDevice: { name: string; current: boolean } | null;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const runtime = useDeviceRuntime();
-  const target = useDeviceTarget(organizationId, undefined, agent.id);
-  const [browsing, setBrowsing] = useState(false);
-  const remote =
-    target.kind === "device" &&
-    (target.device.deviceId !== runtime.localDeviceId || !localDeviceBridge());
   const local = localAgentConfiguration(
     userId,
     organizationId,
@@ -243,13 +234,10 @@ export function AgentWorkingFolder({
                   size="sm"
                   variant="outline"
                   pending={chooseWorkspace.isPending}
-                  disabled={
-                    busy || reading || (remote && !target.device.capabilities.filesystemBrowse)
-                  }
+                  disabled={busy || reading}
                   onClick={() => {
                     clearWorkspace.reset();
-                    if (remote) setBrowsing(true);
-                    else chooseWorkspace.mutate();
+                    chooseWorkspace.mutate();
                   }}
                 >
                   Choose folder
@@ -279,14 +267,6 @@ export function AgentWorkingFolder({
           errorDescription="We couldn’t use that folder. Choose a folder outside Substrate’s own folders."
         />
       </SettingsCard>
-      {browsing && target.kind === "device" && (
-        <RemoteWorkspaceBrowser
-          deviceId={target.device.deviceId}
-          deviceName={target.device.customName ?? target.device.reportedName}
-          agentId={agent.id}
-          onClose={() => setBrowsing(false)}
-        />
-      )}
     </SettingsSection>
   );
 }

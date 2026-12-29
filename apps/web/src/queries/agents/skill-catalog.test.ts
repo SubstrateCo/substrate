@@ -1,10 +1,36 @@
-import { skillPackagesOptions } from "./skill-catalog";
+import type { HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
+
+import { queryKeys } from "../keys";
+import { testQueryClient } from "../test-support";
+import { skillPackagesOptions, subscribeSkillChanges } from "./skill-catalog";
 import { expect, test } from "bun:test";
 
-test("skill packages use Device API changes rather than a separate polling timer", () => {
-  // SAFETY: this options test only uses the scan callback.
+test("skill packages refresh on the desktop's change event, not on a timer", () => {
+  // SAFETY: the options only read the controller's scan, which this one implements.
   const controller = { scan: async () => ({ skills: [] }) } as never;
-  expect(
-    skillPackagesOptions("user", "org", "agent", "codex", controller).refetchInterval,
-  ).toBeUndefined();
+  const options = skillPackagesOptions("user", "org", "a1", "opencode", controller);
+  expect(options.refetchInterval).toBeUndefined();
+
+  const listeners: ((change: HarnessSkillsChange) => void)[] = [];
+  const bridge = {
+    onSkillsChange(callback: (change: HarnessSkillsChange) => void) {
+      listeners.push(callback);
+      return () => void listeners.splice(listeners.indexOf(callback), 1);
+    },
+  };
+  const client = testQueryClient();
+  const packages = queryKeys.skillPackages("user", "org", "a1", "opencode");
+  const configuration = queryKeys.localAgentConfiguration("user", "org", "a1", "opencode");
+  const other = queryKeys.skillPackages("user", "org", "a2", "opencode");
+  for (const key of [packages, configuration, other]) client.setQueryData(key, {});
+  // SAFETY: the test bridge implements the one method this subscription uses.
+  const unsubscribe = subscribeSkillChanges(client, "user", "org", bridge as never);
+  listeners[0]!({ organizationId: "other-org", agentId: "a1" });
+  expect(client.getQueryState(packages)?.isInvalidated).toBe(false);
+  listeners[0]!({ organizationId: "org", agentId: "a1" });
+  expect(client.getQueryState(packages)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(configuration)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  unsubscribe?.();
+  expect(listeners).toEqual([]);
 });

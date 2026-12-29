@@ -57,7 +57,6 @@ export interface AgentWorkTurnView {
   inferredReply?: boolean;
   /** The leased desktop, when still recorded. Never inferred from the current home. */
   deviceName?: string;
-  executionDeviceId?: string;
   subscriptionIds?: string[];
   /** Readable subscription matches, oldest first by message time. */
   matchedMessages?: Pick<TurnSourceMessage, "messageId" | "conversationId">[];

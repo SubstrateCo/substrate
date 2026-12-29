@@ -68,7 +68,7 @@ test("API requests name this installation and the renderer cannot name another",
   const transport = desktopAPITransport({
     getCookie: () => "session=main-only",
     authFetch: async () => {},
-    installationId: () => "11111111-1111-4111-8111-111111111111",
+    installationId: "11111111-1111-4111-8111-111111111111",
     fetchUpstream: async (_url, init) => {
       sent = new Headers(init.headers);
       return Response.json({});

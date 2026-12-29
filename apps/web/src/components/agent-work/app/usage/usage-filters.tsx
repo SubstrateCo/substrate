@@ -1,18 +1,11 @@
+import type { UsageReport } from "@substrate/contracts/agent-work/desktop";
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 import { harnessKinds } from "@substrate/contracts/harness-runtime";
 
-import {
-  deviceField,
-  harnessField,
-  type DeviceUsageReport,
-  type UsageDays,
-  type UsageDeviceOption,
-  type UsageFilters as UsageFilterValue,
-  type UsageGroupBy,
-  type UsageMode,
-} from "./usage-summary";
+import type { UsageDays, UsageFilters as UsageFilterValue, UsageMode } from "./usage-summary";
+import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
+import { FilterBar, type FilterField } from "@/components/filters";
 import { FilterPicker } from "@/components/filters/filter-picker";
 import { withClause } from "@/components/filters/filter-value";
 import type { OptionFilterField } from "@/components/filters/types";
@@ -20,15 +13,8 @@ import { PageToolbar } from "@/components/layout/page-layout";
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Bot,
-  CalendarDays,
-  ChartNoAxesCombined,
-  ChevronDown,
-  Layers,
-  LayoutGrid,
-  X,
-} from "lucide-react";
+import { harnessLabel } from "@/lib/agents/harness/harness-meta";
+import { Bot, CalendarDays, ChartNoAxesCombined, ChevronDown, Layers, X } from "lucide-react";
 
 const ranges = ([1, 7, 30, 90] as const).map((days) => ({
   days,
@@ -40,12 +26,7 @@ const modes = [
   { value: "tokens", label: "Tokens" },
   { value: "turns", label: "Turns" },
 ] as const;
-const groupings = [
-  { value: "model", label: "Model" },
-  { value: "device", label: "Device" },
-] as const;
-
-const baseSelectors: FilterField<"period" | "metric" | "group">[] = [
+const selectors: FilterField<"period" | "metric">[] = [
   {
     id: "period",
     label: "Period",
@@ -66,42 +47,26 @@ const baseSelectors: FilterField<"period" | "metric" | "group">[] = [
   },
 ];
 
-const groupSelector: FilterField<"period" | "metric" | "group"> = {
-  id: "group",
-  label: "Group by",
-  icon: LayoutGrid,
-  kind: "option",
-  required: true,
-  multiple: false,
-  options: groupings,
-};
-
 export function UsageFilters({
   agents,
-  devices = [],
   report,
   days,
   mode,
-  groupBy = "model",
   filters,
   onDaysChange,
   onModeChange,
-  onGroupByChange,
   onFiltersChange,
 }: {
   agents: AgentConfiguration[];
-  devices?: UsageDeviceOption[];
-  report?: DeviceUsageReport;
+  report?: UsageReport;
   days: UsageDays;
   mode: UsageMode;
-  groupBy?: UsageGroupBy;
   filters: UsageFilterValue;
   onDaysChange: (days: UsageDays) => void;
   onModeChange: (mode: UsageMode) => void;
-  onGroupByChange?: (groupBy: UsageGroupBy) => void;
   onFiltersChange: (filters: UsageFilterValue) => void;
 }) {
-  const fields: OptionFilterField<"agent" | "harness" | "device">[] = [
+  const fields: OptionFilterField<"agent" | "harness">[] = [
     {
       id: "agent",
       label: "Agent",
@@ -132,9 +97,19 @@ export function UsageFilters({
       ],
     },
     {
-      ...harnessField,
+      id: "harness",
+      label: "Harness",
+      icon: Layers,
+      kind: "option",
+      multiple: true,
+      pluralLabel: "harnesses",
+      operators: ["is", "is not"],
       options: [
-        ...harnessField.options,
+        ...harnessKinds.map((harness) => ({
+          value: harness,
+          label: harnessLabel(harness),
+          icon: <HarnessIcon harness={harness} compact />,
+        })),
         ...[...new Set(report?.rows.map((row) => row.harness ?? "") ?? [])]
           .values()
           .filter((harness) => !harnessKinds.some((known) => known === harness))
@@ -147,16 +122,8 @@ export function UsageFilters({
       ],
     },
   ];
-  const extraDeviceIds = [
-    ...new Set(report?.rows.map((row) => row.deviceId).filter((id): id is string => Boolean(id))),
-  ].filter((id) => !devices.some((device) => device.deviceId === id));
-  if (devices.length > 0 || extraDeviceIds.length > 0 || filters.device?.values.length) {
-    fields.push(deviceField(devices, extraDeviceIds));
-  }
 
   const active = fields.filter((field) => filters[field.id]?.values.length);
-  const showGrouping = Boolean(onGroupByChange && devices.length > 1);
-  const selectors = showGrouping ? [...baseSelectors, groupSelector] : baseSelectors;
   const conditions = (
     <FilterBar
       aria-label="Usage filters"
@@ -166,15 +133,10 @@ export function UsageFilters({
       onValueChange={onFiltersChange}
     />
   );
-  const displayValue: FilterValue<"period" | "metric" | "group"> = {
-    period: { operator: "is", values: [String(days)] },
-    metric: { operator: "is", values: [mode] },
-  };
-  if (showGrouping) displayValue.group = { operator: "is", values: [groupBy] };
   return (
     <PageToolbar
       filters={
-        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <FilterPicker
             fields={fields}
             value={filters}
@@ -216,15 +178,16 @@ export function UsageFilters({
         <FilterBar
           aria-label="Usage display"
           fields={selectors}
-          value={displayValue}
+          value={{
+            period: { operator: "is", values: [String(days)] },
+            metric: { operator: "is", values: [mode] },
+          }}
           clearable={false}
           onValueChange={(next) => {
             const range = ranges.find((option) => option.value === next.period?.values[0]);
             const metric = modes.find((option) => option.value === next.metric?.values[0]);
-            const group = groupings.find((option) => option.value === next.group?.values[0]);
             if (range && range.days !== days) onDaysChange(range.days);
             if (metric && metric.value !== mode) onModeChange(metric.value);
-            if (group && group.value !== groupBy) onGroupByChange?.(group.value);
           }}
         />
       }

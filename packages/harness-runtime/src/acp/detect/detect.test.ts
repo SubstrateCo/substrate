@@ -82,21 +82,6 @@ test.each(["string", "map"])(
   },
 );
 
-test("standalone hosts supply adapter resolution and executable dispatch arguments", async () => {
-  const { cli, package: name, bin } = acpManifest.claude.locate;
-  const installed = await installCli(cli);
-  const adapter = await bundleAdapter(name, bin);
-  const detection = await runLifecycle(
-    inspectAgent("claude", {
-      ...environment(installed.directory, { [name]: adapter.manifest }),
-      execPath: "/runtime/standalone-device",
-      adapterArgs: (script) => ["__acp-adapter", script],
-    }),
-  );
-  expect(detection.launch?.command).toBe("/runtime/standalone-device");
-  expect(detection.launch?.args).toEqual(["__acp-adapter", await realpath(adapter.script)]);
-});
-
 windowsOnly("an npm claude.cmd shim is followed to the package's native claude.exe", async () => {
   const { package: name, bin, cliEnv } = acpManifest.claude.locate;
   const shim = await installNpmShim("claude", [

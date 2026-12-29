@@ -8,7 +8,6 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { requireBillingAccess } from "./core/billing/access";
 import { billingView, paymentBilling, type PaymentPurpose } from "./core/billing/repository";
 import { connectionRepository } from "./core/connections/repository";
-import { verifyDeviceAccessToken } from "./core/devices/credentials";
 import { deviceOnlineMs, registerDevice } from "./core/devices/repository";
 import {
   RepositoryEffects,
@@ -217,14 +216,9 @@ function deviceOnlineHint(db: DatabaseExecutor, userId: string) {
   });
 }
 
-async function touchHost(
-  db: DatabaseExecutor,
-  userId: string,
-  installationId: string,
-  runtimeEpoch?: number,
-) {
+async function touchHost(db: DatabaseExecutor, userId: string, installationId: string) {
   // The device as it was before this heartbeat.
-  const device = await heartbeatDevice(db, userId, installationId, new Date(), runtimeEpoch);
+  const device = await heartbeatDevice(db, userId, installationId);
   if (device.lastSeenAt.getTime() <= Date.now() - deviceOnlineMs) deviceOnlineHint(db, userId);
   return device;
 }
@@ -505,22 +499,10 @@ export function createRepositories(
   return {
     forgetWorkspaces: (filter?: { userId?: string; organizationId?: string }) =>
       workspaces.forget(filter),
-    authenticateDevice: (token: string) => verifyDeviceAccessToken(db, token),
     async forDeviceSession(identity: DeviceIdentity) {
       const device = await requireDevice(db, identity, clock());
-      const resolved = Object.freeze({
-        ...identity,
-        deviceId: device.id,
-        runtimeEpoch: identity.deviceId ? device.runtimeEpoch : undefined,
-      });
+      const resolved = Object.freeze({ ...identity, deviceId: device.id });
       return {
-        catalog: () =>
-          createAgentRepository(
-            db,
-            resolved.userId,
-            resolved.installationId,
-            resolved.organizationId,
-          ).list(),
         agentWork: createDeviceWorkRepository(db, resolved),
         host: createHostRepository(db, resolved),
       };
@@ -536,10 +518,10 @@ export function createRepositories(
       return ownerRepositories(db, Object.freeze({ ...identity }));
     },
     /** The desktop heartbeat only writes, so it checks the owner once, inside its transaction. */
-    forOwnerDevices(identity: OwnerSessionIdentity & { runtimeEpoch?: number }) {
+    forOwnerDevices(identity: OwnerSessionIdentity) {
       return {
         touch: (installationId: string) =>
-          commit(db, (tx) => touchHost(tx, identity.userId, installationId, identity.runtimeEpoch)),
+          commit(db, (tx) => touchHost(tx, identity.userId, installationId)),
       };
     },
     /**

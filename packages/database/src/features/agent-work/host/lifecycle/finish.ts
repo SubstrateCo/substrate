@@ -226,8 +226,7 @@ export const finishTurnEffect = Effect.fn("AgentWork.finishTurn")(function* (
         interruption: input.interruption ?? turn.interruption,
         usage: input.usage ?? turn.usage,
         finishedAt: now,
-        // Retain the execution device for owner history; terminal status ends its authority.
-        leaseExpiresAt: turn.leaseDeviceId ? now : null,
+        ...noLease,
       })
       .where(
         and(

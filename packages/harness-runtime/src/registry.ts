@@ -6,7 +6,7 @@ import {
 
 import type { AcpPrefixChannel } from "./acp/api.ts";
 import type { AcpDiagnosticLog } from "./acp/connection/diagnostics.ts";
-import { requireAgent, type DetectEnvironment } from "./acp/detect/detect.ts";
+import { requireAgent } from "./acp/detect/detect.ts";
 import { acpManifest } from "./acp/detect/manifest.ts";
 import { connectAcpAdapter } from "./acp/index.ts";
 import type { AdapterContext } from "./adapters/types.ts";
@@ -94,9 +94,8 @@ export const connectHarness = Effect.fn("harness.connect")(function* (
   prefix: string,
   resumeId?: string,
   log?: AcpDiagnosticLog,
-  detectionEnvironment?: DetectEnvironment,
 ) {
-  const launch = yield* requireAgent(harness, detectionEnvironment);
+  const launch = yield* requireAgent(harness);
   const definition: HarnessDefinition = harnessDefinitions[harness];
   const launchEnvironment = yield* prepareHarnessEnvironment(
     harness,

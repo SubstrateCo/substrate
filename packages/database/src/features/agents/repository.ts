@@ -16,8 +16,7 @@ import { newId } from "@substrate/contracts/ids";
 
 import { createActor } from "../../core/actors/provisioning/provisioning";
 import { harnessAgent, userAgents } from "../../core/actors/user-agents.schema";
-import { deviceOrganizationIds } from "../../core/devices/management";
-import { deviceDisplayName, deviceOnline, findDevice } from "../../core/devices/repository";
+import { deviceOnline, findDevice } from "../../core/devices/repository";
 import { desktopDevices } from "../../core/devices/schema";
 import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
@@ -249,7 +248,7 @@ export function createAgentRepository(
           organizationName: organization.name,
           device: {
             id: desktopDevices.id,
-            name: deviceDisplayName,
+            name: desktopDevices.name,
             online: deviceOnline,
             backgroundPaused: desktopDevices.backgroundPaused,
             oneTaskAtATime: desktopDevices.oneTaskAtATime,
@@ -290,26 +289,13 @@ export function createAgentRepository(
   async function currentDevice() {
     return installationId ? findDevice(db, userId, installationId) : null;
   }
-  async function targetDevice(deviceId: string | undefined, targetOrganizationId: string) {
-    const selectedId = deviceId ?? (await currentDevice())?.id;
-    if (!selectedId) return null;
+  async function targetDevice(deviceId?: string) {
+    if (!deviceId) return currentDevice();
     const [device] = await db
-      .select()
+      .select({ id: desktopDevices.id })
       .from(desktopDevices)
-      .where(
-        and(
-          eq(desktopDevices.userId, userId),
-          eq(desktopDevices.id, selectedId),
-          isNull(desktopDevices.revokedAt),
-        ),
-      );
+      .where(and(eq(desktopDevices.userId, userId), eq(desktopDevices.id, deviceId)));
     if (!device) throw new AccessDeniedError();
-    const grants = await deviceOrganizationIds(db, device.id);
-    if (
-      (device.deviceKind === "standalone_daemon" || grants.length > 0) &&
-      !grants.includes(targetOrganizationId)
-    )
-      throw new AccessDeniedError();
     return device;
   }
   async function clearDefault(tx: DatabaseExecutor) {
@@ -327,12 +313,7 @@ export function createAgentRepository(
     return null;
   });
   const setHomeDevice = Effect.fn("setHomeDevice")(function* (id: string, deviceId?: string) {
-    const agent = yield* step(async () => {
-      const [row] = await db.select().from(userAgents).where(ownedBy(harnessOwner, id));
-      if (!row) throw new AccessDeniedError();
-      return row;
-    });
-    const device = yield* step(() => targetDevice(deviceId, agent.organizationId));
+    const device = yield* step(() => targetDevice(deviceId));
     if (!device)
       return yield* failWork(
         new ValidationError("Open Substrate on the desktop that should run it."),
@@ -390,7 +371,7 @@ export function createAgentRepository(
       const rows = await db
         .select({
           id: desktopDevices.id,
-          name: deviceDisplayName,
+          name: desktopDevices.name,
           platform: desktopDevices.platform,
           lastSeenAt: desktopDevices.lastSeenAt,
           online: deviceOnline,
@@ -436,8 +417,7 @@ export function createAgentRepository(
       creation?: { proactiveEnabled: boolean },
     ): Promise<AgentConfiguration> {
       const workspace = { userId, organizationId: activeOrganization() };
-      const homeDeviceId =
-        (await targetDevice(input.homeDeviceId, workspace.organizationId))?.id ?? null;
+      const homeDeviceId = (await targetDevice(input.homeDeviceId))?.id ?? null;
       const row = await db.transaction(async (tx) => {
         if (input.isDefault) await clearDefault(tx);
         return insertOwnAgent(tx, workspace, {

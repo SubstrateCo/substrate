@@ -1,13 +1,11 @@
 import { AccessDeniedError } from "../../errors";
 import type { DatabaseExecutor } from "../executor";
 import { desktopDevices } from "./schema";
-import { and, eq, getTableColumns, gt, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, lte, sql, type SQL } from "drizzle-orm";
 
 /** A desktop is online while it was seen within this window. */
 export const deviceOnlineMs = 90_000;
-export const deviceOnline = sql<boolean>`(${desktopDevices.revokedAt} is null and ${desktopDevices.lastSeenAt} > now() - interval '90 seconds')`;
-/** User-configured name when set, otherwise the device's reported name. */
-export const deviceDisplayName = sql<string>`coalesce(${desktopDevices.customName}, ${desktopDevices.name})`;
+export const deviceOnline = sql<boolean>`${desktopDevices.lastSeenAt} > now() - interval '90 seconds'`;
 
 /**
  * The owners of desktops whose online window ended in `(from, to]`: their agent status changed
@@ -19,7 +17,6 @@ export async function devicesWentOffline(db: DatabaseExecutor, from: Date, to: D
     .from(desktopDevices)
     .where(
       and(
-        isNull(desktopDevices.revokedAt),
         gt(desktopDevices.lastSeenAt, new Date(from.getTime() - deviceOnlineMs)),
         lte(desktopDevices.lastSeenAt, new Date(to.getTime() - deviceOnlineMs)),
       ),
@@ -38,53 +35,37 @@ export async function registerDevice(
     .onConflictDoUpdate({
       target: [desktopDevices.userId, desktopDevices.installationId],
       set: { name: input.name, platform: input.platform, lastSeenAt: sql`now()` },
-      setWhere: isNull(desktopDevices.revokedAt),
     })
     .returning();
-  if (!device) throw new AccessDeniedError();
-  return device;
+  return device!;
 }
 
 const ownedDevice = (userId: string, installationId: string) =>
-  and(
-    eq(desktopDevices.userId, userId),
-    eq(desktopDevices.installationId, installationId),
-    isNull(desktopDevices.revokedAt),
-  );
+  and(eq(desktopDevices.userId, userId), eq(desktopDevices.installationId, installationId));
 
 export function deviceTouch(
   db: DatabaseExecutor,
   userId: string,
   installationId: string,
   guard?: SQL,
-  runtimeEpoch?: number,
-  fence?: SQL,
 ) {
-  const epoch =
-    runtimeEpoch === undefined ? undefined : eq(desktopDevices.runtimeEpoch, runtimeEpoch);
-  const stale = sql`${desktopDevices.lastSeenAt} < now() - interval '30 seconds'`;
   const owned = db.$with("owned_device").as(
     db
-      .select({
-        ...getTableColumns(desktopDevices),
-        needsFence: sql<boolean>`${fence ?? sql`false`}`.as("needs_fence"),
-      })
+      .select()
       .from(desktopDevices)
-      .where(and(ownedDevice(userId, installationId), guard, epoch)),
+      .where(and(ownedDevice(userId, installationId), guard)),
   );
   const touched = db.$with("touched_device").as(
     db
       .update(desktopDevices)
-      .set({ lastSeenAt: sql`greatest(${desktopDevices.lastSeenAt}, now())` })
+      .set({ lastSeenAt: sql`now()` })
       .where(
         and(
           eq(
             desktopDevices.id,
-            sql`(select id from ${owned} where needs_fence or last_seen_at < now() - interval '30 seconds')`,
+            sql`(select id from ${owned} where last_seen_at < now() - interval '30 seconds')`,
           ),
-          ownedDevice(userId, installationId),
-          epoch,
-          or(stale, fence && sql`(select needs_fence from ${owned})`),
+          sql`${desktopDevices.lastSeenAt} < now() - interval '30 seconds'`,
         ),
       )
       .returning({ id: desktopDevices.id }),
@@ -96,9 +77,8 @@ export function deviceTouch(
 
 export async function touchDevice(db: DatabaseExecutor, userId: string, installationId: string) {
   const { owned, touched } = deviceTouch(db, userId, installationId);
-  const [row] = await db.with(owned, touched).select().from(owned);
-  if (!row) throw new AccessDeniedError();
-  const { needsFence: _, ...device } = row;
+  const [device] = await db.with(owned, touched).select().from(owned);
+  if (!device) throw new AccessDeniedError();
   return device;
 }
 

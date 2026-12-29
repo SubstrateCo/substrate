@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./device-api": "./src/device-api/index.ts",
     "./interfaces": "./src/interfaces/index.ts",
     "./interfaces/records": "./src/interfaces/records.ts",
     "./interfaces/requests": "./src/interfaces/requests.ts",
@@ -134,9 +133,7 @@
     "./timestamps": "./src/timestamps.ts",
     "./workspace": "./src/workspace.ts",
     "./filters": "./src/filters.ts",
-    "./formatting": "./src/formatting.ts",
-    "./desktop/local-device-ipc": "./src/desktop/local-device-ipc.ts",
-    "./device-api/devices": "./src/device-api/devices.ts"
+    "./formatting": "./src/formatting.ts"
   },
   "scripts": {
     "test": "bun test src",

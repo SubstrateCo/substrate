@@ -1,6 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { clearDeviceSession } from "@/api/device/runtime";
 import { clearSavedDrafts } from "@/lib/saved-drafts";
 
 export async function signOutAndClear(
@@ -8,7 +7,6 @@ export async function signOutAndClear(
   signOut: () => Promise<void>,
   desktop: boolean,
 ) {
-  clearDeviceSession();
   let revocationError: unknown;
   try {
     await signOut();

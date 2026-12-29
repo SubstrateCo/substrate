@@ -4,7 +4,6 @@ import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query
 
 import { queryKeys } from "../keys";
 import { invalidateTargets } from "../targets";
-import { resolveDevice } from "@/api/device/runtime";
 import { desktopLocalConfiguration } from "@/lib/desktop/agents/local-configuration";
 
 export function localAgentConfiguration(
@@ -14,8 +13,7 @@ export function localAgentConfiguration(
   harness: HarnessKind,
   homedHere: boolean,
 ) {
-  if (!homedHere && resolveDevice(organizationId, undefined, agentId).kind !== "device")
-    return undefined;
+  if (!homedHere) return undefined;
   const controller = desktopLocalConfiguration(harness, agentId);
   if (!controller) return undefined;
   return {

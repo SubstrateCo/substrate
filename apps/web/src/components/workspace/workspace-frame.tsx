@@ -21,7 +21,6 @@ import {
   MobileActivityTargets,
   WorkspaceActivityContext,
 } from "@/components/agent-work/workspace-activity-context";
-import { ReconnectLocalDevice } from "@/components/devices/local-device-settings";
 import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/floating-notice";
 import { FloatingNoticeContext } from "@/components/feedback/floating-notice-context";
 import { WorkspaceSheets, WorkspaceSheetLayer } from "@/components/layout/sheet/workspace-sheets";
@@ -46,6 +45,7 @@ import { calendarHealth } from "@/lib/calendar/health";
 import { attentionBridge, windowBridge } from "@/lib/desktop/bridges";
 import { localTimeZone } from "@/lib/format/date";
 import { applyAppBadge } from "@/lib/push/app-badge";
+import { useAgentWorkBridgeSync } from "@/queries/agent-work/bridge/sync";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import { attentionOptions } from "@/queries/attention/options";
 import { calendarSettingsOptions } from "@/queries/calendar/options";
@@ -101,6 +101,7 @@ export function WorkspaceFrame({
     ...needsYouOptions(userId, organizationId),
     select: (needs) => needsYouCount(needs, undefined) > 0,
   });
+  useAgentWorkBridgeSync(userId, organizationId);
   useAppShortcuts();
   const attention = useDesktopAttention(userId, organizationId ?? null);
   useAccountTimeZone(userId, attention?.timeZone);
@@ -262,7 +263,6 @@ export function WorkspaceFrame({
                               switcher: desktop ? null : switcher,
                             }}
                           >
-                            <ReconnectLocalDevice userId={userId} />
                             {!isAccessFailure(organization.error) && children}
                           </MobileWorkspaceControls>
                         </MobileActivityTargets>

@@ -24,7 +24,6 @@ export interface LayerRule {
   forbidNew?: string[];
   forbidMembers?: string[];
   forbidSyntax?: string[];
-  forbidIdentifiers?: string[];
   message: string;
   fix: string;
 }
@@ -37,14 +36,7 @@ interface RuleException {
 
 const BUILT_IN_RULES = ["X3"];
 const TARGET_LABELS = new Set(["unlayered", "builtin", "unresolved"]);
-const CHECKS = [
-  "forbidImports",
-  "forbidCalls",
-  "forbidNew",
-  "forbidMembers",
-  "forbidSyntax",
-  "forbidIdentifiers",
-];
+const CHECKS = ["forbidImports", "forbidCalls", "forbidNew", "forbidMembers", "forbidSyntax"];
 const FIELDS = {
   layer: ["name", "files", "specifiers", "mayImport"],
   rule: ["id", "tag", "layer", "allowTypeOnly", "message", "fix", ...CHECKS],
@@ -83,7 +75,6 @@ export function configProblems(config: ArchitectureConfig): string[] {
       rule.forbidNew,
       rule.forbidMembers,
       rule.forbidSyntax,
-      rule.forbidIdentifiers,
     ];
     if (!checks.some((check) => check?.length))
       problems.push(`${where}: needs one of ${CHECKS.join(", ")}`);

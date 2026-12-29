@@ -1,6 +1,6 @@
 # Agent host
 
-- Keep the host portable. `apps/agent-device` injects ports into `createAgentWorkRuntime`; UI clients only observe committed state. Never import Electron or `apps/desktop`.
+- Keep the host portable. Inject ports into `createAgentWorkRuntime`. Never import Electron or `apps/desktop`.
 - Use `reconcile` for leased turns and inputs. Stop work when the agent moves away. Supply `TurnContext` from the live attempt on every tool call.
 - Persist transcript and action events before acting. Keep usage totals on the attempt's finish event. Protect live turns, unfinished attempts and each agent's newest turn during retention.
 - Apply reset generations before execution. Rotate epochs after required handoff turns. Let ACP manage compaction and exclude compacting sessions from claims.
@@ -17,4 +17,4 @@
 - Require verified owner input for profile changes. Keeper consolidation must preserve wording and provenance. Keep private entries private across replacements. Scope background notes to the job. Hint the renderer after writes.
 - Submit reflection through server admission. Use a fresh keeper session without profile memory in its prefix.
 
-Use `src/runtime/test-support.ts` with its manual clock. Keep fake host rules and worker exits aligned with server and `apps/agent-device` behavior.
+Use `src/runtime/test-support.ts` with its manual clock. Keep fake host rules and worker exits aligned with server and desktop behavior.

@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { FirstAgentOnboarding } from "./first-agent-onboarding";
 import { useWriteComposerDraft } from "@/components/messaging/composer/composer-draft-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { localDeviceBridge } from "@/lib/desktop/bridges";
+import { harnessBridge } from "@/lib/desktop/bridges";
 import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
 import { needsFirstAgent } from "@/lib/onboarding/first-agent";
 import { resourceState } from "@/lib/resource-state";
@@ -25,7 +25,7 @@ const populatedCatalog = { agents: [true] } as const;
 export function FirstAgentGate({ children }: { children: ReactNode }) {
   const { userId, organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
-  const desktop = !!localDeviceBridge();
+  const desktop = !!harnessBridge();
   const catalog = useQuery({
     ...agentCatalogQueryOptions(userId),
     enabled: desktop,

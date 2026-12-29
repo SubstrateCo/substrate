@@ -6,7 +6,7 @@ import {
   externalMcpAssistantId,
 } from "@substrate/contracts/external-assistants";
 import { managedPicture } from "@substrate/contracts/files/pictures";
-import { processMembershipChange, processMembershipChangeWithDevices } from "@substrate/database";
+import { processMembershipChange } from "@substrate/database";
 import {
   getRememberedOrganization,
   rememberOrganization,
@@ -106,7 +106,6 @@ export function createAuth(deps: {
   db: Database;
   mail: MailService;
   publish: CommittedPublisher;
-  invalidateDevice: (deviceId: string) => void;
   realtime: ReturnType<typeof createAuthPublisher>;
   calendarSync: { trigger: () => void };
   /** How Client ID Metadata Documents are fetched. Tests serve their own documents. */
@@ -153,14 +152,9 @@ export function createAuth(deps: {
   };
 
   const membershipDeleted = async (userId: string, organizationId: string) => {
-    const committed = await processMembershipChangeWithDevices(
-      db,
-      "membership.deleted",
-      userId,
-      organizationId,
+    await publishCommitted(
+      await processMembershipChange(db, "membership.deleted", userId, organizationId),
     );
-    for (const deviceId of committed.result) deps.invalidateDevice(deviceId);
-    await publishCommitted(committed);
   };
   const handleOrganizationLifecycle = createOrganizationLifecycle({
     membershipDeleted,

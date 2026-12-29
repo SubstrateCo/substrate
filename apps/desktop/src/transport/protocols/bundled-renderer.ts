@@ -208,7 +208,7 @@ export function bundledRenderer({
       );
       headers.set(
         "Content-Security-Policy",
-        `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:${storageSources}; media-src 'self' blob:; connect-src 'self'${storageSources} https: http://127.0.0.1:* http://localhost:* http://[::1]:*; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`,
+        `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:${storageSources}; media-src 'self' blob:; connect-src 'self'${storageSources}; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`,
       );
       return new Response(request.method === "HEAD" ? null : response.body, {
         status: response.status,

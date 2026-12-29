@@ -43,10 +43,9 @@ export function createAgentWorkRoutes(service: AgentWorkService, ep: Endpoints) 
     )
     .post(
       "/device/register",
-      ...ep.installation("json", registerDeviceInput, async (s, input) => {
-        await ep.publish(await s.devices.touch(input.installationId));
-        return {};
-      }),
+      ...ep.userJson(registerDeviceInput, async (s, input) => ({
+        id: (await ep.publish(await s.owner.devices.register(input))).id,
+      })),
     )
     .post(
       "/device/heartbeat",

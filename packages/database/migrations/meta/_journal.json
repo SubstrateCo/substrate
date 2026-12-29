@@ -869,13 +869,6 @@
       "when": 1798522369837,
       "tag": "0123_romantic_chat",
       "breakpoints": true
-    },
-    {
-      "idx": 124,
-      "version": "7",
-      "when": 1798522370000,
-      "tag": "0124_agent_devices",
-      "breakpoints": true
     }
   ]
 }

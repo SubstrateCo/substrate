@@ -23,7 +23,6 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { agentSettingsPageLabels, type AgentSettingsPage } from "@/lib/agent-work/agent-sections";
 import { agentLink } from "@/lib/navigation/record-links";
 import { useAgentMutations, useUpdateAgent } from "@/queries/agents/mutations";
-import { useHarnessTarget } from "@/queries/device/harness";
 import {
   ArrowRight,
   Blocks,
@@ -140,11 +139,6 @@ export function AgentSettings(props: {
 }) {
   const { agent, page } = props;
   const { organizationId } = useWorkspaceScope();
-  const deviceTarget = useHarnessTarget(
-    organizationId,
-    agent.id,
-    !!props.runSettings?.homeDevice?.current,
-  );
   const groups = pageGroups.map((group) => ({
     label: group.label,
     items: group.pages.map((item) => ({
@@ -162,7 +156,7 @@ export function AgentSettings(props: {
     body = (
       <AgentGeneralSettings
         agent={agent}
-        local={deviceTarget.available}
+        local={!!homeDevice?.current}
         onDeleted={props.onDeleted}
       />
     );

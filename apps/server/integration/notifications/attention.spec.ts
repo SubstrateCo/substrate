@@ -1,6 +1,6 @@
 import { agentAlert, attentionSummary } from "@substrate/contracts/attention";
 
-import { claimOne, host, registerDevice, deviceHeaders } from "../test-support/agent-work";
+import { claimOne, host, registerDevice } from "../test-support/agent-work";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -92,7 +92,7 @@ test("agent alerts list an agent's question for its owner only", async ({
   const claimed = await claimOne(home);
   expect((await home(`host/turns/${claimed.turn.id}/start`, { attempt: 1 })).ok()).toBe(true);
   const asked = await owner.post("/api/v1/mcp/call", {
-    headers: { origin: appOrigin, ...deviceHeaders(owner, installationId) },
+    headers: { origin: appOrigin, "x-substrate-installation": installationId },
     data: {
       organizationId: scoped.organizationId,
       agentId,

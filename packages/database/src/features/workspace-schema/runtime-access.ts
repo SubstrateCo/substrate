@@ -19,7 +19,6 @@ export const sharedTables = {
     "operator_flag_audit",
   ],
   "SELECT, INSERT, DELETE": [
-    "device_organization_grants",
     "discussion_agent_defaults",
     "entities",
     "entity_activity",
@@ -44,8 +43,6 @@ export const sharedTables = {
     "calendars",
     "connection_invitations",
     "desktop_devices",
-    "device_credentials",
-    "device_pairing_requests",
     "external_inbox_items",
     "managed_mcp_assignments",
     "managed_mcp_grants",

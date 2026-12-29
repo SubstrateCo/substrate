@@ -165,7 +165,6 @@ test("/api/v1 rejects incompatible websocket connections before reserving a slot
     "?apiProtocol=",
     "?apiProtocol=0",
     "?apiProtocol=1",
-    "?apiProtocol=3",
     `?apiProtocol=${apiProtocol + 1}`,
     `?apiProtocol=0${apiProtocol}`,
     `?apiProtocol=${apiProtocol}.0`,

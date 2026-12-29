@@ -7,8 +7,7 @@ import type {
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
-import { deviceAuthority, type ResolvedDeviceIdentity } from "../../../../core/session/device";
-import { AccessDeniedError } from "../../../../errors";
+import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { attentionHold } from "../../admission/activity";
 import { nextAutomaticStart } from "../../admission/device-budget";
 import { inStates } from "../../machine-sql";
@@ -16,7 +15,7 @@ import { claimableStatuses } from "../../queue/items";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { failWork, workflow, step } from "../../workflow";
+import { workflow, step } from "../../workflow";
 import { liveStatuses } from "../held-turn";
 import { expiredLease, turnAgent } from "../leases/lease";
 import { steerTurnsWithChangesEffect } from "../steering/steer";
@@ -117,18 +116,12 @@ const probeHostEffect = Effect.fn("probeHost")(function* (
     .where(and(expiredLease(now), eq(agentTurns.ownerUserId, identity.userId)));
   const leased = db.select({ id: agentTurns.id }).from(agentTurns).where(leasedToDevice(identity));
   const otherWork = or(exists(homeless), exists(expired), exists(leased));
-  const device = db
-    .select({ id: desktopDevices.id })
-    .from(desktopDevices)
-    .where(deviceAuthority(db, identity));
-  const authority = identity.runtimeEpoch === undefined ? sql`` : sql`WHERE ${exists(device)}`;
   const [probe] = yield* step(() =>
     db.execute<{ work: boolean | null }>(
-      sql`SELECT CASE WHEN ${exists(queued)} THEN NULL ELSE ${otherWork} END AS work ${authority}`,
+      sql`SELECT CASE WHEN ${exists(queued)} THEN NULL ELSE ${otherWork} END AS work`,
     ),
   );
-  if (!probe) return yield* failWork(new AccessDeniedError());
-  if (probe.work !== null) return { work: probe.work, nextAvailableAt: null };
+  if (probe!.work !== null) return { work: probe!.work, nextAvailableAt: null };
 
   // Recheck all branches in the same snapshot as the timer when the queue is populated.
   const claimable = db
@@ -138,11 +131,10 @@ const probeHostEffect = Effect.fn("probeHost")(function* (
     .where(claimableItem(db, identity, now));
   const [row] = yield* step(() =>
     db.execute<{ work: boolean; next: number | null }>(
-      sql`SELECT (${exists(claimable)} OR ${otherWork}) AS "work", ${nextAvailableMs(db, identity, now)} AS "next" ${authority}`,
+      sql`SELECT (${exists(claimable)} OR ${otherWork}) AS "work", ${nextAvailableMs(db, identity, now)} AS "next"`,
     ),
   );
-  if (!row) return yield* failWork(new AccessDeniedError());
-  return { work: row.work, nextAvailableAt: isoOrNull(row.next) };
+  return { work: Boolean(row?.work), nextAvailableAt: isoOrNull(row?.next) };
 });
 
 export const probeHost = workflow(probeHostEffect);

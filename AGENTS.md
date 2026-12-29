@@ -7,7 +7,7 @@ Design desktop-first. `apps/web` serves Electron and browsers. Check native capa
 - Reuse workspace identity, permissions and records. Keep users, actors and contacts distinct. Check access on both sides of a link and across organizations.
 - Load `database-table-design` before changing tables, relationships, provenance, requests or history. Use domain keys for structure, `entity_links` for record context and `message_entity_references` for message context. Represent each relationship once.
 - Preserve structured sources. Provide useful links and backlinks. Flag missing connections before building a disconnected feature.
-- The server owns agent work, admission, device identities, grants and lease fencing. The independently running home Agent Device (`apps/agent-device`) executes leased turns with no UI clients required. `apps/desktop` is the native shell and local daemon supervisor; `apps/web` uses `packages/device-client` over direct or relayed HTTP/SSE. Keep Electron out of the daemon and portable packages, and keep `packages/agent-host` and `packages/harness-runtime` out of Electron. Keep product orchestration in `packages/agent-host` and native execution in `packages/harness-runtime`.
+- The server owns agent admission, queues and lifecycle. The home desktop executes leased turns. Keep product orchestration in `packages/agent-host` and native execution in `packages/harness-runtime`.
 - Follow `packages/contracts/src/agent-work` for transitions and triggers. Load `mcp-tool-design` before changing tools, handlers, app guides, agent instructions or runtime policy.
 
 ## Changes

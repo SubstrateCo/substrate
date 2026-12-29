@@ -6,7 +6,6 @@ import { sessionFixture } from "../../auth/test-support";
 import { createTestScopes, scopeFixture } from "../../test-support";
 import { respond, v } from "../http";
 import { securityRequests } from "../security/request";
-import { deviceAuthHeaders, devicePrincipal } from "./device-test-support";
 import type { ScopeDependencies, ScopeEnv } from "./scope";
 import type { SettingsScope, UserScope } from "./types";
 import { expect, mock, test } from "bun:test";
@@ -124,7 +123,7 @@ test("owner scope works without an active workspace and parses only the installa
   });
 });
 
-test("device scope rejects browser cookies even with the matching installation header", async () => {
+test("device scope binds the validated installation to a registered device of the session user", async () => {
   const installationId = crypto.randomUUID();
   const forDeviceSession = mock(async () => {
     throw new AccessDeniedError();
@@ -145,9 +144,14 @@ test("device scope rejects browser cookies even with the matching installation h
       headers,
       body: JSON.stringify({ organizationId: "org", installationId }),
     });
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(header === installationId ? 404 : 403);
   }
-  expect(forDeviceSession).not.toHaveBeenCalled();
+  expect(forDeviceSession).toHaveBeenCalledTimes(1);
+  expect(forDeviceSession).toHaveBeenCalledWith({
+    userId: "user-1",
+    organizationId: "org",
+    installationId,
+  });
   expect(service).not.toHaveBeenCalled();
 });
 
@@ -227,12 +231,7 @@ test("device scope serves the agent host in an organization that is not the acti
       getSession: async () => sessionFixture({ organizationId: "active" }),
       getActiveMemberRole: async () => ({ role: "owner" }),
     },
-    repositories: {
-      forSession,
-      forVerifiedOwner,
-      forDeviceSession,
-      authenticateDevice: async () => devicePrincipal(installationId),
-    },
+    repositories: { forSession, forVerifiedOwner, forDeviceSession },
   });
   const app = new Hono().post(
     "/",
@@ -242,7 +241,7 @@ test("device scope serves the agent host in an organization that is not the acti
   );
   const response = await app.request("/", {
     method: "POST",
-    headers: { "content-type": "application/json", ...deviceAuthHeaders },
+    headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
     body: JSON.stringify({ organizationId: "other", installationId }),
   });
   expect(await response.json()).toEqual({ organizationId: "other", userId: "user-1" });
@@ -250,8 +249,6 @@ test("device scope serves the agent host in an organization that is not the acti
     userId: "user-1",
     organizationId: "other",
     installationId,
-    deviceId: devicePrincipal(installationId).id,
-    runtimeEpoch: 1,
   });
   expect(forDeviceSession).toHaveBeenCalledTimes(1);
   expect(forSession).not.toHaveBeenCalled();
@@ -276,34 +273,4 @@ test("settings membership is checked only for verified sessions with an active w
     expect(await response.json()).toEqual({ role: expected ? "owner" : null });
     expect(getActiveMemberRole).toHaveBeenCalledTimes(expected ? 1 : 0);
   }
-});
-
-test("device and installation scopes reject a missing runtime epoch before repository access", async () => {
-  const installationId = crypto.randomUUID();
-  const forDeviceSession = mock(async () => {
-    throw new Error("Must not reach device repositories");
-  });
-  const scopes = createTestScopes({
-    repositories: {
-      authenticateDevice: async () => devicePrincipal(installationId),
-      forDeviceSession,
-    },
-  });
-  const validate = v("json", z.object({ organizationId: z.string(), installationId: z.uuid() }));
-  for (const app of [
-    new Hono().post("/", validate, scopes.device("json"), (c) => c.json({})),
-    new Hono().post("/", validate, scopes.machineMember("json"), (c) => c.json({})),
-    new Hono().post("/", validate, scopes.installation("json"), (c) => c.json({})),
-  ]) {
-    const response = await app.request("/", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: deviceAuthHeaders.authorization,
-      },
-      body: JSON.stringify({ organizationId: "org-a", installationId }),
-    });
-    expect(response.status).toBe(403);
-  }
-  expect(forDeviceSession).not.toHaveBeenCalled();
 });

@@ -26,7 +26,6 @@ describe("/api/v1 compatibility admission", () => {
     undefined,
     "",
     "0",
-    "3",
     String(apiProtocol + 1),
     `0${apiProtocol}`,
     `${apiProtocol}.0`,

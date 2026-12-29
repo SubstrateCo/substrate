@@ -20,7 +20,6 @@ import {
 } from "./connection-labels";
 import { ConnectionRow } from "./connection-row";
 import { ConnectionsView } from "./connections-view";
-import { DevicePicker } from "@/components/devices/device-picker";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
@@ -30,7 +29,6 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdow
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
 import { mcpConnectionsOptions, useMcpConnectionMutations } from "@/queries/agents/mcp-connections";
-import { useDeviceRuntime } from "@/queries/device/hooks";
 import { LogOut, Pencil, PlugZap, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -42,7 +40,6 @@ type McpDialog =
 
 /** Manage device-local connections without assigning them to an agent. */
 export function McpConnections({ mobileActions }: { mobileActions: HTMLDivElement | null }) {
-  useDeviceRuntime();
   const { userId, organizationId } = useWorkspaceScope();
   const controller = desktopMcpConnections(organizationId);
   const available = !!controller;
@@ -126,20 +123,17 @@ export function McpConnections({ mobileActions }: { mobileActions: HTMLDivElemen
 
   return (
     <div ref={container} tabIndex={-1}>
-      <div className="mb-3 flex justify-end">
-        <DevicePicker organizationId={organizationId} />
-      </div>
       <DesktopResourceBoundary
         available={available}
-        unavailableTitle="Device unavailable"
-        unavailableDescription="Choose an online device with access to this workspace, or connect one in Settings."
+        unavailableTitle="Open the desktop app"
+        unavailableDescription="Device-local connections are managed in the Substrate desktop app."
         error={!!list.error && !list.data}
-        errorTitle="Couldn't read this device’s connections"
+        errorTitle="Couldn't read this desktop's connections"
         onRetry={() => void list.refetch()}
         loading={list.isPending}
         loadingView={
           <p role="status" className="text-sm text-muted-foreground">
-            Loading device connections…
+            Loading desktop connections…
           </p>
         }
       >

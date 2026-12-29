@@ -1,3 +1,4 @@
+import { bundleHarnessWorker } from "./harness-worker.ts";
 import { fileURLToPath } from "node:url";
 
 const preloads = {
@@ -24,4 +25,5 @@ export async function bundlePreload(
 
 if (import.meta.main) {
   await bundlePreload();
+  await bundleHarnessWorker();
 }

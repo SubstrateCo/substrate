@@ -17,14 +17,6 @@ export const previewOptions = z.object({
   theme: z.enum(["light", "dark"]),
   root: interfaceNode,
 });
-/** Authenticated native capture callback; never includes application credentials. */
-export const previewFrame = z.strictObject({
-  jpeg: z.string().min(1).max(2_000_000),
-  width: z.number().int().positive().max(4096),
-  height: z.number().int().positive().max(4096),
-  contentHeight: z.number().nonnegative(),
-  issues: z.array(z.string().max(500)).max(8),
-});
 export type PreviewOptions = z.output<typeof previewOptions>;
 export type PreviewCapture = (options: PreviewOptions) => Promise<{
   jpeg: string;

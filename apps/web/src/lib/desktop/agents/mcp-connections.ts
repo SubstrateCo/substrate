@@ -6,7 +6,7 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
-import { getDeviceControllers } from "./device-controllers";
+import { harnessBridge, withHarnessSession } from "../bridges";
 
 type WithOptionalId<T> = T extends { id: string } ? Omit<T, "id"> & { id?: string } : never;
 /** A connection to save. A new connection has no ID; main derives one from its name. */
@@ -22,7 +22,6 @@ export interface McpConnectionSave {
 }
 
 export interface McpConnectionsController {
-  readonly deviceId?: string;
   list(): Promise<McpConnectionView[]>;
   save(input: McpConnectionSave): ReturnType<HarnessAPI["mcp"]["save"]>;
   delete(id: string): Promise<void>;
@@ -40,8 +39,20 @@ export interface McpConnectionsController {
 /** The desktop's MCP connections for one organization. Only the home desktop has them. */
 export function desktopMcpConnections(
   organizationId: string,
-  agentId?: string,
 ): McpConnectionsController | undefined {
-  const remote = getDeviceControllers()?.mcp(organizationId, agentId);
-  return remote?.controller;
+  if (!organizationId || !harnessBridge()) return undefined;
+  const call = <T>(fn: (mcp: HarnessAPI["mcp"]) => Promise<T>) =>
+    withHarnessSession(organizationId, (bridge) => fn(bridge.mcp));
+  return {
+    list: () => call((mcp) => mcp.list({})),
+    save: (input) => call((mcp) => mcp.save(input)),
+    delete: (id) => call((mcp) => mcp.delete({ id })),
+    setAgent: (input) => call((mcp) => mcp.setAgent(input)),
+    test: (id) => call((mcp) => mcp.test({ id })),
+    signIn: (id) => call((mcp) => mcp.signIn({ id })),
+    cancelSignIn: (id) => call((mcp) => mcp.cancelSignIn({ id })),
+    signOut: (id) => call((mcp) => mcp.signOut({ id })),
+    catalogLogos: () => call((mcp) => mcp.catalogLogos({})),
+    favicon: (id, revision) => call((mcp) => mcp.favicon({ id, revision })),
+  };
 }

@@ -1,3 +1,4 @@
+import type { WorkerRetention } from "../harness/worker/harness-process.ts";
 import type { sampleRenderer, trackWindowEvents } from "./window-performance.ts";
 import type { ProcessMetric } from "electron";
 import { appendFile, rename, stat } from "node:fs/promises";
@@ -60,6 +61,7 @@ export function startPerformanceLog(options: {
   workspaceCache: () => Record<string, number> | undefined;
   windowEvents: ReturnType<typeof trackWindowEvents>["snapshot"];
   meetingVisible: () => boolean;
+  workerRetention: () => WorkerRetention[] | undefined;
   realtimeChanges: () => number | undefined;
   renderers: (at: number) => Promise<Awaited<ReturnType<typeof sampleRenderer>>[]>;
 }) {
@@ -78,6 +80,7 @@ export function startPerformanceLog(options: {
       meetingWindowOpen: options.meetingWindowOpen(),
       meetingVisible: options.meetingVisible(),
       windowEvents: options.windowEvents(),
+      workerRetention: options.workerRetention(),
       realtimeChanges: options.realtimeChanges(),
       mainHeapKiB: Math.round(process.memoryUsage().heapUsed / 1024),
       workspaceCache: options.workspaceCache(),

@@ -1,5 +1,4 @@
 import { compatibilityFailure, isSupportedApiProtocol } from "@substrate/contracts/compatibility";
-import { tunnelLimits } from "@substrate/contracts/device-api";
 import { realtimeClientMessage, realtimeConnectInput } from "@substrate/contracts/realtime";
 
 import { isTrustedOrigin } from "../../shared/origin/check";
@@ -17,10 +16,7 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
     "/realtime",
     async (c, next) => {
       const origin = c.req.header("origin");
-      const deviceBearer = /^Bearer sda_[A-Za-z0-9_-]{43}$/.test(
-        c.req.header("authorization") ?? "",
-      );
-      if (!deviceBearer && !isTrustedOrigin(origin, trustedOrigins)) return c.body(null, 403);
+      if (!isTrustedOrigin(origin, trustedOrigins)) return c.body(null, 403);
       if (c.req.header("upgrade")?.toLowerCase() !== "websocket") return c.body(null, 426);
       const protocols = c.req.queries("apiProtocol");
       if (protocols?.length !== 1 || !isSupportedApiProtocol(protocols[0])) {
@@ -113,8 +109,8 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
     app,
     websocket: {
       ...websocket,
-      maxPayloadLength: tunnelLimits.frameBytes,
-      backpressureLimit: tunnelLimits.frameBytes * 2,
+      maxPayloadLength: 8192,
+      backpressureLimit: 64 * 1024,
       closeOnBackpressureLimit: true,
       idleTimeout: 45,
       pong(ws: Parameters<typeof websocket.open>[0]) {

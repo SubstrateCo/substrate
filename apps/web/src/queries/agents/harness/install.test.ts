@@ -1,8 +1,8 @@
 import type { HarnessInstallState } from "@substrate/contracts/harness-runtime";
+import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
 import { testQueryClient } from "../../test-support";
 import { harnessInstallQueryOptions } from "./install";
-import { installDeviceClientFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
 import { afterEach, expect, test } from "bun:test";
 
 const jobId = "b0b52e27-74ee-4ab7-87cc-26c304068de3";
@@ -20,20 +20,24 @@ const state = (input: Partial<HarnessInstallState>): HarnessInstallState => ({
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 afterEach(() => {
-  clearHarnessDeviceFixture();
   if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
   else Reflect.deleteProperty(globalThis, "window");
 });
 
 test("a terminal update drains unread output before its query stops polling", async () => {
   const cursors: number[] = [];
-  const device = installDeviceClientFixture();
-  device.harnessInstallRead = async ({ cursor }) => {
-    cursors.push(cursor);
-    return cursor === 6
-      ? state({ status: "failed", output: "middle", cursor: 12, hasMore: true })
-      : state({ status: "failed", output: "\nFinal diagnostic", cursor: 29 });
+  const bridge: Pick<HarnessAPI, "readInstall"> = {
+    async readInstall({ cursor }) {
+      cursors.push(cursor);
+      return cursor === 6
+        ? state({ status: "failed", output: "middle", cursor: 12, hasMore: true })
+        : state({ status: "failed", output: "\nFinal diagnostic", cursor: 29 });
+    },
   };
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { substrateHarness: bridge },
+  });
   const client = testQueryClient();
   const options = harnessInstallQueryOptions("user", "org", jobId, () =>
     state({ output: "start\n", cursor: 6 }),
@@ -46,11 +50,17 @@ test("a terminal update drains unread output before its query stops polling", as
 
 test("a running update reads one bounded page instead of chasing live output", async () => {
   let reads = 0;
-  const device = installDeviceClientFixture();
-  device.harnessInstallRead = async () => {
-    reads++;
-    return state({ output: "latest", cursor: 6, hasMore: true });
-  };
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      substrateHarness: {
+        async readInstall() {
+          reads++;
+          return state({ output: "latest", cursor: 6, hasMore: true });
+        },
+      },
+    },
+  });
   const client = testQueryClient();
   const result = await client.query(
     harnessInstallQueryOptions("user", "org", jobId, () => undefined),

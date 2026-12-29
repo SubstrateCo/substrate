@@ -62,7 +62,6 @@ export function createTestScopes(
 
 export function createTestServices() {
   return createServices({
-    deviceGrantSecret: "device-grant-unit-test-secret-at-least-32-chars",
     rateLimiter: allowRateLimiter,
     // SAFETY: Construction does no I/O. Tests replace services or repositories before calling them.
     db: {} as Database,

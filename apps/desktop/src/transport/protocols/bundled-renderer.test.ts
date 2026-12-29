@@ -165,9 +165,7 @@ describe("bundled assets and responses", () => {
     const csp = response.headers.get("content-security-policy");
     expect(csp).toContain("frame-src 'none';");
     expect(csp).toContain("img-src 'self' data: blob: https://storage.example.test;");
-    expect(csp).toContain(
-      "connect-src 'self' https://storage.example.test https: http://127.0.0.1:* http://localhost:* http://[::1]:*;",
-    );
+    expect(csp).toContain("connect-src 'self' https://storage.example.test;");
     expect(csp).toContain("media-src 'self' blob:;");
     expect(csp).not.toContain("https:*");
     expect(csp).not.toContain("script-src blob:");

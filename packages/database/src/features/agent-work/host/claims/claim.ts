@@ -9,10 +9,9 @@ import type { HostTurn } from "@substrate/contracts/agent-work/control";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
-import { desktopDevices } from "../../../../core/devices/schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
-import { fenceDeviceClaim, type ResolvedDeviceIdentity } from "../../../../core/session/device";
+import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { activeChannel } from "../../../messaging/channel-record";
 import { deliverable } from "../../admission/activity";
 import { automaticClaimCapacity } from "../../admission/device-budget";
@@ -130,21 +129,6 @@ export function homelessWithWork(
   return and(
     eq(userAgents.userId, identity.userId),
     eq(userAgents.organizationId, identity.organizationId),
-    // Implicit adoption is a compatibility convenience only for a sole bundled desktop.
-    exists(
-      db
-        .select({ id: desktopDevices.id })
-        .from(desktopDevices)
-        .where(
-          and(
-            eq(desktopDevices.id, identity.deviceId),
-            eq(desktopDevices.userId, identity.userId),
-            eq(desktopDevices.deviceKind, "desktop_bundled"),
-            isNull(desktopDevices.revokedAt),
-          ),
-        ),
-    ),
-    sql`(select count(*) from ${desktopDevices} where ${desktopDevices.userId} = ${identity.userId} and ${desktopDevices.revokedAt} is null) = 1`,
     isNull(userAgents.homeDeviceId),
     isNull(userAgents.deletedAt),
     // An external agent has no home by its kind, and never gets work items.
@@ -274,7 +258,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
   now = new Date(),
 ) {
   const limit = options.batchLimit ?? turnBatchLimit;
-  if (identity.runtimeEpoch !== undefined) yield* step(() => fenceDeviceClaim(db, identity));
   yield* sweepExpiredLeasesEffect(db, now, { ownerUserId: identity.userId });
   yield* adoptHomeless(db, identity, now);
   // The unique agent slot index arbitrates concurrent claims.

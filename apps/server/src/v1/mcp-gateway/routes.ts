@@ -10,21 +10,21 @@ export function createManagedGatewayRoutes(service: ManagedGatewayService, scope
   return new Hono<ScopeEnv<DeviceScope>>()
     .post(
       "/list",
-      scopes.authenticated("device"),
+      scopes.authenticated(),
       v("json", managedGatewayRequest),
       scopes.device("json"),
       async (c) => respond(c, await service.list(c.var.scope, c.req.valid("json"))),
     )
     .post(
       "/describe",
-      scopes.authenticated("device"),
+      scopes.authenticated(),
       v("json", managedGatewayRequest),
       scopes.device("json"),
       async (c) => respond(c, await service.describe(c.var.scope, c.req.valid("json"))),
     )
     .post(
       "/call",
-      scopes.authenticated("device"),
+      scopes.authenticated(),
       v("json", managedGatewayRequest),
       scopes.device("json"),
       async (c) =>

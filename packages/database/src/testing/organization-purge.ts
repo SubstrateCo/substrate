@@ -8,8 +8,6 @@ import { session, user } from "../core/authentication/schema";
 import { operatorBillingAudit } from "../core/billing/operator-audit.schema";
 import { organizationBilling } from "../core/billing/schema";
 import { workspaceContacts } from "../core/contacts/workspace";
-import { deviceOrganizationGrants } from "../core/devices/grants.schema";
-import { desktopDevices } from "../core/devices/schema";
 import {
   featureFlags,
   organizationFlags,
@@ -107,18 +105,6 @@ async function fillRecordDetails(
 ) {
   const { db } = f;
   const org = f.orgA;
-  const [purgeDevice] = await db
-    .insert(desktopDevices)
-    .values({
-      userId: "alice",
-      installationId: crypto.randomUUID(),
-      name: "Purge device",
-      platform: "linux",
-    })
-    .returning();
-  await db
-    .insert(deviceOrganizationGrants)
-    .values({ organizationId: org, userId: "alice", deviceId: purgeDevice!.id });
   const first = async (type: string) =>
     (
       await db.execute<{ id: string }>(sql`

@@ -4,8 +4,6 @@ import {
   cacheReadShare,
   filterUsage,
   freshInput,
-  mergeDeviceUsageReports,
-  selectUsageDevices,
   summarizeUsage,
   tokenLabel,
   usageTotals,
@@ -160,64 +158,5 @@ describe("usage summary", () => {
     expect(summary.models.find((model) => model.model === "model-a")?.turns).toBe(4);
     expect(summary.models.find((model) => model.model === "Unknown model")?.turns).toBe(2);
     expect(summary.buckets[0]!.models.size).toBe(2);
-  });
-
-  test("merges reports across devices, filters by device, and groups time series by device", () => {
-    const merged = mergeDeviceUsageReports([
-      {
-        deviceId: "dev-mac",
-        report: {
-          buckets: [1000, 2000],
-          rows: [
-            row({ bucket: 1000, costUsd: 1.5, turns: 3 }),
-            row({ bucket: 2000, costUsd: 0.5 }),
-          ],
-        },
-      },
-      {
-        deviceId: "dev-vps",
-        report: {
-          buckets: [2000, 3000],
-          rows: [row({ bucket: 2000, model: "model-b", costUsd: 4, turns: 5 })],
-        },
-      },
-    ]);
-    expect(merged.buckets).toEqual([1000, 2000, 3000]);
-
-    const deviceNames = new Map([
-      ["dev-mac", "Office Mac"],
-      ["dev-vps", "Build VPS"],
-    ]);
-    const byDevice = summarizeUsage(merged, {}, undefined, { groupBy: "device", deviceNames });
-    expect(byDevice.totals.turns).toBe(10);
-    expect(byDevice.totals.costUsd).toBe(6);
-    expect(byDevice.models.map((entry) => [entry.model, entry.costUsd, entry.turns])).toEqual([
-      ["Build VPS", 4, 5],
-      ["Office Mac", 2, 5],
-    ]);
-    expect(byDevice.buckets[1]!.models.size).toBe(2);
-
-    const onlyMac = summarizeUsage(
-      merged,
-      { device: { operator: "is", values: ["dev-mac"] } },
-      byDevice.modelColors,
-      { groupBy: "device", deviceNames },
-    );
-    expect(onlyMac.models.map((entry) => entry.model)).toEqual(["Office Mac"]);
-    expect(onlyMac.models[0]!.color).toBe(
-      byDevice.models.find((entry) => entry.model === "Office Mac")!.color,
-    );
-
-    const devices = [
-      { deviceId: "dev-mac", name: "Office Mac", online: true },
-      { deviceId: "dev-vps", name: "Build VPS", online: true },
-    ];
-    expect(selectUsageDevices(devices)).toHaveLength(2);
-    expect(selectUsageDevices(devices, { operator: "is", values: ["dev-vps"] })).toEqual([
-      devices[1]!,
-    ]);
-    expect(selectUsageDevices(devices, { operator: "is not", values: ["dev-vps"] })).toEqual([
-      devices[0]!,
-    ]);
   });
 });

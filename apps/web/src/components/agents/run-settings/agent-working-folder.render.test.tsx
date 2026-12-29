@@ -1,15 +1,9 @@
+import "@/components/test-support";
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 import { ApiError } from "@substrate/contracts/http-result";
 
-import "@/components/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { syncDeviceHomes } from "@/api/device/runtime";
-import {
-  clearHarnessDeviceFixture,
-  deviceA,
-  installHarnessDeviceFixture,
-} from "@/api/device/test-support";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
@@ -20,8 +14,8 @@ const { AgentWorkingFolder } = await import("./agent-run-settings");
 const { queryKeys } = await import("@/queries/keys");
 
 afterEach(() => {
-  clearHarnessDeviceFixture();
   cleanup();
+  Reflect.deleteProperty(window, "substrateHarness");
 });
 
 test("a failed folder read can retry, retains cached paths on refresh failure, and hides denied data", async () => {
@@ -34,8 +28,7 @@ test("a failed folder read can retry, retains cached paths on refresh failure, a
     },
     chooseWorkspace: mock(async () => null),
   };
-  installHarnessDeviceFixture(bridge);
-  syncDeviceHomes("user", new Map([["agent", deviceA]]));
+  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // SAFETY: Working folder reads use only the agent ID and harness.
   const agent = { id: "agent", harness: "codex" } as AgentConfiguration;

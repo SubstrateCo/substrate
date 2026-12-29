@@ -1,6 +1,5 @@
 import type { HarnessInstallState } from "@substrate/contracts/harness-runtime";
 
-import { installHarnessDeviceFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
 import { appProviders } from "@/components/test-support";
 import { Button } from "@/components/ui/button";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
@@ -10,9 +9,8 @@ const { HarnessUpdater } = await import("./harness-updater");
 const { queryKeys } = await import("@/queries/keys");
 
 afterEach(() => {
-  clearHarnessDeviceFixture();
   cleanup();
-  clearHarnessDeviceFixture();
+  Reflect.deleteProperty(window, "substrateHarness");
 });
 
 const jobId = "b0b52e27-74ee-4ab7-87cc-26c304068de3";
@@ -57,7 +55,7 @@ for (const cancelDuringStartup of [false, true]) {
         state = { ...running, status: "cancelled" };
       },
     };
-    installHarnessDeviceFixture(bridge);
+    Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
     const { Providers, client } = await appProviders({
       scope: { organizationId: "org", userId: "user" },
     });

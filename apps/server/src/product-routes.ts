@@ -11,7 +11,6 @@ import { createConnectionRoutes } from "./v1/connections/routes";
 import { createContactsExportRoutes } from "./v1/contacts/export-routes";
 import { createContactsRoutes } from "./v1/contacts/routes";
 import { createContextRoutes } from "./v1/context/routes";
-import { createDeviceRoutes } from "./v1/devices/routes";
 import { createExternalAssistantOAuthRoutes } from "./v1/external-assistants/oauth-routes";
 import { createExternalAssistantRoutes } from "./v1/external-assistants/routes";
 import { createAttachmentRoutes } from "./v1/files/attachment-routes";
@@ -49,7 +48,6 @@ export function createProductRoutes(
 ) {
   const ep = createEndpoints(scopes, publish);
   return new Hono()
-    .route("/devices", createDeviceRoutes(services.devices, scopes))
     .route("/attention", createAttentionRoutes(ep))
     .route("/inbox-zero", createInboxZeroRoutes(ep))
     .route("/billing", createBillingRoutes(services.billing, scopes))

@@ -28,7 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { localDeviceBridge } from "@/lib/desktop/bridges";
+import { harnessBridge } from "@/lib/desktop/bridges";
 import { Blocks, Search } from "lucide-react";
 
 const categoryFields: FilterField<"category">[] = [
@@ -115,7 +115,7 @@ export function AgentMarketplace({
       (!category || entry.category === category) &&
       [entry.name, entry.summary, ...entry.skills].join(" ").toLowerCase().includes(needle),
   );
-  const desktop = !!localDeviceBridge();
+  const desktop = !!harnessBridge();
 
   return (
     <PageView

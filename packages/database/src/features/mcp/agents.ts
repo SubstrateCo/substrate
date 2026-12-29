@@ -8,7 +8,6 @@ import { defaultExecutionLimits, type ExecutionLimits } from "@substrate/contrac
 
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
-import { deviceDisplayName } from "../../core/devices/repository";
 import { desktopDevices } from "../../core/devices/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
@@ -40,7 +39,7 @@ async function creationSettings(
   if (!home) throw new ValidationError("Set a home desktop for the requesting agent first.");
   const [source] = await ctx.db
     .select({
-      deviceName: deviceDisplayName,
+      deviceName: desktopDevices.name,
       harness: userAgents.harness,
       disabledApps: userAgents.disabledApps,
       concurrency: userAgents.maxConcurrentTurns,

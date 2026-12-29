@@ -18,9 +18,8 @@ import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { memoryEditError, memoryInScope, memoryTextLimit } from "@/lib/agent-work/memory";
-import { homedAgentsOptions } from "@/queries/agent-work/bridge/local";
+import { homedAgentsOptions, localWorkEnabled } from "@/queries/agent-work/bridge/local";
 import { memoryOptions, useMemoryActions } from "@/queries/agent-work/bridge/memory";
-import { useDeviceTarget } from "@/queries/device/hooks";
 import { Brain, Pencil, Trash2 } from "lucide-react";
 
 const scopeMeta: Record<MemoryEntry["scope"]["kind"], { title: string }> = {
@@ -81,39 +80,20 @@ function MemoryEditor(props: {
   );
 }
 
-type AgentMemoryProps = {
+export function AgentMemory(props: {
   agentId: string;
   homeDevice: { name: string; current: boolean } | null;
   scope: MemoryScope;
-};
-
-export function AgentMemory(props: AgentMemoryProps) {
+}) {
   const { userId, organizationId } = useWorkspaceScope();
-  const target = useDeviceTarget(organizationId, undefined, props.agentId);
-  const deviceId = target.kind === "device" ? target.device.deviceId : undefined;
-  return (
-    <DeviceMemory
-      key={`${userId}:${organizationId}:${props.agentId}:${deviceId}`}
-      {...props}
-      deviceId={deviceId}
-    />
-  );
-}
-
-function DeviceMemory(props: AgentMemoryProps & { deviceId: string | undefined }) {
-  const { userId, organizationId } = useWorkspaceScope();
-  const { deviceId } = props;
-  const enabled = !!userId && !!organizationId && !!deviceId;
-  const homed = useQuery({
-    ...homedAgentsOptions(userId, organizationId, deviceId),
-    enabled,
-  });
-  const available = enabled && !!homed.data?.some((agent) => agent.userAgentId === props.agentId);
+  const homed = useQuery(homedAgentsOptions(userId, organizationId));
+  const available =
+    localWorkEnabled(userId) && !!homed.data?.some((agent) => agent.userAgentId === props.agentId);
   const memory = useQuery({
-    ...memoryOptions(userId, organizationId, props.agentId, deviceId),
+    ...memoryOptions(userId, organizationId, props.agentId),
     enabled: available,
   });
-  const actions = useMemoryActions(userId, organizationId, props.agentId, deviceId);
+  const actions = useMemoryActions(userId, organizationId, props.agentId);
   const region = useRef<HTMLDivElement>(null);
   const dialog = useStateDialog<MemoryDialog>(region);
   const entries = available ? (memory.data ?? []) : [];
@@ -124,9 +104,9 @@ function DeviceMemory(props: AgentMemoryProps & { deviceId: string | undefined }
   const deleting = dialog.value?.kind === "delete" ? dialog.value.entry : undefined;
   const device = props.homeDevice?.name;
   const loaded = available && !!memory.data;
-  const error = enabled ? (homed.error ?? (available ? memory.error : null)) : null;
+  const error = homed.error ?? (available ? memory.error : null);
   const scoped = memoryInScope(entries, props.scope);
-  const checking = enabled && homed.isPending;
+  const checking = localWorkEnabled(userId) && homed.isPending;
   const loading = (checking || (available && memory.isPending)) && !loaded;
   const meta = scopeMeta[props.scope.kind];
 
@@ -134,7 +114,7 @@ function DeviceMemory(props: AgentMemoryProps & { deviceId: string | undefined }
     <div ref={region} tabIndex={-1} className="outline-none">
       <SettingsSection title={meta.title}>
         <DesktopResourceBoundary
-          available={available || checking || !!error}
+          available={available || checking || !!homed.error}
           unavailableTitle={
             device ? `Memory is stored on ${device}` : "Memory is stored on its home desktop"
           }

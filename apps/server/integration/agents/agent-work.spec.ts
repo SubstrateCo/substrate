@@ -1,7 +1,7 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { claimOne, host, registerDevice, deviceHeaders } from "../test-support/agent-work";
+import { claimOne, host, registerDevice } from "../test-support/agent-work";
 import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
@@ -49,12 +49,12 @@ test("only the owner's home desktop claims work, and only the owner sees and ans
       ),
     async () =>
       expect((await host(other, workspace.id, installationId)("host/reconcile")).status()).toBe(
-        401,
+        404,
       ),
     async () =>
       expect(
         (await host(other, otherWorkspace.id, installationId)("host/reconcile")).status(),
-      ).toBe(401),
+      ).toBe(404),
   );
   const claimed = await claimOne(home);
   expect(claimed.session.key).toBe(sessionKeys.dm(messageId));
@@ -63,7 +63,7 @@ test("only the owner's home desktop claims work, and only the owner sees and ans
   expect((await home(`host/turns/${claimed.turn.id}/start`, { attempt: 1 })).ok()).toBe(true);
 
   const asked = await owner.post("/api/v1/mcp/call", {
-    headers: { origin, ...deviceHeaders(owner, installationId) },
+    headers: { origin, "x-substrate-installation": installationId },
     data: {
       organizationId: workspace.id,
       agentId,
@@ -179,7 +179,7 @@ test("only the home desktop's turn runs tools, and a left conversation's request
     input: WorkspaceApiRequest["input"],
   ) =>
     owner.post("/api/v1/mcp/call", {
-      headers: installationId ? { origin, ...deviceHeaders(owner, installationId) } : { origin },
+      headers: installationId ? { origin, "x-substrate-installation": installationId } : { origin },
       data: {
         organizationId: workspace.id,
         agentId,
@@ -204,7 +204,7 @@ test("only the home desktop's turn runs tools, and a left conversation's request
   expect(started.ok()).toBe(true);
   await concurrently(
     async () => expect((await call(other, "reply", report())).status()).toBe(404),
-    async () => expect((await call(undefined, "reply", report())).status()).toBe(401),
+    async () => expect((await call(undefined, "reply", report())).status()).toBe(404),
     async () => expect((await call(other, "list_projects", {})).status()).toBe(404),
   );
   const schedule = {
@@ -257,7 +257,7 @@ test("only the home desktop's turn runs tools, and a left conversation's request
       ).toBe(409),
     async () => {
       const stale = await owner.post("/api/v1/mcp/call", {
-        headers: { origin, ...deviceHeaders(owner, home) },
+        headers: { origin, "x-substrate-installation": home },
         data: {
           organizationId: workspace.id,
           agentId,
@@ -270,7 +270,7 @@ test("only the home desktop's turn runs tools, and a left conversation's request
     },
   );
   const opened = await owner.post("/api/v1/agent-work/device/requests", {
-    headers: { origin, ...deviceHeaders(owner, home) },
+    headers: { origin, "x-substrate-installation": home },
     data: {
       organizationId: workspace.id,
       installationId: home,

@@ -1,4 +1,4 @@
-import { type AstNode, literalString, memberPath, pathPattern, type Rule } from "../../ast.ts";
+import { type AstNode, memberPath, pathPattern, type Rule } from "../../ast.ts";
 import type { ArchitectureConfig } from "../../layers/config.ts";
 import type { LayerModel } from "../../layers/model.ts";
 import { layerFinding } from "./layer-finding.ts";
@@ -12,7 +12,6 @@ export function layerSyntax(config: ArchitectureConfig, model: LayerModel): Rule
         rule.forbidCalls?.length ||
         rule.forbidNew?.length ||
         rule.forbidMembers?.length ||
-        rule.forbidIdentifiers?.length ||
         rule.forbidSyntax?.length,
     )
     .map((rule) => ({
@@ -22,7 +21,6 @@ export function layerSyntax(config: ArchitectureConfig, model: LayerModel): Rule
       constructors: compile(rule.forbidNew),
       members: compile(rule.forbidMembers),
       syntax: new Set(rule.forbidSyntax),
-      identifiers: new Set(rule.forbidIdentifiers),
     }));
   const syntaxTypes = new Set(rules.flatMap(({ syntax }) => [...syntax]));
 
@@ -64,21 +62,6 @@ export function layerSyntax(config: ArchitectureConfig, model: LayerModel): Rule
       );
       return {
         ...syntaxVisitors,
-        Identifier: (node) => {
-          for (const entry of active) {
-            if (entry.identifiers.has(node.name))
-              context.report({ node, message: layerFinding(entry.rule, layer, node.name) });
-          }
-          checkSyntax(node);
-        },
-        Literal: (node) => {
-          const value = literalString(node);
-          for (const entry of active) {
-            if (value !== undefined && entry.identifiers.has(value))
-              context.report({ node, message: layerFinding(entry.rule, layer, value) });
-          }
-          checkSyntax(node);
-        },
         CallExpression: (node) => {
           check(node, memberPath(node.callee), (entry) => entry.calls);
           checkSyntax(node);

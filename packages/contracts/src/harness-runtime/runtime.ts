@@ -78,7 +78,7 @@ export const toolProgressSchema = z.enum([
 export type ToolProgress = z.infer<typeof toolProgressSchema>;
 
 export const planStepStatus = z.enum(["pending", "in_progress", "completed"]);
-export const harnessPlanSchema = z.object({
+const harnessPlanSchema = z.object({
   id: z.string(),
   summary: z.string().optional(),
   steps: z.array(

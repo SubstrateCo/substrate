@@ -7,7 +7,6 @@ import { fieldAvailabilityTargets } from "../objects/targets";
 import { recordTargets } from "../records/targets";
 import { tablePeopleKey } from "../tables/options";
 import { domainTargets, searchTargets, tableLookupTargets, type QueryTarget } from "../targets";
-import { platformOrigin } from "@/api/device/runtime";
 
 export type Change = Extract<RealtimeEvent, { type: "change" }>;
 
@@ -150,13 +149,7 @@ const domainPolicy = {
           .agentWorkActivityViews(userId, organizationId)
           .map((queryKey) => ({ queryKey }));
       const work = { queryKey: queryKeys.agentWork(userId, organizationId ?? undefined) };
-      return scope === "devices"
-        ? [
-            work,
-            { queryKey: queryKeys.agents(userId) },
-            { queryKey: queryKeys.managedDevices(platformOrigin(), userId) },
-          ]
-        : [work];
+      return scope === "devices" ? [work, { queryKey: queryKeys.agents(userId) }] : [work];
     },
     attention: (event) => notActivity(event) && event.scope !== "host",
     route: false,

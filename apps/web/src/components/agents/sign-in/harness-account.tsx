@@ -17,13 +17,13 @@ import {
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
+import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import {
   harnessSignInQueryOptions,
   useHarnessSignInMutations,
 } from "@/queries/agents/harness/sign-in";
 import { useHarnessRecheck } from "@/queries/agents/harness/status";
-import { useHarnessTarget } from "@/queries/device/harness";
 import { ChevronDown, LogIn, LogOut } from "lucide-react";
 import { toast } from "sonner";
 
@@ -34,7 +34,6 @@ type ActiveSignIn = {
   method: HarnessAuthMethod;
   attempt: AbortController;
   loginId?: string;
-  deviceId?: string;
 };
 
 function SignInButton({
@@ -109,28 +108,18 @@ export function HarnessAccount({
   children: ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const target = useHarnessTarget(organizationId, agentId);
-  const desktop = target.available;
+  const desktop = !!harnessBridge();
   const catalog = useQuery({
-    ...harnessModelsQueryOptions(userId, organizationId, harness, agentId, target.deviceId),
+    ...harnessModelsQueryOptions(userId, organizationId, harness, agentId),
     enabled: desktop,
   });
   const client = useQueryClient();
+  const { start, send, cancel, signOut } = useHarnessSignInMutations(userId, organizationId);
+  const recheck = useHarnessRecheck(userId, organizationId);
   const [active, setActive] = useState<ActiveSignIn>();
-  const activeDeviceId = active ? active.deviceId : target.deviceId;
-  const { start, send, cancel, signOut } = useHarnessSignInMutations(
-    userId,
-    organizationId,
-    activeDeviceId,
-  );
-  const recheck = useHarnessRecheck(userId, organizationId, activeDeviceId);
   const [signingOut, setSigningOut] = useState(false);
-  const progressOptions = harnessSignInQueryOptions(
-    userId,
-    organizationId,
-    active?.loginId,
-    () => client.getQueryData(progressOptions.queryKey),
-    activeDeviceId,
+  const progressOptions = harnessSignInQueryOptions(userId, organizationId, active?.loginId, () =>
+    client.getQueryData(progressOptions.queryKey),
   );
   const progress = useQuery({ ...progressOptions, enabled: desktop && !!active?.loginId });
   const status = progress.data?.status;
@@ -156,7 +145,7 @@ export function HarnessAccount({
     send.reset();
     cancel.reset();
     const attempt = new AbortController();
-    setActive({ harness: nextHarness, method, attempt, deviceId: target.deviceId });
+    setActive({ harness: nextHarness, method, attempt });
     // Mutation observer callbacks are dropped when Cancel resets the pending mutation.
     void start
       .mutateAsync({ harness: nextHarness, methodId: method.id })

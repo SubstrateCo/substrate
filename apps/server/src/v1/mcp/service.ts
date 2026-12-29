@@ -13,7 +13,7 @@ import type { Database } from "@substrate/database/trusted";
 import type { CommittedPublisher } from "../../shared/committed";
 import { admitTool } from "../../shared/rate-limit/admission";
 import type { RateLimiter } from "../../shared/rate-limit/types";
-import type { MachineWorkspaceScope } from "../../shared/scope/types";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";
@@ -43,7 +43,7 @@ export function createMcpService({
   const reader = storageFileReader(storage, images);
   return {
     async callAgentTool(
-      scope: MachineWorkspaceScope,
+      scope: WorkspaceScope,
       call: WorkspaceApiRequest,
     ): Promise<ServiceResult<unknown> | { pending: ApprovalPending }> {
       const result = await serviceResult(async () => {

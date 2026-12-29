@@ -1,6 +1,5 @@
 import { AppDisabledError } from "@substrate/database";
 
-import { deviceAuthHeaders, devicePrincipal } from "../../shared/scope/device-test-support";
 import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { describe, expect, test } from "bun:test";
 
@@ -100,7 +99,6 @@ test("host app settings can read a member workspace other than the active worksp
   const reads: string[] = [];
   deps.scopes = createTestScopes({
     repositories: {
-      authenticateDevice: async () => devicePrincipal(crypto.randomUUID(), scope.userId),
       forSession: async ({ organizationId }) => ({
         ...scope.repositories,
         organizations: {
@@ -114,11 +112,9 @@ test("host app settings can read a member workspace other than the active worksp
     },
   });
   const app = createClientApp(deps);
-  const hostApps = "/api/v1/organizations/host/apps?organizationId=other";
   expect((await app.request("/api/v1/organizations/apps?organizationId=other")).status).toBe(403);
-  expect((await app.request(hostApps)).status).toBe(401);
   expect(reads).toEqual([]);
-  const response = await app.request(hostApps, { headers: deviceAuthHeaders });
+  const response = await app.request("/api/v1/organizations/host/apps?organizationId=other");
   expect(response.status).toBe(200);
   expect(reads).toEqual(["other"]);
 });
