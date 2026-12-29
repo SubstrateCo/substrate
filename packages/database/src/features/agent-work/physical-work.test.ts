@@ -43,7 +43,7 @@ test("idle reconciliation is one read-only probe", async () => {
   expect(planNodes(plan).length).toBeLessThan(100);
 });
 
-test("a probed reconciliation still claims, adopts, sweeps and returns leased work", async () => {
+test("a probed reconciliation claims work and returns the same leased turn", async () => {
   const claims = await hostFixture(f);
   await claims.alice.sendMessage(claims.dm.id, "Start");
   const claimed = await createHostRepository(f.db, claims.identity).reconcile(idleInput);
@@ -52,7 +52,9 @@ test("a probed reconciliation still claims, adopts, sweeps and returns leased wo
   expect(again.result.turns.map(({ turn }) => turn.id)).toEqual(
     claimed.result.turns.map(({ turn }) => turn.id),
   );
+});
 
+test("a probed reconciliation adopts queued work on the owner's sole bundled desktop", async () => {
   const homeless = await hostFixture(f, "Homeless");
   await homeless.alice.sendMessage(homeless.dm.id, "Adopt me");
   await f.db
@@ -66,7 +68,9 @@ test("a probed reconciliation still claims, adopts, sweeps and returns leased wo
     .from(userAgents)
     .where(eq(userAgents.id, homeless.agent.agentId));
   expect(agent!.home).toBe(homeless.identity.deviceId);
+});
 
+test("a probed reconciliation sweeps an expired lease and reclaims the work", async () => {
   const moved = await hostFixture(f, "Moved");
   await moved.alice.sendMessage(moved.dm.id, "Move me");
   const [lost] = await moved.claim();
