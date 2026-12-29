@@ -76,8 +76,14 @@ test("a new workspace starts a 14-day trial that every member can read and only 
     return billingView.parse((await response.json()).data);
   };
   const [asOwner, asMember] = await Promise.all([read(owner), read(member)]);
-  expect(asOwner).toMatchObject({ state: "trial", owner: true, seats: 2, lockedAt: null });
-  expect(asMember).toMatchObject({ state: "trial", owner: false, seats: 2 });
+  expect(asOwner).toMatchObject({
+    state: "trial",
+    billingSetUp: false,
+    owner: true,
+    seats: 2,
+    lockedAt: null,
+  });
+  expect(asMember).toMatchObject({ state: "trial", billingSetUp: false, owner: false, seats: 2 });
   const daysLeft =
     (Date.parse(asOwner.trialEndsAt!) - Date.parse(asOwner.serverNow)) / (24 * 60 * 60_000);
   expect(daysLeft).toBeGreaterThan(13);

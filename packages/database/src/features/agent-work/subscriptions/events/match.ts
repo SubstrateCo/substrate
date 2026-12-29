@@ -24,7 +24,7 @@ import { admitEffect, type SubscriptionTrigger } from "../../admission/admission
 import { hintQueuedConversation } from "../../presence/queued-presence";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { runWorkflow, step, type WorkFailure } from "../../workflow";
+import { workflow, step, type WorkFailure } from "../../workflow";
 import { conversationPairKey } from "../access";
 import { renewThreadFollows, unexpiredSubscription } from "../automatic";
 import { agentObjectBindings } from "../object-bindings.schema";
@@ -249,16 +249,6 @@ export type SubscriptionMatch = {
   events: MatchedEvent[];
 };
 
-/**
- * Admits each match whose events the agent's owner can read now: the record, or the
- * conversation. Counts matched events, or skipped events when admission refused the batch.
- */
-export function admitSubscriptionMatches(
-  ...args: Parameters<typeof admitSubscriptionMatchesEffect>
-): Promise<RealtimeHint[]> {
-  return runWorkflow(admitSubscriptionMatchesEffect(...args));
-}
-
 type MatchOptions = {
   peerFollows?: ReadonlySet<string>;
   addressedAgents?: ReadonlySet<string>;
@@ -268,11 +258,7 @@ type MatchOptions = {
 };
 
 function eligibleMatches(
-  {
-    current,
-    readable,
-    visibleConversations,
-  }: Awaited<ReturnType<typeof matchVisibility>>,
+  { current, readable, visibleConversations }: Awaited<ReturnType<typeof matchVisibility>>,
   { upstream }: EventOrigin,
   options: MatchOptions,
 ) {
@@ -510,3 +496,9 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
     return hints;
   },
 );
+
+/**
+ * Admits each match whose events the agent's owner can read now: the record, or the
+ * conversation. Counts matched events, or skipped events when admission refused the batch.
+ */
+export const admitSubscriptionMatches = workflow(admitSubscriptionMatchesEffect);

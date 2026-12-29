@@ -471,6 +471,22 @@ test("each audience is resolved for exactly the connections it could reach", asy
   await f.hub.stop();
 });
 
+test("colons in workspace and entity IDs keep recipient filters separate", async () => {
+  const f = fixture();
+  const first = await f.connect("first", "org:team");
+  const second = await f.connect("second", "org");
+  f.deps.recipients = async (audience) => (identity) => identity.organizationId === audience[1];
+  const firstId = crypto.randomUUID();
+  const secondId = crypto.randomUUID();
+  await f.hub.publish(
+    { id: firstId, audience: realtimeKeys.entity("org:team", "record"), domain: "records" },
+    { id: secondId, audience: realtimeKeys.entity("org", "team:record"), domain: "records" },
+  );
+  expect(first.events.slice(1)).toMatchObject([{ type: "change", id: firstId }]);
+  expect(second.events.slice(1)).toMatchObject([{ type: "change", id: secondId }]);
+  await f.hub.stop();
+});
+
 test("a batch checks each stale session once, resolves each audience once and keeps event order", async () => {
   const f = fixture({ sessionCheckMs: 1 });
   let resolved = 0;
@@ -482,10 +498,9 @@ test("a batch checks each stale session once, resolves each audience once and ke
   const second = await f.connect("second");
   expireSessionChecks();
   const checks = f.checks;
-  const audience = realtimeKeys.organization("org");
   await f.hub.publish(
-    { id: crypto.randomUUID(), audience, domain: "tasks" },
-    { id: crypto.randomUUID(), audience, domain: "context" },
+    { id: crypto.randomUUID(), audience: realtimeKeys.organization("org"), domain: "tasks" },
+    { id: crypto.randomUUID(), audience: realtimeKeys.organization("org"), domain: "context" },
     { id: crypto.randomUUID(), audience: realtimeKeys.conversation("c"), domain: "messaging" },
   );
   expect(f.checks - checks).toBe(2);

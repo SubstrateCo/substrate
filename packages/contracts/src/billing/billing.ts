@@ -129,14 +129,17 @@ export interface BillingNotice {
   serverNow: string;
 }
 
+export function isBillingSetUp(status: SubscriptionStatus | null) {
+  return status !== null && !endedSubscriptionStatuses.some((ended) => ended === status);
+}
+
 export function billingNotice(facts: BillingFacts | null, now: Date): BillingNotice | null {
   if (!facts) return null;
   const { state, trialEndsAt } = billingAccess(facts, now);
-  const status = facts.subscriptionStatus;
   return {
     state,
     trialEndsAt: trialEndsAt?.toISOString() ?? null,
-    billingSetUp: status !== null && !endedSubscriptionStatuses.some((ended) => ended === status),
+    billingSetUp: isBillingSetUp(facts.subscriptionStatus),
     serverNow: now.toISOString(),
   };
 }
@@ -146,6 +149,7 @@ const instant = z.iso.datetime();
 /** `GET /v1/billing`: the active workspace's billing, for any member. */
 export const billingView = z.object({
   state: z.enum(billingStates),
+  billingSetUp: z.boolean(),
   trialEndsAt: instant.nullable(),
   complimentaryUntil: instant.nullable(),
   lockedAt: instant.nullable(),

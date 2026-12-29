@@ -17,23 +17,14 @@ const supersedeWeeklyReviewsEffect = Effect.fn("supersedeWeeklyReviews")(functio
   item: ItemRow,
 ) {
   if (item.sourceRef.source !== "subscription_review" || item.sourceRef.reason !== "weekly") return;
-  const older = yield* step(() =>
-    db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.sessionId, item.sessionId),
-          eq(agentWorkItems.source, item.source),
-          sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'`,
-          eq(agentWorkItems.status, "pending"),
-          ne(agentWorkItems.id, item.id),
-        ),
-      ),
-  );
   yield* setItemStatusEffect(
     db,
-    older.map((row) => row.id),
+    and(
+      eq(agentWorkItems.sessionId, item.sessionId),
+      eq(agentWorkItems.source, item.source),
+      sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'`,
+      ne(agentWorkItems.id, item.id),
+    ),
     "supersede",
   );
 });
@@ -55,7 +46,6 @@ export const afterAdmitTriggerEffect = Effect.fn("afterAdmitTrigger")(function* 
   db: DatabaseExecutor,
   trigger: AdmissionTrigger,
   agent: AgentRef,
-  decision: AdmittedDecision,
   item: ItemRow,
   now: Date,
 ): Effect.fn.Return<void, WorkFailure> {
@@ -67,8 +57,8 @@ export const afterAdmitTriggerEffect = Effect.fn("afterAdmitTrigger")(function* 
   // classifier does not cross organization boundaries.
   if (
     channelMessage &&
-    decision.sourceRef.source === "owner_message" &&
-    decision.sourceRef.reason === "mention"
+    item.sourceRef.source === "owner_message" &&
+    item.sourceRef.reason === "mention"
   ) {
     const [partnerShare] = yield* step(() =>
       db

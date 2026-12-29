@@ -21,6 +21,7 @@ import { recordTypes, type EntityType, type RecordType } from "@substrate/contra
 
 import { billingFactColumns, billingFacts, billingOpen } from "../../../core/billing/access";
 import { organizationBilling } from "../../../core/billing/schema";
+import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { organization } from "../../../core/organizations/schema";
 import { homeDeviceOf } from "../device/home";
@@ -29,10 +30,10 @@ import { enqueueEffect, openStatuses, type ItemRow } from "../queue/items";
 import { ensureSessionEffect, type AgentRef, type EnsureSessionInput } from "../queue/sessions";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { runWorkflow, step, type WorkFailure } from "../workflow";
+import { workflow, step, type WorkFailure } from "../workflow";
 import { messageInputsEffect, recordInputsEffect, requestPlace } from "./facts";
 import { afterAdmitTriggerEffect, beforeEnqueueTriggerEffect } from "./hooks";
-import { decideOwnerWork, type OwnerWorkDenial } from "./owner-work";
+import { authorizeRecordWork, decideOwnerWork, type OwnerWorkDenial } from "./owner-work";
 import { wakeSessionKey } from "./wake-kind";
 import { and, eq } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
@@ -357,15 +358,11 @@ function decideRecord(
   trigger: RecordTrigger,
   facts: Extract<AdmissionInput, { type: "record" }>["facts"],
 ): AdmissionDecision {
-  const { changedBy, entity } = trigger;
+  const { entity } = trigger;
   // Work assigned while a harness agent is off waits until it can claim a turn.
-  const owner = decideOwnerWork({ type: "record", changedBy }, { ...facts.agent, active: true });
-  const delegated =
-    owner.type === "deny" &&
-    owner.reason === "agent_author" &&
-    entity.type === "task" &&
-    facts.delegation?.ownerUserId === facts.agent.ownerUserId;
-  if (owner.type === "deny" && !delegated) return owner;
+  const authorization = authorizeRecordWork(trigger, facts.agent, facts.delegation);
+  if (authorization.type === "deny") return authorization;
+  const { delegated } = authorization;
   if (!facts.place) return { type: "deny", reason: "invalid_session" };
   const record: RecordType = recordTypes[entity.type];
   const role = record.responsible?.label.toLowerCase() ?? "responsible actor";
@@ -738,7 +735,7 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
         now,
       );
       if (!item) continue;
-      yield* afterAdmitTriggerEffect(db, trigger, agent, decision, item, now);
+      yield* afterAdmitTriggerEffect(db, trigger, agent, item, now);
       items.push(item);
     }
   return {
@@ -752,6 +749,14 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
   };
 });
 
-export function admit(...args: Parameters<typeof admitEffect>) {
-  return runWorkflow(admitEffect(...args));
-}
+export const admit = workflow(admitEffect);
+
+export const admitOneEffect = Effect.fn("admitOneEffect")(function* (
+  db: DatabaseExecutor,
+  trigger: WakeTrigger | ReflectTrigger | Extract<HostTrigger, { source: "epoch" }> | ReviewTrigger,
+  now: Date,
+) {
+  const { items, hints } = yield* admitEffect(db, [trigger], now);
+  if (hints.length) effectsFor(db).replay(hints);
+  return items[0] ?? null;
+});
