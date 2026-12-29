@@ -1,7 +1,7 @@
 import "@/components/test-support";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
 const remove = mock(async () => {
@@ -22,11 +22,10 @@ test("an offline workspace deletion cannot run after the owner leaves settings a
     ),
   });
   try {
-    await act(async () => {
-      await expect(view.result.current.mutateAsync()).rejects.toThrow(
-        "Reconnect to delete this workspace.",
-      );
-    });
+    act(() => view.result.current.mutate());
+    await waitFor(() =>
+      expect(view.result.current.error?.message).toBe("Reconnect to delete this workspace."),
+    );
     view.unmount();
     onlineManager.setOnline(true);
     await client.resumePausedMutations();
