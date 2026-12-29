@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ChangeEventHandler, ComponentProps, ReactNode } from "react";
 
 import { LabeledField } from "./labeled-field";
 import type { Field } from "@/components/ui/field";
@@ -40,7 +40,9 @@ export function FormTextField({
   description?: ReactNode;
   fieldLayout?: ComponentProps<typeof Field>["layout"];
 }) {
-  const onChange = (value: string) => changeField(field, value);
+  const Control = multiline ? Textarea : Input;
+  const onChange: ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement> = (event) =>
+    changeField(field, event.target.value);
   return (
     <LabeledField
       id={id}
@@ -50,21 +52,17 @@ export function FormTextField({
       invalid={!field.state.meta.isValid}
       errors={field.state.meta.errors}
       layout={fieldLayout}
-      renderControl={({ id: controlId, invalid, describedBy }) => {
-        const control = {
-          ...props,
-          id: controlId,
-          value: field.state.value,
-          onBlur: field.handleBlur,
-          "aria-invalid": invalid,
-          "aria-describedby": describedBy,
-        };
-        return multiline ? (
-          <Textarea {...control} onChange={(event) => onChange(event.target.value)} />
-        ) : (
-          <Input {...control} onChange={(event) => onChange(event.target.value)} />
-        );
-      }}
+      renderControl={({ id: controlId, invalid, describedBy }) => (
+        <Control
+          {...props}
+          id={controlId}
+          value={field.state.value}
+          onBlur={field.handleBlur}
+          onChange={onChange}
+          aria-invalid={invalid}
+          aria-describedby={describedBy}
+        />
+      )}
     />
   );
 }

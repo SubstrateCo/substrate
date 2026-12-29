@@ -15,6 +15,11 @@ export type SelectOption<T extends string> = {
   disabled?: boolean;
 };
 
+// Radix reserves "" for a placeholder. Prefix every choice to avoid sentinel collisions.
+function optionValue(option: SelectOption<string>) {
+  return `value:${option.value}`;
+}
+
 export function OptionSelect<T extends string>({
   options,
   onChange,
@@ -32,13 +37,19 @@ export function OptionSelect<T extends string>({
   content?: ComponentProps<typeof SelectContent>;
   placeholder?: string;
 }) {
+  function selectValue(next: string | null | undefined) {
+    if (next === undefined) return undefined;
+    const option = options.find((candidate) => candidate.value === next);
+    return option ? optionValue(option) : "";
+  }
+
   return (
     <Select
       {...select}
-      value={value === undefined ? undefined : optionValue(value)}
-      defaultValue={defaultValue === undefined ? undefined : optionValue(defaultValue)}
+      value={selectValue(value)}
+      defaultValue={selectValue(defaultValue)}
       onValueChange={(next) => {
-        const option = options.find((candidate) => `value:${candidate.value}` === next);
+        const option = options.find((candidate) => optionValue(candidate) === next);
         if (option) onChange(option.value);
       }}
     >
@@ -47,7 +58,7 @@ export function OptionSelect<T extends string>({
       </SelectTrigger>
       <SelectContent {...content}>
         {options.map((option) => (
-          <SelectItem key={option.value} value={`value:${option.value}`} disabled={option.disabled}>
+          <SelectItem key={option.value} value={optionValue(option)} disabled={option.disabled}>
             {option.icon}
             {option.label}
           </SelectItem>
@@ -55,9 +66,4 @@ export function OptionSelect<T extends string>({
       </SelectContent>
     </Select>
   );
-
-  function optionValue(next: string | null) {
-    // Radix reserves "" for a placeholder. Prefix every choice to avoid sentinel collisions.
-    return options.some((option) => option.value === next) ? `value:${next}` : "";
-  }
 }

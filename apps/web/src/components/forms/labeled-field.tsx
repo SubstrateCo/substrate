@@ -35,15 +35,11 @@ export function LabeledField({
   const generatedId = useId();
   const id = providedId ?? generatedId;
   const hint = invalid ? undefined : description;
-  const describedBy =
-    [hint && `${id}-description`, invalid && `${id}-error`].filter(Boolean).join(" ") || undefined;
-  const fieldLabel = hideLabel ? (
-    <div className="sr-only">
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-    </div>
-  ) : (
-    <FieldLabel htmlFor={id}>{label}</FieldLabel>
-  );
+  let describedBy: string | undefined;
+  if (invalid) describedBy = `${id}-error`;
+  else if (hint) describedBy = `${id}-description`;
+  const labelElement = <FieldLabel htmlFor={id}>{label}</FieldLabel>;
+  const fieldLabel = hideLabel ? <div className="sr-only">{labelElement}</div> : labelElement;
   const control = renderControl({ id, invalid, describedBy });
   return (
     <Field data-invalid={invalid || undefined} layout={layout}>
@@ -60,11 +56,11 @@ export function LabeledField({
         </>
       )}
       {invalid && (
-        <FieldError id={`${id}-error`} errors={errors}>
+        <FieldError id={describedBy} errors={errors}>
           {errorMessage}
         </FieldError>
       )}
-      {hint && <FieldDescription id={`${id}-description`}>{hint}</FieldDescription>}
+      {hint && <FieldDescription id={describedBy}>{hint}</FieldDescription>}
       {children}
     </Field>
   );

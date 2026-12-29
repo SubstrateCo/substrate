@@ -82,6 +82,7 @@ export function NativeField({
   const validation = useContext(NativeValidation);
   if (!validation) throw new Error("NativeField must be inside NativeForm.");
   const error = validation.errors[id];
+  const Control = multiline ? Textarea : Input;
   return (
     <LabeledField
       id={id}
@@ -90,18 +91,17 @@ export function NativeField({
       description={description}
       invalid={Boolean(error)}
       errorMessage={error}
-      renderControl={({ id: controlId, invalid, describedBy }) => {
-        const control = {
-          ...props,
-          id: controlId,
-          required,
-          onChange,
-          "data-missing-message": missingMessage,
-          "aria-invalid": invalid || undefined,
-          "aria-describedby": describedBy,
-        };
-        return multiline ? <Textarea {...control} /> : <Input {...control} />;
-      }}
+      renderControl={({ id: controlId, invalid, describedBy }) => (
+        <Control
+          {...props}
+          id={controlId}
+          required={required}
+          onChange={onChange}
+          data-missing-message={missingMessage}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+        />
+      )}
     />
   );
 }
