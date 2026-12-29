@@ -286,7 +286,36 @@ describe("desktop harness local configuration", () => {
     }
   });
 
-  test("a retired worker's late maintenance scan cannot postpone its replacement's read", async () => {
+  test("maintenance never sends a new account's catalog to the previous worker", async () => {
+    jest.useFakeTimers();
+    const f = fixture(undefined, [], { agents: [agent] });
+    try {
+      await f.controller.run("synchronize");
+      f.setSession({
+        user: { id: "user-2", emailVerified: true },
+        session: { activeOrganizationId: "org-2" },
+      });
+      f.setAgents([{ ...agent, id: "agent-2", organizationId: "org-2" }]);
+      await advanceTimersAsync(60_000, 1_000);
+      expect(f.calls.some(({ method }) => method === "scanSkillPackages")).toBe(false);
+      await f.controller.run("synchronize");
+      await advanceTimersAsync(60_000, 1_000);
+      expect(f.calls).toContainEqual({
+        method: "scanSkillPackages",
+        value: {
+          organizationId: "org-2",
+          agentId: "agent-2",
+          harness: agent.harness,
+          scheduled: true,
+        },
+      });
+    } finally {
+      f.controller.disconnect();
+      jest.useRealTimers();
+    }
+  });
+
+  test("a stalled maintenance scan cannot block its replacement worker", async () => {
     jest.useFakeTimers();
     const stale = Promise.withResolvers<SkillPackages>();
     let scans = 0;
@@ -306,13 +335,15 @@ describe("desktop harness local configuration", () => {
       expect(scans).toBe(1);
       f.controller.disconnect();
       await f.controller.run("synchronize");
+      await advanceTimersAsync(60_000, 1_000);
+      expect(scans).toBe(2);
       stale.resolve({
         skills: [],
         updates: { frequency: "manual", lastAttemptAt: null, lastSuccessAt: null, error: null },
       });
-      await advanceTimersAsync(60_000, 1_000);
-      expect(scans).toBe(2);
       expect(f.calls.filter((call) => call.method === "updateSkillPackages")).toHaveLength(1);
+      await advanceTimersAsync(60_000, 1_000);
+      expect(scans).toBe(3);
     } finally {
       f.controller.disconnect();
       jest.useRealTimers();
@@ -422,6 +453,55 @@ describe("desktop harness local configuration", () => {
       workspace: null,
     });
   });
+  test("queued synchronization cannot reopen a disconnected worker", async () => {
+    const picked = Promise.withResolvers<string | null>();
+    const opened = Promise.withResolvers<void>();
+    const f = fixture(undefined, [], {
+      agents: [agent],
+      pickWorkspace: () => {
+        opened.resolve();
+        return picked.promise;
+      },
+    });
+    await f.controller.run("synchronize");
+    const choosing = rejects(f.controller.run("chooseWorkspace", { agentId: agent.id }));
+    await opened.promise;
+    const queued = f.controller.run("synchronize");
+    f.controller.disconnect();
+    picked.resolve(null);
+    await choosing;
+    await rejects(queued, { code: "harness-unavailable" });
+    expect(f.directories).toHaveLength(1);
+  });
+
+  test("a new account can synchronize while the previous account's picker is still open", async () => {
+    const picked = Promise.withResolvers<string>();
+    const opened = Promise.withResolvers<void>();
+    const f = fixture(undefined, [], {
+      agents: [agent],
+      pickWorkspace: () => {
+        opened.resolve();
+        return picked.promise;
+      },
+    });
+    try {
+      await f.controller.run("synchronize");
+      const choosing = rejects(f.controller.run("chooseWorkspace", { agentId: agent.id }));
+      await opened.promise;
+      f.setSession({
+        user: { id: "user-2", emailVerified: true },
+        session: { activeOrganizationId: "org-2" },
+      });
+      const result = await f.controller.run("synchronize");
+      expect(result.organizationId).toBe("org-2");
+      await choosing;
+      expect(f.disposed()).toBe(1);
+    } finally {
+      picked.resolve(process.cwd());
+      f.controller.disconnect();
+    }
+  });
+
   test("disconnecting during selection leaves the workspace store untouched", async () => {
     const picked = Promise.withResolvers<string>();
     const opened = Promise.withResolvers<void>();

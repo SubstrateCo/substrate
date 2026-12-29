@@ -79,7 +79,7 @@ export class DesktopSessionAuthority {
   private cachedCatalog: Promise<HarnessCatalog> | undefined;
   private cachedOrganizationNames: Promise<z.output<typeof organizationNamesSchema>> | undefined;
   private cachedApps = new Map<string, Promise<z.output<typeof appSettingsSchema>["data"]>>();
-  private listeners = new Set<() => void>();
+  private listeners = new Set<(denial?: HarnessAccessDenied) => void>();
   private options: AuthorityOptions;
   constructor(options: AuthorityOptions) {
     this.options = options;
@@ -104,14 +104,14 @@ export class DesktopSessionAuthority {
     return exit.value;
   }
 
-  onChange(listener: () => void) {
+  onChange(listener: (denial?: HarnessAccessDenied) => void) {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
     };
   }
 
-  invalidate() {
+  invalidate(denial?: HarnessAccessDenied) {
     this.generation++;
     const previous = this.lifetime;
     this.lifetime = Scope.makeUnsafe();
@@ -120,7 +120,7 @@ export class DesktopSessionAuthority {
     this.invalidateCatalog();
     this.identity = undefined;
     Effect.runFork(Scope.close(previous, Exit.void));
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) listener(denial);
   }
 
   invalidateCatalog() {
@@ -149,7 +149,8 @@ export class DesktopSessionAuthority {
     this.cachedOrganizationNames = pending;
     pending.catch((error: Error) => {
       if (this.cachedOrganizationNames === pending) this.cachedOrganizationNames = undefined;
-      if (generation === this.generation && error instanceof HarnessAccessDenied) this.invalidate();
+      if (generation === this.generation && error instanceof HarnessAccessDenied)
+        this.invalidate(error);
     });
     return pending;
   }
@@ -265,7 +266,7 @@ export class DesktopSessionAuthority {
       if (this.cachedCatalog === pending) this.cachedCatalog = undefined;
       if (generation === this.generation && error instanceof HarnessAccessDenied) {
         error.invalidatedGeneration = generation + 1;
-        this.invalidate();
+        this.invalidate(error);
       }
     });
     return pending;

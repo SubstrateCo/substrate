@@ -62,6 +62,7 @@ export function fixture(
     homedElsewhere?: string[];
     failExecute?: HarnessErrorCode;
     failConfigure?: HarnessErrorCode;
+    holdConfigure?: () => Promise<void>;
     holdExecute?: () => Promise<void>;
     localToolHandler?: LocalToolProxy;
     signInState?: Partial<HarnessSignInState>;
@@ -189,6 +190,7 @@ export function fixture(
       return {
         request: async (method, ...[value]) => {
           calls.push({ method, value });
+          if (method === "configure" && options.holdConfigure) await options.holdConfigure();
           if (method === "configure" && failConfigure) {
             const configuration = harnessConfigurationSchema.parse(value);
             if (
