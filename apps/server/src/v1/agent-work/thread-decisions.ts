@@ -1,6 +1,6 @@
 import { claimThreadReply, type Database } from "@substrate/database/trusted";
 
-import { BackgroundWorkError } from "../../shared/background-work-error";
+import { tryBackgroundWork } from "../../shared/background-work-error";
 import type { CommittedPublisher } from "../../shared/committed";
 import { createWakeLoop } from "../../shared/wake-loop";
 import { decideAddressee } from "./decision-gateway";
@@ -13,16 +13,13 @@ interface Dependencies {
   publish: CommittedPublisher;
 }
 
-const persist = <A>(work: () => Promise<A>) =>
-  Effect.tryPromise({ try: work, catch: (cause) => new BackgroundWorkError({ cause }) });
-
 export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
   db,
   model,
   publish,
 }: Dependencies) {
   const now = yield* Clock.currentTimeMillis;
-  const claim = yield* persist(() => claimThreadReply(db, new Date(now)));
+  const claim = yield* tryBackgroundWork(() => claimThreadReply(db, new Date(now)));
   if (!claim) return;
   // Only inference is interruptible. Finish the lease even if the provider stalls.
   const started = yield* Clock.currentTimeMillis;
@@ -33,7 +30,7 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
   const elapsedMs = Math.max(0, finished - started);
   const usage = result?.usage;
   const tokens = usage?.totalTokens ?? (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0);
-  const committed = yield* persist(() =>
+  const committed = yield* tryBackgroundWork(() =>
     claim.complete(
       result?.target ?? null,
       new Date(finished),
@@ -80,7 +77,7 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
       },
     ];
   }
-  yield* persist(() => publish(committed));
+  yield* tryBackgroundWork(() => publish(committed));
   return 0;
 });
 

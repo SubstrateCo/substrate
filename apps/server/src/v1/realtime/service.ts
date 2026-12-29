@@ -9,7 +9,7 @@ import {
 
 import { createRealtimeAuthenticator } from "../../auth/realtime/session";
 import type { Auth } from "../../auth/server";
-import { BackgroundWorkError } from "../../shared/background-work-error";
+import { tryBackgroundWork } from "../../shared/background-work-error";
 import { deviceBearerToken, deviceRuntimeEpoch } from "../../shared/scope/device-bearer";
 import { createWakeLoop } from "../../shared/wake-loop";
 import {
@@ -112,10 +112,7 @@ export function createRealtimeService({
   }
   // Lost connections wake the sweep earlier than the normal lease backstop.
   // While the store is unavailable it retries every 5 s, so availability returns promptly.
-  const sweep = Effect.tryPromise({
-    try: () => store.sweep(),
-    catch: (cause) => new BackgroundWorkError({ cause }),
-  }).pipe(
+  const sweep = tryBackgroundWork(() => store.sweep()).pipe(
     Effect.tap(() =>
       Effect.sync(() => {
         storeAvailable = true;
@@ -153,12 +150,9 @@ export function createRealtimeService({
         resolveReceivers(db, identities),
       );
       yield* Effect.addFinalizer(() => Effect.promise(() => hub.stop()));
-      yield* Effect.tryPromise({
-        try: async () => {
-          await presenceSubscription.start();
-          await subscription.start();
-        },
-        catch: (cause) => new BackgroundWorkError({ cause }),
+      yield* tryBackgroundWork(async () => {
+        await presenceSubscription.start();
+        await subscription.start();
       });
       const loop = yield* createWakeLoop(sweep, { backstopMs: 60_000 });
       const clock = yield* Clock.Clock;

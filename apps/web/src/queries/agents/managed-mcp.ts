@@ -2,6 +2,7 @@ import type {
   CreateManagedConnection,
   UpdateManagedConnectionTools,
 } from "@substrate/contracts/mcp-connections";
+import type { GoogleConsent } from "@substrate/contracts/mcp-connections/google";
 
 import { queryOptions, useMutation } from "@tanstack/react-query";
 
@@ -50,6 +51,11 @@ export function useManagedMcpMutations(userId: string, organizationId: string) {
     connect: useMutation({
       gcTime: 0,
       mutationFn: (id: string) => managedMcpConnection(id).connect(),
+    }),
+    google: useMutation({
+      gcTime: 0,
+      mutationFn: ({ id, consent }: { id: string; consent: GoogleConsent }) =>
+        managedMcpConnection(id).google(consent),
     }),
     rotate: useSettlingMutation(
       (input: { id: string; secret: string }) =>
