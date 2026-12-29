@@ -78,9 +78,11 @@ export function RecordPicker(
   useEffect(() => {
     if (unavailable) clearUnavailable();
   }, [unavailable]);
-  const options: RecordChoice[] = (search.pending ? [] : (state.data ?? [])).flatMap((hit) => {
+  const hits = search.pending ? [] : (state.data ?? []);
+  const excluded = hits.length && props.excludeIds?.length ? new Set(props.excludeIds) : null;
+  const options: RecordChoice[] = hits.flatMap((hit) => {
     const kind = kinds.find((candidate) => candidate === hit.kind);
-    return kind && !props.excludeIds?.includes(hit.id)
+    return kind && !excluded?.has(hit.id)
       ? [{ id: hit.id, kind, title: hit.title, location: hit.location ?? null }]
       : [];
   });

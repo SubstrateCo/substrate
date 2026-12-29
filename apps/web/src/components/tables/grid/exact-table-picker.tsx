@@ -51,6 +51,7 @@ export function ExactTablePicker({
     enabled: Boolean(table.data),
   });
   const pager = pages.pager("target table rows", rows.data?.nextCursor, rows.isFetching);
+  const selectedIds = rows.data?.rows.length && value.length ? new Set(value) : null;
   return (
     <div className="grid min-w-0 gap-3">
       <Label>{column.name}</Label>
@@ -111,7 +112,7 @@ export function ExactTablePicker({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={value.includes(row.entityId) || rows.isFetching}
+                disabled={rows.isFetching || selectedIds?.has(row.entityId)}
                 onClick={() => {
                   setKnown(
                     new Map(known).set(row.entityId, {
