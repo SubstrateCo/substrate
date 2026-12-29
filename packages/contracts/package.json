@@ -60,6 +60,7 @@
     "./desktop/workspace-cache-ipc": "./src/desktop/workspace-cache-ipc.ts",
     "./desktop/shortcuts": "./src/desktop/shortcuts.ts",
     "./desktop/updates-ipc": "./src/desktop/updates-ipc.ts",
+    "./desktop/release-notes": "./src/desktop/release-notes.ts",
     "./agents": "./src/agents/index.ts",
     "./agents/marketplace": "./src/agents/marketplace.ts",
     "./agents/skill-catalog": "./src/agents/skill-catalog.ts",
@@ -68,6 +69,7 @@
     "./external-assistants/guidance": "./src/external-assistants/guidance/index.ts",
     "./agent-work": "./src/agent-work/index.ts",
     "./attention": "./src/attention.ts",
+    "./inbox-zero": "./src/inbox-zero.ts",
     "./billing": "./src/billing/billing.ts",
     "./operator": "./src/operator.ts",
     "./feature-flags": "./src/feature-flags.ts",
@@ -137,8 +139,8 @@
     "./device-api/devices": "./src/device-api/devices.ts"
   },
   "scripts": {
-    "typecheck": "bun check",
-    "test": "bun test src"
+    "test": "bun test src",
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@substrate/agent-avatars": "workspace:*",

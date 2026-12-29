@@ -266,6 +266,14 @@ export function createHarnessController(options: {
         if (catalog.harness !== input.harness) throw new Error("Invalid model catalog.");
         return catalog;
       }
+      case "readQuota": {
+        const { harness } = rendererLocalSchemas[method].parse(value);
+        const result = await target.request(method, {
+          harness,
+          organizationId: auth.organizationId,
+        });
+        return methods.readQuota.output.parse(result);
+      }
       case "saveSkill": {
         const { harness, agentId, ...skill } = rendererLocalSchemas[method].parse(value);
         const organizationId = await requireAgent(agentId);
@@ -660,8 +668,9 @@ export function createHarnessController(options: {
       const result = (independent ? Promise.resolve() : queue).then(() =>
         perform(parsed.data, value),
       ) as Promise<HarnessResult<M>>;
+      const isDiscovery = parsed.data === "listModels" || parsed.data === "readQuota";
       if (
-        parsed.data !== "listModels" &&
+        !isDiscovery &&
         !signInMethodSchema.safeParse(parsed.data).success &&
         !installMethodSchema.safeParse(parsed.data).success
       )

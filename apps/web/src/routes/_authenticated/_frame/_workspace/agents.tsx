@@ -28,6 +28,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
     section: z.enum(agentSections).optional(),
     templateId: z.enum(marketplaceTemplateIds).optional(),
     agentFilter: z.uuid().optional(),
+    usageTab: z.literal("limits").optional(),
     query: z.string().optional(),
     dateRange: z.enum(["today", "7d", "30d"]).optional(),
     page: z.number().int().positive().optional(),

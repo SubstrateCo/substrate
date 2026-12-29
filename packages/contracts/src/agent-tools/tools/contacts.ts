@@ -68,7 +68,7 @@ export const contactTools = {
   list_contacts: {
     title: "List and search contacts",
     description:
-      "List or search customer contacts by part of their name, ignoring case, or find the contacts with an exact email address or phone number. Phone numbers match in any format; set countryCode for a number without a country prefix. A match is a candidate, not proof of identity. With email or phone, items carry only contact.entityId and contact.displayName, on one page. Set includeMetadata only for shared field definitions and scalar extension schema before creation, even when no records match.",
+      "List or search customer contacts by part of their name, ignoring case, or find the contacts with an exact email address or phone number. Phone numbers match in any format; set countryCode for a number without a country prefix. Never infer identity from a search match alone. If the owner explicitly identifies duplicates and requests a merge, resolve the pair and survivor from their criteria. Ask if ambiguous. With email or phone, items carry only contact.entityId and contact.displayName, on one page. Set includeMetadata only for shared field definitions and scalar extension schema before creation, even when no records match.",
     readOnly: true,
     input: contactsList
       .omit({ organizationId: true, afterEntityId: true, search: true })
@@ -139,7 +139,7 @@ export const contactTools = {
     ],
     title: "Update contacts",
     description:
-      "Update 1–100 distinct contacts in one atomic call. Supply updates with recordId and changes per contact, or recordIds and changes to apply the same changes to every contact; do not mix the forms. Only supplied fields change. Use changes.details for ordered email, phone, address and URL actions, and changes.affiliations for ordered setAffiliation or removeAffiliation actions with companyEntityId. Multiple actions on one contact belong in one update. Detail updates replace the detail's fields; update and remove need its ID from get_records. A phone needs countryCode or a + prefix. notes replace the existing notes, so read them first. Results follow input order; by default nested changes also return the resulting detail arrays on detail.record. Set returning: 'ids' for ordered recordIds and empty records, without loading final details.",
+      "Update 1–100 distinct contacts in one atomic call. Supply updates with recordId and changes per contact, or recordIds and changes to apply the same changes to every contact; do not mix the forms. Only supplied fields change. Use changes.details for ordered email, phone, address and URL actions, and changes.affiliations for ordered setAffiliation or removeAffiliation actions with companyEntityId. Multiple actions on one contact belong in one update. Detail updates replace the detail's fields; update and remove need its ID from get_records. A phone needs countryCode or a + prefix. Notes replace existing notes; read them first. For an explicitly requested merge of a confirmed pair, verify all details are preserved on the chosen contact before using archive_records on the duplicate. Results follow input order; by default nested changes also return the resulting detail arrays on detail.record. Set returning: 'ids' for ordered recordIds and empty records, without loading final details.",
     readOnly: false,
     idempotent: true,
     destructive: true,

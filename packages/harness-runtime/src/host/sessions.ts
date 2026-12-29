@@ -45,6 +45,7 @@ import type {
   SessionLifecycle,
 } from "./types.ts";
 import { Cause, Deferred, Effect, Exit, Fiber, Scope } from "effect";
+import { isDeepStrictEqual } from "node:util";
 
 function matchesTurn(
   turn: LiveTurn | undefined,
@@ -401,7 +402,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       const stale =
         command.fresh ||
         existing.epoch !== command.epoch ||
-        existing.mcpServers !== JSON.stringify(command.mcpServers) ||
+        !isDeepStrictEqual(existing.mcpServers, command.mcpServers) ||
         existing.workspace !== command.workspace ||
         (command.nativeSessionId !== undefined &&
           command.nativeSessionId !== existing.ref.nativeSessionId);

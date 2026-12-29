@@ -5,6 +5,7 @@ import { requireDevice } from "./runtime";
 type DeviceHarness = Pick<
   HarnessAPI,
   | "listModels"
+  | "readQuota"
   | "installHarness"
   | "readInstall"
   | "cancelInstall"
@@ -34,6 +35,7 @@ export function withDeviceHarness<T>(
   const client = target.connection.client;
   return fn({
     listModels: (input) => client.harnessModels({ organizationId, ...input }),
+    readQuota: (input) => client.harnessQuota({ organizationId, ...input }),
     installHarness: (input) => client.harnessInstall({ organizationId, ...input }),
     readInstall: (input) => client.harnessInstallRead({ organizationId, ...input }),
     cancelInstall: async (input) => {

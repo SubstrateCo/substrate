@@ -1,9 +1,9 @@
-import { clientIp, sourceIp, canonicalIpHeader, authRequest } from "./identity";
+import { admissionIp, sourceIp, canonicalIpHeader, authRequest } from "./identity";
 import { expect, test } from "bun:test";
 
 test("Railway identity accepts only its single IP header, not forwarded chains or internal assertions", () => {
   expect(
-    clientIp(
+    sourceIp(
       new Headers({
         "x-real-ip": "203.0.113.7",
         "x-forwarded-for": "198.51.100.2",
@@ -19,18 +19,18 @@ test("Railway identity accepts only its single IP header, not forwarded chains o
     "203.0.113.7:80",
     "fe80::1%eth0",
   ]) {
-    expect(clientIp(new Headers({ "x-real-ip": value }), "railway")).toBeNull();
+    expect(sourceIp(new Headers({ "x-real-ip": value }), "railway")).toBeNull();
   }
-  expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.7" }), "railway")).toBeNull();
+  expect(sourceIp(new Headers({ "x-forwarded-for": "203.0.113.7" }), "railway")).toBeNull();
 });
 
 test("direct ingress ignores spoofed forwarding headers and groups equivalent IPv6 identities", () => {
-  expect(clientIp(new Headers({ "x-real-ip": "203.0.113.7" }), "direct", "127.0.0.1")).toBe(
+  expect(sourceIp(new Headers({ "x-real-ip": "203.0.113.7" }), "direct", "127.0.0.1")).toBe(
     "127.0.0.1",
   );
-  expect(clientIp(new Headers(), "direct", "::ffff:192.0.2.1")).toBe("192.0.2.1");
-  expect(clientIp(new Headers(), "direct", "2001:db8:abcd:1234::1")).toBe(
-    clientIp(new Headers(), "direct", "2001:0db8:abcd:1234:ffff::2"),
+  expect(sourceIp(new Headers(), "direct", "::ffff:192.0.2.1")).toBe("192.0.2.1");
+  expect(admissionIp(sourceIp(new Headers(), "direct", "2001:db8:abcd:1234::1"))).toBe(
+    admissionIp(sourceIp(new Headers(), "direct", "2001:0db8:abcd:1234:ffff::2")),
   );
 });
 
@@ -40,9 +40,9 @@ test("incident source IPs preserve IPv6 hosts while admission still groups their
   const other = new Headers({ "x-real-ip": "2001:db8:abcd:1235::1" });
   expect(sourceIp(first, "railway")).toBe("2001:db8:abcd:1234::1");
   expect(sourceIp(second, "railway")).toBe("2001:db8:abcd:1234:ffff::2");
-  const firstNetwork = clientIp(first, "railway");
-  expect(firstNetwork).toBe(clientIp(second, "railway"));
-  expect(firstNetwork).not.toBe(clientIp(other, "railway"));
+  const firstNetwork = admissionIp(sourceIp(first, "railway"));
+  expect(firstNetwork).toBe(admissionIp(sourceIp(second, "railway")));
+  expect(firstNetwork).not.toBe(admissionIp(sourceIp(other, "railway")));
   expect(sourceIp(new Headers(), "direct", "::ffff:192.0.2.1")).toBe("192.0.2.1");
 });
 

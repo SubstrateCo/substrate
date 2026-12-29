@@ -1,4 +1,5 @@
 import type { BridgeAPI } from "./ipc.ts";
+import { releaseHighlightSchema } from "./release-notes.ts";
 import { z } from "zod";
 
 export const channel = "substrate:desktop-updates";
@@ -39,8 +40,15 @@ const updateStatusSchema = z.object({
 });
 export type DesktopUpdateStatus = z.infer<typeof updateStatusSchema>;
 
+export const releaseNotesSchema = z.array(releaseHighlightSchema.extend({ version })).max(5);
+export type DesktopReleaseNotes = z.infer<typeof releaseNotesSchema>;
+
 export const methods = {
   get: { input: z.undefined(), output: updateStatusSchema },
+  getReleaseNotes: {
+    input: z.object({ previous: z.string().max(64).nullable() }),
+    output: releaseNotesSchema.nullable(),
+  },
   checkForUpdates: { input: z.undefined(), output: updateStatusSchema },
   /** Restart now and install a downloaded update. Only for `automatic` installations. */
   installNow: { input: z.undefined() },

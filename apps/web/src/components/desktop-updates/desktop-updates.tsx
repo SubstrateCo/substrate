@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
 
+import { ReleaseNotesSetting } from "./release-notes";
 import {
   updateNoticeContent,
   updateRailLabel,
@@ -171,7 +172,7 @@ export function DesktopUpdateSettings() {
   return (
     <div id="updates" tabIndex={-1} className="scroll-mt-6">
       <SettingsSection title="Updates">
-        <SettingsCard>
+        <SettingsCard divided>
           {read.error && !status && (
             <ErrorState
               variant="compact"
@@ -202,6 +203,7 @@ export function DesktopUpdateSettings() {
             />
           )}
           {!read.error && !status && <p role="status">Reading update status.</p>}
+          <ReleaseNotesSetting />
         </SettingsCard>
       </SettingsSection>
     </div>

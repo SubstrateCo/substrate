@@ -1,5 +1,6 @@
 import {
   contactFromMessage,
+  type ContactFromMessage,
   type ContactFromMessageInput,
   type ContactFromMessageResult,
 } from "@substrate/contracts/contacts/from-message";
@@ -24,7 +25,14 @@ export async function createContactFromMessageInContext(
   identity: SessionIdentity,
   input: ContactFromMessageInput,
 ): Promise<ContactFromMessageResult> {
-  const value = parseInput(contactFromMessage, input);
+  return createFromMessage(context, identity, parseInput(contactFromMessage, input));
+}
+
+export async function createFromMessage(
+  context: RepositoryContext,
+  identity: SessionIdentity,
+  value: ContactFromMessage,
+): Promise<ContactFromMessageResult> {
   if (
     value.organizationId !== context.scope.organizationId ||
     identity.organizationId !== context.scope.organizationId

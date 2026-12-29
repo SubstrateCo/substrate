@@ -50,7 +50,9 @@ export function deviceFixture(
       ]),
     ),
     homedAgents: async () => [],
+    harnessQuota: async () => null,
     mcpCatalogLogos: async () => ({}),
+    mcpFavicon: async () => null,
     ...options.handlers,
   } as DeviceHandlers;
   const app = createDeviceApi({

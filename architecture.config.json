@@ -26,7 +26,11 @@
   "entrypoints": [
     {
       "name": "rest",
-      "files": ["apps/server/src/**/routes.ts", "apps/server/src/**/*-routes.ts"],
+      "files": [
+        "apps/server/src/app.ts",
+        "apps/server/src/**/routes.ts",
+        "apps/server/src/**/*-routes.ts"
+      ],
       "route": "\\.(?<method>get|post|put|patch|delete)\\(\\s*[\"'`](?<path>/[^\"'`]*)[\"'`]",
       "mount": {
         "files": [
@@ -37,7 +41,8 @@
         "roots": ["apps/server/src/app.ts"],
         "bindings": {
           "apps/server/src/app.ts": {
-            "realtime.app": "apps/server/src/v1/realtime/routes.ts"
+            "realtime.app": "apps/server/src/v1/realtime/routes.ts",
+            "e2eSeed": "apps/server/src/e2e/seed-routes.ts"
           }
         },
         "pattern": "\\.route\\(\\s*[\"'`](?<prefix>[^\"'`]+)[\"'`]\\s*,\\s*(?<factory>\\w+(?:\\.\\w+)*)(?=\\s*[(),])"
@@ -81,11 +86,15 @@
     },
     {
       "name": "composition",
-      "files": ["apps/server/src/{app,main,services,product-routes}.ts"]
+      "files": [
+        "apps/server/src/{app,main,services,product-routes}.ts",
+        "apps/server/src/infrastructure/lifecycle.ts"
+      ]
     },
     {
       "name": "config",
-      "files": ["apps/server/src/environment.ts"]
+      "files": ["apps/server/src/environment.ts"],
+      "mayImport": ["contracts", "kernel"]
     },
     {
       "name": "kernel",
@@ -93,7 +102,8 @@
         "apps/server/src/shared/{service-result,committed,content-disposition}.ts",
         "apps/server/src/shared/scope/{workspace,types}.ts",
         "apps/server/src/shared/origin/check.ts",
-        "apps/server/src/shared/security/events.ts",
+        "apps/server/src/shared/security/{events,oauth}.ts",
+        "apps/server/src/shared/rate-limit/identity.ts",
         "apps/server/src/shared/export/types.ts"
       ]
     },
@@ -128,12 +138,18 @@
         "apps/server/src/storage/**",
         "apps/server/src/integrations/google/**",
         "apps/server/src/integrations/stripe/**",
-        "apps/server/src/infrastructure/database.ts",
+        "apps/server/src/infrastructure/{database,readiness}.ts",
+        "apps/server/src/shared/redis-subscription.ts",
+        "apps/server/src/v1/presence/store/**",
         "apps/server/src/v1/realtime/hub.ts",
         "apps/server/src/v1/devices/relay/hub.ts",
         "apps/server/src/v1/realtime/fanout/{publisher,subscription}.ts",
         "apps/server/src/v1/files/images/{image,codec}.ts"
       ]
+    },
+    {
+      "name": "e2e-seed",
+      "files": ["apps/server/src/e2e/seed-service.ts"]
     },
     {
       "name": "service",
@@ -267,6 +283,39 @@
       "fix": "Keep native execution on the Agent Device; use Web APIs and shared contracts in the client"
     },
     {
+      "id": "K1",
+      "tag": "upward",
+      "layer": "kernel",
+      "allowTypeOnly": true,
+      "forbidImports": [
+        "composition",
+        "config",
+        "route",
+        "http",
+        "middleware",
+        "service",
+        "adapter"
+      ],
+      "message": "kernel imports runtime {target} ({match})",
+      "fix": "Keep shared leaf helpers independent of server wiring, transports and services"
+    },
+    {
+      "id": "H1",
+      "tag": "bypass",
+      "layer": "http",
+      "allowTypeOnly": true,
+      "forbidImports": [
+        "database",
+        "database-core",
+        "database-client",
+        "3p:drizzle-orm",
+        "3p:postgres"
+      ],
+      "forbidCalls": ["db.{select,insert,update,delete,execute,transaction}"],
+      "message": "HTTP transport uses persistence ({match})",
+      "fix": "Pass authorized results or inject a reader; keep database access outside the HTTP transport"
+    },
+    {
       "id": "R1",
       "tag": "bypass",
       "layer": "route",
@@ -318,7 +367,7 @@
     {
       "id": "S1",
       "tag": "upward",
-      "layer": "service",
+      "layer": ["service", "e2e-seed"],
       "forbidImports": ["route", "composition", "3p:hono", "/^3p:@hono\\//"],
       "allowTypeOnly": true,
       "message": "service imports {target} ({match})",
@@ -327,7 +376,7 @@
     {
       "id": "S1",
       "tag": "upward",
-      "layer": "service",
+      "layer": ["service", "e2e-seed"],
       "forbidMembers": ["*.req"],
       "forbidNew": ["Response", "HTTPException"],
       "message": "service handles HTTP (`{match}`)",

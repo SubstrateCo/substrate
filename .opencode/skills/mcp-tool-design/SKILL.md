@@ -134,18 +134,11 @@ Some harnesses run code that calls our tools (code mode), and interface scripts 
 4. Test behaviour in `packages/database/src/features/mcp/*.test.ts` with the fixtures there.
 5. Add the tool's input to its app guide if agents use it often.
 6. If you changed `runtimePolicy`, bump `POLICY_VERSION`, add the complete new rule to `policyChanges`, and update the hash in `policy.test.ts`. Raise `POLICY_ROTATE_BELOW` only when open sessions must not work on under the old rules.
-7. Add or extend an eval scenario, then run the evals.
+7. Add or extend an eval scenario, then follow the `agent-evals` skill. Execute evals only with explicit user consent.
 
 ## Measure with the evals
 
-```sh
-bun run evals --label my-change --compare <earlier-label>   # every scenario, every model
-bun run evals --label probe --scenarios call-notes --models sonnet,terra
-bun run evals:trace my-change <scenario> <model>             # what the agent did in a run
-bun run evals:models                                        # model IDs that each harness offers
-```
-
-The evals need `bun run services:test`. One run at a time: a run drops the eval databases of other runs. Reports are in `.runtime/evals/<label>/summary.md`.
+Load the `agent-evals` skill or read `bun run evals guidance` for prerequisites, commands, and artifact inspection. Execute evals only with explicit user consent.
 
 Read the report in this order:
 
@@ -159,15 +152,6 @@ Write scenario messages as speech: rambling, corrected halfway, with no IDs, and
 ## Measure growth with the evolution evals
 
 The tool evals ask whether one request works. The evolution evals ask what the agent becomes: use them when you change the memory rules, the memory review, the subscription rules, or anything else that should make an agent better over time.
-
-```sh
-bun run evals:evolution --label my-change --models sonnet,opus --compare <earlier-label>
-bun run evals:evolution --label probe --careers quiet-signals --models sonnet
-bun run evals:docker evolution --label my-change --models sonnet    # the same, in a Linux container
-bun run evals:trace my-change <career> <model>
-```
-
-`evals:docker` runs any eval (`evolution`, `tools`, `trace`, `models`) in a container with its own database and a copy of the Claude Code credentials, so harness sessions and agent files stay off your machine. Set `EVALS_SRC` to another checkout to measure an earlier commit as the baseline.
 
 A career (`tooling/agent-evals/src/evolution/careers`) is one agent's working life over several days, from a two-line instruction. Each `day` step moves the clock and continues every conversation in a fresh native session with no handoff, and a `reflect` step runs the host's memory review. So a later day shows only what the agent kept. The report scores five dimensions, each the share of its checks that passed:
 
