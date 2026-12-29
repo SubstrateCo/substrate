@@ -26,11 +26,12 @@ import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { managedCatalogEntries } from "@/lib/agents/mcp/managed-presets";
 import { resourceState } from "@/lib/resource-state";
-import { managedMcpOptions, useManagedMcpMutations } from "@/queries/agents/managed-mcp";
+import { managedMcpOptions, useManagedMcpAssignment } from "@/queries/agents/managed-mcp";
 import {
   mcpConnectionsController,
   mcpConnectionsOptions,
-  useMcpConnectionMutations,
+  useMcpAssignment,
+  useMcpSignIn,
 } from "@/queries/agents/mcp-connections";
 import { useDeviceRuntime } from "@/queries/device/hooks";
 import { Info } from "lucide-react";
@@ -60,14 +61,15 @@ export function AgentConnections({
   const managed = useQuery(managedMcpOptions(userId, organizationId));
   const desktop = useQuery(mcpConnectionsOptions(userId, organizationId, controller));
   const logos = useCatalogLogos();
-  const remote = useManagedMcpMutations(userId, organizationId);
-  const local = useMcpConnectionMutations(userId, organizationId, controller);
+  const remote = useManagedMcpAssignment(userId, organizationId);
+  const local = useMcpAssignment(userId, organizationId, controller);
   const [managedSignIn, setManagedSignIn] = useState<ManagedConnection>();
-  const desktopSignIn = useDesktopSignIn(local, () => {});
+  const auth = useMcpSignIn(userId, organizationId, controller);
+  const desktopSignIn = useDesktopSignIn(auth, () => {});
 
   const desktopViews = controller ? (desktop.data ?? []) : [];
   const full = agentLimitReached(desktopViews, agentId);
-  const busy = remote.assign.isPending || local.setAgent.isPending;
+  const busy = remote.isPending || local.isPending;
 
   const rows: RowItem[] = [
     ...(managed.data?.connections ?? []).map((connection): RowItem => {
@@ -83,8 +85,7 @@ export function AgentConnections({
         ),
         detail: `${connection.tier === "personal" ? "Personal" : "Workspace"} · ${managedConnectionStatus(connection)}`,
         attachDisabled: !connection.connected || !connection.tools.length,
-        onToggle: () =>
-          remote.assign.mutate({ connectionId: connection.id, agentId, enabled: !enabled }),
+        onToggle: () => remote.mutate({ connectionId: connection.id, agentId, enabled: !enabled }),
         onSignIn:
           connection.auth === "oauth" && !connection.connected
             ? () => setManagedSignIn(connection)
@@ -103,8 +104,7 @@ export function AgentConnections({
         picture: <DesktopConnectionBadge view={view} logos={logos} />,
         detail: `This desktop · ${status?.label ?? detail.kind} · ${detail.target}`,
         attachDisabled: full,
-        onToggle: () =>
-          local.setAgent.mutate({ connectionId: connection.id, agentId, enabled: !enabled }),
+        onToggle: () => local.mutate({ connectionId: connection.id, agentId, enabled: !enabled }),
         onSignIn: needsSignIn(view)
           ? () => desktopSignIn.start(connection.id, connection.name)
           : undefined,
@@ -196,10 +196,10 @@ export function AgentConnections({
         <McpSignInDialog
           name={desktopSignIn.target.name}
           added={false}
-          pending={local.signIn.isPending}
+          pending={auth.signIn.isPending}
           error={
-            local.signIn.error &&
-            new Error(mcpErrorMessage(local.signIn.error, "Couldn't sign in. Try again."))
+            auth.signIn.error &&
+            new Error(mcpErrorMessage(auth.signIn.error, "Couldn't sign in. Try again."))
           }
           onRetry={desktopSignIn.retry}
           onClose={desktopSignIn.cancel}

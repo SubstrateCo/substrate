@@ -12,10 +12,7 @@ import { useId, useState } from "react";
 import type { TagTone } from "@/components/feedback/badges/tag";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
-import {
-  mcpCatalogLogosOptions,
-  useMcpConnectionMutations,
-} from "@/queries/agents/mcp-connections";
+import { mcpCatalogLogosOptions, useMcpSignIn } from "@/queries/agents/mcp-connections";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -31,10 +28,7 @@ export function useCatalogLogos() {
 }
 
 /** Shared state + lifecycle for desktop MCP OAuth sign-in across manager and agent views. */
-export function useDesktopSignIn(
-  mutations: ReturnType<typeof useMcpConnectionMutations>,
-  onDone: () => void,
-) {
+export function useDesktopSignIn(mutations: ReturnType<typeof useMcpSignIn>, onDone: () => void) {
   const [target, setTarget] = useState<{ id: string; name: string }>();
   const start = (id: string, name: string) => {
     setTarget({ id, name });
