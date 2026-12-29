@@ -82,7 +82,6 @@ export function ShareAccessSheet({
 }) {
   const [recipients, setRecipients] = useState<PickedRecipient[]>([]);
   const [change, setChange] = useState<Change | null>(null);
-  const [status, setStatus] = useState("");
   const dropCompleted = (done: ReadonlySet<string>) =>
     setRecipients((cur) => cur.filter((r) => !done.has(r.person?.id ?? "")));
   const mutation = useMutation<ReadonlySet<string>, ShareAccessError, Change>({
@@ -98,8 +97,7 @@ export function ShareAccessSheet({
         throw new ShareAccessError(completed, cause);
       }
     },
-    onSuccess: (completed, next) => {
-      setStatus(next.level === null ? "Direct access removed." : "Access updated.");
+    onSuccess: (completed) => {
       setChange(null);
       dropCompleted(completed);
     },
@@ -109,13 +107,12 @@ export function ShareAccessSheet({
     },
   });
   const busy = pending || mutation.isPending;
-  const levels = permissionLevels.filter(
-    (level) => recordType === "project" || level !== "comment",
-  );
+  const project = recordType === "project";
+  const removing = change?.level === null;
+  const levels = permissionLevels.filter((level) => project || level !== "comment");
   const available = people.filter((p) => !members.some((m) => m.actorEntityId === p.entityId));
   const review = (next: Change) => {
     mutation.reset();
-    setStatus("");
     setChange(next);
   };
   const peoplePanel = (
@@ -123,18 +120,18 @@ export function ShareAccessSheet({
       {canManage && (
         <div className="shrink-0">
           <SharePeopleForm
-            id={recordType === "project" ? "project-sharing-people" : "file-access-people"}
+            id={project ? "project-sharing-people" : "file-access-people"}
             levels={levels}
             people={available}
             recipients={recipients}
             onRecipientsChange={setRecipients}
             labels={labels}
             pending={busy}
-            onReview={(picked, level) => review({ people: picked, level })}
+            onReview={review}
           />
-          {status && (
+          {mutation.isSuccess && (
             <p role="status" className="pt-2 text-sm text-muted-foreground">
-              {status}
+              {mutation.variables.level === null ? "Direct access removed." : "Access updated."}
             </p>
           )}
         </div>
@@ -228,14 +225,14 @@ export function ShareAccessSheet({
       </AccessSheet>
       {change && (
         <ConfirmDialog
-          title={change.level === null ? "Remove direct access?" : "Change access?"}
+          title={removing ? "Remove direct access?" : "Change access?"}
           description={
             change.people.length === 1
               ? effect(change.people[0]!.name, change.level)
               : `Share ${name} with ${change.people.length} people?`
           }
-          destructive={change.level === null}
-          confirmLabel={change.level === null ? "Remove access" : "Share"}
+          destructive={removing}
+          confirmLabel={removing ? "Remove access" : "Share"}
           pending={busy}
           error={mutation.error?.cause}
           errorDescription="Couldn’t change access. Any completed changes are saved. Try again for the remaining people."
@@ -277,7 +274,7 @@ function SharePeopleForm({
   onRecipientsChange: (recipients: PickedRecipient[]) => void;
   labels: Record<PermissionLevel, string>;
   pending: boolean;
-  onReview: (people: AccessPerson[], level: PermissionLevel) => void;
+  onReview: (change: Change) => void;
 }) {
   const unfinished = useUnfinishedRecipient(id);
   const selected = recipients.flatMap((r) => {
@@ -290,7 +287,8 @@ function SharePeopleForm({
       className="grid min-w-0 gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!pending && !unfinished.refuse() && selected.length) onReview(selected, level);
+        if (!pending && !unfinished.refuse() && selected.length)
+          onReview({ people: selected, level });
       }}
     >
       <PeoplePickerField

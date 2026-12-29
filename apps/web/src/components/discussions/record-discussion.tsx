@@ -58,17 +58,17 @@ export function RecordDiscussion({
     );
   const disabled = discussion.isPending || lookup.isPending;
   const error = lookup.error ?? messages.error;
+  const destination = (conversationId: string, threadId?: string | null) =>
+    messageLink(organizationId, conversationId, threadId ?? undefined);
   const start = () =>
     discussion.mutate(entityId, {
       onSuccess: ({ conversationId, threadId }) => {
-        if (conversationId)
-          void navigate(messageLink(organizationId, conversationId, threadId ?? undefined));
+        if (conversationId) void navigate(destination(conversationId, threadId));
       },
     });
-  const target = conversationId
-    ? messageLink(organizationId, conversationId, threadId ?? undefined)
-    : undefined;
+  const target = conversationId ? destination(conversationId, threadId) : undefined;
   const canOpen = !!target || !archived;
+  const bar = panel?.type === "task" && panel.discussionBar;
   const actionLabel = target ? "Open discussion" : "Start discussion";
   const followAction = canOpen && (
     <RecordFollowAction organizationId={organizationId} entityId={entityId} visible={visible} />
@@ -76,8 +76,7 @@ export function RecordDiscussion({
   return (
     <>
       {canOpen &&
-        panel?.type === "task" &&
-        panel.discussionBar &&
+        bar &&
         createPortal(
           <ActionTooltip label={actionLabel}>
             <Button
@@ -90,7 +89,7 @@ export function RecordDiscussion({
               <MessageCircle aria-hidden="true" />
             </Button>
           </ActionTooltip>,
-          panel.discussionBar,
+          bar,
         )}
       <DiscussionPreview
         conversationId={conversationId}
@@ -121,17 +120,17 @@ export function RecordDiscussion({
         tools={followAction}
         conversationLink={
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {target ? (
-              <div className="-ml-2 flex w-fit shrink-0">
-                <Button asChild variant="link" size="xs">
-                  <Link {...target}>
-                    {threadId ? "View original thread" : "View full conversation"}
-                    <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
-                  </Link>
-                </Button>
-              </div>
-            ) : (
-              !archived && (
+            {canOpen &&
+              (target ? (
+                <div className="-ml-2 flex w-fit shrink-0">
+                  <Button asChild variant="link" size="xs">
+                    <Link {...target}>
+                      {threadId ? "View original thread" : "View full conversation"}
+                      <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
+                    </Link>
+                  </Button>
+                </div>
+              ) : (
                 <div className="-mx-2 flex w-fit shrink-0">
                   <Button role="link" variant="link" size="xs" disabled={disabled} onClick={start}>
                     <MessageCircle aria-hidden="true" />
@@ -139,14 +138,11 @@ export function RecordDiscussion({
                     <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
                   </Button>
                 </div>
-              )
-            )}
+              ))}
             {conversationId && !threadId && !error && (
               <ConversationLinks
                 conversationId={conversationId}
-                onMessage={(messageId) =>
-                  void navigate(messageLink(organizationId, conversationId, messageId))
-                }
+                onMessage={(messageId) => void navigate(destination(conversationId, messageId))}
               />
             )}
             {followAction}

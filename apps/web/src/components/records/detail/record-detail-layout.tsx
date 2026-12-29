@@ -124,6 +124,7 @@ function RecordSheetLayout({
   const panel = useRecordPanel()?.type;
   const taskPanel = panel === "task";
   const directory = panel === "contact" || panel === "company";
+  const headerBar = taskPanel || directory;
   const body = (
     <PanelDropZone>
       <div
@@ -140,7 +141,7 @@ function RecordSheetLayout({
             </RecordTitle>
           )}
           {properties}
-          {!taskPanel && !directory && <RecordPanelBar />}
+          {!headerBar && <RecordPanelBar />}
         </div>
         {children}
       </div>
@@ -153,8 +154,7 @@ function RecordSheetLayout({
         actions={
           (tools || taskPanel) && (
             <>
-              {taskPanel && <RecordPanelBar>{tools?.menu}</RecordPanelBar>}
-              {directory && <RecordPanelBar />}
+              {headerBar && <RecordPanelBar>{taskPanel && tools?.menu}</RecordPanelBar>}
               {tools?.edit && (
                 <IconAction label="Edit" onClick={tools.edit.onEdit} disabled={tools.edit.disabled}>
                   <Pencil aria-hidden="true" />

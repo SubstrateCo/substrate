@@ -102,13 +102,28 @@ function RelatedGroup({
   );
   const mutation = useRecordLinkMutation(organizationId, entityId);
   const title = records.some((record) => record.fieldId) ? "Related records" : groupTitle;
-  const [dialog, setDialog] = useState<
-    { kind: "add"; otherEntityId: string } | { kind: "remove"; record: RecordRelation } | null
-  >(null);
+  type LinkDialog = { otherEntityId: string } & (
+    | { remove: false }
+    | { remove: true; title: string }
+  );
+  const [dialog, setDialog] = useState<LinkDialog | null>(null);
+  const open = (next: LinkDialog) => {
+    mutation.reset();
+    setDialog(next);
+  };
   const empty = state.status === "ready" && !records.length && !query.hasNextPage;
   if (group === "structure" && !create && (state.status === "loading" || (empty && !panel)))
     return null;
   const close = () => setDialog(null);
+  const editable = canEdit && !!state.data;
+  const dialogProps = { pending: mutation.isPending, error: mutation.error, onClose: close };
+  const submit = () => {
+    if (editable && dialog)
+      mutation.mutate(
+        { otherEntityId: dialog.otherEntityId, remove: dialog.remove },
+        { onSuccess: close },
+      );
+  };
   return (
     <PanelSection
       id={group === "structure" ? "related" : "links"}
@@ -116,70 +131,48 @@ function RelatedGroup({
       create={
         group === "structure"
           ? create
-          : canEdit &&
-            state.data && {
+          : editable && {
               label: "Link record",
               icon: Link2,
-              onClick: () => {
-                mutation.reset();
-                setDialog({ kind: "add", otherEntityId: "" });
-              },
+              onClick: () => open({ remove: false, otherEntityId: "" }),
             }
       }
       overlay={
-        canEdit &&
-        state.data && (
-          <>
-            {dialog?.kind === "add" && (
-              <FormDialog
-                title="Link record"
-                saveLabel="Link record"
-                description="Link related work without sharing either record or changing access."
-                pending={mutation.isPending}
-                disabled={!dialog.otherEntityId}
-                error={mutation.error}
-                onClose={close}
-                onSubmit={() =>
-                  mutation.mutate(
-                    { otherEntityId: dialog.otherEntityId, remove: false },
-                    { onSuccess: close },
-                  )
-                }
-              >
-                <RecordPicker
-                  label="Record"
-                  kinds={contextEntityTypes}
-                  value={dialog.otherEntityId}
-                  excludeIds={[
-                    entityId,
-                    ...records
-                      .filter((record) => record.relation === "related_to")
-                      .map((record) => record.entityId),
-                  ]}
-                  disabled={mutation.isPending}
-                  onChange={(otherEntityId) => setDialog({ kind: "add", otherEntityId })}
-                />
-              </FormDialog>
-            )}
-            {dialog?.kind === "remove" && (
-              <ConfirmDialog
-                title={`Unlink ${dialog.record.title}?`}
-                description="Remove this context link. Both records and their access stay unchanged."
-                destructive
-                confirmLabel="Unlink record"
-                pending={mutation.isPending}
-                error={mutation.error}
-                onClose={close}
-                onConfirm={() =>
-                  mutation.mutate(
-                    { otherEntityId: dialog.record.entityId, remove: true },
-                    { onSuccess: close },
-                  )
-                }
-              />
-            )}
-          </>
-        )
+        editable &&
+        dialog &&
+        (!dialog.remove ? (
+          <FormDialog
+            title="Link record"
+            saveLabel="Link record"
+            description="Link related work without sharing either record or changing access."
+            {...dialogProps}
+            disabled={!dialog.otherEntityId}
+            onSubmit={submit}
+          >
+            <RecordPicker
+              label="Record"
+              kinds={contextEntityTypes}
+              value={dialog.otherEntityId}
+              excludeIds={[
+                entityId,
+                ...records
+                  .filter((record) => record.relation === "related_to")
+                  .map((record) => record.entityId),
+              ]}
+              disabled={mutation.isPending}
+              onChange={(otherEntityId) => setDialog({ remove: false, otherEntityId })}
+            />
+          </FormDialog>
+        ) : (
+          <ConfirmDialog
+            title={`Unlink ${dialog.title}?`}
+            description="Remove this context link. Both records and their access stay unchanged."
+            destructive
+            confirmLabel="Unlink record"
+            {...dialogProps}
+            onConfirm={submit}
+          />
+        ))
       }
       title={title}
       aria-label={title}
@@ -212,10 +205,13 @@ function RelatedGroup({
                           label={`Unlink ${record.title}`}
                           destructive
                           disabled={mutation.isPending}
-                          onClick={() => {
-                            mutation.reset();
-                            setDialog({ kind: "remove", record });
-                          }}
+                          onClick={() =>
+                            open({
+                              remove: true,
+                              otherEntityId: record.entityId,
+                              title: record.title,
+                            })
+                          }
                         >
                           <Unlink aria-hidden="true" />
                         </RowAction>

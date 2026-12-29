@@ -1,6 +1,6 @@
 import { useId, type KeyboardEvent } from "react";
 
-import { singularLabels, type ContactKind } from "../record-kinds";
+import { directorySections, singularLabels, type ContactKind } from "../record-kinds";
 import { useRecordFields } from "../use-record-fields";
 import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -86,9 +86,9 @@ export function RecordList({
 }) {
   const { organizationId } = useWorkspaceScope();
   const fields = useRecordFields(singularLabels[kind]);
-  const showDetail = kind === "contacts" || fields.read("domain");
+  const contacts = kind === "contacts";
+  const showDetail = contacts || fields.read("domain");
   const groupId = useId();
-  const groups = Map.groupBy(rows, (row) => groupLetter(row.name));
   if (loading)
     return (
       <div role="status" aria-label={`Loading ${kind}`} className="space-y-6 px-2 py-4">
@@ -109,13 +109,12 @@ export function RecordList({
     );
   if (!rows.length) {
     const title = archived ? `No archived ${kind}` : `No ${kind} found`;
-    const description =
-      kind === "contacts"
-        ? "Keep the people you work with in one place."
-        : "Keep your companies and their people connected.";
+    const description = contacts
+      ? "Keep the people you work with in one place."
+      : "Keep your companies and their people connected.";
     return (
       <ContentNotice
-        icon={kind === "companies" ? Building2 : Users}
+        icon={contacts ? Users : Building2}
         title={filtered ? title : `No ${kind} yet`}
         description={filtered ? "Try a different search or filter." : description}
         action={
@@ -130,11 +129,12 @@ export function RecordList({
       />
     );
   }
+  const groups = Map.groupBy(rows, (row) => groupLetter(row.name));
   return (
     <>
       <div
         ref={syncLargeWheelSteps}
-        aria-label={kind === "contacts" ? "People" : "Companies"}
+        aria-label={contacts ? "People" : "Companies"}
         aria-busy={fetching}
         onKeyDown={moveFocus}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
@@ -156,7 +156,7 @@ export function RecordList({
                       search={(previous) => ({
                         ...previous,
                         workspaceId: organizationId,
-                        section: kind === "contacts" ? "people" : "companies",
+                        section: directorySections[kind],
                         recordId: row.entityId,
                       })}
                       resetScroll={false}
@@ -169,7 +169,7 @@ export function RecordList({
                       )}
                     >
                       <ItemMedia>
-                        {kind === "contacts" ? (
+                        {contacts ? (
                           // Keep each blended border from creating a pane-sized layer.
                           <PersonAvatar name={row.name} size="md" className="isolate" />
                         ) : (

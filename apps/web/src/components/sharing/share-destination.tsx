@@ -5,7 +5,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useCallback, useEffect, useState } from "react";
 
-import { RecentChannels } from "./recent-channels";
+import { RecentChannels, type RecentShareChannel } from "./recent-channels";
 import { ShareForm } from "./share-form";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -25,40 +25,31 @@ import { shareMessageMutationOptions } from "@/queries/sharing/mutations";
 import { recentShareChannelsQueryOptions } from "@/queries/sharing/options";
 import { toast } from "sonner";
 
-export function ShareDestination({
-  draft,
-  userId,
-  activeOrganizationId,
-  initialSelection,
-}: {
+type ShareDestinationProps = {
   draft: ShareDraft;
   userId: string;
   activeOrganizationId?: string | null;
   initialSelection?: ShareSelection;
-}) {
-  const client = useQueryClient();
-  const navigate = useNavigate();
+};
+
+function useShareSelection({
+  draft: { submission },
+  userId,
+  activeOrganizationId,
+  initialSelection,
+}: ShareDestinationProps) {
   const organizations = useQuery({ ...organizationsQueryOptions(), staleTime: 0 });
   const recent = useQuery(recentShareChannelsQueryOptions(userId));
-  const [selectedWorkspace, setWorkspace] = useState(
-    draft.submission?.organizationId ??
-      initialSelection?.organizationId ??
-      activeOrganizationId ??
-      "",
-  );
-  const [selectedConversation, setConversation] = useState<string | null>(
-    initialSelection?.conversationId ?? null,
-  );
-  const [editedBody, setBody] = useState(draft.body);
-  const [persistedBody, setPersistedBody] = useState(draft.body);
-  const [cancelling, setCancelling] = useState(false);
+  const [selection, setSelection] = useState<ShareSelection>(() => ({
+    organizationId:
+      submission?.organizationId ?? initialSelection?.organizationId ?? activeOrganizationId ?? "",
+    conversationId: initialSelection?.conversationId,
+  }));
   const workspaceId =
-    draft.submission?.organizationId ||
-    selectedWorkspace ||
+    submission?.organizationId ||
+    selection.organizationId ||
     (organizations.data?.length === 1 ? organizations.data[0]!.id : "");
-  const conversationId = draft.submission?.conversationId ?? selectedConversation ?? "";
-  const body = draft.submission?.body ?? editedBody;
-  const locked = !!draft.submission;
+  const conversationId = submission?.conversationId ?? selection.conversationId ?? "";
   const needsSwitch = !!workspaceId && workspaceId !== activeOrganizationId;
   const canListConversations =
     !needsSwitch && !!organizations.data?.some((organization) => organization.id === workspaceId);
@@ -66,18 +57,69 @@ export function ShareDestination({
     ...conversationsQueryOptions(workspaceId),
     enabled: canListConversations,
   });
-  const choices = (canListConversations ? (conversations.data ?? []) : []).filter(
-    (conversation) => conversation.canPost && conversation.joined,
-  );
+  const choices = canListConversations
+    ? (conversations.data?.filter((conversation) => conversation.canPost && conversation.joined) ??
+      [])
+    : [];
   const isChoice = (id: string) => choices.some((conversation) => conversation.id === id);
+  const channels = recent.isError ? [] : (recent.data ?? []);
   const suggestionReady = !needsSwitch && conversations.isSuccess && !recent.isPending;
   // Resolve the initial suggestion once. Refreshes must not change the send destination.
-  if (selectedConversation === null && !locked && suggestionReady) {
-    const suggested = recent.data?.find(
+  if (selection.conversationId === undefined && !submission && suggestionReady) {
+    const suggested = channels.find(
       (channel) => channel.organizationId === workspaceId && isChoice(channel.conversationId),
     );
-    setConversation(recent.isError ? "" : (suggested?.conversationId ?? ""));
+    setSelection({ ...selection, conversationId: suggested?.conversationId ?? "" });
   }
+  const recentSelection = channels.find(
+    (channel) =>
+      channel.organizationId === workspaceId && channel.conversationId === conversationId,
+  );
+  return {
+    organizations,
+    canPost: isChoice(conversationId) && !conversations.isError,
+    recentChannels: {
+      channels,
+      loading: recent.isPending,
+      failed: recent.isError,
+      selected: recentSelection,
+      onSelect: ({ organizationId, conversationId }: RecentShareChannel) =>
+        setSelection({ organizationId, conversationId }),
+      onRetry: () => void recent.refetch(),
+    },
+    destination: {
+      workspaceId,
+      conversationId,
+      needsSwitch,
+      switchDestination: recentSelection
+        ? conversationLabel({ ...recentSelection, kind: "channel" })
+        : undefined,
+      conversations: choices.map((conversation) => ({
+        value: conversation.id,
+        label: `${conversationName(conversation)}${conversation.partner ? " (External)" : ""}`,
+        icon: <ConversationKindIcon kind={conversation.kind} private={conversation.private} />,
+      })),
+      conversationStatus: conversations.status,
+      onWorkspaceChange: (organizationId: string) =>
+        setSelection({ organizationId, conversationId: "" }),
+      onConversationChange: (conversationId: string) =>
+        setSelection({ ...selection, conversationId }),
+      onRetryConversations: () => void conversations.refetch(),
+    },
+  };
+}
+
+export function ShareDestination(props: ShareDestinationProps) {
+  const { draft, userId } = props;
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const { organizations, recentChannels, destination, canPost } = useShareSelection(props);
+  const { workspaceId, conversationId } = destination;
+  const [editedBody, setBody] = useState(draft.body);
+  const [persistedBody, setPersistedBody] = useState(draft.body);
+  const [cancelling, setCancelling] = useState(false);
+  const body = draft.submission?.body ?? editedBody;
+  const locked = !!draft.submission;
   const send = useMutation(shareMessageMutationOptions(client, userId, draft.id));
   const activate = useActivateOrganization(
     shareDestinationURL(draft.id, {
@@ -85,12 +127,13 @@ export function ShareDestination({
       conversationId: conversationId || undefined,
     }),
   );
+  const persist = useCallback(async () => {
+    await shareDrafts.saveBody(draft.id, userId, body);
+    setPersistedBody(body);
+  }, [draft.id, userId, body]);
   const switchWorkspace = useMutation({
     mutationFn: async () => {
-      if (!locked) {
-        await shareDrafts.saveBody(draft.id, userId, body);
-        setPersistedBody(body);
-      }
+      if (!locked) await persist();
       return activate.mutateAsync(workspaceId);
     },
   });
@@ -99,21 +142,13 @@ export function ShareDestination({
     onSuccess: () => navigate({ to: "/messages" }),
   });
   const pending = send.isPending || switchWorkspace.isPending || discard.isPending;
-  const canSend =
-    isChoice(conversationId) && !conversations.isError && !!(body.trim() || draft.files?.length);
-  const recentSelection = recent.data?.find(
-    (channel) =>
-      channel.organizationId === workspaceId && channel.conversationId === conversationId,
-  );
+  const canSend = canPost && !!(body.trim() || draft.files?.length);
 
   const saveBody = useCallback(
     (fallback: string) => {
-      void shareDrafts
-        .saveBody(draft.id, userId, body)
-        .then(() => setPersistedBody(body))
-        .catch((error: Error) => toast.error(actionErrorMessage(error, fallback)));
+      void persist().catch((error: Error) => toast.error(actionErrorMessage(error, fallback)));
     },
-    [draft.id, userId, body],
+    [persist],
   );
   useEffect(() => {
     if (locked || pending || body === persistedBody) return;
@@ -151,62 +186,27 @@ export function ShareDestination({
     <>
       <ShareForm
         files={draft.files}
-        recentChannels={
-          <RecentChannels
-            channels={recent.data ?? []}
-            loading={recent.isPending}
-            failed={recent.isError}
-            disabled={locked || pending}
-            workspaceId={workspaceId}
-            conversationId={conversationId}
-            onSelect={(channel) => {
-              setWorkspace(channel.organizationId);
-              setConversation(channel.conversationId);
-            }}
-            onRetry={() => void recent.refetch()}
-          />
-        }
-        switchDestination={
-          !recent.isError && recentSelection
-            ? conversationLabel({ ...recentSelection, kind: "channel" })
-            : undefined
-        }
+        {...destination}
+        recentChannels={<RecentChannels {...recentChannels} disabled={locked || pending} />}
         body={body}
-        workspaceId={workspaceId}
-        conversationId={conversationId}
         workspaces={organizations.data.map((organization) => ({
           value: organization.id,
           label: organization.name,
         }))}
-        conversations={choices.map((conversation) => ({
-          value: conversation.id,
-          label: `${conversationName(conversation)}${conversation.partner ? " (External)" : ""}`,
-          icon: <ConversationKindIcon kind={conversation.kind} private={conversation.private} />,
-        }))}
-        needsSwitch={needsSwitch}
         locked={locked}
         pending={pending}
         error={send.error ?? switchWorkspace.error}
-        loadingConversations={conversations.isPending}
-        conversationsError={conversations.isError}
         canSend={canSend}
         onBodyChange={setBody}
         onBodyBlur={() => {
           if (!locked && !pending) saveBody("Couldn’t preserve your changes.");
         }}
-        onWorkspaceChange={(id) => {
-          setWorkspace(id);
-          setConversation("");
-        }}
-        onConversationChange={setConversation}
         onSwitch={() => switchWorkspace.mutate()}
         onSend={() => {
           if (canSend && !pending)
             send.mutate({ organizationId: workspaceId, conversationId, body });
         }}
         onCancel={() => setCancelling(true)}
-        onRetryConversations={() => void conversations.refetch()}
-        onReload={() => window.location.reload()}
       />
       {cancelling && (
         <ConfirmDialog

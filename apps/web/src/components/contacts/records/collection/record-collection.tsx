@@ -6,7 +6,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { RecordEditor } from "../changes/record-editor";
-import { singularLabels, type ContactKind } from "../record-kinds";
+import { directorySections, singularLabels, type ContactKind } from "../record-kinds";
 import type { RecordCollectionFilters } from "./record-collection-search";
 import {
   archivedFromFilterValue,
@@ -71,7 +71,7 @@ export function RecordCollection({
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
-  const activeSection = kind === "companies" ? "companies" : "people";
+  const activeSection = directorySections[kind];
   const changeFilters = (next: RecordCollectionFilters) => {
     onFiltersChange(next);
     pages.reset();

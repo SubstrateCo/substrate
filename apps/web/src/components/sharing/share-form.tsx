@@ -12,7 +12,7 @@ import { Item, ItemContent } from "@/components/ui/item";
 import { Textarea } from "@/components/ui/textarea";
 
 export function ShareForm({
-  files,
+  files = [],
   body,
   workspaceId,
   conversationId,
@@ -22,8 +22,7 @@ export function ShareForm({
   locked,
   pending,
   error,
-  loadingConversations,
-  conversationsError,
+  conversationStatus,
   canSend,
   onBodyChange,
   onBodyBlur,
@@ -33,7 +32,6 @@ export function ShareForm({
   onSend,
   onCancel,
   onRetryConversations,
-  onReload,
   recentChannels,
   switchDestination,
 }: {
@@ -47,8 +45,7 @@ export function ShareForm({
   locked: boolean;
   pending: boolean;
   error: Error | null;
-  loadingConversations: boolean;
-  conversationsError: boolean;
+  conversationStatus: "pending" | "error" | "success";
   canSend: boolean;
   onBodyChange: (body: string) => void;
   onBodyBlur: () => void;
@@ -58,10 +55,11 @@ export function ShareForm({
   onSend: () => void;
   onCancel: () => void;
   onRetryConversations: () => void;
-  onReload: () => void;
   recentChannels: ReactNode;
   switchDestination?: string;
 }) {
+  const disabled = locked || pending;
+  const hasFiles = files.length > 0;
   return (
     <form
       className="space-y-4"
@@ -76,7 +74,7 @@ export function ShareForm({
           value={workspaceId || undefined}
           onChange={onWorkspaceChange}
           options={workspaces}
-          disabled={locked || pending}
+          disabled={disabled}
           trigger={{ id: "share-workspace", width: "fill", touchTarget: "medium" }}
           content={{ touchTarget: "medium" }}
           placeholder="Choose a workspace"
@@ -95,15 +93,14 @@ export function ShareForm({
             value={conversationId || undefined}
             onChange={onConversationChange}
             options={conversations}
-            disabled={locked || pending || !conversations.length}
+            disabled={disabled || !conversations.length}
             trigger={{ id: "share-conversation", width: "fill", touchTarget: "medium" }}
             content={{ touchTarget: "medium" }}
-            placeholder={loadingConversations ? "Loading conversations…" : "Choose a conversation"}
+            placeholder={
+              conversationStatus === "pending" ? "Loading conversations…" : "Choose a conversation"
+            }
           />
-          {!loadingConversations && !conversationsError && !conversations.length && (
-            <FieldDescription>No conversations are available for sending.</FieldDescription>
-          )}
-          {conversationsError && (
+          {conversationStatus === "error" && (
             <FieldDescription>
               Couldn’t load conversations.{" "}
               <Button type="button" variant="link" size="sm" onClick={onRetryConversations}>
@@ -111,10 +108,13 @@ export function ShareForm({
               </Button>
             </FieldDescription>
           )}
+          {conversationStatus === "success" && !conversations.length && (
+            <FieldDescription>No conversations are available for sending.</FieldDescription>
+          )}
         </Field>
       )}
       {recentChannels}
-      {files?.length ? (
+      {hasFiles && (
         <ul aria-label="Shared files" className="space-y-2">
           {files.map((file, index) => (
             <Item key={`${index}-${file.name}`} asChild size="xs" mediaSize="compact" wrap="never">
@@ -129,17 +129,15 @@ export function ShareForm({
             </Item>
           ))}
         </ul>
-      ) : null}
+      )}
       <Field>
-        <FieldLabel htmlFor="share-body">
-          {files?.length ? "Caption (optional)" : "Message"}
-        </FieldLabel>
+        <FieldLabel htmlFor="share-body">{hasFiles ? "Caption (optional)" : "Message"}</FieldLabel>
         <Textarea
           id="share-body"
           rows={3}
           value={body}
           maxLength={messagingLimits.body}
-          disabled={locked || pending}
+          disabled={disabled}
           onChange={(event) => onBodyChange(event.target.value)}
           onBlur={onBodyBlur}
         />
@@ -167,7 +165,7 @@ export function ShareForm({
             type="button"
             variant="outline"
             disabled={pending}
-            onClick={onReload}
+            onClick={() => window.location.reload()}
           >
             Reload
           </Button>

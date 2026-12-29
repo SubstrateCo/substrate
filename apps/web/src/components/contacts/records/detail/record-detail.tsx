@@ -63,11 +63,14 @@ export function RecordDetail({
   const { canArchive, canEdit } = capabilities;
   const entityType = singularLabels[kind];
   const canFollowUp = followUps.enabled && canEdit;
+  const hasActions = actions || canFollowUp;
+  const archiveLabel = archived ? "Restore" : "Archive";
+  const ArchiveIcon = archived ? RotateCcw : Archive;
   const Icon = entityKinds[entityType].icon;
   const archive = canArchive
     ? {
-        label: archived ? "Restore" : "Archive",
-        icon: archived ? <RotateCcw aria-hidden="true" /> : <Archive aria-hidden="true" />,
+        label: archiveLabel,
+        icon: <ArchiveIcon aria-hidden="true" />,
         onSelect: () => open("archive"),
       }
     : null;
@@ -100,10 +103,10 @@ export function RecordDetail({
         }
         archived={archived}
         summary={
-          (subtitle || actions || canFollowUp || summary) && (
+          (subtitle || hasActions || summary) && (
             <div className="grid min-w-0 gap-4">
               {subtitle && <p className="text-center text-sm text-muted-foreground">{subtitle}</p>}
-              {(actions || canFollowUp) && (
+              {hasActions && (
                 <div
                   role="group"
                   aria-label={entityType === "contact" ? "Contact actions" : "Company actions"}
@@ -144,13 +147,13 @@ export function RecordDetail({
           pending={archiveMutation.isPending}
           error={archiveMutation.error}
           onClose={close}
-          title={`${archived ? "Restore" : "Archive"} ${name}?`}
+          title={`${archiveLabel} ${name}?`}
           description={
             archived
               ? "This record will appear in active lists and customer pickers again. Its access does not change."
               : "Hide this record from active lists and new customer links. History stays available. Related contacts and tasks are not archived or completed."
           }
-          confirmLabel={archived ? "Restore record" : "Archive record"}
+          confirmLabel={`${archiveLabel} record`}
           errorDescription="Couldn’t change this record’s archive state. Try again."
           onConfirm={() =>
             archiveMutation.mutate({ entityId, archived: !archived }, { onSuccess: close })

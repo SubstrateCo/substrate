@@ -3,7 +3,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { appProviders } from "@/components/test-support";
 import type { ShareDraft } from "@/lib/sharing/store";
 import { expect, mock, test, vi } from "bun:test";
-const { act, fireEvent, render } = await import("@testing-library/react");
+const { act, fireEvent, render, waitFor } = await import("@testing-library/react");
 const { Textarea } = await import("@/components/ui/textarea");
 const { Button } = await import("@/components/ui/button");
 const saved = mock(async (_id: string, _userId: string, _body: string) => {});
@@ -22,8 +22,23 @@ await mock.module("@/queries/organizations/options", () => ({
     ],
   }),
 }));
+const channels = ["first", "second"].map((id) => ({
+  id,
+  name: id,
+  kind: "channel",
+  joined: true,
+  canPost: true,
+  organizationId: "org",
+  conversationId: id,
+}));
+await mock.module("@/queries/messaging/options", () => ({
+  conversationsQueryOptions: (id: string) => ({
+    queryKey: ["channels", id],
+    queryFn: async () => channels,
+  }),
+}));
 await mock.module("@/queries/sharing/options", () => ({
-  recentShareChannelsQueryOptions: () => ({ queryKey: ["recent"], queryFn: async () => [] }),
+  recentShareChannelsQueryOptions: () => ({ queryKey: ["recent"], queryFn: async () => channels }),
 }));
 const { organizationsQueryOptions } = await import("@/queries/organizations/options");
 await mock.module("./share-form", () => ({
@@ -31,6 +46,8 @@ await mock.module("./share-form", () => ({
     body,
     onBodyChange,
     onSwitch,
+    conversationId,
+    canSend,
     pending,
     error,
   }: React.ComponentProps<typeof import("./share-form").ShareForm>) => (
@@ -44,6 +61,7 @@ await mock.module("./share-form", () => ({
       <Button disabled={pending} onClick={onSwitch}>
         Switch
       </Button>
+      <Button disabled={!canSend}>Send to {conversationId}</Button>
       {error?.message}
     </>
   ),
@@ -57,6 +75,31 @@ const draft: ShareDraft = {
   submission: null,
   receipt: null,
 };
+
+test("losing posting access blocks sending without switching to another recent channel", async () => {
+  const { Providers, client } = await appProviders();
+  const view = render(
+    <Providers>
+      <ShareDestination draft={draft} userId="user" activeOrganizationId="org" />
+    </Providers>,
+  );
+  try {
+    const blocked = () =>
+      view.getByRole("button", { name: "Send to first" }).hasAttribute("disabled");
+    await waitFor(() => expect(blocked()).toBe(false));
+    client.setQueryData(
+      ["channels", "org"],
+      channels.map((channel) => ({
+        ...channel,
+        canPost: channel.id !== "first",
+      })),
+    );
+    await waitFor(() => expect(blocked()).toBe(true));
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
 
 test("reverting after a failed workspace switch replaces the body saved before activation", async () => {
   saved.mockClear();

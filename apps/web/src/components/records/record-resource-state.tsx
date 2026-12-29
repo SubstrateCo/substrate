@@ -44,41 +44,38 @@ export function RecordResourceFallback({
 }: RecordResourceViews & { pending: boolean; error: Error | null }) {
   const showLoading = useDelayedLoading(pending);
   const sheet = usePageSheet();
-  if (error) {
-    const content = isAccessFailure(error) ? (
-      <ContentNotice
-        icon={Unlink}
-        variant={compact ? "compact" : "pane"}
-        title={
-          noun
-            ? `${noun.charAt(0).toUpperCase()}${noun.slice(1)} unavailable`
-            : "Record unavailable"
-        }
-        description={
-          noun
-            ? "You may not have access to these records in this workspace."
-            : "This record may be unavailable or you may not have access in this workspace."
-        }
-      />
-    ) : (
-      <ErrorState
-        variant={compact ? "compact" : undefined}
-        title={`Couldn’t load ${noun ?? recordLabel ?? "records"}`}
-        onRetry={onRetry}
-      />
-    );
-    if (!record || !sheet) return content;
+  if (!error) {
+    if (!pending) return null;
     return (
-      <>
-        <PageSheetHeader title={sheet.label} />
-        <PageSheetBody>{content}</PageSheetBody>
-      </>
+      <div className={cn("contents", !showLoading && "invisible")}>
+        {loading ?? <LoadingState label="Loading records" variant="table" />}
+      </div>
     );
   }
-  if (!pending) return null;
+  const subject = noun ? noun.charAt(0).toUpperCase() + noun.slice(1) : "Record";
+  const content = isAccessFailure(error) ? (
+    <ContentNotice
+      icon={Unlink}
+      variant={compact ? "compact" : "pane"}
+      title={`${subject} unavailable`}
+      description={
+        noun
+          ? "You may not have access to these records in this workspace."
+          : "This record may be unavailable or you may not have access in this workspace."
+      }
+    />
+  ) : (
+    <ErrorState
+      variant={compact ? "compact" : undefined}
+      title={`Couldn’t load ${noun ?? recordLabel ?? "records"}`}
+      onRetry={onRetry}
+    />
+  );
+  if (!record || !sheet) return content;
   return (
-    <div className={cn("contents", !showLoading && "invisible")}>
-      {loading ?? <LoadingState label="Loading records" variant="table" />}
-    </div>
+    <>
+      <PageSheetHeader title={sheet.label} />
+      <PageSheetBody>{content}</PageSheetBody>
+    </>
   );
 }

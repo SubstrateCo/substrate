@@ -24,11 +24,12 @@ export function ContactsWorkspace({
 }) {
   const navigate = useNavigate({ from: "/contacts/" });
   const dismiss = usePanelReturn();
-  const companies = section === "companies";
   const desktop = useMinWidth("md");
   const close = () => dismiss({ recordId: undefined });
-  const label = companies ? "Company" : "Contact";
-  const Detail = companies ? CompanyDetail : ContactDetail;
+  const { label, Detail, kind, icon } =
+    section === "companies"
+      ? ({ label: "Company", Detail: CompanyDetail, kind: "companies", icon: Building2 } as const)
+      : ({ label: "Contact", Detail: ContactDetail, kind: "contacts", icon: Contact } as const);
   const detail = recordId && <Detail key={recordId} entityId={recordId} />;
   return (
     <PageContent>
@@ -38,7 +39,7 @@ export function ContactsWorkspace({
           className="flex min-h-0 w-full min-w-0 flex-col md:w-104 md:shrink-0 md:border-r"
         >
           <ContactCollection
-            kind={companies ? "companies" : "contacts"}
+            kind={kind}
             selectedId={recordId}
             filters={filters}
             onFiltersChange={(next) =>
@@ -58,8 +59,8 @@ export function ContactsWorkspace({
               </ContactDetailPane>
             ) : (
               <ContentNotice
-                icon={companies ? Building2 : Contact}
-                title={companies ? "Select a company" : "Select a contact"}
+                icon={icon}
+                title={`Select a ${label.toLowerCase()}`}
                 description="Choose a name in the list to see the details."
               />
             )}

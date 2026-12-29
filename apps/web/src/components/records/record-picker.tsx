@@ -32,24 +32,40 @@ type Selection =
     }
   | { multiple: true; value: RecordChoice[]; onChange: (records: RecordChoice[]) => void };
 
-export function RecordPicker(
-  props: Selection & {
-    kinds: readonly ContextEntityType[];
+type RecordSearch = {
+  kinds: readonly ContextEntityType[];
+  excludeIds?: readonly string[];
+  accessRootId?: string;
+  editable?: boolean;
+};
+
+type PickerProps = Selection &
+  RecordSearch & {
     label: string;
-    excludeIds?: readonly string[];
-    accessRootId?: string;
     disabled?: boolean;
-    editable?: boolean;
     children?: ReactNode;
-  },
+  };
+
+function selectionLabel(props: Selection, selected: RecordChoice | null, options: RecordChoice[]) {
+  if (props.multiple)
+    return props.value.length ? `${props.value.length} selected` : "Choose records";
+  if (!props.value) return "None";
+  if (selected?.id === props.value) return selected.title;
+  return (
+    options.find((option) => option.id === props.value)?.title ??
+    props.initialLabel ??
+    "Selected record"
+  );
+}
+
+function useRecordSearch(
+  { kinds: requested, editable, accessRootId, excludeIds }: RecordSearch,
+  open: boolean,
+  query: string,
 ) {
   const { organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<RecordChoice | null>(null);
-  const kinds = props.kinds.filter((kind) => apps.entityEnabled(kind));
+  const kinds = requested.filter((kind) => apps.entityEnabled(kind));
   const noun = kinds.length === 1 ? recordTypes[kinds[0]!].plural.toLowerCase() : "records";
   const search = useSearchDebounce(query, [organizationId, ...kinds]);
   const queries =
@@ -60,51 +76,56 @@ export function RecordPicker(
             query: search.query,
             kinds,
             limit: 30,
-            editable: props.editable,
-            accessRootId: props.accessRootId,
+            editable,
+            accessRootId,
           }),
         ]
       : [];
   const results = useQueries({ queries }).at(0);
   const state = resourceState(results ?? { data: undefined });
-  const unavailable = state.status === "unavailable";
-  // The picker is disabled once search access is lost, so drop a selection the person can no
-  // longer change. Runs once when access fails, not on every render.
-  const clearUnavailable = useEffectEvent(() => {
-    if (props.multiple) {
-      if (props.value.length) props.onChange([]);
-    } else if (props.value) props.onChange("", "");
-  });
-  useEffect(() => {
-    if (unavailable) clearUnavailable();
-  }, [unavailable]);
   const hits = search.pending ? [] : (state.data ?? []);
-  const excluded = hits.length && props.excludeIds?.length ? new Set(props.excludeIds) : null;
+  const excluded = hits.length && excludeIds?.length ? new Set(excludeIds) : null;
   const options: RecordChoice[] = hits.flatMap((hit) => {
     const kind = kinds.find((candidate) => candidate === hit.kind);
     return kind && !excluded?.has(hit.id)
       ? [{ id: hit.id, kind, title: hit.title, location: hit.location ?? null }]
       : [];
   });
-  const loading = search.pending || !!results?.isFetching;
-  let chosen = "None";
-  if (props.multiple)
-    chosen = props.value.length ? `${props.value.length} selected` : "Choose records";
-  else if (props.value) {
-    chosen =
-      options.find((option) => option.id === props.value)?.title ??
-      props.initialLabel ??
-      "Selected record";
-    if (selected?.id === props.value) chosen = selected.title;
-  }
-  if (unavailable) chosen = "Unavailable";
+  let status: ReactNode = null;
+  if (search.pending || results?.isFetching) status = <Spinner aria-label={`Searching ${noun}`} />;
+  else if (state.error) status = "Couldn’t search records.";
+  else if (state.data?.length === 30) status = "First matches. Refine your search.";
+  return { noun, options, status, unavailable: state.status === "unavailable" };
+}
+
+export function RecordPicker(props: PickerProps) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<RecordChoice | null>(null);
+  const { noun, options, status, unavailable } = useRecordSearch(props, open, query);
+  const disabled = props.disabled || unavailable;
+  const clear = () => {
+    if (props.multiple) props.onChange([]);
+    else props.onChange("", "");
+  };
+  // The picker is disabled once search access is lost, so drop a selection the person can no
+  // longer change. Runs once when access fails, not on every render.
+  const clearUnavailable = useEffectEvent(() => {
+    if (props.value.length) clear();
+  });
+  useEffect(() => {
+    if (unavailable) clearUnavailable();
+  }, [unavailable]);
+  const chosen = unavailable ? "Unavailable" : selectionLabel(props, selected, options);
   const isSelected = (option: RecordChoice) =>
     props.multiple ? props.value.some((item) => item.id === option.id) : props.value === option.id;
   const selectOption = (option: RecordChoice) => {
     if (props.multiple) {
-      const exists = props.value.some((item) => item.id === option.id);
       props.onChange(
-        exists ? props.value.filter((item) => item.id !== option.id) : [...props.value, option],
+        isSelected(option)
+          ? props.value.filter((item) => item.id !== option.id)
+          : [...props.value, option],
       );
       return;
     }
@@ -112,17 +133,13 @@ export function RecordPicker(
     props.onChange(option.id, option.title);
     setOpen(false);
   };
-  let status: ReactNode = null;
-  if (loading) status = <Spinner aria-label={`Searching ${noun}`} />;
-  else if (state.error) status = "Couldn’t search records.";
-  else if (state.data?.length === 30) status = "First matches. Refine your search.";
   return (
     <Field>
       <FieldLabel htmlFor={id}>{props.label}</FieldLabel>
       <SearchableSelect
         open={open}
         onOpenChange={setOpen}
-        disabled={props.disabled || unavailable}
+        disabled={disabled}
         trigger={<Button id={id} type="button" variant="field" role="combobox" />}
         triggerContent={<span className="truncate">{chosen}</span>}
         header={props.children}
@@ -137,10 +154,9 @@ export function RecordPicker(
             type="button"
             variant="property"
             size="sm"
-            disabled={props.disabled || unavailable}
+            disabled={disabled}
             onClick={() => {
-              if (props.multiple) props.onChange([]);
-              else props.onChange("", "");
+              clear();
               setSelected(null);
               setOpen(false);
             }}
@@ -178,7 +194,7 @@ export function RecordPicker(
               size="sm-wrap"
               disabled={props.disabled}
               aria-label={`Remove ${record.title} from selection`}
-              onClick={() => props.onChange(props.value.filter((item) => item.id !== record.id))}
+              onClick={() => selectOption(record)}
             >
               {record.title}
               <span aria-hidden="true">×</span>

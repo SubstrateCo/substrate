@@ -47,30 +47,23 @@ function discussionKey(item: RelatedMessage) {
   return `${item.messageId}:${item.purpose}`;
 }
 
-export function WorkDiscussions({
-  entityId,
-  label = "Related discussions",
-  emptyTitle = "No linked discussions",
-  variant = "inspector",
-  actions,
-  visible = true,
-  sourceType,
-  omitOwnDiscussion = false,
-}: {
+type DiscussionSource = {
   entityId: string;
   sourceType?: MessageSource["type"];
-  label?: string;
-  emptyTitle?: string;
-  variant?: ListVariant;
-  /** The section's header action while it lists discussions. */
-  actions?: ReactNode;
   visible?: boolean;
   /**
    * The view shows the record's own discussion already: leave its messages out, and leave the
    * section out while nothing else is there.
    */
   omitOwnDiscussion?: boolean;
-}) {
+};
+
+function useDiscussions({
+  entityId,
+  sourceType,
+  visible = true,
+  omitOwnDiscussion = false,
+}: DiscussionSource) {
   const { organizationId } = useWorkspaceScope();
   const related = useQuery({
     ...relatedContextOptions(organizationId, entityId),
@@ -90,6 +83,7 @@ export function WorkDiscussions({
   });
   const directory = shownRows.length ? conversations.data : undefined;
   const byId = directory && new Map(directory.map((entry) => [entry.id, entry]));
+  const source = sourceType && { type: sourceType, entityId };
   const seen = new Set<string>();
   const items: Discussion[] = shownRows.flatMap((item) => {
     const key = discussionKey(item);
@@ -100,12 +94,7 @@ export function WorkDiscussions({
       ...item,
       conversationKind: conversation?.kind,
       private: conversation?.private,
-      link: messageLink(
-        organizationId,
-        item.conversationId,
-        item.messageId,
-        sourceType && { type: sourceType, entityId },
-      ),
+      link: messageLink(organizationId, item.conversationId, item.messageId, source),
     };
   });
   // References resolve in their message's context, as in the conversation itself.
@@ -119,10 +108,27 @@ export function WorkDiscussions({
     if (related.error) void related.refetch();
     if (omitOwnDiscussion && ownDiscussion.error) void ownDiscussion.refetch();
   };
+  return { phase, onRetry, contextOf };
+}
+
+export function WorkDiscussions({
+  label = "Related discussions",
+  emptyTitle = "No linked discussions",
+  variant = "inspector",
+  actions,
+  ...source
+}: DiscussionSource & {
+  label?: string;
+  emptyTitle?: string;
+  variant?: ListVariant;
+  /** The section's header action while it lists discussions. */
+  actions?: ReactNode;
+}) {
+  const { phase, onRetry, contextOf } = useDiscussions(source);
   const page = variant === "page";
   const waiting = phase.status === "empty" || phase.status === "loading";
   // Do not hold space for a section that may stay empty.
-  if (!page && waiting && omitOwnDiscussion) return null;
+  if (!page && waiting && source.omitOwnDiscussion) return null;
   const body = (
     <ListBody
       phase={phase}

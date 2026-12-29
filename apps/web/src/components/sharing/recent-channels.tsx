@@ -21,8 +21,7 @@ export function RecentChannels({
   loading,
   failed,
   disabled,
-  workspaceId,
-  conversationId,
+  selected,
   onSelect,
   onRetry,
 }: {
@@ -30,13 +29,13 @@ export function RecentChannels({
   loading: boolean;
   failed: boolean;
   disabled: boolean;
-  workspaceId: string;
-  conversationId: string;
+  selected?: RecentShareChannel;
   onSelect: (channel: RecentShareChannel) => void;
   onRetry: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  if (!loading && !failed && !channels.length) return null;
+  const ready = !loading && !failed;
+  if (ready && !channels.length) return null;
   return (
     <section className="space-y-2" aria-labelledby="recent-share-channels">
       <Heading level={2} variant="label" id="recent-share-channels">
@@ -53,7 +52,7 @@ export function RecentChannels({
       {!failed && loading && (
         <LoadingState variant="compact" rows={2} label="Loading recent channels" />
       )}
-      {!failed && !loading && (
+      {ready && (
         <ul className="space-y-0.5">
           {(expanded ? channels : channels.slice(0, 3)).map((channel) => (
             <li key={`${channel.organizationId}:${channel.conversationId}`}>
@@ -62,10 +61,7 @@ export function RecentChannels({
                 variant="row"
                 size="row"
                 aria-label={`Choose ${channel.name} in ${channel.organizationName}`}
-                aria-pressed={
-                  workspaceId === channel.organizationId &&
-                  conversationId === channel.conversationId
-                }
+                aria-pressed={selected === channel}
                 disabled={disabled}
                 onClick={() => onSelect(channel)}
               >
@@ -81,16 +77,13 @@ export function RecentChannels({
                     {channel.external ? " · External" : ""}
                   </span>
                 </span>
-                {workspaceId === channel.organizationId &&
-                  conversationId === channel.conversationId && (
-                    <Check aria-hidden="true" className="size-4 shrink-0" />
-                  )}
+                {selected === channel && <Check aria-hidden="true" className="size-4 shrink-0" />}
               </Button>
             </li>
           ))}
         </ul>
       )}
-      {!failed && !loading && channels.length > 3 && (
+      {ready && channels.length > 3 && (
         <Button
           type="button"
           variant="ghost"

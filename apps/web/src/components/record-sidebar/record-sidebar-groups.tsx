@@ -180,6 +180,12 @@ export function RecordSidebarGroups({
     />
   );
   const currentDialog = dialog.value;
+  const dialogProps = {
+    pending,
+    error: saveError,
+    onClose: dialog.close,
+    onRestoreFocus: dialog.restoreFocus,
+  };
   return (
     <>
       <SidebarDrag
@@ -317,10 +323,7 @@ export function RecordSidebarGroups({
           description="Its records move back to Ungrouped. No records are deleted."
           confirmLabel="Delete group"
           destructive
-          pending={pending}
-          error={saveError}
-          onClose={dialog.close}
-          onRestoreFocus={dialog.restoreFocus}
+          {...dialogProps}
           onConfirm={() => void save(() => remove(currentDialog.id))}
         />
       ) : (
@@ -342,10 +345,7 @@ export function RecordSidebarGroups({
             requireName
             schema={nameSchema}
             saveLabel={currentDialog.kind === "rename" ? "Save" : "Create group"}
-            pending={pending}
-            error={saveError}
-            onClose={dialog.close}
-            onRestoreFocus={dialog.restoreFocus}
+            {...dialogProps}
             onSave={(name) =>
               save(() =>
                 currentDialog.kind === "rename"
