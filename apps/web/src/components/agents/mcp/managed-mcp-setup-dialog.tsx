@@ -5,9 +5,10 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { signInPollInterval } from "./connection-labels";
 import { GoogleWorkspaceSetup } from "./google-workspace-setup";
 import { ManagedConnectionEditor } from "./managed-connection-editor";
-import { ManagedSignIn, signInPollInterval } from "./managed-sign-in";
+import { ManagedSignIn } from "./managed-sign-in";
 import { ManagedToolsDialog } from "./managed-tools-dialog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";

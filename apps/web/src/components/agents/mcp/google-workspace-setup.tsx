@@ -13,9 +13,9 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { useFormFields } from "./connection-labels";
+import { signInPollInterval, useFormFields } from "./connection-labels";
 import { ManagedOAuthCallback, SegmentedField, TextField } from "./form-fields";
-import { ManagedSignIn, signInPollInterval } from "./managed-sign-in";
+import { ManagedSignIn } from "./managed-sign-in";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { Button } from "@/components/ui/button";

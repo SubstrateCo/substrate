@@ -11,10 +11,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-export function signInPollInterval(openedAt: number | undefined) {
-  return openedAt && Date.now() - openedAt < 10 * 60_000 ? 2000 : false;
-}
-
 export function ManagedSignIn(props: {
   title: string;
   description: string;

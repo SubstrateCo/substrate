@@ -27,6 +27,10 @@ export function useCatalogLogos() {
   return useQuery(mcpCatalogLogosOptions(userId, desktopMcpConnections(organizationId))).data;
 }
 
+export function signInPollInterval(openedAt: number | undefined) {
+  return openedAt && Date.now() - openedAt < 10 * 60_000 ? 2000 : false;
+}
+
 /** Shared state + lifecycle for desktop MCP OAuth sign-in across manager and agent views. */
 export function useDesktopSignIn(mutations: ReturnType<typeof useMcpSignIn>, onDone: () => void) {
   const [target, setTarget] = useState<{ id: string; name: string }>();
