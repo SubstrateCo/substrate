@@ -7,7 +7,7 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, type ReactNode } from "react";
 
 import { AgentHeaderStatus } from "../agent-header-status";
 import { QuotaLimit } from "../quota/quota-usage";
@@ -17,9 +17,9 @@ import { WorkspaceActivityContext } from "../workspace-activity-context";
 import {
   AgentWorkContext,
   AgentWorkHeaderContext,
+  useAgentWorkStore,
   type AgentWorkRenderer,
 } from "./agent-work-context";
-import { createAgentWorkStore } from "./agent-work-store";
 import { ExecutionLimit } from "./execution-limit";
 import type { HeaderAgentActivity } from "./header-activity";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -322,9 +322,7 @@ export function ConversationAgentWork({
       },
     };
   }
-  const value = narrowable(forMessages);
-  const [store] = useState(() => createAgentWorkStore(value));
-  useLayoutEffect(() => store.set(value), [store, value]);
+  const store = useAgentWorkStore(narrowable(forMessages));
   return (
     <AgentWorkHeaderContext.Provider value={header}>
       <WorkspacePresence presence={work?.presence} conversation={conversation} />

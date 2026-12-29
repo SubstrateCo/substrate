@@ -1,8 +1,12 @@
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { WorkIndicator } from "../work-ui";
-import { AgentWorkContext, useAgentWorkRenderer, useMessageWork } from "./agent-work-context";
-import { createAgentWorkStore } from "./agent-work-store";
+import {
+  AgentWorkContext,
+  useAgentWorkRenderer,
+  useAgentWorkStore,
+  useMessageWork,
+} from "./agent-work-context";
 import type { WorkMood } from "@/lib/agent-work/status";
 
 /** Narrows the agent work to the shown messages, with its own store for their slots. */
@@ -16,9 +20,7 @@ export function AgentWorkMessages({
   children: ReactNode;
 }) {
   const source = useAgentWorkRenderer();
-  const renderer = source?.forMessages(messageIds, threadId) ?? null;
-  const [store] = useState(() => createAgentWorkStore(renderer));
-  useLayoutEffect(() => store.set(renderer), [store, renderer]);
+  const store = useAgentWorkStore(source?.forMessages(messageIds, threadId) ?? null);
   return <AgentWorkContext.Provider value={store}>{children}</AgentWorkContext.Provider>;
 }
 

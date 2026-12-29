@@ -111,36 +111,36 @@ export function HeaderActivity({
   const [mode, setMode] = useState<"closed" | "hover" | "pinned">("closed");
   const activity = useLivePresenceMotion();
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(closeTimer.current), []);
+  const hasEntries = entries.length > 0;
   useEffect(() => {
-    if (!entries.length) clearTimeout(closeTimer.current);
-  }, [entries.length]);
-  if (!entries.length && mode !== "closed") setMode("closed");
+    if (hasEntries) return () => clearTimeout(closeTimer.current);
+  }, [hasEntries]);
+  if (!hasEntries) {
+    if (mode !== "closed") setMode("closed");
+    return null;
+  }
   const byAgent = new Map<string, HeaderAgentActivity>();
   for (const entry of entries) {
     const current = byAgent.get(entry.id);
+    if (!current) {
+      byAgent.set(entry.id, entry);
+      continue;
+    }
     const preferred =
-      current &&
-      ((current.queued && !entry.queued) ||
-        (current.mood === "listening" && entry.mood === "working"))
+      (current.queued && !entry.queued) ||
+      (current.mood === "listening" && entry.mood === "working")
         ? entry
-        : (current ?? entry);
+        : current;
     const runs = new Map(
-      [...(current?.runs ?? []), ...(entry.runs ?? [])].map((run) => [run.id, run]),
+      [...(current.runs ?? []), ...(entry.runs ?? [])].map((run) => [run.id, run]),
     );
-    byAgent.set(
-      entry.id,
-      current
-        ? {
-            ...preferred,
-            queued: current.queued && entry.queued,
-            runs: [...runs.values()],
-          }
-        : entry,
-    );
+    byAgent.set(entry.id, {
+      ...preferred,
+      queued: current.queued && entry.queued,
+      runs: [...runs.values()],
+    });
   }
   const agents = [...byAgent.values()];
-  if (!agents.length) return null;
   const groups = new Map<string, AgentGroup>();
   for (const agent of agents) {
     const key = agent.owner ? `owner:${agent.owner.userId}` : `agent:${agent.id}`;

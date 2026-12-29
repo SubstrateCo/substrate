@@ -1,6 +1,14 @@
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import {
+  createAgentWorkStore,
   emptyMessageSlot,
   type AgentWorkStore,
   type MessageSlot,
@@ -24,6 +32,12 @@ export const AgentWorkHeaderContext = createContext<
 >(null);
 
 const noSubscription = () => () => {};
+
+export function useAgentWorkStore(renderer: AgentWorkRenderer | null) {
+  const [store] = useState(() => createAgentWorkStore(renderer));
+  useLayoutEffect(() => store.set(renderer), [store, renderer]);
+  return store;
+}
 
 /** The current renderer; the caller renders again on every agent-work change. */
 export function useAgentWorkRenderer(): AgentWorkRenderer | null {
