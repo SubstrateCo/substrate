@@ -1,3 +1,5 @@
+import { presenceReconnectGraceMs } from "@substrate/contracts/presence";
+
 /**
  * How often a server rereads presence preferences and watch authorization without a hint. Hints
  * deliver changes at once; this is the backstop for a lost one.
@@ -24,19 +26,22 @@ if preference ~= '' then
   end
 end
 local accepted = true
-if op == 'open' or op == 'renew' or op == 'close' then
+local closing = op == 'close' or op == 'disconnect'
+local lost = false
+if op == 'open' or op == 'renew' or closing then
   local old = redis.call('GET', fence)
   local previous = old and cjson.decode(old) or nil
   local allowed = not previous and op == 'open'
     or previous and sequence > previous[1] and previous[2] ~= 'closed'
       and previous[3] > now and redis.call('HEXISTS', key, 'preference') == 1
-  if op == 'close' and (not previous or sequence > previous[1]) then allowed = true end
+  if closing and (not previous or sequence > previous[1]) then allowed = true end
   accepted = not not allowed
   if allowed then
-    local activity = op == 'close' and 'closed' or ARGV[5]
+    local activity = closing and 'closed' or ARGV[5]
     local record = cjson.encode({sequence, activity, now + 75000})
     redis.call('SET', fence, record, 'PX', 75000)
-    if op == 'close' then redis.call('HDEL', key, 'c:' .. connection)
+    if closing then
+      lost = redis.call('HDEL', key, 'c:' .. connection) == 1 and op == 'disconnect'
     else redis.call('HSET', key, 'c:' .. connection, record) end
   end
 end
@@ -58,6 +63,23 @@ for i = 1, #fields, 2 do
       if lease[2] == 'away' then away = true end
     end
   end
+end
+-- Retain only the displayed state. A lost connection cannot renew or suppress a push.
+local previousState = redis.call('HGET', key, 'state') or 'offline'
+local grace = tonumber(redis.call('HGET', key, 'graceUntil'))
+if grace and (grace <= now or (accepted and (op == 'renew' or op == 'close'))) then
+  redis.call('HDEL', key, 'graceUntil')
+  grace = nil
+end
+if lost and not remaining and not grace and previousState ~= 'offline' then
+  grace = now + ${presenceReconnectGraceMs}
+  redis.call('HSET', key, 'graceUntil', grace)
+end
+if grace then
+  remaining = true
+  if not nextDue or grace < nextDue then nextDue = grace end
+  active = active or previousState == 'active'
+  away = away or previousState == 'away'
 end
 local state = 'offline'
 local rawPreference = redis.call('HGET', key, 'preference')
@@ -88,7 +110,6 @@ if rawPreference then
     state = (mode == 'away' or not active) and 'away' or 'active'
   end
 end
-local previousState = redis.call('HGET', key, 'state') or 'offline'
 if previousState ~= state then
   redis.call('PUBLISH', ARGV[7] .. ':state:' .. person, cjson.encode({
     type = 'state', userId = person, state = state
