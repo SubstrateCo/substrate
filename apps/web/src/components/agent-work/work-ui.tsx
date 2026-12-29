@@ -276,15 +276,15 @@ export function GroupedSettingsList<T>({
     >
       {() =>
         groups.length ? (
-          <div className="grid min-w-0 gap-6" role="list" aria-label={label}>
+          <ul className="grid min-w-0 gap-6" aria-label={label}>
             {groups.map(({ key, title, items: rows }) => (
-              <div role="listitem" key={key}>
+              <li key={key}>
                 <SettingsList title={`${title} (${rows.length})`} label={title}>
                   {rows.map(renderRow)}
                 </SettingsList>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         ) : (
           (noMatch ?? empty)
         )

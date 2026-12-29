@@ -8,8 +8,8 @@ const wrapper = await appProviders();
 afterEach(cleanup);
 
 const shares = [
-  { id: "self", name: "Alex", local: true, content: <video data-testid="local-screen" /> },
-  { id: "other", name: "Sam", local: false, content: <video data-testid="remote-screen" /> },
+  { id: "self", name: "Alex", local: true, content: <video muted data-testid="local-screen" /> },
+  { id: "other", name: "Sam", local: false, content: <video muted data-testid="remote-screen" /> },
 ];
 
 test("a second share requests reception before its media arrives without stealing focus", () => {

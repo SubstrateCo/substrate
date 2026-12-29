@@ -20,6 +20,7 @@ import {
   type LayoutSection,
 } from "./layout-grid-model";
 import { easeOut, reducedMotion } from "@/components/motion/motion";
+import { Pressable } from "@/components/ui/pressable";
 import { cn } from "cn";
 import { GripVertical } from "lucide-react";
 
@@ -498,33 +499,41 @@ export function SheetLayoutGrid<S extends LayoutSection>({
               )}
               {canArrange && (
                 <span
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Resize ${id}`}
-                  title="Drag to resize; use arrow keys"
                   className={cn(
-                    "pointer-events-none absolute -right-1 -bottom-1 z-20 size-2.5 cursor-se-resize touch-none rounded-xs border-2 border-muted-foreground bg-surface opacity-0 group-focus-within/layout-block:pointer-events-auto group-focus-within/layout-block:opacity-100 group-hover/layout-block:pointer-events-auto group-hover/layout-block:opacity-100 before:absolute before:-inset-2 focus-visible:outline-2 focus-visible:outline-ring any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100",
-                    selectedId === id && "pointer-events-auto border-primary opacity-100",
+                    "pointer-events-none absolute -right-1 -bottom-1 z-20 flex touch-none opacity-0 group-focus-within/layout-block:pointer-events-auto group-focus-within/layout-block:opacity-100 group-hover/layout-block:pointer-events-auto group-hover/layout-block:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100",
+                    selectedId === id && "pointer-events-auto opacity-100",
                     drag?.mode === "move" && "hidden",
                   )}
-                  onPointerDown={(event) => begin(event, id, "resize")}
-                  onKeyDown={(event) => {
-                    if (gesture.current) return;
-                    const direction = arrowDirections.get(event.key);
-                    if (!direction) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    onSelect?.(id);
-                    const placement = placements[id]!;
-                    onChange(
-                      changeLayoutPlacement(section, id, {
-                        ...placement,
-                        w: Math.min(12 - placement.x, placement.w + direction[0]),
-                        h: placement.h + direction[1],
-                      }),
-                    );
-                  }}
-                />
+                >
+                  <Pressable
+                    aria-label={`Resize ${id}`}
+                    title="Drag to resize; use arrow keys"
+                    onPointerDown={(event) => begin(event, id, "resize")}
+                    onKeyDown={(event) => {
+                      if (gesture.current) return;
+                      const direction = arrowDirections.get(event.key);
+                      if (!direction) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      onSelect?.(id);
+                      const placement = placements[id]!;
+                      onChange(
+                        changeLayoutPlacement(section, id, {
+                          ...placement,
+                          w: Math.min(12 - placement.x, placement.w + direction[0]),
+                          h: placement.h + direction[1],
+                        }),
+                      );
+                    }}
+                  >
+                    <span
+                      className={cn(
+                        "relative block size-2.5 cursor-se-resize rounded-xs border-2 bg-surface before:absolute before:-inset-2",
+                        selectedId === id ? "border-primary" : "border-muted-foreground",
+                      )}
+                    />
+                  </Pressable>
+                </span>
               )}
             </div>
           );

@@ -62,10 +62,11 @@ export function Gallery({ onPick, outline, ambient }: GalleryProps) {
             setDraft("");
           }}
         >
+          <label htmlFor="gallery-seed">Agent name or ID</label>
           <input
+            id="gallery-seed"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="Type an agent name or id"
           />
           <button type="submit" className="gesture">
             Generate

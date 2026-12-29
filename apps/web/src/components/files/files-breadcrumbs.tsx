@@ -43,7 +43,7 @@ export function FilesBreadcrumbs({ organizationId, folder, view }: FilesNavigati
   }
   const canGoForward = useSyncExternalStore(observed.subscribe, observed.getSnapshot);
   return (
-    <span className="inline-flex max-w-2/5 min-w-0 items-center gap-2 align-middle">
+    <div className="inline-flex max-w-2/5 min-w-0 items-center gap-2 align-middle">
       <span role="group" aria-label="Navigation history" className="inline-flex shrink-0 gap-0.5">
         <IconAction
           label="Go back"
@@ -63,11 +63,7 @@ export function FilesBreadcrumbs({ organizationId, folder, view }: FilesNavigati
         </IconAction>
       </span>
       {folder && (
-        <span
-          role="navigation"
-          aria-label="Folder path"
-          className="inline-flex min-w-0 items-center gap-0.5"
-        >
+        <nav aria-label="Folder path" className="inline-flex min-w-0 items-center gap-0.5">
           <Button variant="ghost" size="sm" asChild>
             <Link to="/files" search={filesNavigationSearch(organizationId, view)}>
               {fileViews.find((item) => item.key === view)?.label}
@@ -89,8 +85,8 @@ export function FilesBreadcrumbs({ organizationId, folder, view }: FilesNavigati
             ))}
           </span>
           <ChevronRight aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-        </span>
+        </nav>
       )}
-    </span>
+    </div>
   );
 }

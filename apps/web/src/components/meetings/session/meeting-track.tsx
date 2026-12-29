@@ -85,7 +85,7 @@ function MeetingAudioTrack({
       onOutputError(audio, false);
     };
   }, [onOutputError, speakerId, track]);
-  return <audio ref={ref} autoPlay />;
+  return <audio ref={ref} />;
 }
 
 function withMember<T>(set: Set<T>, item: T, member: boolean) {
