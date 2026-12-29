@@ -28,13 +28,8 @@ export function ContactsWorkspace({
   const desktop = useMinWidth("md");
   const close = () => dismiss({ recordId: undefined });
   const label = companies ? "Company" : "Contact";
-  const detail =
-    recordId &&
-    (companies ? (
-      <CompanyDetail key={recordId} entityId={recordId} />
-    ) : (
-      <ContactDetail key={recordId} entityId={recordId} />
-    ));
+  const Detail = companies ? CompanyDetail : ContactDetail;
+  const detail = recordId && <Detail key={recordId} entityId={recordId} />;
   return (
     <PageContent>
       <div className="flex min-h-0 flex-1">

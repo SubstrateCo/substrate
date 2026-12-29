@@ -42,6 +42,12 @@ import { AtSign, Building2, Mail, Pencil, Phone, Trash2 } from "lucide-react";
 
 type Identifier = Awaited<ReturnType<typeof getContact>>["identifiers"][number];
 
+function identifierHref({ type, value, extension }: Identifier) {
+  return type === "email"
+    ? `mailto:${value}`
+    : `tel:${value}${extension ? `;ext=${extension}` : ""}`;
+}
+
 export function ContactDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(contactOptions(organizationId, entityId));
@@ -49,18 +55,17 @@ export function ContactDetail({ entityId }: { entityId: string }) {
   const { data, fallback, detail } = useRecordDetail("contacts", organizationId, entityId, query);
   if (!data) return fallback;
   const { dialog, open, close } = detail;
-  const { profile, affiliations, level } = data;
+  const { profile, affiliations, identifiers, level } = data;
   const archived = !!data.archivedAt;
   const capabilities = contactRecordCapabilities({ level, archived });
   const canEdit = capabilities.canEdit;
   const primary =
     affiliations.find(({ affiliation }) => affiliation.isPrimary) ?? affiliations.at(0);
-  const email =
-    data.identifiers.find((identifier) => identifier.type === "email" && identifier.isPrimary) ??
-    data.identifiers.find((identifier) => identifier.type === "email");
-  const phone =
-    data.identifiers.find((identifier) => identifier.type === "phone" && identifier.isPrimary) ??
-    data.identifiers.find((identifier) => identifier.type === "phone");
+  const preferred = (type: Identifier["type"]) =>
+    identifiers.find((id) => id.type === type && id.isPrimary) ??
+    identifiers.find((id) => id.type === type);
+  const email = preferred("email");
+  const phone = preferred("phone");
   const addresses = data.addresses
     .map((address) => ({
       id: address.id,
@@ -79,7 +84,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
             <>
               {email && (
                 <Button asChild size="sm">
-                  <a href={`mailto:${email.value}`} title={email.value}>
+                  <a href={identifierHref(email)} title={email.value}>
                     <Mail aria-hidden="true" />
                     Email
                   </a>
@@ -87,10 +92,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
               )}
               {phone && (
                 <Button asChild variant="outline" size="sm">
-                  <a
-                    href={`tel:${phone.value}${phone.extension ? `;ext=${phone.extension}` : ""}`}
-                    title={phone.value}
-                  >
+                  <a href={identifierHref(phone)} title={phone.value}>
                     <Phone aria-hidden="true" />
                     Call
                   </a>
@@ -137,7 +139,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         <ContactMethods
           contactEntityId={entityId}
           contactName={profile.displayName}
-          identifiers={data.identifiers}
+          identifiers={identifiers}
           canEdit={canEdit}
         />
         <RelatedPanel
@@ -286,9 +288,6 @@ function ContactMethods({
           const isEmail = id.type === "email";
           const Icon = isEmail ? Mail : Phone;
           const display = id.extension ? `${id.value} ext. ${id.extension}` : id.value;
-          const href = isEmail
-            ? `mailto:${id.value}`
-            : `tel:${id.value}${id.extension ? `;ext=${id.extension}` : ""}`;
           return (
             <Item key={id.id} asChild size="xs">
               <li className="group/row">
@@ -297,7 +296,7 @@ function ContactMethods({
                 </ItemMedia>
                 <ItemContent>
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                    <TextLink variant="quiet" overflow="wrap" href={href}>
+                    <TextLink variant="quiet" overflow="wrap" href={identifierHref(id)}>
                       {display}
                     </TextLink>
                     <span className="text-xs text-muted-foreground">

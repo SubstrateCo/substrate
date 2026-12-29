@@ -23,6 +23,7 @@ import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { contactsSections } from "@/lib/contacts/sections";
 import { directoryLink } from "@/lib/navigation/record-links";
 import type { ResourceState } from "@/lib/resource-state";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
@@ -70,6 +71,11 @@ export function RecordCollection({
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
+  const activeSection = kind === "companies" ? "companies" : "people";
+  const changeFilters = (next: RecordCollectionFilters) => {
+    onFiltersChange(next);
+    pages.reset();
+  };
   const rows = state.data ?? [];
   const filtered = debounced.query !== "" || archived;
   const onCreate = () => setCreating(true);
@@ -122,17 +128,15 @@ export function RecordCollection({
       >
         <PageSection>
           <div className="hidden md:block">
-            <Tabs value={kind === "companies" ? "companies" : "people"} variant="line">
+            <Tabs value={activeSection} variant="line">
               <PageTabBar>
                 <TabsList aria-label="Contacts sections">
-                  {(["people", "companies"] as const).map((section) => (
+                  {contactsSections.map((section) => (
                     <TabsTrigger key={section} value={section} asChild>
                       <Link
                         to="/contacts"
                         search={{ workspaceId: organizationId, section }}
-                        aria-current={
-                          (kind === "companies") === (section === "companies") ? "page" : undefined
-                        }
+                        aria-current={activeSection === section ? "page" : undefined}
                       >
                         {section === "people" ? "People" : "Companies"}
                       </Link>
@@ -148,10 +152,7 @@ export function RecordCollection({
               label: `Search ${kind}`,
               placeholder: `Search ${kind}`,
               value: search,
-              onChange: (value) => {
-                onFiltersChange({ search: value || undefined });
-                pages.reset();
-              },
+              onChange: (value) => changeFilters({ search: value || undefined }),
             }}
             filters={
               <FilterBar
@@ -159,9 +160,7 @@ export function RecordCollection({
                 value={recordFilterValue(archived)}
                 onValueChange={(value) => {
                   const next = archivedFromFilterValue(value);
-                  if (next === archived) return;
-                  onFiltersChange({ archived: next || undefined });
-                  pages.reset();
+                  if (next !== archived) changeFilters({ archived: next || undefined });
                 }}
               />
             }
