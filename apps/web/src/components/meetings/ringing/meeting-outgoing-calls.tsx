@@ -49,21 +49,24 @@ function useMeetingOutgoingCalls(props: MeetingOutgoingCallsProps) {
   const pending = pendingMeetingRings(list, now);
   const outcomes = meetingCallOutcomes(list, now);
   const members = useConversationMembers(organizationId, conversation) ?? [];
-  const absent = presentActorIds.length
-    ? members.filter((m) => m.type === "human" && !presentActorIds.includes(m.actorId))
+  const present = new Set(presentActorIds);
+  const absent = present.size
+    ? members.filter((m) => m.type === "human" && !present.has(m.actorId))
     : [];
   const refetch = () => void rings.refetch();
   const [failed, setFailed] = useState(() => new Map<string, string>());
   // A ring update or a participant joining can confirm a request whose response was lost.
   const confirmed = [...failed.keys()].filter(
-    (id) => presentActorIds.includes(id) || outcomes.get(id) === "calling",
+    (id) => present.has(id) || outcomes.get(id) === "calling",
   );
   if (confirmed.length) {
     const next = new Map(failed);
     for (const id of confirmed) next.delete(id);
     setFailed(next);
   }
-  const retryIds = absent.map((m) => m.actorId).filter((id) => failed.has(id));
+  const retryIds = failed.size
+    ? absent.filter((m) => failed.has(m.actorId)).map((m) => m.actorId)
+    : [];
   const call = useMutation({
     meta: { errorMessage: "Couldn’t call them." },
     mutationFn: async (requests: { targetActorId: string; requestId: string }[]) => {
@@ -152,10 +155,9 @@ export function MeetingCallStatus({ sounds: soundsProp }: { sounds?: MeetingSoun
   useRingSound(sounds, state && alone ? state.pending[0] : undefined, "outgoing");
   if (!state || (!alone && !state.pending.length && !state.retryIds.length)) return null;
   const { pending, outcomes, absent, call, cancel, nameOf, ringActors, retryIds } = state;
-  const names = pending.map((r) => nameOf(r.targetActorId));
   let title = "Waiting for others to join";
-  if (names.length === 1) title = `Calling ${names[0]}…`;
-  else if (names.length > 1) title = `Calling ${names.length} people…`;
+  if (pending.length === 1) title = `Calling ${nameOf(pending[0]!.targetActorId)}…`;
+  else if (pending.length > 1) title = `Calling ${pending.length} people…`;
   let detail: string | undefined;
   if (alone)
     detail = pending.length ? "Waiting for someone to join" : unansweredText(outcomes, nameOf);

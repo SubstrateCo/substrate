@@ -48,12 +48,13 @@ await mock.module("@/api/client", () => ({
   ).api.v1,
 }));
 const conversations = { ...(await import("@/queries/messaging/conversations/conversations")) };
+const members = mock(() => [
+  { actorId: "target", name: "Alex", type: "human", image: null },
+  { actorId: "other", name: "Sam", type: "human", image: null },
+]);
 await mock.module("@/queries/messaging/conversations/conversations", () => ({
   ...conversations,
-  useConversationMembers: () => [
-    { actorId: "target", name: "Alex", type: "human", image: null },
-    { actorId: "other", name: "Sam", type: "human", image: null },
-  ],
+  useConversationMembers: members,
 }));
 const health = { ...(await import("@/queries/realtime/health")) };
 await mock.module("@/queries/realtime/health", () => ({ ...health, useRealtimeLive: () => true }));
@@ -94,6 +95,23 @@ function renderCalls(rings: MeetingRing[] = []) {
   );
   return { view, client, key, sounds };
 }
+
+test("group call status counts invitations without searching members for each name", () => {
+  let reads = 0;
+  const group = Array.from({ length: 16 }, (_, i) => ({
+    get actorId() {
+      reads++;
+      return `actor-${i}`;
+    },
+    name: `Member ${i}`,
+    type: "human",
+    image: null,
+  }));
+  members.mockReturnValueOnce(group);
+  const { view } = renderCalls(group.map((_, i) => pendingRing(`actor-${i}`)));
+  expect(view.getByText("Calling 16 people…")).toBeTruthy();
+  expect(reads).toBeLessThanOrEqual(group.length * 8);
+});
 
 test("mixed invitations name the failed member and retry only their original request", async () => {
   failures.add("target");
