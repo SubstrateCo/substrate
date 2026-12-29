@@ -10,7 +10,7 @@ import { isReferenceableType } from "@substrate/contracts/tables/input";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { referenceLabel } from "./cell-value";
 import { ExactTablePicker } from "./exact-table-picker";
@@ -128,11 +128,15 @@ function WorkspaceRecordPicker({
   onChange: (value: string[]) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const apps = useOrganizationApps();
-  const kinds = column.types
-    .filter(isReferenceableType)
-    .filter((type) => apps.entityEnabled(type) && searchable(type));
-  const [selectedKind, setKind] = useState(kinds.at(0));
+  const { entityEnabled, ready } = useOrganizationApps();
+  const kinds = useMemo(
+    () =>
+      column.types
+        .filter(isReferenceableType)
+        .filter((type) => entityEnabled(type) && searchable(type)),
+    [column.types, entityEnabled],
+  );
+  const [selectedKind, setKind] = useState(() => kinds.at(0));
   const kind = kinds.find((item) => item === selectedKind) ?? kinds.at(0);
   const [query, setQuery] = useState("");
   const [known, setKnown] = useState(
@@ -141,7 +145,7 @@ function WorkspaceRecordPicker({
   const search = useSearchDebounce(query, [organizationId, kind]);
   const results = useQuery({
     ...searchOptions({ organizationId, query: search.query, kind, limit: 20 }),
-    enabled: apps.ready && !search.pending && kind !== undefined,
+    enabled: ready && !search.pending && kind !== undefined,
   });
   const chosen = value.flatMap((id) => {
     const reference = known.get(id);

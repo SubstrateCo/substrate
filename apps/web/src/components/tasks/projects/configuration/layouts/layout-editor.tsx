@@ -53,9 +53,10 @@ export function LayoutEditor({
   const [wide, setWide] = useState(true);
   const [sampleMode, setSampleMode] = useState<SampleContentMode>("populated");
   const [variantId, setVariantId] = useState(
-    configuration.catalog.variants.find(
-      (variant) => configuration.layoutByVariant[variant.id] === layout.id,
-    )?.id,
+    () =>
+      configuration.catalog.variants.find(
+        (variant) => configuration.layoutByVariant[variant.id] === layout.id,
+      )?.id,
   );
   const [reset, setReset] = useState(false);
   const [history, setHistory] = useState<LayoutHistory<TaskLayout>>({

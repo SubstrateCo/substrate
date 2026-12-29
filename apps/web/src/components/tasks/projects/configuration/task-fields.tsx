@@ -2,7 +2,7 @@ import type { VariantField } from "@substrate/contracts/objects/variants";
 import type { ProjectTaskConfiguration, TaskField } from "@substrate/contracts/tasks/configuration";
 import { taskConfigurationLimits } from "@substrate/contracts/tasks/configuration";
 
-import { useContext, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 
 import { orderedTaskFields } from "../../configured/field-order";
 import { addTaskField, changeTaskFieldType, taskFieldHasDefaults } from "./field-draft";
@@ -56,9 +56,12 @@ export function TaskFields({
   savedValue,
 }: Props & { canManageFields: boolean; savedValue?: ProjectTaskConfiguration }) {
   const unavailable = useContext(UnavailableTaskFields);
-  const fields = orderedTaskFields(value.fields).filter((field) => !unavailable.has(field.id));
+  const fields = useMemo(
+    () => orderedTaskFields(value.fields).filter((field) => !unavailable.has(field.id)),
+    [value.fields, unavailable],
+  );
   const [initial, setInitial] = useState(value);
-  const [selectedId, setSelectedId] = useState<string | undefined>(fields.at(0)?.id);
+  const [selectedId, setSelectedId] = useState(() => fields.at(0)?.id);
   const [search, setSearch] = useState("");
   const [removed, setRemoved] = useState(new Map<string, VariantField>());
   if (initial.revision !== value.revision) {

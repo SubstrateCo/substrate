@@ -4,7 +4,7 @@ import "@/components/test-support";
 import { useState } from "react";
 
 import { AppsContext } from "@/components/workspace/apps/organization-apps-context";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 const { fireEvent, render } = await import("@testing-library/react");
 const { TaskFields } = await import("./task-fields");
@@ -55,6 +55,20 @@ function editor(
   }
   return { view: render(<Editor />), current: () => current, configuration, fieldId };
 }
+
+test("search filters the ordered field list without sorting it again", () => {
+  const { view, configuration } = editor(true, { fields: 10 });
+  const sorts = spyOn(configuration.fields, "toSorted");
+  try {
+    fireEvent.change(view.getByRole("searchbox"), { target: { value: "Field 9" } });
+    expect(view.getByText("Field 9")).toBeDefined();
+    expect(view.queryByText("Field 8")).toBeNull();
+    expect(sorts).not.toHaveBeenCalled();
+  } finally {
+    sorts.mockRestore();
+    view.unmount();
+  }
+});
 
 test("task field permissions keep definitions admin-only while project owners can assign existing fields to new types", () => {
   const { view, current, configuration, fieldId } = editor(false, { draftType: true });

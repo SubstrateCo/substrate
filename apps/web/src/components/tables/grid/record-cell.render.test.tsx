@@ -4,8 +4,9 @@ import { expect, mock, test } from "bun:test";
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
 }));
+const apps = { ready: true, entityEnabled: mock(() => true) };
 await mock.module("@/components/workspace/apps/organization-apps-context", () => ({
-  useOrganizationApps: () => ({ ready: true, entityEnabled: () => true }),
+  useOrganizationApps: () => apps,
 }));
 const requests = await import("@/api/tables/requests");
 const queries: Parameters<typeof requests.queryTableRows>[0]["data"][] = [];
@@ -40,7 +41,42 @@ const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { RecordPicker } = await import("./record-cell");
 const { fireEvent, render, waitFor } = await import("@testing-library/react");
 
+test("searching records reuses the available types until app access changes", () => {
+  const client = new QueryClient();
+  const picker = () => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <RecordPicker column={column} current={[]} value={[]} onChange={() => {}} />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const column = {
+    id: "related",
+    name: "Related",
+    type: "record" as const,
+    types: ["task" as const],
+    multiple: false,
+  };
+  const ui = render(picker());
+  const enabled = apps.entityEnabled;
+  try {
+    enabled.mockClear();
+    const input = ui.getByPlaceholderText("Search tasks");
+    fireEvent.change(input, { target: { value: "review" } });
+    expect(ui.getByDisplayValue("review")).toBe(input);
+    expect(enabled).not.toHaveBeenCalled();
+    apps.entityEnabled = mock(() => false);
+    ui.rerender(picker());
+    expect(ui.getByText(/cannot be searched/)).toBeDefined();
+  } finally {
+    apps.entityEnabled = enabled;
+    ui.unmount();
+    client.clear();
+  }
+});
+
 test("an exact-table record picker only reads candidates from its configured table", async () => {
+  search.mockClear();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const change = mock((_value: string[]) => {});
   const ui = render(

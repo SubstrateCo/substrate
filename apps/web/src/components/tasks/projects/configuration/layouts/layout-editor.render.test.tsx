@@ -13,6 +13,7 @@ import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:t
 
 const { fireEvent, render, within } = await import("@testing-library/react");
 const { TaskLayouts } = await import("../task-layouts");
+const { LayoutEditor } = await import("./layout-editor");
 const { LayoutPreview, TaskLayoutSampleBlock } = await import("./layout-preview");
 const { sampleTaskContent } = await import("./layout-samples");
 const wrapper = await appProviders();
@@ -45,6 +46,32 @@ function setup(initial = configuration()) {
 }
 
 describe("task layout live editor", () => {
+  test("refreshing assignments preserves the sample type without scanning for a new default", () => {
+    const value = configuration();
+    const layout = value.layouts[0]!;
+    value.catalog.variants.push({ id: "bug", name: "Bug", fields: [] });
+    const tree = (layoutByVariant: Record<string, string>) => (
+      <LayoutEditor
+        layout={layout}
+        configuration={{ ...value, layoutByVariant }}
+        onChange={() => {}}
+        onDuplicate={() => {}}
+        onClose={() => {}}
+      />
+    );
+    const ui = render(tree({ bug: layout.id }), { wrapper });
+    const reads = mock(() => undefined);
+    try {
+      ui.rerender(tree(new Proxy({}, { get: reads })));
+      expect(ui.getByRole("button", { name: "Sample content settings" }).textContent).toContain(
+        "Bug",
+      );
+      expect(reads).not.toHaveBeenCalled();
+    } finally {
+      ui.unmount();
+    }
+  });
+
   test("the 100th layout can be added but capacity blocks creation and duplication, not edits", () => {
     const initial = configuration();
     initial.layouts = Array.from({ length: 99 }, (_, index) => ({
