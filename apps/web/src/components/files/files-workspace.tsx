@@ -25,6 +25,7 @@ import {
   fileFilterValue,
   fileKindFromFilterValue,
   fileViews,
+  type FilesViewProps,
 } from "./file-presentation";
 import { selectFile, type FileSelection } from "./file-selection";
 import { useRecentFile } from "./file-shortcuts";
@@ -169,7 +170,6 @@ export function FilesWorkspace({
     setSizeError(null);
     uploads.mutate(files);
   };
-  const items = list.data?.items ?? [];
   const layout = usePreference(preferences.filesLayout);
   const showDetails = (id: string) =>
     void navigate({ to: ".", search: (previous) => ({ ...previous, record: id }) });
@@ -365,20 +365,18 @@ export function FilesWorkspace({
             <FileResults
               key={`${scope}:${pages.pageIndex}`}
               Results={Results}
-              items={items}
+              items={list.data?.items ?? []}
               showDetails={showDetails}
-              options={{
-                organizationId,
-                view,
-                searching,
-                loading: list.isPending,
-                fetching: list.isFetching,
-                error: list.error,
-                onRetry: () => void list.refetch(),
-                empty,
-                pager: pages.pager("Files", list.data?.nextCursor, list.isFetching),
-                tablePagination: pages.tablePagination(list.data?.nextCursor, { pageSize: 50 }),
-              }}
+              organizationId={organizationId}
+              view={view}
+              searching={searching}
+              loading={list.isPending}
+              fetching={list.isFetching}
+              error={list.error}
+              onRetry={() => void list.refetch()}
+              empty={empty}
+              pager={pages.pager("Files", list.data?.nextCursor, list.isFetching)}
+              tablePagination={pages.tablePagination(list.data?.nextCursor, { pageSize: 50 })}
             />
           </PageSection>
         </FileDropZone>
@@ -414,20 +412,16 @@ export function FilesWorkspace({
 function FileResults({
   Results,
   items,
-  options,
   showDetails,
-}: {
+  ...options
+}: Omit<FilesViewProps, "actions" | "selected" | "onSelect" | "onDropItem"> & {
   Results: typeof FilesGrid;
-  items: LibraryRecord[];
-  options: Omit<
-    Parameters<typeof FilesGrid>[0],
-    "items" | "actions" | "selected" | "onSelect" | "onDropItem"
-  >;
   showDetails: (id: string) => void;
 }) {
   const [selection, setSelection] = useState<FileSelection>({ ids: new Set() });
   const [move, setMove] = useState<{ items: LibraryRecord[]; initialFolder?: LibraryRecord }>();
   const selected = items.filter((item) => selection.ids.has(item.entityId));
+  const pageIds = () => items.map((item) => item.entityId);
   const clear = () => setSelection({ ids: new Set() });
   const touch = useCoarsePointer();
   const actions = (item: LibraryRecord, children?: ReactElement) => {
@@ -455,7 +449,7 @@ function FileResults({
             variant="ghost"
             size="sm"
             touchTarget="coarse"
-            onClick={() => setSelection({ ids: new Set(items.map((item) => item.entityId)) })}
+            onClick={() => setSelection({ ids: new Set(pageIds()) })}
           >
             Select page
           </Button>
@@ -475,14 +469,7 @@ function FileResults({
         items={items}
         selected={selection.ids}
         onSelect={(item, range) =>
-          setSelection((previous) =>
-            selectFile(
-              previous,
-              items.map((row) => row.entityId),
-              item.entityId,
-              range,
-            ),
-          )
+          setSelection((previous) => selectFile(previous, pageIds(), item.entityId, range))
         }
         onDropItem={(item, initialFolder) => {
           const moving = selection.ids.has(item.entityId) ? selected : [item];

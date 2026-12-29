@@ -2,12 +2,18 @@ import type { LibraryRecord } from "@substrate/contracts/files/library";
 
 import { hasThumbnail, useFileInteraction, type FilesViewProps } from "./file-presentation";
 import { FileVideoLink } from "./file-video-link";
-import { FileGlyph, FileLocation, FileName, FileResultsState, FileSelection } from "./files-list";
+import {
+  FileGlyph,
+  FileItem,
+  FileLocation,
+  FileName,
+  FileResultsState,
+  FileSelection,
+} from "./files-list";
 import { fileImageUrl } from "@/api/files/library";
 import { Pager } from "@/components/data-table/pagination/table-pagination";
 import { Timestamp } from "@/components/time/timestamp";
 import { Image } from "@/components/ui/image";
-import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { formatFileSize } from "@/lib/files/format-size";
 import { cn } from "cn";
 
@@ -15,7 +21,7 @@ const grid = "grid grid-cols-2 gap-3 @xl:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-
 
 function FileTile({ item, props }: { item: LibraryRecord; props: FilesViewProps }) {
   const interaction = useFileInteraction(item, props);
-  const folder = item.entityType === "file_folder";
+  const thumbnail = hasThumbnail(item);
   return props.actions(
     item,
     <li
@@ -27,29 +33,17 @@ function FileTile({ item, props }: { item: LibraryRecord; props: FilesViewProps 
         interaction.over && "bg-row-highlight ring-2 ring-ring",
       )}
     >
-      {folder ? (
-        <Item size="xs" wrap="never" mediaAlignment="center">
-          <FileSelection item={item} props={props} />
-          <ItemMedia>
-            <FileGlyph item={item} />
-          </ItemMedia>
-          <ItemContent>
-            <FileName item={item} props={props} />
-            <FileLocation item={item} props={props} />
-          </ItemContent>
-          <ItemActions data-file-control>
-            <div className="relative z-10">{props.actions(item)}</div>
-          </ItemActions>
-        </Item>
+      {item.entityType === "file_folder" ? (
+        <FileItem item={item} props={props} compact />
       ) : (
         <>
           <div
             className={cn(
               "relative flex items-center justify-center overflow-hidden rounded-t-lg bg-inset",
-              hasThumbnail(item) ? "aspect-4/3" : "aspect-video max-h-32",
+              thumbnail ? "aspect-4/3" : "aspect-video max-h-32",
             )}
           >
-            {hasThumbnail(item) ? (
+            {thumbnail ? (
               <Image
                 src={fileImageUrl(props.organizationId, item.entityId, item.updatedAt)}
                 alt=""

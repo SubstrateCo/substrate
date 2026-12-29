@@ -21,6 +21,7 @@ import { LoadingState } from "@/components/feedback/states/loading-state";
 import { IntentLink } from "@/components/links/intent-link";
 import { Timestamp } from "@/components/time/timestamp";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { formatFileSize } from "@/lib/files/format-size";
 import { recordIntent } from "@/lib/navigation/record-links";
 import { cn } from "cn";
@@ -129,13 +130,10 @@ export function FileLocation({ item, props }: { item: LibraryRecord; props: File
       {item.path.map((folder) => (
         <span
           key={folder.entityId}
-          className={cn("flex min-w-0 items-center gap-0.5", nested && "max-md:not-last:hidden")}
+          className="flex min-w-0 items-center gap-0.5 max-md:not-last:hidden"
         >
-          {nested && <Folder aria-hidden="true" className="mr-1 size-3 shrink-0 md:hidden" />}
-          <ChevronRight
-            aria-hidden="true"
-            className={cn("size-3 shrink-0", nested && "max-md:hidden")}
-          />
+          <Folder aria-hidden="true" className="mr-1 size-3 shrink-0 md:hidden" />
+          <ChevronRight aria-hidden="true" className="size-3 shrink-0 max-md:hidden" />
           <IntentLink
             {...fileFolderLink(props.organizationId, folder.entityId, props.view)}
             className="truncate underline-offset-4 hover:text-foreground hover:underline"
@@ -177,6 +175,41 @@ export function FileName({ item, props }: { item: LibraryRecord; props: FilesVie
     >
       {item.name}
     </IntentLink>
+  );
+}
+
+export function FileItem({
+  item,
+  props,
+  compact = false,
+}: {
+  item: LibraryRecord;
+  props: FilesViewProps;
+  compact?: boolean;
+}) {
+  return (
+    <Item size={compact ? "xs" : "default"} wrap="never" mediaAlignment="center">
+      <FileSelection item={item} props={props} />
+      <ItemMedia>
+        <FileVideoLink organizationId={props.organizationId} item={item}>
+          <FileGlyph item={item} />
+        </FileVideoLink>
+      </ItemMedia>
+      <ItemContent>
+        <FileName item={item} props={props} />
+        {!compact && (
+          <p className="text-xs text-muted-foreground">
+            {item.entityType === "file_folder" ? "Folder" : formatFileSize(item.size)}
+            {" · "}
+            <Timestamp value={item.updatedAt} />
+          </p>
+        )}
+        <FileLocation item={item} props={props} />
+      </ItemContent>
+      <ItemActions data-file-control>
+        <div className="relative z-10">{props.actions(item)}</div>
+      </ItemActions>
+    </Item>
   );
 }
 
