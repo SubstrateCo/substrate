@@ -131,9 +131,11 @@ export function workflowIssues(
   }
   if (workflow.transitions !== undefined) {
     const edgeIds = new Set<string>();
+    const states = new Map(workflow.states.map((state) => [state.id, state]));
+    const outgoing = new Map<string, string[]>();
     for (const edge of workflow.transitions) {
-      const source = workflow.states.find((state) => state.id === edge.from);
-      const target = workflow.states.find((state) => state.id === edge.to);
+      const source = states.get(edge.from);
+      const target = states.get(edge.to);
       if (!source || !target) {
         issues.push("A transition refers to a status that is no longer available.");
         continue;
@@ -146,22 +148,16 @@ export function workflowIssues(
       if (edge.from === edge.to || edgeIds.has(key))
         issues.push("Remove duplicate transitions and transitions back to the same status.");
       edgeIds.add(key);
+      if (!source.retired && !target.retired && !source.terminal) {
+        const destinations = outgoing.get(edge.from);
+        if (destinations) destinations.push(edge.to);
+        else outgoing.set(edge.from, [edge.to]);
+      }
     }
     const reachable = new Set(initial && !initial.retired ? [initial.id] : []);
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const edge of workflow.transitions) {
-        const source = workflow.states.find((state) => state.id === edge.from);
-        const target = workflow.states.find((state) => state.id === edge.to);
-        if (!source || !target) continue;
-        const unavailable = source.retired || target.retired || source.terminal;
-        if (unavailable) continue;
-        if (reachable.has(edge.from) && !reachable.has(edge.to)) {
-          reachable.add(edge.to);
-          changed = true;
-        }
-      }
+    // Set iteration visits newly added statuses once, including paths through cycles.
+    for (const id of reachable) {
+      for (const next of outgoing.get(id) ?? []) reachable.add(next);
     }
     for (const state of workflow.states) {
       if (!state.retired && !reachable.has(state.id))

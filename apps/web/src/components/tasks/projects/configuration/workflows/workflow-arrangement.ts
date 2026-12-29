@@ -6,8 +6,8 @@ type WorkflowPositions = Record<string, { x: number; y: number }>;
 export function arrangeWorkflowGraph(lifecycle: Lifecycle) {
   const states = new Map(lifecycle.states.map((state) => [state.id, state]));
   const outgoing = new Map<string, string[]>(lifecycle.states.map((state) => [state.id, []]));
-  for (const edge of lifecycle.transitions ?? []) {
-    if (states.has(edge.from) && states.has(edge.to)) outgoing.get(edge.from)!.push(edge.to);
+  for (const { from, to } of lifecycle.transitions ?? []) {
+    if (states.has(to)) outgoing.get(from)?.push(to);
   }
   const order = lifecycle.states.map((state) => state.id);
   const initial = order.indexOf(lifecycle.initialStateId);
@@ -43,33 +43,28 @@ export function arrangeWorkflowGraph(lifecycle: Lifecycle) {
     components.push(members.sort((a, b) => indices.get(a)! - indices.get(b)!));
   }
   for (const id of order) if (!indices.has(id)) visit(id);
-  const owner = new Map(
-    components.flatMap((members, index) => members.map((id) => [id, index] as const)),
-  );
-  const columns = new Map<number, number>();
-  function column(index: number): number {
-    const existing = columns.get(index);
-    if (existing !== undefined) return existing;
-    let result = 0;
-    for (const edge of lifecycle.transitions ?? []) {
-      const from = owner.get(edge.from);
-      if (owner.get(edge.to) !== index || from === undefined || from === index) continue;
-      result = Math.max(result, column(from) + components[from]!.length);
+  // Tarjan emits sinks first. Walk backwards so every predecessor has placed its cards.
+  const columns = new Map<string, number>();
+  for (const members of components.reverse()) {
+    const start = Math.max(...members.map((id) => columns.get(id) ?? 0));
+    for (const id of members) {
+      for (const next of outgoing.get(id)!) {
+        columns.set(next, Math.max(columns.get(next) ?? 0, start + members.length));
+      }
     }
-    columns.set(index, result);
-    return result;
+    // Internal edges stay within the component's reserved columns.
+    members.forEach((id, offset) => columns.set(id, start + offset));
   }
   const rows = new Map<number, number>();
   const positions: WorkflowPositions = {};
   for (const id of order) {
-    const component = owner.get(id)!;
     const rank =
       lifecycle.transitions === undefined
         ? Math.max(
             0,
             taskStatusValues.findIndex((category) => category === states.get(id)!.category),
           )
-        : column(component) + components[component]!.indexOf(id);
+        : columns.get(id)!;
     const row = rows.get(rank) ?? 0;
     rows.set(rank, row + 1);
     // Cards are 224px wide. Reserve 160px height for wrapped metadata and

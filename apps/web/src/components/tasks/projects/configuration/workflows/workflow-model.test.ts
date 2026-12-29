@@ -1,6 +1,7 @@
 import type { Lifecycle } from "@substrate/contracts/objects/variants";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
+import { arrangeWorkflowGraph } from "./workflow-arrangement";
 import {
   addTransition,
   autoPositions,
@@ -139,6 +140,37 @@ test("validation detects unreachable statuses through cycles without treating re
     "“Doing” cannot be reached from the initial status.",
     "“Done” cannot be reached from the initial status.",
   ]);
+});
+
+test("validation and arrangement handle a reverse-ordered chain without rescanning the graph", () => {
+  let stateReads = 0;
+  let edgeReads = 0;
+  const states = Array.from({ length: 32 }, (_, index) => ({
+    get id() {
+      stateReads++;
+      return `s${index}`;
+    },
+    name: `Status ${index}`,
+    category: "in_progress" as const,
+  }));
+  const transitions = states
+    .slice(1)
+    .map((_, index) => ({
+      get from() {
+        edgeReads++;
+        return `s${index}`;
+      },
+      to: `s${index + 1}`,
+    }))
+    .reverse();
+  const workflow = { ...fixture(), initialStateId: "s0", states, transitions };
+  expect(workflowIssues(workflow, [])).toEqual([]);
+  const validationReads = stateReads;
+  edgeReads = 0;
+  const positions = arrangeWorkflowGraph(workflow);
+  expect(positions.s31!.x).toBeGreaterThan(positions.s30!.x);
+  expect(validationReads).toBeLessThanOrEqual(4 * states.length);
+  expect(edgeReads).toBeLessThanOrEqual(4 * transitions.length);
 });
 
 test("validation catches blank and duplicate names, retired initial status, and stale requirements", () => {
