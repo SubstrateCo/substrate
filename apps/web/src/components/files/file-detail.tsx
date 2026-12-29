@@ -68,13 +68,6 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
   const { organizationId } = useWorkspaceScope();
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const { open, dialogs, canEdit, canDelete, canShare } = useFileActions(record);
-  const previewKind = filePreviewKind(record.contentType, record.name);
-  const preview = useQuery(
-    filePreviewOptions(
-      organizationId,
-      record.entityType === "file" && previewKind === "text" ? record.entityId : undefined,
-    ),
-  );
   const directAccess = record.accessEntityId === record.entityId;
   const file = record.entityType === "file";
   const tools: RecordTool[] = [];
@@ -118,16 +111,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         properties={
           <PropertyList>
             <Property label="Type">{fileType(record)}</Property>
-            {record.parentFolderId && record.path?.length ? (
-              <Property label="Location">
-                <Link
-                  {...filesLink(organizationId, record.parentFolderId)}
-                  className="wrap-anywhere underline-offset-4 hover:underline"
-                >
-                  {record.path.map((folder) => folder.name).join(" / ")}
-                </Link>
-              </Property>
-            ) : null}
+            <FolderLocation organizationId={organizationId} record={record} />
             {file && <Property label="Size">{formatFileSize(record.size)}</Property>}
             <Property label="Modified">
               <Timestamp value={record.updatedAt} />
@@ -153,71 +137,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         }
       >
         {file ? (
-          <RecordSection
-            title="Preview"
-            actions={
-              <Button variant="ghost" size="sm" asChild>
-                <a href={fileDownloadUrl(organizationId, record.entityId)} download={record.name}>
-                  <Download aria-hidden="true" />
-                  Download
-                </a>
-              </Button>
-            }
-          >
-            <ResourceBoundary
-              state={resourceState(
-                previewKind === "text"
-                  ? preview
-                  : { data: { text: null, truncated: false, image: previewKind === "image" } },
-              )}
-              name="preview"
-              onRetry={() => void preview.refetch()}
-            >
-              {(data) => {
-                if (previewKind === "audio" || previewKind === "video")
-                  return (
-                    <MediaPlayer
-                      src={filePlaybackUrl(organizationId, record.entityId)}
-                      filename={record.name}
-                      contentType={
-                        videoContentType(record.contentType, record.name) ?? record.contentType!
-                      }
-                    />
-                  );
-                if (data.text !== null && isMarkdownFile(record.contentType, record.name))
-                  return <MarkdownPreview text={data.text} truncated={data.truncated} />;
-                if (data.text !== null)
-                  return (
-                    <>
-                      <CodeBlock wrap viewport="expanded">
-                        <CodeBlockContent>{data.text}</CodeBlockContent>
-                      </CodeBlock>
-                      {data.truncated && (
-                        <p className="text-xs text-muted-foreground">
-                          Preview truncated. Download the full file.
-                        </p>
-                      )}
-                    </>
-                  );
-                const unavailable = (
-                  <ContentNotice variant="inline" icon={File} title="Preview unavailable" />
-                );
-                return data.image ? (
-                  <div className="flex h-64 items-center justify-center overflow-hidden rounded-lg bg-inset">
-                    <Image
-                      src={fileImageUrl(organizationId, record.entityId, record.updatedAt)}
-                      alt={record.name}
-                      layout="bounded"
-                      fit="contain"
-                      fallback={unavailable}
-                    />
-                  </div>
-                ) : (
-                  unavailable
-                );
-              }}
-            </ResourceBoundary>
-          </RecordSection>
+          <FilePreview organizationId={organizationId} record={record} />
         ) : (
           <Button variant="outline" size="sm" asChild>
             <Link {...filesLink(organizationId, record.entityId)}>Open folder</Link>
@@ -228,5 +148,105 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
       </RecordDetailLayout>
       {dialogs}
     </>
+  );
+}
+
+function FolderLocation({
+  organizationId,
+  record,
+}: {
+  organizationId: string;
+  record: LibraryRecord;
+}) {
+  if (!record.parentFolderId || !record.path?.length) return null;
+  return (
+    <Property label="Location">
+      <Link
+        {...filesLink(organizationId, record.parentFolderId)}
+        className="wrap-anywhere underline-offset-4 hover:underline"
+      >
+        {record.path.map((folder) => folder.name).join(" / ")}
+      </Link>
+    </Property>
+  );
+}
+
+function FilePreview({
+  organizationId,
+  record,
+}: {
+  organizationId: string;
+  record: LibraryRecord;
+}) {
+  const previewKind = filePreviewKind(record.contentType, record.name);
+  const preview = useQuery(
+    filePreviewOptions(organizationId, previewKind === "text" ? record.entityId : undefined),
+  );
+  return (
+    <RecordSection
+      title="Preview"
+      actions={
+        <Button variant="ghost" size="sm" asChild>
+          <a href={fileDownloadUrl(organizationId, record.entityId)} download={record.name}>
+            <Download aria-hidden="true" />
+            Download
+          </a>
+        </Button>
+      }
+    >
+      <ResourceBoundary
+        state={resourceState(
+          previewKind === "text"
+            ? preview
+            : { data: { text: null, truncated: false, image: previewKind === "image" } },
+        )}
+        name="preview"
+        onRetry={() => void preview.refetch()}
+      >
+        {(data) => {
+          if (previewKind === "audio" || previewKind === "video")
+            return (
+              <MediaPlayer
+                src={filePlaybackUrl(organizationId, record.entityId)}
+                filename={record.name}
+                contentType={
+                  videoContentType(record.contentType, record.name) ?? record.contentType!
+                }
+              />
+            );
+          if (data.text !== null && isMarkdownFile(record.contentType, record.name))
+            return <MarkdownPreview text={data.text} truncated={data.truncated} />;
+          if (data.text !== null)
+            return (
+              <>
+                <CodeBlock wrap viewport="expanded">
+                  <CodeBlockContent>{data.text}</CodeBlockContent>
+                </CodeBlock>
+                {data.truncated && (
+                  <p className="text-xs text-muted-foreground">
+                    Preview truncated. Download the full file.
+                  </p>
+                )}
+              </>
+            );
+          const unavailable = (
+            <ContentNotice variant="inline" icon={File} title="Preview unavailable" />
+          );
+          return data.image ? (
+            <div className="flex h-64 items-center justify-center overflow-hidden rounded-lg bg-inset">
+              <Image
+                src={fileImageUrl(organizationId, record.entityId, record.updatedAt)}
+                alt={record.name}
+                layout="bounded"
+                fit="contain"
+                fallback={unavailable}
+              />
+            </div>
+          ) : (
+            unavailable
+          );
+        }}
+      </ResourceBoundary>
+    </RecordSection>
   );
 }

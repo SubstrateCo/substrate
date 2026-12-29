@@ -1,50 +1,29 @@
-import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 import { fileNameFormSchema, type LibraryRecord } from "@substrate/contracts/files/library";
-
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
+import { FileAccess } from "./file-access";
 import { FileMoveDialog } from "./file-move-dialog";
 import { canMoveFile, fileCapabilities } from "./file-move-rules";
-import { getFileAccess, shareFileRecord } from "@/api/files/library";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
-import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { filesLink } from "@/lib/navigation/record-links";
-import { invalidateFileLibrary, useFileLibraryMutations } from "@/queries/files/library";
-import { queryKeys } from "@/queries/keys";
+import { useFileLibraryMutations } from "@/queries/files/library";
 
 type FileAction = "rename" | "move" | "delete" | "share";
 
 /** Used by both the detail header and collection menus so action behavior stays identical. */
 export function useFileActions(item: LibraryRecord) {
   const { organizationId } = useWorkspaceScope();
-  const client = useQueryClient();
   const [dialog, setDialog] = useState<FileAction | null>(null);
   const mutations = useFileLibraryMutations(organizationId);
-  const access = useQuery({
-    queryKey: queryKeys.fileLibraryAccess(organizationId, item.entityId),
-    queryFn: ({ signal }) => getFileAccess(organizationId, item.entityId, signal),
-    enabled: dialog === "share",
-  });
-  const sharing = useMutation({
-    mutationFn: ({ actorId, level }: { actorId: string; level: PermissionLevel | null }) =>
-      shareFileRecord(organizationId, item.entityId, actorId, level),
-    onSuccess: () => invalidateFileLibrary(client, organizationId, { recordIds: [item.entityId] }),
-  });
   const capabilities = fileCapabilities(item);
   const close = () => setDialog(null);
   const open = (action: FileAction) => {
     mutations.update.reset();
     mutations.remove.reset();
-    sharing.reset();
     setDialog(action);
   };
-  const directAccess = item.accessEntityId === item.entityId;
-  const scope = item.entityType === "file" ? item.name : `${item.name} and its contents`;
   const dialogs = (
     <>
       {dialog === "rename" && capabilities.canEdit && (
@@ -90,40 +69,7 @@ export function useFileActions(item: LibraryRecord) {
         />
       )}
       {dialog === "share" && (
-        <ShareAccessSheet
-          name={item.name}
-          recordType={item.entityType}
-          description="Choose who can open this item. Folder access also applies to all its contents."
-          effect={(person, level) =>
-            level
-              ? `${person} will be able to ${permissionVerbs[level]} ${scope}.`
-              : `${person} will lose direct access to ${scope}.`
-          }
-          canManage={capabilities.canShare}
-          accessNote={
-            directAccess ? (
-              "Direct access · These people’s agents use the same access."
-            ) : (
-              <Link
-                {...filesLink(organizationId, item.accessEntityId)}
-                onClick={close}
-                className="underline underline-offset-4"
-              >
-                Inherited from top-level folder · Open folder to manage access
-              </Link>
-            )
-          }
-          loading={access.isPending}
-          loadError={access.error}
-          onRetry={() => void access.refetch()}
-          people={access.data?.people ?? []}
-          members={access.data?.members ?? []}
-          pending={sharing.isPending}
-          onSave={async (actorId, level) => {
-            await sharing.mutateAsync({ actorId, level });
-          }}
-          onClose={close}
-        />
+        <FileAccess item={item} canShare={capabilities.canShare} close={close} />
       )}
     </>
   );

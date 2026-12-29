@@ -26,20 +26,23 @@ function useObjectUrl(file: File | null) {
 }
 
 export function AttachmentDraftMedia({ file, compact }: { file: File; compact: boolean }) {
-  const image = imagePreviewType(file.type, file.name);
   const media = fileMediaKind(file.type);
-  const src = useObjectUrl((image || media) && media !== "audio" ? file : null);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const phone = usePhone();
-
-  const fallback = <FileText aria-hidden="true" className="text-muted-foreground" />;
   if (media === "audio")
     return (
       <ItemMedia variant="icon">
         <AudioLines aria-hidden="true" />
       </ItemMedia>
     );
-  if (src && media)
+  return <DraftPreview file={file} compact={compact} video={!!media} />;
+}
+
+function DraftPreview({ file, compact, video }: { file: File; compact: boolean; video: boolean }) {
+  const image = imagePreviewType(file.type, file.name);
+  const src = useObjectUrl(image || video ? file : null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const phone = usePhone();
+  const fallback = <FileText aria-hidden="true" className="text-muted-foreground" />;
+  if (src && video)
     return (
       <ItemMedia variant="icon">
         <MediaPreviewLink

@@ -28,22 +28,10 @@ export function topLevelMoveItems(items: LibraryRecord[]) {
 /** The server checks the same boundaries again when committing the move. */
 export function canMoveFilesTo(items: LibraryRecord[], folder: LibraryRecord | null) {
   if (!items.length || items.some((item) => !canMoveFile(item))) return false;
-  if (folder && (folder.entityType !== "file_folder" || !fileCapabilities(folder).canEdit))
-    return false;
-  return items.every((item) => {
-    if (item.parentFolderId === (folder?.entityId ?? null)) return false;
-    if (
-      folder &&
-      (item.entityId === folder.entityId ||
-        folder.parentFolderId === item.entityId ||
-        folder.path?.some((ancestor) => ancestor.entityId === item.entityId))
-    )
-      return false;
-    return (
-      fileCapabilities(item).canManageAccess ||
-      (folder !== null && folder.accessEntityId === item.accessEntityId)
-    );
-  });
+  if (items.some((item) => item.parentFolderId === (folder?.entityId ?? null))) return false;
+  return folder
+    ? browsableMoveFolder(items, folder)
+    : items.every((item) => fileCapabilities(item).canManageAccess);
 }
 
 export function browsableMoveFolder(items: LibraryRecord[], folder: LibraryRecord) {

@@ -13,6 +13,14 @@ const line = "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1 text-xs";
 const chip =
   "flex h-7 shrink-0 items-center gap-2 rounded-md border border-control-border bg-card px-2.5 text-sm";
 
+function storageAlert(tone: ReturnType<typeof storageTone>) {
+  if (tone === "warning")
+    return <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning-text" />;
+  if (tone === "destructive")
+    return <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />;
+  return null;
+}
+
 /**
  * The workspace's pooled file storage: a small bar and its percent. The exact amounts are in the
  * tooltip and in the progress bar's value text. By default it is a chip the size of the header's
@@ -31,10 +39,11 @@ export function StorageUsageIndicator({
   className?: string;
 }) {
   const frame = amounts ? line : chip;
+  const barWidth = amounts ? "w-16" : "w-20";
   if (!usage)
     return (
       <div aria-hidden="true" className={cn(frame, "invisible", className)}>
-        <span className={amounts ? "w-16" : "w-20"} />
+        <span className={barWidth} />
         <span className={amounts ? "w-9" : "w-10"}>0%</span>
       </div>
     );
@@ -53,13 +62,8 @@ export function StorageUsageIndicator({
           className,
         )}
       >
-        {level === "warning" && (
-          <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning-text" />
-        )}
-        {tone === "destructive" && (
-          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />
-        )}
-        <div className={amounts ? "w-16" : "w-20"}>
+        {storageAlert(tone)}
+        <div className={barWidth}>
           <Progress
             value={bar}
             tone={tone}
@@ -72,8 +76,8 @@ export function StorageUsageIndicator({
           className={cn(
             "font-medium whitespace-nowrap tabular-nums",
             !amounts && "w-10 text-right",
-            level === "normal" && "text-muted-foreground",
-            level === "warning" && "text-warning-text",
+            tone === "primary" && "text-muted-foreground",
+            tone === "warning" && "text-warning-text",
             tone === "destructive" && "text-destructive",
           )}
         >

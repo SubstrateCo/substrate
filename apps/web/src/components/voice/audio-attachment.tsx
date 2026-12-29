@@ -7,26 +7,17 @@ import { useEffect, useState } from "react";
 import { TranscriptText } from "./transcript-text";
 import { MediaPlayer } from "@/components/attachments/media-player";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { Button } from "@/components/ui/button";
 import {
-  ContextMenu,
-  ContextMenuTrigger,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSub,
-  ContextMenuSubTrigger,
-  ContextMenuSubContent,
-  ContextMenuSeparator,
-} from "@/components/ui/context-menu";
+  contextMenuKit,
+  dropdownMenuKit,
+  type MenuKit,
+} from "@/components/layout/actions/menu-kit";
+import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuTrigger, ContextMenuContent } from "@/components/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
-  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Item, ItemContent } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
@@ -66,9 +57,8 @@ function ConnectedAudioAttachment({
   return (
     <AudioAttachmentView
       {...props}
-      available={!!status.data?.installed}
       busy={transcribe.isPending}
-      onTranscribe={() => transcribe.mutate()}
+      onTranscribe={status.data?.installed ? () => transcribe.mutate() : undefined}
     />
   );
 }
@@ -77,33 +67,50 @@ function AudioAttachmentView({
   attachment,
   href,
   playbackHref,
-  available = false,
   busy = false,
   onTranscribe,
-}: AudioAttachmentProps & { available?: boolean; busy?: boolean; onTranscribe?: () => void }) {
+}: AudioAttachmentProps & { busy?: boolean; onTranscribe?: () => void }) {
   const transcript = attachment.transcription;
   const isVoiceNote = attachment.filename.startsWith("Voice note ");
-  const [expiredId, setExpiredId] = useState<string | null>(null);
-  useEffect(() => {
-    if (transcript?.status !== "processing") return;
-    const timer = setTimeout(
-      () => setExpiredId(transcript.id),
-      Math.max(0, Date.parse(transcript.requestedAt) + transcriptionLeaseMs - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [transcript?.id, transcript?.requestedAt, transcript?.status]);
-  const expired = !!transcript && expiredId === transcript.id;
-  const processing = transcript?.status === "processing" && !expired;
+  const { processing, expired } = useTranscriptionLease(transcript);
+  const pending = busy || processing;
   const completed = transcript?.status === "completed";
   const mobilePwa = useMobilePwa();
   const showTranscribe = !completed && !(isVoiceNote && mobilePwa);
-  const canTranscribe = available && !busy && !processing && !completed;
-  const providerLabel = available ? "Hex · Local" : "Hex · Desktop required";
   const download = () => {
     const link = document.createElement("a");
     link.href = href;
     link.download = attachment.filename;
     link.click();
+  };
+  const menuItems = (kit: MenuKit) => {
+    const { Sub, SubTrigger, SubContent, Item, Separator } = kit;
+    return (
+      <>
+        {showTranscribe && (
+          <>
+            <Sub>
+              <SubTrigger disabled={pending}>
+                <FileText aria-hidden="true" />
+                Transcribe
+              </SubTrigger>
+              <SubContent>
+                <Item disabled={!onTranscribe || pending} onSelect={onTranscribe}>
+                  <AudioLines aria-hidden="true" />
+                  {onTranscribe ? "Hex · Local" : "Hex · Desktop required"}
+                </Item>
+                {kit === contextMenuKit && <Item disabled>Visible to this conversation</Item>}
+              </SubContent>
+            </Sub>
+            <Separator />
+          </>
+        )}
+        <Item onSelect={download}>
+          <Download aria-hidden="true" />
+          Download
+        </Item>
+      </>
+    );
   };
   return (
     <ContextMenu>
@@ -129,38 +136,18 @@ function AudioAttachmentView({
                     </IconAction>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    {showTranscribe && (
-                      <>
-                        <DropdownMenuSub>
-                          <DropdownMenuSubTrigger disabled={busy || processing}>
-                            <FileText aria-hidden="true" />
-                            Transcribe
-                          </DropdownMenuSubTrigger>
-                          <DropdownMenuSubContent>
-                            <DropdownMenuItem disabled={!canTranscribe} onSelect={onTranscribe}>
-                              <AudioLines aria-hidden="true" />
-                              {providerLabel}
-                            </DropdownMenuItem>
-                          </DropdownMenuSubContent>
-                        </DropdownMenuSub>
-                        <DropdownMenuSeparator />
-                      </>
-                    )}
-                    <DropdownMenuItem onSelect={download}>
-                      <Download aria-hidden="true" />
-                      Download
-                    </DropdownMenuItem>
+                    {menuItems(dropdownMenuKit)}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              {(!isVoiceNote || processing || busy) && (
+              {(!isVoiceNote || pending) && (
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   {!isVoiceNote && (
                     <span className="min-w-0 truncate">
                       {attachment.filename} · {formatFileSize(attachment.size)}
                     </span>
                   )}
-                  {(processing || busy) && (
+                  {pending && (
                     <span aria-live="polite" className="flex items-center gap-2">
                       <Spinner />
                       Transcribing with Hex…
@@ -168,58 +155,65 @@ function AudioAttachmentView({
                   )}
                 </div>
               )}
-              {(completed || (!!transcript && !processing && !busy)) && (
-                <div aria-live="polite" className="space-y-1 pt-1">
-                  {completed ? (
-                    <TranscriptText text={transcript.text ?? ""} />
-                  ) : (
-                    !processing &&
-                    !busy && (
-                      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                        <span>
-                          {expired
-                            ? "Transcription was interrupted."
-                            : "Couldn’t transcribe this audio."}
-                        </span>
-                        {available && (
-                          <Button type="button" variant="link" size="xs" onClick={onTranscribe}>
-                            <RefreshCw aria-hidden="true" />
-                            Retry
-                          </Button>
-                        )}
-                      </div>
-                    )
-                  )}
-                </div>
-              )}
+              <TranscriptionResult
+                transcript={transcript}
+                pending={pending}
+                expired={expired}
+                retry={onTranscribe}
+              />
             </ItemContent>
           </section>
         </Item>
       </ContextMenuTrigger>
-      <ContextMenuContent>
-        {showTranscribe && (
-          <>
-            <ContextMenuSub>
-              <ContextMenuSubTrigger disabled={busy || processing}>
-                <FileText aria-hidden="true" />
-                Transcribe
-              </ContextMenuSubTrigger>
-              <ContextMenuSubContent>
-                <ContextMenuItem disabled={!canTranscribe} onSelect={onTranscribe}>
-                  <AudioLines aria-hidden="true" />
-                  {providerLabel}
-                </ContextMenuItem>
-                <ContextMenuItem disabled>Visible to this conversation</ContextMenuItem>
-              </ContextMenuSubContent>
-            </ContextMenuSub>
-            <ContextMenuSeparator />
-          </>
-        )}
-        <ContextMenuItem onSelect={download}>
-          <Download aria-hidden="true" />
-          Download
-        </ContextMenuItem>
-      </ContextMenuContent>
+      <ContextMenuContent>{menuItems(contextMenuKit)}</ContextMenuContent>
     </ContextMenu>
+  );
+}
+
+function useTranscriptionLease(transcript: Attachment["transcription"]) {
+  const [expiredId, setExpiredId] = useState<string | null>(null);
+  useEffect(() => {
+    if (transcript?.status !== "processing") return;
+    const timer = setTimeout(
+      () => setExpiredId(transcript.id),
+      Math.max(0, Date.parse(transcript.requestedAt) + transcriptionLeaseMs - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [transcript?.id, transcript?.requestedAt, transcript?.status]);
+  const expired = !!transcript && expiredId === transcript.id;
+  const processing = transcript?.status === "processing" && !expired;
+  return { processing, expired };
+}
+
+function TranscriptionResult({
+  transcript,
+  pending,
+  expired,
+  retry,
+}: {
+  transcript: Attachment["transcription"];
+  pending: boolean;
+  expired: boolean;
+  retry?: () => void;
+}) {
+  if (!transcript || (pending && transcript.status !== "completed")) return null;
+  return (
+    <div aria-live="polite" className="space-y-1 pt-1">
+      {transcript.status === "completed" ? (
+        <TranscriptText text={transcript.text ?? ""} />
+      ) : (
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>
+            {expired ? "Transcription was interrupted." : "Couldn’t transcribe this audio."}
+          </span>
+          {retry && (
+            <Button type="button" variant="link" size="xs" onClick={retry}>
+              <RefreshCw aria-hidden="true" />
+              Retry
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

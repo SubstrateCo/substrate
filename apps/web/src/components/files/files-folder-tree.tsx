@@ -1,11 +1,15 @@
-import type { LibraryRecord, ListLibrary } from "@substrate/contracts/files/library";
+import type { LibraryRecord } from "@substrate/contracts/files/library";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { filesNavigationSearch, folderAncestors } from "./files-navigation";
+import {
+  filesNavigationSearch,
+  folderAncestors,
+  type FilesNavigationProps,
+} from "./files-navigation";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageSidebarGroupTitle } from "@/components/layout/page-layout";
@@ -13,25 +17,21 @@ import { Button } from "@/components/ui/button";
 import { fileLibraryOptions } from "@/queries/files/library";
 import { ChevronDown, ChevronRight, Folder, FolderOpen } from "lucide-react";
 
-type TreeProps = {
-  organizationId: string;
-  view: ListLibrary["view"];
-  folder?: LibraryRecord;
+type TreeProps = FilesNavigationProps & {
   onNavigate?: () => void;
 };
 
 export function FilesFolderTree(props: TreeProps) {
-  const ancestorIds = folderAncestors(props.folder)
-    .map((entry) => entry.entityId)
-    .join(",");
+  const ancestors = folderAncestors(props.folder).map((entry) => entry.entityId);
+  const ancestorIds = ancestors.join(",");
   const [tree, setTree] = useState(() => ({
     ancestorIds,
-    expanded: new Set(ancestorIds ? ancestorIds.split(",") : []),
+    expanded: new Set(ancestors),
   }));
   if (tree.ancestorIds !== ancestorIds) {
     setTree({
       ancestorIds,
-      expanded: new Set([...tree.expanded, ...(ancestorIds ? ancestorIds.split(",") : [])]),
+      expanded: new Set([...tree.expanded, ...ancestors]),
     });
   }
   function toggle(id: string) {
@@ -48,6 +48,14 @@ export function FilesFolderTree(props: TreeProps) {
       <FolderChildren {...props} parentFolderId={null} expanded={tree.expanded} onToggle={toggle} />
     </nav>
   );
+}
+
+function childOnPath(folder: LibraryRecord | undefined, parentId: string | null) {
+  if (!folder) return;
+  const path = [...folderAncestors(folder), folder];
+  if (parentId === null) return path[0]?.entityId;
+  const index = path.findIndex((entry) => entry.entityId === parentId);
+  if (index >= 0) return path[index + 1]?.entityId;
 }
 
 function FolderChildren({
@@ -74,34 +82,10 @@ function FolderChildren({
       cursor,
     }),
   );
-  if (!query.data) {
-    return (
-      <div className="px-2 py-2">
-        <ContentNotice
-          variant="inline"
-          align="start"
-          tone={query.isError ? "error" : "default"}
-          title={query.isError ? "Couldn’t load folders" : "Loading folders…"}
-          action={
-            query.isError ? (
-              <Button variant="ghost" size="xs" onClick={() => void query.refetch()}>
-                Try again
-              </Button>
-            ) : undefined
-          }
-        />
-      </div>
-    );
-  }
+  if (!query.data) return <FolderNotice retry={query.isError ? query.refetch : undefined} />;
   const { items, nextCursor } = query.data;
-  const location = [...folderAncestors(props.folder), ...(props.folder ? [props.folder] : [])];
-  const childIndex =
-    parentFolderId === null
-      ? 0
-      : location.findIndex((entry) => entry.entityId === parentFolderId) + 1;
-  const revealId =
-    parentFolderId === null || childIndex > 0 ? location[childIndex]?.entityId : undefined;
-  const revealNext = autoReveal && !!revealId && !items.some((item) => item.entityId === revealId);
+  const revealId = autoReveal ? childOnPath(props.folder, parentFolderId) : undefined;
+  const revealNext = !!revealId && !items.some((item) => item.entityId === revealId);
   return (
     <>
       <ul className="space-y-0.5">
@@ -152,11 +136,7 @@ function FolderChildren({
           );
         })}
       </ul>
-      {!items.length && !cursor && (
-        <div className="px-2 py-2">
-          <ContentNotice variant="inline" align="start" title="No folders" />
-        </div>
-      )}
+      {!items.length && !cursor && <FolderNotice empty />}
       {nextCursor &&
         (more || revealNext ? (
           <FolderChildren
@@ -173,5 +153,26 @@ function FolderChildren({
           </Button>
         ))}
     </>
+  );
+}
+
+function FolderNotice({ empty, retry }: { empty?: boolean; retry?: () => void }) {
+  const title = empty ? "No folders" : "Loading folders…";
+  return (
+    <div className="px-2 py-2">
+      <ContentNotice
+        variant="inline"
+        align="start"
+        tone={retry ? "error" : "default"}
+        title={retry ? "Couldn’t load folders" : title}
+        action={
+          retry && (
+            <Button variant="ghost" size="xs" onClick={() => retry()}>
+              Try again
+            </Button>
+          )
+        }
+      />
+    </div>
   );
 }

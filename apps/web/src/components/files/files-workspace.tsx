@@ -1,6 +1,5 @@
 import { recordCapabilities } from "@substrate/contracts/access/capabilities";
 import {
-  fileNameFormSchema,
   listLibrary,
   type LibraryRecord,
   type ListLibrary,
@@ -34,13 +33,13 @@ import { FilesGrid } from "./files-grid";
 import { FilesList } from "./files-list";
 import { FilesMobileHeader, FilesMobileNavigation } from "./files-mobile-header";
 import { FilesMobileList } from "./files-mobile-list";
+import { useCreateFolder } from "./use-create-folder";
 import { uploadAttachment } from "@/api/files/attachments";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { useCursorPages } from "@/components/data-table/pagination/use-cursor-pages";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { FilterBar } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageSection, PageToolbar, PageView } from "@/components/layout/page-layout";
@@ -77,40 +76,138 @@ const layouts = [
 
 type Filters = { search?: string; fileKind?: ListLibrary["kind"]; fileScope?: "all" };
 
-export function FilesWorkspace({
-  folderId,
-  view,
-  query,
-  kind,
-  allFolders = false,
-}: {
+type WorkspaceProps = {
   folderId?: string;
   view: ListLibrary["view"];
   query: string;
   kind?: ListLibrary["kind"];
   allFolders?: boolean;
-}) {
+};
+
+export function FilesWorkspace(props: WorkspaceProps) {
+  const { folderId, view } = props;
   const { organizationId } = useWorkspaceScope();
   const desktop = useMinWidth("md");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchToolbar = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (searchOpen) searchToolbar.current?.querySelector("input")?.focus();
-  }, [searchOpen]);
   const navigate = useNavigate({ from: "/files/" });
+  const { scope, folder, canEdit, results, viewName, title } = useDirectory(organizationId, props);
+  const mutations = useFileLibraryMutations(organizationId);
+  const storage = useQuery(fileStorageOptions(organizationId));
+  const { upload, uploading, disabled, picker, pickFiles } = useFileUploads(
+    organizationId,
+    folderId,
+    canEdit,
+    mutations.save,
+  );
+  const layout = usePreference(preferences.filesLayout);
+  const showDetails = (id: string) =>
+    void navigate({ to: ".", search: (previous) => ({ ...previous, record: id }) });
+  const createFolder = useCreateFolder(mutations.create, folderId ?? null, (id) =>
+    navigate({ to: "/files", search: { workspaceId: organizationId, folderId: id, view } }),
+  );
+  const { toolbar, showSearch, toggleSearch, closeSearch } = useFilesToolbar(
+    props,
+    desktop,
+    layout,
+    viewName,
+  );
+  const actions = { canEdit, uploading, onUpload: pickFiles };
+  return (
+    <>
+      <PageView
+        header={
+          !desktop ? (
+            <FilesMobileHeader
+              organizationId={organizationId}
+              view={view}
+              folder={folder}
+              searching={showSearch}
+              onSearch={toggleSearch}
+              {...actions}
+              onCreate={createFolder.open}
+              onDetails={() => folderId && showDetails(folderId)}
+              layout={layout}
+              onLayoutChange={preferences.filesLayout.write}
+              storage={storage.data}
+            />
+          ) : (
+            <PageHeader
+              title={title}
+              leading={
+                <FilesBreadcrumbs organizationId={organizationId} folder={folder} view={view} />
+              }
+              actions={
+                <>
+                  {folderId && (
+                    <IconAction label="Folder details" onClick={() => showDetails(folderId)}>
+                      <Info aria-hidden="true" />
+                    </IconAction>
+                  )}
+                  {canEdit && (
+                    <>
+                      <Button variant="outline" size="sm" onClick={createFolder.open}>
+                        <FolderPlus aria-hidden="true" /> New folder
+                      </Button>
+                      <PendingButton size="sm" pending={uploading} onClick={pickFiles}>
+                        <Upload aria-hidden="true" /> Upload files
+                      </PendingButton>
+                    </>
+                  )}
+                </>
+              }
+            />
+          )
+        }
+        navigation={
+          !desktop &&
+          !folderId &&
+          !showSearch && <FilesMobileNavigation organizationId={organizationId} view={view} />
+        }
+      >
+        {picker}
+        <FileDropZone
+          label="Files"
+          disabled={disabled}
+          onFiles={upload}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <PageSection>
+            {toolbar}
+            <FileResults
+              key={scope}
+              {...results}
+              desktop={desktop}
+              layout={layout}
+              showDetails={showDetails}
+              empty={emptyFiles(props, actions, desktop, closeSearch, results.searching)}
+            />
+          </PageSection>
+        </FileDropZone>
+      </PageView>
+      {createFolder.dialog}
+    </>
+  );
+}
+
+function directoryInfo(
+  { folderId, view }: WorkspaceProps,
+  searching: boolean,
+  folder?: LibraryRecord,
+) {
+  const viewName = fileViews.find((item) => item.key === view)?.label ?? "All files";
+  const title = folder?.name ?? (folderId ? "Folder" : viewName);
+  const canEdit =
+    !searching &&
+    (folderId ? !!folder && recordCapabilities("file_folder", folder).canEdit : view !== "shared");
+  return { viewName, title, canEdit };
+}
+
+function useDirectory(organizationId: string, props: WorkspaceProps) {
+  const { folderId, query, kind, view, allFolders = false } = props;
   const text = query.trim();
   const searching = !!text;
   const globalSearch = searching && (allFolders || !folderId);
   const scope = hashKey([organizationId, folderId, view, text, kind, allFolders]);
   const pages = useCursorPages<string>(scope);
-  const filter = (next: Filters) => {
-    void navigate({
-      to: "/files",
-      search: (previous) => ({ ...previous, ...next }),
-      replace: true,
-      resetScroll: false,
-    });
-  };
   const input = listLibrary.parse({
     parentFolderId: globalSearch ? undefined : (folderId ?? null),
     view,
@@ -135,22 +232,40 @@ export function FilesWorkspace({
     placeholderData: () => cachedLibraryRecord(queryClient, organizationId, folderId),
   });
   useRecentFile(folder.data?.entityId);
-  const [creating, setCreating] = useState(false);
+  const { items = [], nextCursor } = list.data ?? {};
+  return {
+    scope: `${scope}:${pages.pageIndex}`,
+    folder: folder.data,
+    ...directoryInfo(props, searching, folder.data),
+    results: {
+      organizationId,
+      view,
+      searching,
+      items,
+      loading: list.isPending,
+      fetching: list.isFetching,
+      error: list.error,
+      onRetry: () => void list.refetch(),
+      pager: pages.pager("Files", nextCursor, list.isFetching),
+      tablePagination: pages.tablePagination(nextCursor, { pageSize: 50 }),
+    },
+  };
+}
+
+function useFileUploads(
+  organizationId: string,
+  folderId: string | undefined,
+  canEdit: boolean,
+  save: ReturnType<typeof useFileLibraryMutations>["save"],
+) {
   const [sizeError, setSizeError] = useState<string | null>(null);
-  const picker = useRef<HTMLInputElement>(null);
-  const mutations = useFileLibraryMutations(organizationId);
-  const storage = useQuery(fileStorageOptions(organizationId));
+  const queryClient = useQueryClient();
   const limit = useUploadLimit(organizationId);
-  const canEdit =
-    !searching &&
-    (folderId
-      ? !!folder.data && recordCapabilities("file_folder", folder.data).canEdit
-      : view !== "shared");
   const uploads = useMutation({
     mutationFn: async (files: File[]) => {
       for (const file of files) {
         const fileId = await uploadAttachment(file, new AbortController().signal, () => {});
-        await mutations.save.mutateAsync({
+        await save.mutateAsync({
           requestId: crypto.randomUUID(),
           file: { type: "uploaded_file", fileId },
           parentFolderId: folderId ?? null,
@@ -161,8 +276,9 @@ export function FilesWorkspace({
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: fileStorageOptions(organizationId).queryKey }),
   });
+  const disabled = !canEdit || uploads.isPending;
   const upload = (files: File[]) => {
-    if (!canEdit || uploads.isPending) return;
+    if (disabled) return;
     if (files.some((file) => !file.size || file.size > limit.bytes)) {
       setSizeError(`Choose files between 1 byte and ${limit.label} each.`);
       return;
@@ -170,111 +286,14 @@ export function FilesWorkspace({
     setSizeError(null);
     uploads.mutate(files);
   };
-  const layout = usePreference(preferences.filesLayout);
-  const showDetails = (id: string) =>
-    void navigate({ to: ".", search: (previous) => ({ ...previous, record: id }) });
-  const showSearch = searchOpen || !!query || !!kind;
-  const closeSearch = () => {
-    setSearchOpen(false);
-    filter({ search: undefined, fileKind: undefined, fileScope: undefined });
-  };
-  const createFolder = () => {
-    mutations.create.reset();
-    setCreating(true);
-  };
-  const viewName = fileViews.find((item) => item.key === view)?.label ?? "All files";
-  const ListView = desktop ? FilesList : FilesMobileList;
-  const Results = layout === "grid" ? FilesGrid : ListView;
-  const emptyRoot = view === "shared" ? "Nothing shared with you yet" : "A place for your files";
-  const empty =
-    searching || kind
-      ? {
-          title: "No matching files",
-          description: "Try a different search or clear your filters.",
-          icon: Search,
-          action: (
-            <Button variant="outline" onClick={closeSearch}>
-              Clear search and filters
-            </Button>
-          ),
-        }
-      : {
-          title: folderId ? "This folder is empty" : emptyRoot,
-          description: canEdit ? "Upload files or create a folder to get started." : undefined,
-          icon: Folder,
-          action:
-            !desktop && canEdit ? (
-              <PendingButton
-                size="selection"
-                pending={uploads.isPending}
-                onClick={() => picker.current?.click()}
-              >
-                <Upload aria-hidden="true" /> Upload files
-              </PendingButton>
-            ) : undefined,
-        };
-  return (
-    <>
-      <PageView
-        header={
-          !desktop ? (
-            <FilesMobileHeader
-              organizationId={organizationId}
-              view={view}
-              folder={folder.data}
-              searching={showSearch}
-              onSearch={() => (showSearch ? closeSearch() : setSearchOpen(true))}
-              canEdit={canEdit}
-              uploading={uploads.isPending}
-              onUpload={() => picker.current?.click()}
-              onCreate={createFolder}
-              onDetails={() => folderId && showDetails(folderId)}
-              layout={layout}
-              onLayoutChange={preferences.filesLayout.write}
-              storage={storage.data}
-            />
-          ) : (
-            <PageHeader
-              title={folder.data?.name ?? (folderId ? "Folder" : viewName)}
-              leading={
-                <FilesBreadcrumbs
-                  organizationId={organizationId}
-                  folder={folder.data}
-                  view={view}
-                />
-              }
-              actions={
-                <>
-                  {folderId && (
-                    <IconAction label="Folder details" onClick={() => showDetails(folderId)}>
-                      <Info aria-hidden="true" />
-                    </IconAction>
-                  )}
-                  {canEdit && (
-                    <>
-                      <Button variant="outline" size="sm" onClick={createFolder}>
-                        <FolderPlus aria-hidden="true" /> New folder
-                      </Button>
-                      <PendingButton
-                        size="sm"
-                        pending={uploads.isPending}
-                        onClick={() => picker.current?.click()}
-                      >
-                        <Upload aria-hidden="true" /> Upload files
-                      </PendingButton>
-                    </>
-                  )}
-                </>
-              }
-            />
-          )
-        }
-        navigation={
-          !desktop &&
-          !folderId &&
-          !showSearch && <FilesMobileNavigation organizationId={organizationId} view={view} />
-        }
-      >
+  const picker = useRef<HTMLInputElement>(null);
+  return {
+    upload,
+    uploading: uploads.isPending,
+    disabled,
+    pickFiles: () => picker.current?.click(),
+    picker: (
+      <>
         <input
           ref={picker}
           type="file"
@@ -287,137 +306,150 @@ export function FilesWorkspace({
           }}
         />
         <FormMessage error={sizeError ?? uploads.error} />
-        <FileDropZone
-          label="Files"
-          disabled={!canEdit || uploads.isPending}
-          onFiles={upload}
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <PageSection>
-            {(desktop || showSearch) && (
-              <div ref={searchToolbar}>
-                <PageToolbar
-                  search={{
-                    label: "Search files",
-                    placeholder:
-                      folderId && !allFolders
-                        ? "Search this folder"
-                        : `Search ${viewName.toLowerCase()}`,
-                    value: query,
-                    onChange: (value) => filter({ search: value || undefined }),
-                  }}
-                  filters={
-                    <FilterBar
-                      fields={fileFilterFields}
-                      value={fileFilterValue(kind)}
-                      onValueChange={(value) =>
-                        filter({ fileKind: fileKindFromFilterValue(value) })
-                      }
-                    />
-                  }
-                  actions={
-                    desktop ? (
-                      <SegmentedControl
-                        aria-label="File layout"
-                        iconOnly
-                        value={layout}
-                        options={layouts}
-                        onValueChange={preferences.filesLayout.write}
-                      />
-                    ) : (
-                      <IconAction size="icon-touch" label="Close file search" onClick={closeSearch}>
-                        <X aria-hidden="true" />
-                      </IconAction>
-                    )
-                  }
+      </>
+    ),
+  };
+}
+
+function emptyFiles(
+  { view, folderId, kind }: WorkspaceProps,
+  { canEdit, uploading, onUpload }: { canEdit: boolean; uploading: boolean; onUpload: () => void },
+  desktop: boolean,
+  closeSearch: () => void,
+  searching: boolean,
+) {
+  const emptyRoot = view === "shared" ? "Nothing shared with you yet" : "A place for your files";
+  return searching || kind
+    ? {
+        title: "No matching files",
+        description: "Try a different search or clear your filters.",
+        icon: Search,
+        action: (
+          <Button variant="outline" onClick={closeSearch}>
+            Clear search and filters
+          </Button>
+        ),
+      }
+    : {
+        title: folderId ? "This folder is empty" : emptyRoot,
+        description: canEdit ? "Upload files or create a folder to get started." : undefined,
+        icon: Folder,
+        action:
+          !desktop && canEdit ? (
+            <PendingButton size="selection" pending={uploading} onClick={onUpload}>
+              <Upload aria-hidden="true" /> Upload files
+            </PendingButton>
+          ) : undefined,
+      };
+}
+
+function useFilesToolbar(
+  { folderId, query, kind, allFolders = false }: WorkspaceProps,
+  desktop: boolean,
+  layout: "list" | "grid",
+  viewName: string,
+) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const navigate = useNavigate({ from: "/files/" });
+  const filter = (next: Filters) => {
+    void navigate({
+      to: "/files",
+      search: (previous) => ({ ...previous, ...next }),
+      replace: true,
+      resetScroll: false,
+    });
+  };
+  const showSearch = searchOpen || !!query || !!kind;
+  const closeSearch = () => {
+    setSearchOpen(false);
+    filter({ search: undefined, fileKind: undefined, fileScope: undefined });
+  };
+  const toggleSearch = () => (showSearch ? closeSearch() : setSearchOpen(true));
+  const searchToolbar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (searchOpen) searchToolbar.current?.querySelector("input")?.focus();
+  }, [searchOpen]);
+  const toolbar = (
+    <>
+      {(desktop || showSearch) && (
+        <div ref={searchToolbar}>
+          <PageToolbar
+            search={{
+              label: "Search files",
+              placeholder:
+                folderId && !allFolders ? "Search this folder" : `Search ${viewName.toLowerCase()}`,
+              value: query,
+              onChange: (value) => filter({ search: value || undefined }),
+            }}
+            filters={
+              <FilterBar
+                fields={fileFilterFields}
+                value={fileFilterValue(kind)}
+                onValueChange={(value) => filter({ fileKind: fileKindFromFilterValue(value) })}
+              />
+            }
+            actions={
+              desktop ? (
+                <SegmentedControl
+                  aria-label="File layout"
+                  iconOnly
+                  value={layout}
+                  options={layouts}
+                  onValueChange={preferences.filesLayout.write}
                 />
-              </div>
-            )}
-            {searching && (
-              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                {folderId ? (
-                  <>
-                    <span>Search in</span>
-                    <Button
-                      size="sm"
-                      touchTarget="coarse"
-                      variant={allFolders ? "ghost" : "accent"}
-                      aria-pressed={!allFolders}
-                      onClick={() => filter({ fileScope: undefined })}
-                    >
-                      This folder
-                    </Button>
-                    <Button
-                      size="sm"
-                      touchTarget="coarse"
-                      variant={allFolders ? "accent" : "ghost"}
-                      aria-pressed={allFolders}
-                      onClick={() => filter({ fileScope: "all" })}
-                    >
-                      {viewName}
-                    </Button>
-                  </>
-                ) : (
-                  <span>Search results in {viewName}</span>
-                )}
-              </div>
-            )}
-            <FileResults
-              key={`${scope}:${pages.pageIndex}`}
-              Results={Results}
-              items={list.data?.items ?? []}
-              showDetails={showDetails}
-              organizationId={organizationId}
-              view={view}
-              searching={searching}
-              loading={list.isPending}
-              fetching={list.isFetching}
-              error={list.error}
-              onRetry={() => void list.refetch()}
-              empty={empty}
-              pager={pages.pager("Files", list.data?.nextCursor, list.isFetching)}
-              tablePagination={pages.tablePagination(list.data?.nextCursor, { pageSize: 50 })}
-            />
-          </PageSection>
-        </FileDropZone>
-      </PageView>
-      {creating && (
-        <NameDialog
-          title="New folder"
-          saveLabel="Create folder"
-          field={{ id: "file-name", label: "Name", maxLength: 255, autoFocus: true }}
-          schema={fileNameFormSchema}
-          requireName
-          pending={mutations.create.isPending}
-          error={mutations.create.error}
-          onClose={() => setCreating(false)}
-          onSave={async (name) => {
-            const created = await mutations.create.mutateAsync({
-              requestId: crypto.randomUUID(),
-              name,
-              parentFolderId: folderId ?? null,
-            });
-            setCreating(false);
-            await navigate({
-              to: "/files",
-              search: { workspaceId: organizationId, folderId: created.entityId, view },
-            });
-          }}
-        />
+              ) : (
+                <IconAction size="icon-touch" label="Close file search" onClick={closeSearch}>
+                  <X aria-hidden="true" />
+                </IconAction>
+              )
+            }
+          />
+        </div>
+      )}
+      {!!query.trim() && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          {folderId ? (
+            <>
+              <span>Search in</span>
+              {[
+                { fileScope: undefined, label: "This folder", selected: !allFolders },
+                { fileScope: "all" as const, label: viewName, selected: allFolders },
+              ].map(({ fileScope, label, selected }) => (
+                <Button
+                  key={label}
+                  size="sm"
+                  touchTarget="coarse"
+                  variant={selected ? "accent" : "ghost"}
+                  aria-pressed={selected}
+                  onClick={() => filter({ fileScope })}
+                >
+                  {label}
+                </Button>
+              ))}
+            </>
+          ) : (
+            <span>Search results in {viewName}</span>
+          )}
+        </div>
       )}
     </>
   );
+  return { toolbar, showSearch, toggleSearch, closeSearch };
 }
 
 function FileResults({
-  Results,
+  desktop,
+  layout,
   items,
   showDetails,
   ...options
 }: Omit<FilesViewProps, "actions" | "selected" | "onSelect" | "onDropItem"> & {
-  Results: typeof FilesGrid;
+  desktop: boolean;
+  layout: "list" | "grid";
   showDetails: (id: string) => void;
 }) {
+  const ListView = desktop ? FilesList : FilesMobileList;
+  const Results = layout === "grid" ? FilesGrid : ListView;
   const [selection, setSelection] = useState<FileSelection>({ ids: new Set() });
   const [move, setMove] = useState<{ items: LibraryRecord[]; initialFolder?: LibraryRecord }>();
   const selected = items.filter((item) => selection.ids.has(item.entityId));
