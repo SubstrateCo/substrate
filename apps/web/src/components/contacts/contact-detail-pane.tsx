@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, type ReactNode } from "react";
 
+import { usePageAsideDismiss } from "@/components/layout/page-layout/use-page-aside-dismiss";
 import {
   PageSheetContext,
   PageSheetSuspendedContext,
@@ -20,31 +21,11 @@ export function ContactDetailPane({
   const suspended = useContext(PageSheetSuspendedContext);
   const workspace = useWorkspaceSheets();
   const pane = useRef<HTMLDivElement>(null);
-  const sheets = workspace?.sheets;
-  useEffect(() => {
-    if (!suspended) return sheets?.registerAside(label);
-  }, [sheets, suspended, label]);
+  usePageAsideDismiss(onClose, !suspended, label, pane);
   useEffect(() => {
     if (suspended) return;
     pane.current?.focus({ preventScroll: true });
   }, [suspended]);
-  useEffect(() => {
-    if (suspended) return;
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
-      const overlay = document.querySelector(
-        '[role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]',
-      );
-      const anotherDialog = [...document.querySelectorAll('[role="dialog"]')].some(
-        (dialog) => dialog !== pane.current,
-      );
-      if (overlay || anotherDialog) return;
-      event.preventDefault();
-      onClose();
-    };
-    document.addEventListener("keydown", dismiss);
-    return () => document.removeEventListener("keydown", dismiss);
-  }, [suspended, onClose]);
   if (suspended) return null;
   return (
     <PageSheetContext.Provider value={{ label, onClose }}>
