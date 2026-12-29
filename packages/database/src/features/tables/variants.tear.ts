@@ -29,13 +29,14 @@ async function open() {
     variants: [{ id, name: "Score", fields: [{ fieldId: field, defaultValue: 0 }] }],
     lifecycles: [],
   });
-  return { ctx, repo, tableId, field, ids: [] as string[] };
+  const ids: string[] = [];
+  return { ctx, repo, tableId, field, ids };
 }
 
 type Row = { score: number; version: number; selection: number };
 type Action = { op: "append" | "edit" | "noop" | "stale" | "abort"; rows: Row[] };
 type App = Awaited<ReturnType<typeof open>>;
-type Snapshot = { count: number; selections: number; rows: Row[] };
+type Snapshot = { count: number; selections: number; rows: readonly Row[] };
 
 const table = host<App, Action, string, Snapshot>({
   open,

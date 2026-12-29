@@ -8,7 +8,8 @@ import { SQL } from "bun";
 async function open() {
   const { db } = await freshDatabase();
   const sql = new SQL(testDatabaseURL(), { max: 2 });
-  return { db, sql, store: createMeetingUsageStore(sql), claims: [] as string[] };
+  const claims: string[] = [];
+  return { db, sql, store: createMeetingUsageStore(sql), claims };
 }
 
 type Action = { key: "original" | "rotated" };
