@@ -11,7 +11,8 @@ async function open() {
   const now = new Date(+start + 1000);
   const old = await claimCalendarSync(db, { now: start, leaseMs: 1000 });
   const current = await claimCalendarSync(db, { now, leaseMs: 1000 });
-  return { db, now, old: old.result!, current: current.result!, winners: [] as string[] };
+  const winners: string[] = [];
+  return { db, now, old: old.result!, current: current.result!, winners };
 }
 
 type Action = { lease: "old" | "current"; outcome: "success" | "retry" };

@@ -8,7 +8,7 @@ import { hostWork } from "../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { hostFixture } from "../../testing/agent-work/host";
 import { setupDatabase } from "../../testing/database/database";
-import { recordQueries } from "../../testing/queries";
+import { recordQueries, selectsFrom } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { managedMcp } from "./repository";
 import { managedMcpAssignments, managedMcpGrants } from "./schema";
@@ -123,7 +123,6 @@ test("OAuth grants are per member, refresh is exclusive, and disconnect prevents
     revision: 1,
     grantVersion: 1,
     leaseId: crypto.randomUUID(),
-    expiresAt: new Date(Date.now() + 60_000),
   };
   expect(await managedMcp.claimGrantRefresh(f.db, refresh)).toBe(true);
   expect(
@@ -146,6 +145,56 @@ test("OAuth grants are per member, refresh is exclusive, and disconnect prevents
   expect((await managedMcp.resolve(f.db, c)).connected).toBe(false);
   const [grant] = await f.db.select().from(managedMcpGrants);
   expect(grant).toMatchObject({ encryptedGrant: null, version: 2 });
+});
+
+test("expired refresh failures cannot revoke consent or displace the next lease", async () => {
+  const c = await create("workspace", "oauth");
+  await managedMcp.saveGrant(f.db, { ...c, revision: 1, grantVersion: 0, encryptedGrant: "first" });
+  const a = {
+    ...c,
+    revision: 1,
+    grantVersion: 1,
+    leaseId: crypto.randomUUID(),
+  };
+  const b = { ...a, leaseId: crypto.randomUUID() };
+  expect(await managedMcp.claimGrantRefresh(f.db, a)).toBe(true);
+  await f.db
+    .update(managedMcpGrants)
+    .set({ refreshLeaseExpiresAt: new Date(0) })
+    .where(eq(managedMcpGrants.refreshLeaseId, a.leaseId));
+  await managedMcp.invalidateGrant(f.db, a);
+  expect(await managedMcp.claimGrantRefresh(f.db, b)).toBe(true);
+  await managedMcp.invalidateGrant(f.db, a);
+  await managedMcp.releaseGrantRefresh(f.db, a);
+  await managedMcp.saveGrant(f.db, { ...b, encryptedGrant: "rotated" });
+  expect((await managedMcp.resolve(f.db, c)).encryptedGrant).toBe("rotated");
+  const current = { ...b, leaseId: crypto.randomUUID(), grantVersion: 2 };
+  expect(await managedMcp.claimGrantRefresh(f.db, current)).toBe(true);
+  await managedMcp.invalidateGrant(f.db, current);
+  expect(await managedMcp.resolveCredential(f.db, c)).toMatchObject({
+    connected: false,
+    grantVersion: 3,
+  });
+});
+
+test("claim and commit a refresh in at most seven statements without loading assignments", async () => {
+  const c = await create("workspace", "oauth");
+  await managedMcp.saveGrant(f.db, { ...c, revision: 1, grantVersion: 0, encryptedGrant: "first" });
+  const refresh = {
+    ...c,
+    revision: 1,
+    grantVersion: 1,
+    leaseId: crypto.randomUUID(),
+  };
+  const { db, queries } = recordQueries();
+  expect(await managedMcp.claimGrantRefresh(db, refresh)).toBe(true);
+  await managedMcp.saveGrant(db, { ...refresh, encryptedGrant: "rotated" });
+  expect(await managedMcp.resolve(f.db, c)).toMatchObject({
+    encryptedGrant: "rotated",
+    grantVersion: 2,
+  });
+  expect(queries.length).toBeLessThanOrEqual(7);
+  expect(queries.some((q) => selectsFrom(q, "managed_mcp_assignments"))).toBe(false);
 });
 
 test("connection writes participate in caller rollback and reject cross-organization assignments", async () => {

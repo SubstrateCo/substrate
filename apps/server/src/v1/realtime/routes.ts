@@ -100,11 +100,11 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
             hub.unexpectedMessage(connection);
           }
         },
-        onClose() {
-          hub.close(connection);
+        onClose(event) {
+          hub.close(connection, event.code !== 1000 && event.code !== 1005 && event.code !== 1008);
         },
         onError() {
-          hub.close(connection);
+          hub.close(connection, true);
         },
       };
     }),

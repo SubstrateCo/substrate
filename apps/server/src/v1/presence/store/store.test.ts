@@ -57,6 +57,47 @@ test("only an active desktop lease gives the recipient time to read before mobil
   expect(await active()).toBe(false);
 });
 
+test("a lost desktop keeps visible presence until reconnect activity, without delaying pushes", async () => {
+  const f = await fixture();
+  await f.mutate("open", "desktop:one", 1, "active");
+  expect(await f.mutate("disconnect", "desktop:one", 2)).toBe("active");
+  expect(await f.store.desktopActive(f.person.userId)).toBe(false);
+  await rejects(f.mutate("renew", "desktop:one", 3, "active"), /lease expired/);
+  expect(await f.mutate("read")).toBe("active");
+  expect(await f.mutate("open", "two", 1)).toBe("active");
+  expect(await f.mutate("renew", "two", 2, "active")).toBe("active");
+  expect(await f.mutate("disconnect", "two", 3)).toBe("active");
+  expect(await f.mutate("open", "three", 1)).toBe("active");
+  expect(await f.mutate("renew", "three", 2, "away")).toBe("away");
+  expect(await f.mutate("close", "three", 3)).toBe("offline");
+});
+
+test("a lost last connection expires at the five-second sweep deadline", async () => {
+  const f = await fixture();
+  await f.mutate("open", "one", 1, "active");
+  expect(await f.mutate("disconnect", "one", 2)).toBe("active");
+  const remaining = (await f.store.sweep())! - Date.now();
+  expect(remaining).toBeGreaterThan(4000);
+  expect(remaining).toBeLessThanOrEqual(5100);
+  await f.client.send("HSET", [f.key, "graceUntil", "1"]);
+  await f.client.send("ZADD", [`${f.prefix}due`, "1", f.person.userId]);
+  expect(await f.store.sweep()).toBeUndefined();
+  expect(await f.mutate("read")).toBe("offline");
+});
+
+test("manual offline overrides the remaining reconnect grace immediately", async () => {
+  const f = await fixture();
+  await f.mutate("open", "one", 1, "active");
+  await f.mutate("disconnect", "one", 2);
+  expect(
+    await f.mutate("read", "", 0, "away", {
+      ...f.preference,
+      revision: 2,
+      preferences: { ...defaultPresencePreferences, mode: "offline" },
+    }),
+  ).toBe("offline");
+});
+
 test("presence leases aggregate active first, fence out-of-order messages and close only their own connection", async () => {
   const f = await fixture();
   expect(await f.mutate("open", "one", 1, "active")).toBe("active");

@@ -500,10 +500,12 @@ test("presence state is unknown after dependency failure, never manufactured as 
 
 test("presence excessive transition messages are rate limited without growing persistence work", async () => {
   const s = await fixture();
-  for (let i = 0; i < 31; i++)
+  await s.manager.message("alice", { type: "presence.activity", activity: "away" });
+  const afterFirstReport = s.mutations;
+  for (let i = 0; i < 30; i++)
     await s.manager.message("alice", { type: "presence.activity", activity: "away" });
   expect(s.failures).toBe(1);
-  expect(s.mutations).toBe(1);
+  expect(s.mutations).toBe(afterFirstReport);
 });
 
 test("a watch snapshot sends the store reads of all watched people together", async () => {

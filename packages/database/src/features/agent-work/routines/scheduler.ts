@@ -6,7 +6,7 @@ import { runWorkflow, step, type WorkFailure } from "../workflow";
 import { limitedNextFire, runnableRoutine } from "./limits";
 import { agentRoutines } from "./routines.schema";
 import { dueOccurrence } from "./schedule";
-import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
 
 const routineFireLimit = 100;
@@ -44,7 +44,7 @@ const queueDueRoutines = Effect.fn("queueDueRoutines")(function* (
   );
   if (!due.length) return 0;
   const locked = workspaceLocks(db, now);
-  const advances = [];
+  const advances: SQL[] = [];
   let fired = 0;
   for (const { routine } of due) {
     const { occurrence, nextFireAt } = dueOccurrence(

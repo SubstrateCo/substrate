@@ -80,7 +80,14 @@ test("a delayed requeue cannot cancel a replacement assigned attempt", async () 
   await x.recover(1);
   const late = x.run((tx) =>
     runWorkflow(
-      recoverTurnEffect(tx, turn, session, { unfinishedTool: false }, x.identity.deviceId, new Date()),
+      recoverTurnEffect(
+        tx,
+        turn,
+        session,
+        { unfinishedTool: false },
+        x.identity.deviceId,
+        new Date(),
+      ),
     ),
   );
   expect(await rejection(late)).toBeInstanceOf(ConflictError);
@@ -97,7 +104,14 @@ test("late recovery evidence from an old attempt cannot interrupt its replacemen
   // Another request had already read attempt one before the first recovery committed.
   const late = x.run((tx) =>
     runWorkflow(
-      recoverTurnEffect(tx, turn, session, { unfinishedTool: true }, x.identity.deviceId, new Date()),
+      recoverTurnEffect(
+        tx,
+        turn,
+        session,
+        { unfinishedTool: true },
+        x.identity.deviceId,
+        new Date(),
+      ),
     ),
   );
   expect(await rejection(late)).toBeInstanceOf(ConflictError);

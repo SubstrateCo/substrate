@@ -34,7 +34,7 @@ const issueToAlice = testKeyIssuer(f.db);
 /** How the fake callback answers the challenge. */
 type Answer = "echo" | "wrong" | "error" | "timeout";
 
-function endpoint(answer: Answer = "echo", duringChallenge?: () => Promise<unknown>) {
+function endpoint(answer: Answer = "echo", duringChallenge?: () => Promise<void>) {
   const posted: WakeRequest[] = [];
   const post: PostWake = async (request) => {
     posted.push(request);
@@ -441,16 +441,22 @@ test("another assistant's key cannot subscribe or unsubscribe here: the same 401
 test("a credential revoked during the challenge cannot create a callback", async () => {
   const assistant = await dots();
   for (const credential of [assistant.key, "alice-token"]) {
-    const { app, posted } = endpoint("echo", () =>
-      credential === assistant.key
-        ? issueKey(assistant.id)
-        : disconnectExternalOAuth(f.db, {
-            assistantId: assistant.id,
-            organizationId: f.orgA,
-            userId: "alice",
-          }),
+    const { app, posted } = endpoint("echo", async () => {
+      if (credential === assistant.key) await issueKey(assistant.id);
+      else
+        await disconnectExternalOAuth(f.db, {
+          assistantId: assistant.id,
+          organizationId: f.orgA,
+          userId: "alice",
+        });
+    });
+    const result = await rpc(
+      app,
+      credential,
+      assistant.path,
+      "events/subscribe",
+      subscribeParams(),
     );
-    const result = await rpc(app, credential, assistant.path, "events/subscribe", subscribeParams());
     expect(posted).toHaveLength(1);
     expect(result.error).toBeDefined();
     expect(await channels(assistant.id)).toEqual([]);

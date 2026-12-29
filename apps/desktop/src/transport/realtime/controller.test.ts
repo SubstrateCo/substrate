@@ -21,7 +21,7 @@ const ready = () =>
   );
 
 function fixture() {
-  const sockets: (EventEmitter & { terminated: boolean; terminate: () => void })[] = [];
+  const sockets: (EventEmitter & { terminated: boolean; closeCodes: number[] })[] = [];
   const updates: RealtimeUpdate[] = [];
   const retries: { callback: () => void; delay: number }[] = [];
   const requests: { url: URL; headers: Record<string, string> }[] = [];
@@ -42,6 +42,10 @@ function fixture() {
       requests.push({ url, headers });
       const socket = Object.assign(new EventEmitter(), {
         terminated: false,
+        closeCodes: new Array<number>(),
+        close(code: number) {
+          socket.closeCodes.push(code);
+        },
         send() {},
         terminate() {
           socket.terminated = true;
@@ -74,7 +78,7 @@ test("connects with the session cookie and desktop origin and decodes Buffer fra
     { type: "status", status: "connected" },
   ]);
   f.controller.disconnect();
-  expect(f.sockets[0]!.terminated).toBe(true);
+  expect(f.sockets[0]!.closeCodes).toEqual([1000]);
 });
 
 test("releasing hidden workspace watches keeps agent work and notification hints live", () => {
