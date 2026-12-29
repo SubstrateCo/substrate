@@ -34,7 +34,7 @@ function open() {
       const expectedLoads = loaded ? 0 : 1;
       const expectedAttempts = Number(reload) + Number(action !== "loadFailure");
       cached = action !== "loadFailure";
-      const result = await run(["read"]).catch((error: unknown) => error);
+      const result = await run(["read"]).catch((error: Error) => error);
       const expected = action === "outage" || action === "loadFailure" ? unavailable : "read";
       return result === expected && loads === expectedLoads && attempts === expectedAttempts;
     },

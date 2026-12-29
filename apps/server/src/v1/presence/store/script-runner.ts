@@ -17,7 +17,7 @@ export function createPresenceScriptRunner(send: PresenceScriptCommand) {
           .regex(/^[0-9a-f]{40}$/)
           .parse(value),
       )
-      .catch((error: unknown) => {
+      .catch((error: Error) => {
         cached = undefined;
         throw error;
       });
