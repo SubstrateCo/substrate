@@ -1,6 +1,7 @@
 import { desktopIdentity } from "@substrate/contracts/desktop/identity";
 
 import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
 const bundleInfo = z.looseObject({
@@ -44,7 +45,7 @@ export function prepareDevelopmentProtocol(executable: string) {
   const input: unknown = JSON.parse(read.stdout.toString());
   const original = bundleInfo.parse(input);
   const updated = developmentBundleInfo(original);
-  if (JSON.stringify(original) !== JSON.stringify(updated)) {
+  if (!isDeepStrictEqual(original, updated)) {
     const write = Bun.spawnSync(["/usr/bin/plutil", "-convert", "xml1", "-o", plist, "-"], {
       stdin: Buffer.from(JSON.stringify(updated)),
     });
