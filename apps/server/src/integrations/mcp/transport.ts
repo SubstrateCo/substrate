@@ -1,17 +1,22 @@
 import { ManagedMcpTransportError, safeFetch, validateEndpoint } from "./egress";
+import { clientInfo, formCapabilities, invoke, type Invocation } from "./elicitation";
 import {
   assertSchemaUnchanged,
   boundedSchemaValidator,
   isReadOnlyTool,
+  isManagedTool,
+  providerWrites,
   validateToolArguments,
   type RemoteTool,
   type ToolArguments,
 } from "./tool-policy";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { JsonSchemaType } from "@modelcontextprotocol/sdk/validation/types.js";
+import { z } from "zod";
 
-type Connection = { endpoint: string; headers: Record<string, string> };
+type Connection = { endpoint: string; headers: Record<string, string>; googleWorkspace?: boolean };
 let activeOperations = 0;
 
 class DispatchDenied extends Error {
@@ -22,18 +27,22 @@ class DispatchDenied extends Error {
 
 async function withClient<T>(
   connection: Connection,
-  action: (client: Client) => Promise<T>,
+  action: (client: Client, signal: AbortSignal) => Promise<T>,
   fetchUpstream: typeof safeFetch,
+  invocation?: Invocation,
 ): Promise<T> {
   const approvedEndpoint = validateEndpoint(connection.endpoint).href;
   if (activeOperations >= 16) throw new ManagedMcpTransportError("concurrency");
   activeOperations++;
-  const signal = AbortSignal.timeout(30_000);
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(invocation?.elicit ? 50_000 : 30_000),
+    ...(invocation?.signal ? [invocation.signal] : []),
+  ]);
   let requests = 0;
-  const client = new Client(
-    { name: "substrate-managed-gateway", version: "1.0.0" },
-    { capabilities: {}, jsonSchemaValidator: boundedSchemaValidator },
-  );
+  const client = new Client(clientInfo, {
+    capabilities: invocation?.elicit ? formCapabilities : {},
+    jsonSchemaValidator: boundedSchemaValidator,
+  });
   const transport = new StreamableHTTPClientTransport(new URL(connection.endpoint), {
     requestInit: { headers: connection.headers, redirect: "error" },
     reconnectionOptions: {
@@ -48,15 +57,25 @@ async function withClient<T>(
       }
       // Request-scoped streams only. Never open a background server notification stream.
       if ((init?.method ?? "GET") === "GET") return new Response(null, { status: 405 });
-      return fetchUpstream(String(url), {
-        ...init,
-        signal: AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]),
-      });
+      return fetchUpstream(
+        String(url),
+        {
+          ...init,
+          signal: AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]),
+        },
+        Boolean(
+          invocation?.elicit &&
+          init?.method === "POST" &&
+          z
+            .object({ method: z.literal("tools/call") })
+            .safeParse(JSON.parse(z.string().parse(init.body))).success,
+        ),
+      );
     },
   });
   try {
     await client.connect(transport, { signal, timeout: 15_000 });
-    return await action(client);
+    return await action(client, signal);
   } catch (error) {
     if (error instanceof DispatchDenied) throw error.denial;
     if (error instanceof ManagedMcpTransportError) throw error;
@@ -77,8 +96,8 @@ async function withClient<T>(
   }
 }
 
-async function listTools(client: Client, endpoint: string): Promise<RemoteTool[]> {
-  const tools: RemoteTool[] = [];
+async function listTools(client: Client, { endpoint, googleWorkspace }: Connection) {
+  const tools: { remote: RemoteTool; tool: Tool }[] = [];
   const names = new Set<string>();
   let cursor: string | undefined;
   const cursors = new Set<string>();
@@ -89,13 +108,16 @@ async function listTools(client: Client, endpoint: string): Promise<RemoteTool[]
         throw new ManagedMcpTransportError("catalog");
       }
       names.add(tool.name);
+      const reviewedWrite =
+        googleWorkspace === true && providerWrites.get(endpoint)?.has(tool.name) === true;
       const remoteTool: RemoteTool = {
         name: tool.name,
         inputSchema: tool.inputSchema,
-        readOnly: isReadOnlyTool(endpoint, tool),
+        readOnly: !reviewedWrite && isReadOnlyTool(endpoint, tool),
+        ...(reviewedWrite && { reviewedWrite: true }),
       };
       if (tool.description) remoteTool.description = tool.description.slice(0, 4096);
-      tools.push(remoteTool);
+      tools.push({ remote: remoteTool, tool });
     }
     if (!result.nextCursor) return tools;
     if (cursors.has(result.nextCursor)) throw new ManagedMcpTransportError("pagination");
@@ -105,40 +127,54 @@ async function listTools(client: Client, endpoint: string): Promise<RemoteTool[]
   throw new ManagedMcpTransportError("pagination");
 }
 
-type ToolCall = Connection & {
-  tool: string;
-  arguments: ToolArguments;
-  expectedInputSchema?: JsonSchemaType;
-  beforeDispatch?: () => Promise<void>;
-};
+type ToolCall = Connection &
+  Invocation & {
+    tool: string;
+    arguments: ToolArguments;
+    expectedInputSchema?: JsonSchemaType;
+    beforeDispatch?: () => Promise<void>;
+  };
 
 export function createRemoteTransport(fetchUpstream: typeof safeFetch) {
   return {
     discoverTools: (connection: Connection): Promise<RemoteTool[]> =>
-      withClient(connection, (client) => listTools(client, connection.endpoint), fetchUpstream),
+      withClient(
+        connection,
+        async (client) => (await listTools(client, connection)).map((entry) => entry.remote),
+        fetchUpstream,
+      ),
     // oxlint-disable-next-line deslop/no-unknown-returns -- Gateway contract carries provider output to the service's result parser, including adapter-specific results.
     callTool: (input: ToolCall): Promise<unknown> =>
       withClient(
         input,
-        async (client) => {
-          const tool = (await listTools(client, input.endpoint)).find(
-            (entry) => entry.name === input.tool,
+        async (client, signal) => {
+          const entry = (await listTools(client, input)).find(
+            (candidate) => candidate.remote.name === input.tool,
           );
-          if (!tool?.readOnly) throw new ManagedMcpTransportError("read_only");
+          if (!entry || !isManagedTool(entry.remote))
+            throw new ManagedMcpTransportError("read_only");
+          if (
+            Boolean(entry.remote.reviewedWrite) !== Boolean(input.reviewedWrite) ||
+            (input.reviewedWrite &&
+              (!input.beforeDispatch || !input.elicit || !input.expectedInputSchema))
+          )
+            throw new ManagedMcpTransportError("read_only");
+          const tool = entry.remote;
           assertSchemaUnchanged(input.expectedInputSchema, tool.inputSchema);
           validateToolArguments(tool.inputSchema, input.arguments);
-          try {
-            await input.beforeDispatch?.();
-          } catch (error) {
-            throw new DispatchDenied(
-              error instanceof Error ? error : new Error("Dispatch denied."),
-            );
-          }
-          return client.callTool({ name: input.tool, arguments: input.arguments }, undefined, {
-            timeout: 10_000,
-          });
+          const beforeDispatch = async () => {
+            try {
+              await input.beforeDispatch?.();
+            } catch (error) {
+              throw new DispatchDenied(
+                error instanceof Error ? error : new Error("Dispatch denied."),
+              );
+            }
+          };
+          return invoke(client, entry.tool, input.arguments, { ...input, beforeDispatch }, signal);
         },
         fetchUpstream,
+        input,
       ),
   };
 }

@@ -151,6 +151,11 @@ test("managed tools have their own port and bind turn identity outside model inp
     },
   ]);
   expect(tools.replaySafe?.("gateway_call")).toBe(false);
+  expect(tools.describe("gateway_call")).toMatchObject({
+    readOnly: false,
+    idempotent: false,
+    destructive: true,
+  });
   expect(tools.replaySafe?.("execute")).toBe(true);
   await rejects(
     tools.call({

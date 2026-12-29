@@ -5,6 +5,7 @@ import {
   rotateManagedConnection,
   updateManagedConnectionTools,
 } from "@substrate/contracts/mcp-connections";
+import { googleConsent } from "@substrate/contracts/mcp-connections/google";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
 import {
@@ -130,6 +131,21 @@ export function createManagedConnectionRoutes(
       scopes.workspace(),
       async (c) =>
         respond(c, await service.disconnect(c.var.scope, c.req.valid("param").connectionId)),
+    )
+    .post(
+      "/:connectionId/google",
+      v("param", managedConnectionParams),
+      scopes.workspace(),
+      v("json", googleConsent),
+      async (c) =>
+        respond(
+          c,
+          await service.connect(
+            c.var.scope,
+            c.req.valid("param").connectionId,
+            c.req.valid("json"),
+          ),
+        ),
     )
     .post(
       "/:connectionId/connect",

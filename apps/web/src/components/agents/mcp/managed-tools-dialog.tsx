@@ -45,6 +45,7 @@ export function ManagedToolsDialog(props: {
   onDiscover: () => void;
 }) {
   const { connection, tools, descriptions } = props;
+  const label = connection.googleAccount ? "Tools" : "Read tools";
   const id = useId();
   const [choices, setSelected] = useState(connection.tools.filter((tool) => tools.includes(tool)));
   const selected = choices.filter((tool) => tools.includes(tool));
@@ -66,13 +67,15 @@ export function ManagedToolsDialog(props: {
   if (confirm) {
     return (
       <ConfirmDialog
-        title="Expand access for all attached agents?"
-        description={`${added.length} new ${added.length === 1 ? "tool" : "tools"} on ${connection.name}`}
+        title={
+          props.hasAssignedAgents ? "Expand access for all attached agents?" : "Allow these tools?"
+        }
+        description={`${added.length} new ${added.length === 1 ? "tool" : "tools"} on ${connection.googleAccount?.email ?? connection.name}`}
         confirmLabel="Allow tools"
         pending={props.pending}
         error={
           props.error
-            ? actionErrorMessage(props.error, "Couldn't approve read tools. Try again.")
+            ? actionErrorMessage(props.error, "Couldn't approve tools. Try again.")
             : undefined
         }
         onClose={() => setConfirm(false)}
@@ -89,7 +92,7 @@ export function ManagedToolsDialog(props: {
 
   return (
     <FormDialog
-      title={`Read tools on ${connection.name}`}
+      title={`${label} on ${connection.googleAccount?.email ?? connection.name}`}
       description={
         tools.length > maxManagedTools ? `Select up to ${maxManagedTools} tools.` : undefined
       }
@@ -98,14 +101,14 @@ export function ManagedToolsDialog(props: {
       error={
         props.error ??
         (props.discoveryError
-          ? "Couldn’t refresh read tools. Showing the last discovered tools. Discover again to retry."
+          ? `Couldn’t refresh ${label.toLowerCase()}. Showing the last discovered tools. Discover again to retry.`
           : null)
       }
       disabled={props.discovering}
       status={`${selected.length} of ${tools.length} selected`}
       onClose={props.onClose}
       onSubmit={() => {
-        if (added.length && props.hasAssignedAgents) setConfirm(true);
+        if (added.length && (props.hasAssignedAgents || connection.googleAccount)) setConfirm(true);
         else save(false);
       }}
     >
@@ -153,11 +156,13 @@ export function ManagedToolsDialog(props: {
       </div>
       {visible.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {tools.length === 0 ? "No available read tools." : "No tools match these filters."}
+          {tools.length === 0
+            ? `No available ${label.toLowerCase()}.`
+            : "No tools match these filters."}
         </p>
       ) : (
         <ul
-          aria-label="Read tools"
+          aria-label={label}
           className="grid max-h-96 min-w-0 scroll-py-1 gap-4 overflow-y-auto overscroll-contain p-1 [@media(max-height:580px)]:max-h-24 [@media(max-height:760px)]:max-h-48"
         >
           {visible.map((tool, index) => {

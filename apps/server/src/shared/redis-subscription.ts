@@ -1,4 +1,4 @@
-import { BackgroundWorkError } from "./background-work-error";
+import { BackgroundWorkError, tryBackgroundWork } from "./background-work-error";
 import { RedisClient } from "bun";
 import { Clock, Deferred, Effect, Exit, Random, Scope } from "effect";
 
@@ -55,10 +55,7 @@ export function createRedisSubscription(
       );
       activeClient = client;
       client.onclose = () => fail(new Error(`${name} subscription connection closed.`));
-      yield* Effect.tryPromise({
-        try: () => client.connect(),
-        catch: (cause) => new BackgroundWorkError({ cause }),
-      });
+      yield* tryBackgroundWork(() => client.connect());
       yield* listen({
         client,
         fail,

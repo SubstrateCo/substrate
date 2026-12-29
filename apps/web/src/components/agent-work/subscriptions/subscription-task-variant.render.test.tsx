@@ -53,6 +53,25 @@ test("a saved workflow filter reads back its type, states and selection-only set
   view.unmount();
 });
 
+test("an unavailable workflow stays locked even with a cached published configuration", () => {
+  const view = render(
+    <SubscriptionTaskVariant
+      configuration={configuration}
+      unavailable
+      value={{ variantId: configuration.catalog.variants[0]!.id, expectedRevision: 2 }}
+      disabled={false}
+      onChange={() => {
+        throw new Error("Must retain the saved revision");
+      }}
+    />,
+  );
+  expect(view.getByText("Project task configuration is unavailable.")).toBeTruthy();
+  expect(view.getByLabelText("Task type (optional)").hasAttribute("disabled")).toBe(true);
+  const review = view.getByRole("button", { name: "Use current workflow with these states" });
+  expect(review.hasAttribute("disabled")).toBe(true);
+  view.unmount();
+});
+
 test("stale state selections stay visible and cannot be edited into a broader filter", () => {
   const view = render(
     <SubscriptionTaskVariant

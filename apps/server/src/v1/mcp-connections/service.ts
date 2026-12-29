@@ -4,7 +4,13 @@ import type {
   UpdateManagedConnectionTools,
 } from "@substrate/contracts/mcp-connections";
 import { excelOAuthTenant } from "@substrate/contracts/mcp-connections/excel";
-import { selectedGoogleWorkspaceServices } from "@substrate/contracts/mcp-connections/google";
+import {
+  selectedGoogleWorkspaceServices,
+  googleWorkspaceSelection,
+  googleWorkspacePolicy,
+  type GoogleConsent,
+  GOOGLE_WORKSPACE_ENDPOINT,
+} from "@substrate/contracts/mcp-connections/google";
 import { AccessDeniedError, ConflictError, managedMcp, ValidationError } from "@substrate/database";
 import type { Database } from "@substrate/database/trusted";
 
@@ -28,6 +34,9 @@ import { validateManagedDestination } from "./validation";
 export function connectionView(connection: ManagedConnection): ManagedConnection {
   return {
     id: connection.id,
+    googleAccount: connection.googleAccount,
+    googleLimit: connection.googleLimit,
+    googleRevision: connection.googleRevision,
     name: connection.name,
     tier: connection.tier,
     endpoint: connection.endpoint,
@@ -128,7 +137,7 @@ export function createManagedConnectionService({
     organizationId: scope.organizationId,
     userId: scope.userId,
   });
-  async function readTools(
+  async function availableTools(
     scope: WorkspaceScope,
     connection: Awaited<ReturnType<typeof managedMcp.resolve>>,
   ) {
@@ -136,7 +145,12 @@ export function createManagedConnectionService({
     const tools = await upstream(() => discoverManagedTools(connection, headers));
     const secrets = headerSecrets(headers);
     return tools
-      .filter((tool) => tool.readOnly && redactText(tool.name, secrets) === tool.name)
+      .filter(
+        (tool) =>
+          (tool.readOnly ||
+            (connection.endpoint === GOOGLE_WORKSPACE_ENDPOINT && tool.reviewedWrite === true)) &&
+          redactText(tool.name, secrets) === tool.name,
+      )
       .map(({ name, description }) => ({
         name,
         description: redactText(description ?? "", secrets).slice(0, 512),
@@ -154,6 +168,11 @@ export function createManagedConnectionService({
         validateManagedDestination(input);
         const id = crypto.randomUUID();
         const { secret, ...metadata } = input;
+        const google = googleWorkspaceSelection(input);
+        if (google && metadata.oauth) {
+          metadata.oauth = { ...metadata.oauth, scopes: googleWorkspacePolicy(google).scopes };
+          metadata.tools = [];
+        }
         if (secret && /[\r\n]/.test(secret))
           throw new ServiceError("INVALID_INPUT", "Invalid credential.");
         await managedMcp.create(db, {
@@ -200,22 +219,28 @@ export function createManagedConnectionService({
         return { ok: true as const };
       });
     },
-    connect(scope: WorkspaceScope, connectionId: string) {
+    connect(scope: WorkspaceScope, connectionId: string, google?: GoogleConsent) {
       return serviceResult(async () => {
+        const connection = await managedMcp.resolve(db, { ...owner(scope), connectionId });
+        if (connection.auth !== "oauth")
+          throw new ServiceError("INVALID_INPUT", "This connection does not use OAuth.");
+        if ((connection.endpoint === GOOGLE_WORKSPACE_ENDPOINT) !== !!google)
+          throw new ServiceError("INVALID_INPUT", "Review Google access before signing in.");
+        if (google && google.revision !== connection.googleRevision)
+          throw new ConnectionChangedError();
         if (mcpBrowserHandoff) {
-          const connection = await managedMcp.resolve(db, { ...owner(scope), connectionId });
-          if (connection.auth !== "oauth")
-            throw new ServiceError("INVALID_INPUT", "This connection does not use OAuth.");
           return mcpBrowserHandoff.create(
             scope.session.session,
             scope.organizationId,
             connectionId,
+            google,
           );
         }
         return upstream(() =>
           startOAuth(db, {
             ...owner(scope),
             connectionId,
+            google,
             sessionId: scope.session.session.id,
             redirectUri,
           }),
@@ -263,16 +288,22 @@ export function createManagedConnectionService({
         const connection = await managedMcp.resolve(db, { ...context, connectionId });
         if (!connection.canManage && connection.auth !== "oauth")
           throw new ServiceError("FORBIDDEN", "Only the connection manager can probe it.");
-        const tools = (await readTools(scope, connection)).filter(
-          (tool) => connection.canManage || connection.tools.includes(tool.name),
+        const tools = (await availableTools(scope, connection)).filter(
+          (tool) =>
+            connection.canManage ||
+            connection.googleAccount ||
+            connection.tools.includes(tool.name),
         );
-        const selection = connection.canManage
-          ? await managedMcp.toolSelection(db, { ...context, connectionId })
-          : undefined;
+        const selection =
+          connection.canManage || connection.googleAccount
+            ? await managedMcp.toolSelection(db, { ...context, connectionId })
+            : undefined;
         return {
           tools: tools.map((tool) => tool.name),
           descriptions: Object.fromEntries(tools.map((tool) => [tool.name, tool.description])),
-          revision: connection.revision,
+          revision: selection?.connection.googleAccount
+            ? selection.connection.grantVersion
+            : connection.revision,
           hasAssignedAgents: selection?.hasAssignedAgents ?? false,
         };
       });
@@ -281,13 +312,16 @@ export function createManagedConnectionService({
       return serviceResult(async () => {
         const context = { ...owner(scope), connectionId };
         const { connection } = await managedMcp.toolSelection(db, context);
-        if (connection.revision !== input.revision)
+        if (
+          (connection.googleAccount ? connection.grantVersion : connection.revision) !==
+          input.revision
+        )
           throw new ServiceError("CONFLICT", "Connection changed. Probe it again before saving.");
-        const available = await readTools(scope, connection);
+        const available = await availableTools(scope, connection);
         if (input.tools.some((tool) => !available.some(({ name }) => name === tool)))
           throw new ServiceError(
             "INVALID_INPUT",
-            "Choose only available read tools. Probe this connection again.",
+            "Choose only available tools. Probe this connection again.",
           );
         await managedMcp.updateTools(db, { ...context, ...input });
         return { ok: true as const };
