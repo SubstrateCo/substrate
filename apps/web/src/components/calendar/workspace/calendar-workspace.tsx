@@ -13,6 +13,7 @@ import { CalendarAgenda } from "./calendar-agenda";
 import { CalendarDaySchedule } from "./calendar-day-schedule";
 import {
   hiddenCalendarsFrom,
+  listedCalendarIds,
   visibleCalendarsValue,
   type CalendarFilterFieldId,
 } from "./calendar-filter-value";
@@ -94,7 +95,7 @@ function calendarFilterFields(
   groups: readonly CalendarGroup[],
   hidden: ReadonlySet<string>,
 ): FilterField<CalendarFilterFieldId>[] {
-  const ids = groups.flatMap((group) => group.calendars.map((calendar) => calendar.entityId));
+  const ids = listedCalendarIds(groups);
   const allHidden = ids.every((id) => hidden.has(id));
   return [
     {
@@ -242,6 +243,11 @@ function CalendarEvents({
   const calendarGroups = settings.data ? groupCalendarsByAccount(settings.data) : [];
   const hasCalendars = calendarGroups.length > 0;
   const accessRequired = isCalendarAccessRequired(events.error);
+  const calendarState = calendarResourceState(settings, events, accessRequired);
+  const retry = () => {
+    void settings.refetch();
+    void events.refetch();
+  };
   const visible = collapseSharedMeetings(
     (events.data ?? []).filter((event) => !hidden.has(event.calendarEntityId)),
     new Set(
@@ -372,15 +378,12 @@ function CalendarEvents({
               state={
                 events.isPlaceholderData
                   ? { status: "loading", data: undefined, error: null }
-                  : calendarResourceState(settings, events, accessRequired)
+                  : calendarState
               }
               name="the day's schedule"
               variant="inline"
               loading={<LoadingState label="Loading schedule" rows={3} />}
-              onRetry={() => {
-                void settings.refetch();
-                void events.refetch();
-              }}
+              onRetry={retry}
             >
               {() =>
                 accessRequired ? (
@@ -469,17 +472,14 @@ function CalendarEvents({
                 />
               )}
               <ResourceBoundary
-                state={calendarResourceState(settings, events, accessRequired)}
+                state={calendarState}
                 name="your calendar"
                 loading={
                   <div className="p-6">
                     <LoadingState label="Loading events" rows={5} />
                   </div>
                 }
-                onRetry={() => {
-                  void settings.refetch();
-                  void events.refetch();
-                }}
+                onRetry={retry}
               >
                 {() => {
                   if (!hasCalendars)

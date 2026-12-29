@@ -3,11 +3,15 @@ import type { CalendarGroup } from "@/lib/calendar/groups";
 
 export type CalendarFilterFieldId = "calendar";
 
+export function listedCalendarIds(groups: readonly CalendarGroup[]) {
+  return groups.flatMap((group) => group.calendars.map((calendar) => calendar.entityId));
+}
+
 export function visibleCalendarsValue(
   hidden: ReadonlySet<string>,
   groups: readonly CalendarGroup[],
 ): FilterValue<CalendarFilterFieldId> {
-  const listed = groups.flatMap((group) => group.calendars.map((c) => c.entityId));
+  const listed = listedCalendarIds(groups);
   const values = listed.filter((id) => !hidden.has(id));
   if (!listed.length) return {};
   return {
@@ -26,9 +30,5 @@ export function hiddenCalendarsFrom(
   if (!clause) return new Set();
   if (clause.operator === "is not") return new Set(clause.values);
   const shown = new Set(clause.values);
-  return new Set(
-    groups
-      .flatMap((group) => group.calendars.map((c) => c.entityId))
-      .filter((id) => !shown.has(id)),
-  );
+  return new Set(listedCalendarIds(groups).filter((id) => !shown.has(id)));
 }
