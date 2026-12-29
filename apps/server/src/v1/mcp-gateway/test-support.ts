@@ -27,7 +27,7 @@ export function gatewayFixture(connection: Awaited<ReturnType<typeof managedMcp.
     workspace,
     reserve,
     settle,
-    gateway: createManagedGatewayService({ db }),
+    gateway: createManagedGatewayService({ db, publish: async (committed) => committed.result }),
     input: {
       organizationId: "org",
       installationId: "installation",

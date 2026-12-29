@@ -177,6 +177,8 @@ const requestAnswersForDeviceEffect = Effect.fn("requestAnswersForDeviceEffect")
           deviceRequests(tx, identity, identity.deviceId),
           eq(agentRequests.mode, "blocking"),
           eq(agentRequests.status, "resolved"),
+          // The managed gateway owns these live callbacks, including delivery.
+          sql`${agentRequests.nativeRequestId} not like 'managed-mcp:%'`,
           isNull(agentRequests.deliveredAt),
         ),
       )

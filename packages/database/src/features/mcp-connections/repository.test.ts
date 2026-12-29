@@ -4,7 +4,7 @@ import { member } from "../../core/organizations/schema";
 import { idempotentRequests } from "../../core/requests/schema";
 import { AccessDeniedError, ConflictError } from "../../errors";
 import { agentTurns, userAgents } from "../../schema";
-import { hostWork } from "../../testing/agent-work/agent-work";
+import { deviceAgentWork, hostWork, ownerAgentWork } from "../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { hostFixture } from "../../testing/agent-work/host";
 import { setupDatabase } from "../../testing/database/database";
@@ -245,6 +245,49 @@ test("live admission permits a self-rooted owner turn but rejects stale attempts
     .delete(member)
     .where(and(eq(member.organizationId, f.orgA), eq(member.userId, "alice")));
   expect(await rejection(managedMcp.authorize(f.db, call))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("only the owner can answer a live gateway decision once and the host cannot consume it", async () => {
+  const { input, x } = await running();
+  const c = await create();
+  await managedMcp.assign(f.db, { ...c, agentId: input.agentId, enabled: true });
+  const { revision, grantVersion } = await managedMcp.authorize(f.db, { ...input, ...c });
+  const open = (expiresAt: Date) =>
+    managedMcp.openPrompt(f.db, {
+      ...input,
+      ...c,
+      revision,
+      grantVersion,
+      tool: "search",
+      expiresAt,
+      payload: {
+        type: "approval",
+        title: "Share?",
+        detail: null,
+        options: [{ id: "once", label: "Once", style: "neutral" }],
+      },
+    });
+  const { result: promptId } = await open(new Date(Date.now() + 45000));
+  const alice = await ownerAgentWork(f.db, owner());
+  const other = await ownerAgentWork(f.db, bob());
+  const answer = { type: "approval" as const, optionId: "once" };
+  expect(await rejection(other.respondToRequest(promptId, answer))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(await managedMcp.promptAnswer(f.db, { ...input, promptId })).toBeNull();
+  await alice.respondToRequest(promptId, answer);
+  expect(await rejection(alice.respondToRequest(promptId, answer))).toBeInstanceOf(ConflictError);
+  const device = await deviceAgentWork(f.db, x.agent.identity);
+  expect(await device.requestAnswers()).toEqual([]);
+  expect(await managedMcp.promptAnswer(f.db, { ...input, promptId })).toBe("once");
+  await device.closeRequest(promptId, "delivered");
+  expect(await rejection(managedMcp.promptAnswer(f.db, { ...input, promptId }))).toBeInstanceOf(
+    ConflictError,
+  );
+  const expired = await open(new Date(0));
+  expect(await rejection(alice.respondToRequest(expired.result, answer))).toBeInstanceOf(
+    ConflictError,
+  );
 });
 
 test("admission reserves once and enforces the per-assignment daily work budget", async () => {

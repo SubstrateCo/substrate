@@ -1,3 +1,4 @@
+import type { AgentRequestPayload } from "@substrate/contracts/agent-work";
 import type {
   CreateManagedConnection,
   ManagedConnection,
@@ -8,13 +9,16 @@ import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 import { actors } from "../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
+import { commit } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { isUuid } from "../../core/ids";
 import { member } from "../../core/organizations/schema";
 import { claimRequest, requestFingerprint } from "../../core/requests/once";
 import { idempotentRequests } from "../../core/requests/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import { hintAgentWork } from "../agent-work/hints";
 import { requirePlace } from "../agent-work/place";
+import { agentRequests } from "../agent-work/requests/requests.schema";
 import { agentTurns } from "../agent-work/turns/turns.schema";
 import { resolveAgentCall } from "../mcp/execution/turn";
 import {
@@ -250,6 +254,69 @@ async function authorize(db: DatabaseExecutor, input: AuthorizedInput) {
 }
 
 export const managedMcp = {
+  openPrompt(
+    db: DatabaseExecutor,
+    input: AuthorizedInput & {
+      payload: Extract<AgentRequestPayload, { type: "approval" }>;
+      expiresAt: Date;
+      revision: number;
+      grantVersion: number;
+    },
+  ) {
+    return commit(db, async (tx) => {
+      const { call, connection } = await authorizeWithCall(tx, input);
+      if (
+        !input.tool ||
+        connection.revision !== input.revision ||
+        connection.grantVersion !== input.grantVersion
+      )
+        throw new ConflictError("The managed connection changed.");
+      const place = call.turn.destination ?? call.turn.origin;
+      const [prompt] = await tx
+        .insert(agentRequests)
+        .values({
+          organizationId: input.organizationId,
+          ownerUserId: input.userId,
+          userAgentId: input.agentId,
+          agentActorEntityId: call.identity.actorEntityId,
+          sessionKey: call.turn.sessionKey,
+          turnId: input.turnId,
+          conversationId: place?.conversationId,
+          threadId: place?.threadId,
+          kind: "permission",
+          mode: "blocking",
+          nativeRequestId: `managed-mcp:${crypto.randomUUID()}`,
+          payload: input.payload,
+          expiresAt: input.expiresAt,
+        })
+        .returning({ id: agentRequests.id });
+      hintAgentWork(tx, input);
+      return prompt!.id;
+    });
+  },
+  async promptAnswer(db: DatabaseExecutor, input: TurnInput & { promptId: string }) {
+    const [prompt] = await db
+      .select({
+        status: agentRequests.status,
+        response: agentRequests.response,
+      })
+      .from(agentRequests)
+      .where(
+        and(
+          eq(agentRequests.id, input.promptId),
+          eq(agentRequests.organizationId, input.organizationId),
+          eq(agentRequests.ownerUserId, input.userId),
+          eq(agentRequests.userAgentId, input.agentId),
+          eq(agentRequests.turnId, input.turnId),
+          sql`${agentRequests.nativeRequestId} like 'managed-mcp:%'`,
+          sql`${agentRequests.expiresAt} > clock_timestamp()`,
+        ),
+      );
+    if (prompt?.status === "pending") return null;
+    if (prompt?.status !== "resolved" || prompt.response?.type !== "approval")
+      throw new ConflictError("The managed request closed.");
+    return prompt.response.optionId;
+  },
   resolve,
   authorize,
   async toolSelection(db: DatabaseExecutor, input: ConnectionInput) {
@@ -674,7 +741,7 @@ export const managedMcp = {
     input: WorkspaceIdentity & {
       agentId: string;
       requestId: string;
-      outcome: "succeeded" | "failed";
+      outcome: "succeeded" | "failed" | "uncertain";
     },
   ) {
     await membership(db, input);
