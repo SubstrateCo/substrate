@@ -1,6 +1,7 @@
 import type { UsageReport, UsageRow } from "@substrate/contracts/agent-work/desktop";
 
 import type { FilterValue } from "@/components/filters";
+import { numberFormat } from "@/lib/format/number";
 
 export type UsageFilters = FilterValue<"agent" | "harness">;
 export type UsageMode = "costUsd" | "tokens" | "turns";
@@ -107,15 +108,14 @@ export function summarizeUsage(
   return { totals: usageTotals(rows), models, buckets, modelColors };
 }
 
-export const formatCount = (value: number) =>
-  new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(value);
+const compact = numberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
+const usd = { style: "currency", currency: "USD", minimumFractionDigits: 2 } as const;
+const dollars = numberFormat("en-US", usd);
+const subcent = numberFormat("en-US", { ...usd, maximumFractionDigits: 4 });
+
+export const formatCount = (value: number) => compact.format(value);
 export const formatCost = (value: number) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: value > 0 && value < 0.01 ? 4 : 2,
-  }).format(value);
+  (value > 0 && value < 0.01 ? subcent : dollars).format(value);
 
 export function tokenLabel(totals: UsageTotals, field: TokenField) {
   const value = totals[field];
