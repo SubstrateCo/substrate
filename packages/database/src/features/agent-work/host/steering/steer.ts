@@ -19,7 +19,7 @@ import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { stopTurnsWorkflow } from "../../turns/stop";
 import { agentTurns } from "../../turns/turns.schema";
-import { runWorkflow, step, failWork } from "../../workflow";
+import { workflow, step, failWork } from "../../workflow";
 import { itemsWithSessions } from "../claims/claim";
 import { availableAgentSlotsOfEffect, availableSlots } from "../claims/execution-slots";
 import {
@@ -83,9 +83,7 @@ const steerTurnEffect = Effect.fn("steerTurn")(function* (
   return { items, waiting };
 });
 
-export function steerTurn(...args: Parameters<typeof steerTurnEffect>) {
-  return runWorkflow(steerTurnEffect(...args));
-}
+export const steerTurn = workflow(steerTurnEffect);
 
 function steeringDeviceTurns(db: DatabaseExecutor, deviceId: string) {
   return db
@@ -404,8 +402,6 @@ export const reportSteerEffect = Effect.fn("reportSteer")(function* (
   return { status: current?.status ?? null };
 });
 
-export function reportSteer(
+export const reportSteer: (
   ...args: Parameters<typeof reportSteerEffect>
-): Promise<{ status: InboxStatus | null }> {
-  return runWorkflow(reportSteerEffect(...args));
-}
+) => Promise<{ status: InboxStatus | null }> = workflow(reportSteerEffect);

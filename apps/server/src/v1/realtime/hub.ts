@@ -123,6 +123,9 @@ function parseCursor(text: string) {
 
 const viewKey = (view: RealtimeView) => `${view.conversationId}:${view.threadId ?? ""}`;
 
+const audienceKey = ([tag, id, target]: Change["audience"]) =>
+  target === undefined ? `${tag}:${id}` : `${tag}:${id.length}:${id}:${target}`;
+
 /**
  * A connection keeps its viewing leases alive while it answered within this window. The hub
  * extends them on every tick (10 s) by heldViewingSeconds (20 s), so a connection that goes
@@ -445,7 +448,7 @@ export function createRealtimeHub(
     >();
     for (const [connection, matching] of candidates) {
       for (const { audience } of matching) {
-        const key = JSON.stringify(audience);
+        const key = audienceKey(audience);
         const group = audiences.get(key);
         if (!group) audiences.set(key, { audience, receivers: [connection.identity] });
         else if (mode === "live") group.receivers.push(connection.identity);
@@ -457,7 +460,7 @@ export function createRealtimeHub(
       void filter.catch(() => {});
       filters.set(key, filter);
     }
-    return ({ audience }: Change) => filters.get(JSON.stringify(audience))!;
+    return ({ audience }: Change) => filters.get(audienceKey(audience))!;
   }
 
   /**
