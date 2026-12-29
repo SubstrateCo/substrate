@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { easeOut, ghostOf, reducedMotion } from "./motion";
+import { Equivalence } from "effect";
 
+const sameKeys = Equivalence.Array(Equivalence.String);
 type Place = { node: HTMLElement; top: number; left: number; width: number };
-type Snapshot = { keys: string; places: Map<string, Place>; height: number };
+type Snapshot = { keys: string[]; membership: string[]; places: Map<string, Place>; height: number };
 
 /** Animate live membership changes, not the initial list or updates to a row's text. */
 export function useLiveListMotion(
@@ -16,7 +18,8 @@ export function useLiveListMotion(
   const ghosts = useRef(new Set<HTMLElement>());
   const heightAnimation = useRef<Animation | null>(null);
   const focusedKey = useRef<string | null>(null);
-  const keySignature = JSON.stringify([keys, membership]);
+  const rowKeys = [...keys];
+  const members = membership === keys ? rowKeys : [...membership];
 
   useLayoutEffect(() => {
     const list = container.current;
@@ -54,7 +57,7 @@ export function useLiveListMotion(
     );
     const places = new Map<string, Place>();
     nodes.forEach((node, index) => {
-      const key = keys[index];
+      const key = rowKeys[index];
       if (key === undefined) return;
       places.set(key, {
         node,
@@ -63,12 +66,9 @@ export function useLiveListMotion(
         width: node.offsetWidth,
       });
     });
-    if (before?.keys === keySignature) {
-      previous.current = {
-        keys: keySignature,
-        places,
-        height: heightAnimation.current ? before.height : list.offsetHeight,
-      };
+    if (before && sameKeys(before.keys, rowKeys) && sameKeys(before.membership, members)) {
+      before.places = places;
+      if (!heightAnimation.current) before.height = list.offsetHeight;
       return;
     }
     const oldHeight = heightAnimation.current
@@ -76,7 +76,7 @@ export function useLiveListMotion(
       : before?.height;
     heightAnimation.current?.cancel();
     heightAnimation.current = null;
-    previous.current = { keys: keySignature, places, height: list.offsetHeight };
+    previous.current = { keys: rowKeys, membership: members, places, height: list.offsetHeight };
     if (!before) return;
 
     const gentle = reducedMotion();

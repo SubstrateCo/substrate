@@ -2,6 +2,7 @@ import {
   type PresenceClientMessage,
   type PresenceActivity,
   type PresenceEvent,
+  type PresencePreferences,
   type PresenceState,
 } from "@substrate/contracts/presence";
 import type { RealtimeEvent, RealtimeHintTarget } from "@substrate/contracts/realtime";
@@ -17,7 +18,7 @@ import { createPeerWorker, type PeerError } from "./peer-worker";
 import { presenceCheckMs, presenceDeadlineMs } from "./store/lease-script";
 import type { PresencePublication, PresenceStore } from "./store/store";
 import type { PresenceInterests } from "./subscription";
-import { Clock, Effect, Fiber, Scope } from "effect";
+import { Clock, Effect, Equal, Fiber, Scope } from "effect";
 
 type WatchedPerson = Awaited<ReturnType<typeof authorizedPresencePeople>>[number];
 
@@ -36,7 +37,7 @@ interface Peer {
   renewedAt: number;
   watchCheckedAt: number;
   watchPending: boolean;
-  preferenceSignature?: string;
+  preferences?: PresencePreferences;
   worker: ReturnType<typeof createPeerWorker>;
   retained: boolean;
   closed: boolean;
@@ -94,26 +95,24 @@ export function createPresenceRealtime(
     stored.preferences.mode === "away" &&
     stored.preferences.expiresAt !== null &&
     Date.parse(stored.preferences.expiresAt) <= clock.currentTimeMillisUnsafe();
-  function preferenceSignature(peer: Peer, stored: Availability) {
+  function effectivePreferences(peer: Peer, stored: Availability): PresencePreferences {
     const expired = awayExpired(stored);
     const workspace = stored.workspaces.find(
       (row) => row.organizationId === peer.person.organizationId,
     );
-    return JSON.stringify([
-      expired ? "automatic" : stored.preferences.mode,
-      expired ? null : stored.preferences.expiresAt,
-      workspace?.sharing ?? true,
-      workspace?.partnerSharing ?? true,
-    ]);
+    return {
+      mode: expired ? "automatic" : stored.preferences.mode,
+      expiresAt: expired ? null : stored.preferences.expiresAt,
+      sharing: workspace?.sharing ?? true,
+      partnerSharing: workspace?.partnerSharing ?? true,
+    };
   }
   /** Tells each owner connection whose effective preferences changed to read them again. */
   function notifyOwners(userId: string, stored: Availability) {
     for (const peer of owners.get(userId) ?? []) {
-      const signature = preferenceSignature(peer, stored);
-      const changed =
-        peer.preferenceSignature !== undefined && peer.preferenceSignature !== signature;
-      peer.preferenceSignature = signature;
-      if (changed && !isClosed(peer)) {
+      const previous = peer.preferences;
+      peer.preferences = effectivePreferences(peer, stored);
+      if (previous && !Equal.equals(previous, peer.preferences) && !isClosed(peer)) {
         try {
           peer.send({
             version: 1,
@@ -378,7 +377,7 @@ export function createPresenceRealtime(
         }
         if (!peer.closed) yield* lease(peer, "open");
         const cached = availability.get(peer.person.userId);
-        if (cached) peer.preferenceSignature ??= preferenceSignature(peer, cached);
+        if (cached) peer.preferences ??= effectivePreferences(peer, cached);
       });
     },
     close(id: string, disconnected = false) {

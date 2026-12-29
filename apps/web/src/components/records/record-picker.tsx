@@ -51,7 +51,7 @@ export function RecordPicker(
   const [selected, setSelected] = useState<RecordChoice | null>(null);
   const kinds = props.kinds.filter((kind) => apps.entityEnabled(kind));
   const noun = kinds.length === 1 ? recordTypes[kinds[0]!].plural.toLowerCase() : "records";
-  const search = useSearchDebounce(query, JSON.stringify([organizationId, kinds]));
+  const search = useSearchDebounce(query, [organizationId, ...kinds]);
   const queries =
     open && apps.ready && kinds.length > 0 && !search.pending
       ? [

@@ -4,11 +4,14 @@ import { executionInput, matchesExecution } from "../adapters/execution-probe.ts
 import { callsHostTool, toolCallLabel, toolInput, type ToolCall } from "../adapters/tool-label.ts";
 import type { AdapterContext, EventScope } from "../adapters/types.ts";
 import type { AcpOutput } from "./driver.ts";
+import { isDeepStrictEqual } from "node:util";
+
+type ToolProgress = Extract<HarnessEventBody, { type: "item.updated" }>;
 
 interface ToolState {
   call: ToolCall;
   target?: string | null;
-  shown?: string;
+  shown?: ToolProgress;
   finished?: boolean;
   executionMatched?: boolean;
 }
@@ -94,7 +97,7 @@ export class AcpTranscript {
       if (callsHostTool(call, this.context.hostTools)) started.hostTool = true;
       this.context.emit(started, this.scope());
     }
-    const progress: Extract<HarnessEventBody, { type: "item.updated" }> = {
+    const progress: ToolProgress = {
       type: "item.updated",
       itemId: update.toolCallId,
       itemType: call.kind ?? "tool",
@@ -110,9 +113,8 @@ export class AcpTranscript {
       },
       this.scope(),
     );
-    const shown = JSON.stringify(progress);
-    if (shown !== state.shown) {
-      state.shown = shown;
+    if (!isDeepStrictEqual(progress, state.shown)) {
+      state.shown = progress;
       this.context.emit(progress, this.scope());
     }
     // Exposed children can return to running after an idle snapshot.

@@ -3,6 +3,7 @@ import { ApiError } from "@substrate/contracts/http-result";
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { useQuery } from "@tanstack/react-query";
+import { deepEqual } from "@tanstack/react-router";
 
 import { useState } from "react";
 
@@ -85,7 +86,7 @@ function ConfigurationEditor({
   const unavailable = unavailableTaskFields(latest, display, read);
   const save = usePublishTaskConfiguration(organizationId, projectEntityId);
   const value = { ...(draft ?? latest), canEdit: latest.canEdit };
-  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(latest);
+  const dirty = draft !== null && !deepEqual(draft, latest);
   const schemaChanged =
     fields.status === "ready" && value.extensionSchemaVersion !== fields.data.schemaVersion;
   // A target can disappear without a revision change on this project.

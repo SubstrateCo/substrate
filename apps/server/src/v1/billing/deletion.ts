@@ -28,12 +28,6 @@ export const deletionBatchSize = 5;
 
 export type DeletionResult = "busy" | "not_due" | "notified" | "purged" | "failed";
 
-/** An organization that ever paid lost its subscription; one that never paid ran out of trial. */
-const reasonOf = (row: { everPaid: boolean }): LockReason =>
-  row.everPaid ? "subscription_ended" : "trial_ended";
-const logReason = (reason: LockReason) =>
-  reason === "trial_ended" ? "trial never paid" : "paid subscription lapsed";
-
 /**
  * Deletes organizations whose lock ran out, after telling their owners. Each step works on one
  * organization under its deletion lease, decided again from a fresh read of its row on this
@@ -58,10 +52,6 @@ export function createOrganizationDeletion(deps: {
     string,
     { name: string; emails: string[]; at: number; delayMs: number }
   >();
-
-  /** Plans the next retry of a failing organization: 1, 2, 4… minutes, at most an hour. */
-  const retryAt = (organizationId: string) =>
-    new Date(retries.scheduleFailure(organizationId, currentTime()));
 
   /** Sends to every address; a failure stops at once, so the whole step is retried. */
   async function sendAll(
@@ -100,7 +90,9 @@ export function createOrganizationDeletion(deps: {
       retries.clear(organizationId);
       return "not_due";
     }
-    const reason = reasonOf(row);
+    const reason: LockReason = row.everPaid ? "subscription_ended" : "trial_ended";
+    const logReason = row.everPaid ? "paid subscription lapsed" : "trial never paid";
+    const purgeLog = `Organization purge: ${organizationId} (${logReason})`;
     try {
       const owners = await organizationOwners(db, organizationId);
       if (!owners?.emails.length) throw new Error("The organization has no owner to notify.");
@@ -110,11 +102,10 @@ export function createOrganizationDeletion(deps: {
           lockedAt: step.access.lockedAt!,
           now: currentTime,
         });
-        console.info(`Organization purge: ${organizationId} (${logReason(reason)}) purged`);
+        console.info(`${purgeLog} purged`);
         retries.clear(organizationId);
         deletedMails.set(organizationId, {
-          name: owners.name,
-          emails: owners.emails,
+          ...owners,
           at: currentTime(),
           delayMs: firstRetryMs / 2,
         });
@@ -145,17 +136,14 @@ export function createOrganizationDeletion(deps: {
         return error.result;
       }
       const errorName = error instanceof Error ? error.name : "Unknown error";
-      if (step.kind === "purge")
-        console.error(
-          `Organization purge: ${organizationId} (${logReason(reason)}) failed`,
-          errorName,
-        );
+      if (step.kind === "purge") console.error(`${purgeLog} failed`, errorName);
       else
         console.warn(
           `Organization deletion step ${step.kind} failed: ${organizationId}`,
           errorName,
         );
-      await releaseDeletion(db, organizationId, lease, retryAt(organizationId));
+      const retryAt = retries.scheduleFailure(organizationId, currentTime());
+      await releaseDeletion(db, organizationId, lease, new Date(retryAt));
       return "failed";
     }
   }
@@ -164,15 +152,13 @@ export function createOrganizationDeletion(deps: {
     /** One batch and a lookahead to distinguish an immediate rerun from a later deadline. */
     async due(now: number, horizonMs: number) {
       const schedule = await deletionSchedule(db, new Date(now), horizonMs, deletionBatchSize + 1);
-      const due = schedule.filter(({ step }) => step.at.getTime() <= now);
+      const organizationIds = schedule
+        .filter(({ step }) => step.at.getTime() <= now)
+        .map(({ organizationId }) => organizationId);
       const later = schedule.find(({ step }) => step.at.getTime() > now);
       // A full page can hide due retries. Preserve their backoff until the backlog drains.
-      if (due.length <= deletionBatchSize)
-        retries.prune(now, new Set(due.map(({ organizationId }) => organizationId)));
-      return {
-        organizationIds: due.map(({ organizationId }) => organizationId),
-        next: later?.step.at.getTime(),
-      };
+      if (organizationIds.length <= deletionBatchSize) retries.prune(now, new Set(organizationIds));
+      return { organizationIds, next: later?.step.at.getTime() };
     },
     /** Takes the organization's next step if it is still due. Never throws for a failed step. */
     process,

@@ -1,7 +1,7 @@
 import type { MailDeliveryError } from "../../../mail/errors";
 import type { BatchRunResult } from "../../../shared/batch-run";
 import type { SharingMailPersistenceError } from "./mail-errors";
-import { Clock, Effect, Result } from "effect";
+import { Clock, Effect } from "effect";
 
 interface Invitation {
   id: string;
@@ -27,18 +27,17 @@ export const sharingMailBatch = 30;
 export const createSharingMailWorker = (
   dependencies: Dependencies,
 ): Effect.Effect<BatchRunResult> =>
-  Effect.gen(function* () {
+  Effect.suspend(() => {
     let retryAt: number | undefined;
-    const flush = Effect.gen(function* () {
+    return Effect.gen(function* () {
       for (let i = 0; i < sharingMailBatch; i++) {
         const invitation = yield* dependencies.claim();
         if (!invitation) return { retryAt, backlog: false };
         // Bound the wait inside the five-minute lease. The SMTP pool still drains
         // admitted sends, so a timeout cannot prove that the provider rejected it.
-        const result = yield* dependencies
+        const sent = yield* dependencies
           .send(invitation)
-          .pipe(Effect.interruptible, Effect.timeout("4 minutes"), Effect.result);
-        const sent = Result.isSuccess(result);
+          .pipe(Effect.interruptible, Effect.timeout("4 minutes"), Effect.isSuccess);
         const delay = yield* dependencies.finish(invitation, sent);
         if (!sent)
           yield* Effect.sync(() =>
@@ -50,8 +49,7 @@ export const createSharingMailWorker = (
         }
       }
       return { retryAt, backlog: true };
-    });
-    return yield* flush.pipe(
+    }).pipe(
       Effect.catchTag("SharingMailPersistenceError", () =>
         Effect.sync(() => {
           dependencies.reportFailure(

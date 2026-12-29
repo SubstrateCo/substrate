@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { calendarSyncIntervalMs } from "@substrate/contracts/calendar";
 import type { MeetingNotification } from "@substrate/contracts/desktop/screen-notifications-ipc";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
@@ -89,7 +91,7 @@ export function createMeetingReminders(options: {
   let organizationId: string | null = null;
   let sessionKey = "";
   let meetings = new Map<string, Meeting>();
-  const shown = new Map<string, string>();
+  const shown = new Map<string, MeetingNotification>();
   const seen = new Set<string>();
   const createdAt = new Map<string, number>();
   let due: CancelTimer | undefined;
@@ -182,12 +184,12 @@ export function createMeetingReminders(options: {
         hide(item.id);
       } else {
         const value = card(item, phase, now);
-        const signature = JSON.stringify(value);
         const previous = shown.get(item.id);
-        if (previous !== signature) {
+        if (!isDeepStrictEqual(previous, value)) {
+          const snapshot = structuredClone(value);
           if (previous) center.update(value);
           else center.post(value);
-          shown.set(item.id, signature);
+          shown.set(item.id, snapshot);
         }
         seen.add(item.id);
       }

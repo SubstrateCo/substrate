@@ -1,6 +1,7 @@
 import { subscriptionKindOf } from "@substrate/contracts/agent-work";
 
 import type { SubscriptionRow } from "../subscriptions";
+import { MutableHashMap, Option } from "effect";
 
 export type Watch = Pick<
   SubscriptionRow,
@@ -32,18 +33,6 @@ function priority(watch: Watch) {
   return watch.scope === "type" ? tier.recordType : tier.broad;
 }
 
-function operationKey(watch: Watch, event: Source) {
-  return JSON.stringify([
-    watch.scope === "conversation" ? "conversation" : "record",
-    watch.agentActorEntityId,
-    event.activityId,
-    event.messageId,
-    watch.instructions,
-    watch.destinationConversationId,
-    watch.destinationThreadId,
-  ]);
-}
-
 function suppressionReason(winner: Watch, watch: Watch) {
   if (winner.mode === "standing" && watch.mode !== "standing") return "standing_instruction";
   if (priority(winner) < priority(watch)) return "narrower_watch";
@@ -62,25 +51,32 @@ function suppressed(winner: Watch, watch: Watch): DeliveryDecision {
 export function resolveOverlaps<S extends Watch, E extends Source>(
   matches: readonly { subscription: S; events: E[] }[],
 ) {
-  const observations = new Map<string, Watch>();
-  const operations = new Map<string, Watch>();
+  const winners = MutableHashMap.empty<readonly (string | null)[], Watch>();
+
+  function claim(watch: Watch, key: readonly (string | null)[]): DeliveryDecision {
+    const winner = MutableHashMap.get(winners, key);
+    if (Option.isSome(winner)) return suppressed(winner.value, watch);
+    MutableHashMap.set(winners, key, watch);
+    return { type: "deliver" };
+  }
 
   function decide(watch: Watch, event: Source): DeliveryDecision {
     if (watch.scope === "conversation" && event.messageId) {
       // A standing instruction covers observation, but not a different instruction.
-      const key = JSON.stringify([watch.agentActorEntityId, event.messageId]);
-      const winner = observations.get(key);
-      if (!winner) observations.set(key, watch);
-      if (watch.mode !== "standing")
-        return winner ? suppressed(winner, watch) : { type: "deliver" };
+      const observation = claim(watch, ["observation", watch.agentActorEntityId, event.messageId]);
+      if (watch.mode !== "standing") return observation;
     } else if (watch.mode === "standing" || watch.scope === "responsible")
       return { type: "deliver" };
 
-    const key = operationKey(watch, event);
-    const winner = operations.get(key);
-    if (winner) return suppressed(winner, watch);
-    operations.set(key, watch);
-    return { type: "deliver" };
+    return claim(watch, [
+      watch.scope === "conversation" ? "conversation" : "record",
+      watch.agentActorEntityId,
+      event.activityId ?? null,
+      event.messageId ?? null,
+      watch.instructions,
+      watch.destinationConversationId,
+      watch.destinationThreadId,
+    ]);
   }
 
   return matches

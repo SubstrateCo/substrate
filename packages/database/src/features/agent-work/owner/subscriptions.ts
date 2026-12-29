@@ -46,7 +46,6 @@ import {
 import { requireOwnedAgent } from "./views";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
-/** The figures of a subscription view cover this many days. */
 const subscriptionFiguresDays = 30;
 
 /**
@@ -55,15 +54,9 @@ const subscriptionFiguresDays = 30;
  */
 async function scopeConversations(ctx: RepositoryContext, rows: SubscriptionRow[]) {
   const found = new Map<string, NonNullable<SubscriptionView["scopeConversation"]>>();
-  const owners = new Set(rows.flatMap((row) => (row.scopeConversationId ? row.ownerUserId : [])));
-  for (const userId of owners) {
-    const ids = [
-      ...new Set(
-        rows.flatMap((row) =>
-          row.ownerUserId === userId && row.scopeConversationId ? row.scopeConversationId : [],
-        ),
-      ),
-    ];
+  const scopes = rows.filter((row) => row.scopeConversationId);
+  for (const [userId, owned] of Map.groupBy(scopes, (row) => row.ownerUserId)) {
+    const ids = [...new Set(owned.map((row) => row.scopeConversationId!))];
     const viewer = { userId, organizationId: ctx.scope.organizationId };
     const conversations = await ctx.db
       .select({

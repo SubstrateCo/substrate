@@ -19,7 +19,6 @@ export interface UpdateEngine {
 
 export type UpdateInstall = DesktopUpdateStatus["install"];
 
-/** Match the default polling interval of Electron's update-electron-app helper. */
 export const updateCheckIntervalMs = 10 * 60 * 1000;
 
 const powerEvents = ["suspend", "resume", "lock-screen", "unlock-screen"] as const;
@@ -29,14 +28,8 @@ export interface UpdatePower {
   removeListener(event: PowerEvent, listener: () => void): void;
 }
 
-/**
- * Windows NSIS and signed macOS releases download and install updates. The release workflow
- * requires macOS signing and notarization and publishes the ZIP that Squirrel.Mac needs.
- */
 export function updateInstallMode(platform: NodeJS.Platform, packaged: boolean): UpdateInstall {
-  if (!packaged) return "unavailable";
-  if (platform === "win32" || platform === "darwin") return "automatic";
-  return "unavailable";
+  return packaged && (platform === "win32" || platform === "darwin") ? "automatic" : "unavailable";
 }
 
 export function createDesktopUpdater(options: {
@@ -60,8 +53,7 @@ export function createDesktopUpdater(options: {
   const engine = options.install === "unavailable" ? undefined : options.engine;
   const install: UpdateInstall = engine ? options.install : "unavailable";
   let state: DesktopUpdateState = { status: "idle" };
-  let pendingCheck: Promise<boolean> | undefined;
-  let pendingDownload: Promise<string[]> | undefined;
+  let pendingCheck: ReturnType<typeof runCheck> | undefined;
   let preparingInstall = false;
   let installing: false | "preparing" | "handoff" = false;
   let attentionVersion: string | undefined;
@@ -133,47 +125,43 @@ export function createDesktopUpdater(options: {
     });
   }
 
-  async function runCheck(manual: boolean) {
-    if (!engine) return false;
+  async function runCheck(updater: UpdateEngine, manual: boolean) {
+    checkedAt = now();
     const previous = state;
     if (manual) set({ status: "checking" });
     try {
       if (options.cacheReady) await options.cacheReady;
-      const result = await engine.checkForUpdates();
-      pendingDownload = result?.downloadPromise ?? undefined;
-      pendingDownload?.catch(() => {});
+      const download = (await updater.checkForUpdates())?.downloadPromise;
+      download?.catch(() => {});
       if (state.status === "checking") set(previous);
-      return true;
+      return { download };
     } catch (error) {
       log(
         "Desktop update check failed.",
         error instanceof Error ? error : new Error(String(error)),
       );
       if (!installing) set(manual ? { status: "error" } : previous);
-      return false;
+      return undefined;
     }
   }
 
   async function check(manual: boolean) {
-    if (engine && !installing && state.status !== "downloading") {
-      if (!pendingCheck) checkedAt = now();
-      pendingCheck ??= runCheck(manual).finally(() => {
-        pendingCheck = undefined;
-      });
-      return await pendingCheck;
-    }
-    return false;
+    if (!engine || installing || state.status === "downloading") return;
+    pendingCheck ??= runCheck(engine, manual).finally(() => {
+      pendingCheck = undefined;
+    });
+    return await pendingCheck;
   }
 
-  const found = () => state.status === "available" || state.status === "downloading";
+  function poll() {
+    if (state.status !== "available") void check(false);
+  }
 
   function schedule() {
     if (timer) clearInterval(timer);
     timer = undefined;
     if (!started || asleep || locked) return;
-    timer = setInterval(() => {
-      if (!found()) void check(false);
-    }, updateCheckIntervalMs);
+    timer = setInterval(poll, updateCheckIntervalMs);
   }
 
   const power: Record<PowerEvent, () => void> = {
@@ -194,20 +182,19 @@ export function createDesktopUpdater(options: {
       returned();
     },
   };
-  /** Back from sleep or a lock: check once if overdue, then resume polling. */
   function returned() {
     if (!started || asleep || locked) return;
-    if (!found() && now() - checkedAt >= updateCheckIntervalMs) void check(false);
+    if (now() - checkedAt >= updateCheckIntervalMs) poll();
     schedule();
   }
 
   return {
     status,
-    async checkForUpdates() {
+    checkForUpdates: async () => {
       await check(true);
       return status();
     },
-    start() {
+    start: () => {
       if (!engine || started) return;
       started = true;
       for (const event of powerEvents) options.power?.on(event, power[event]);
@@ -219,7 +206,7 @@ export function createDesktopUpdater(options: {
       for (const event of powerEvents) options.power?.removeListener(event, power[event]);
       schedule();
     },
-    async installNow() {
+    installNow: async () => {
       // After a successful call the app quits. A second call would reset electron-updater's
       // guard and start the installer twice, so `installing` stays set unless the install fails.
       if (!engine || install !== "automatic") return;
@@ -227,12 +214,13 @@ export function createDesktopUpdater(options: {
       if (state.status !== "ready") return;
       preparingInstall = true;
       try {
-        if (!(await check(true))) {
+        const result = await check(true);
+        if (!result) {
           set({ status: "error" });
           return;
         }
         try {
-          await pendingDownload;
+          await result.download;
         } catch {
           set({ status: "error" });
           return;
@@ -253,7 +241,6 @@ export function createDesktopUpdater(options: {
           set(ready);
           return;
         }
-        // Silent, then start the new version. The installer keeps the existing install directory.
         installing = "handoff";
         try {
           engine.quitAndInstall(true, true);
@@ -268,7 +255,7 @@ export function createDesktopUpdater(options: {
         preparingInstall = false;
       }
     },
-    async openDownloadPage() {
+    openDownloadPage: async () => {
       if (install !== "manual" || state.status !== "available") return;
       await options.openExternal(options.releasePage(state.version));
     },

@@ -30,7 +30,10 @@ export function createRealtimeViewing() {
     hold(key: string, view: RealtimeView & { organizationId: string }) {
       const previous = held.get(key);
       held.set(key, view);
-      if (JSON.stringify(previous) !== JSON.stringify(view)) flush();
+      const sameConversation =
+        previous?.organizationId === view.organizationId &&
+        previous.conversationId === view.conversationId;
+      if (!sameConversation || previous.threadId !== view.threadId) flush();
     },
     release(key: string) {
       if (held.delete(key)) flush();
