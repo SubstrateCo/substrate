@@ -1,5 +1,5 @@
 import type { Lifecycle, LifecycleState } from "@substrate/contracts/objects/variants";
-import { taskStatusLabels, taskStatusValues } from "@substrate/contracts/tasks";
+import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { useId, useState } from "react";
@@ -11,6 +11,7 @@ import {
   patchStatus,
   reconnectTransition,
   statusColors,
+  statusNameError,
   type Transition,
 } from "./workflow-model";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -29,20 +30,57 @@ import {
 import { Input } from "@/components/ui/input";
 import { Archive, Flag, RotateCcw, Trash2 } from "lucide-react";
 
-export function WorkflowSelect(props: {
-  label: string;
-  value: string;
-  disabled?: boolean;
-  options: { value: string; label: string }[];
-  onChange: (value: string) => void;
+export function WorkflowSelect(
+  props: Omit<Parameters<typeof ConfigurationSelect>[0], "width" | "placeholder">,
+) {
+  return <ConfigurationSelect {...props} width="fill" placeholder="Choose a status" />;
+}
+
+export function StatusFields({
+  name,
+  category,
+  error,
+  editable,
+  onName,
+  onCategory,
+  autoFocus,
+}: {
+  name: string;
+  category: string;
+  error?: string;
+  editable: boolean;
+  onName: (name: string) => void;
+  onCategory: (category: TaskStatus) => void;
+  autoFocus?: boolean;
 }) {
+  const id = useId();
   return (
-    <ConfigurationSelect
-      {...props}
-      width="fill"
-      placeholder="Choose a status"
-      options={props.options.map((option) => ({ id: option.value, name: option.label }))}
-    />
+    <>
+      <Field>
+        <FieldLabel htmlFor={`${id}-name`}>Status name</FieldLabel>
+        <Input
+          id={`${id}-name`}
+          autoFocus={autoFocus}
+          maxLength={200}
+          value={name}
+          disabled={!editable}
+          aria-invalid={!!error}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={(event) => onName(event.target.value)}
+        />
+        {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+      </Field>
+      <WorkflowSelect
+        label="Native category"
+        value={category}
+        disabled={!editable}
+        options={taskStatusValues.map((id) => ({ id, name: taskStatusLabels[id] }))}
+        onChange={(value) => {
+          const next = taskStatusValues.find((status) => status === value);
+          if (next) onCategory(next);
+        }}
+      />
+    </>
   );
 }
 
@@ -121,14 +159,12 @@ export function StatusInspector({
   const [retiring, setRetiring] = useState(false);
   const update = (patch: Partial<LifecycleState>) =>
     onChange(patchStatus(workflow, state.id, patch));
-  const duplicateName =
-    !state.retired &&
-    workflow.states.some(
-      (other) =>
-        other.id !== state.id &&
-        !other.retired &&
-        other.name.trim().toLocaleLowerCase() === state.name.trim().toLocaleLowerCase(),
-    );
+  const colors = statusColors.map(({ value, name }): { id: string; name: string } => ({
+    id: value,
+    name,
+  }));
+  if (state.color && !colors.some(({ id }) => id === state.color))
+    colors.push({ id: state.color, name: "Custom color" });
   const initial = state.id === workflow.initialStateId;
   return (
     <div className="space-y-6">
@@ -136,45 +172,19 @@ export function StatusInspector({
         title="Status details"
         description="Changes affect all task types using this workflow."
       />
-      <Field>
-        <FieldLabel htmlFor={`${id}-name`}>Status name</FieldLabel>
-        <Input
-          id={`${id}-name`}
-          value={state.name}
-          disabled={!editable}
-          maxLength={200}
-          aria-invalid={!state.name.trim() || duplicateName}
-          aria-describedby={!state.name.trim() || duplicateName ? `${id}-name-error` : undefined}
-          onChange={(event) => update({ name: event.target.value })}
-        />
-        {(!state.name.trim() || duplicateName) && (
-          <FieldError id={`${id}-name-error`}>
-            {!state.name.trim()
-              ? "Enter a status name."
-              : "Use a unique name for each active status."}
-          </FieldError>
-        )}
-      </Field>
-      <WorkflowSelect
-        label="Native category"
-        value={state.category}
-        disabled={!editable}
-        options={taskStatusValues.map((category) => ({
-          value: category,
-          label: taskStatusLabels[category],
-        }))}
-        onChange={(category) => update({ category })}
+      <StatusFields
+        name={state.name}
+        category={state.category}
+        editable={editable}
+        error={statusNameError(workflow.states, state.name, state)}
+        onName={(name) => update({ name })}
+        onCategory={(category) => update({ category })}
       />
       <WorkflowSelect
         label="Status color"
         value={state.color ?? statusColors[0].value}
         disabled={!editable}
-        options={[
-          ...statusColors.map((color) => ({ value: color.value, label: color.name })),
-          ...(state.color && !statusColors.some((color) => color.value === state.color)
-            ? [{ value: state.color, label: "Custom color" }]
-            : []),
-        ]}
+        options={colors}
         onChange={(color) => update({ color })}
       />
       <div className="space-y-4">
@@ -284,12 +294,9 @@ export function TransitionInspector({
   const [removing, setRemoving] = useState(false);
   const [source, setSource] = useState(transition.from);
   const [target, setTarget] = useState(transition.to);
-  const remaining = {
-    ...workflow,
-    transitions: workflow.transitions?.filter((edge) => edge !== transition),
-  };
-  const issue = connectionIssue(remaining, source, target);
   const changed = source !== transition.from || target !== transition.to;
+  const issue = changed ? connectionIssue(workflow, source, target) : undefined;
+  const active = workflow.states.filter((state) => !state.retired);
   const from =
     workflow.states.find((state) => state.id === transition.from)?.name ?? "Unknown status";
   const to = workflow.states.find((state) => state.id === transition.to)?.name ?? "Unknown status";
@@ -304,18 +311,14 @@ export function TransitionInspector({
           label="From status"
           value={source}
           disabled={!editable}
-          options={workflow.states
-            .filter((state) => !state.retired && !state.terminal)
-            .map((state) => ({ value: state.id, label: state.name }))}
+          options={active.filter((state) => !state.terminal)}
           onChange={setSource}
         />
         <WorkflowSelect
           label="To status"
           value={target}
           disabled={!editable}
-          options={workflow.states
-            .filter((state) => !state.retired)
-            .map((state) => ({ value: state.id, label: state.name }))}
+          options={active}
           onChange={setTarget}
         />
         <Button
@@ -338,7 +341,7 @@ export function TransitionInspector({
         >
           Update endpoints
         </Button>
-        {changed && issue && (
+        {issue && (
           <p className="text-xs text-muted-foreground" role="status">
             {issue}
           </p>

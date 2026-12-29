@@ -105,24 +105,30 @@ test("workflow toolbar creation remains available in an empty catalog and can be
   }
 });
 
-test("workflow status creation reopens hidden details without losing the draft", () => {
-  const { ui, value } = setup();
+test("status creation reopens details, keeps focus on invalid input and undoes the status and position together", () => {
+  const initial = fixture();
+  const workflow = initial.catalog.lifecycles[0]!;
+  const { ui, value } = setup(initial, true);
   try {
+    fireEvent.click(ui.getByRole("button", { name: `Open workflow ${workflow.name}` }));
     fireEvent.click(ui.getByRole("button", { name: "Hide details" }));
     fireEvent.click(ui.getByRole("button", { name: "Add status" }));
-    fireEvent.change(ui.getByRole("textbox", { name: "Status name" }), {
-      target: { value: "Ready for launch" },
-    });
+    const input = ui.getByRole("textbox", { name: "Status name" });
+    fireEvent.change(input, { target: { value: " NOT STARTED " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(value().catalog.lifecycles[0]).toEqual(workflow);
+    fireEvent.change(input, { target: { value: "Ready for launch" } });
     fireEvent.click(ui.getByRole("button", { name: "Create status" }));
-    expect(value().catalog.lifecycles[0]!.states.map((state) => state.name)).toEqual([
-      "Not started",
-      "In progress",
-      "In review",
-      "Completed",
-      "Canceled",
-      "Ready for launch",
-    ]);
+    const added = value().catalog.lifecycles[0]!.states.at(-1)!;
+    expect(added.name).toBe("Ready for launch");
+    expect(value().catalog.lifecycles[0]!.states).toEqual([...workflow.states, added]);
+    expect(value().positions[added.id]).toBeDefined();
     expect(value().fields).toEqual([{ id: fieldId, name: "Estimate", type: "number" }]);
+    fireEvent.click(ui.getByRole("button", { name: "Undo workflow change" }));
+    expect(value().catalog.lifecycles[0]).toEqual(workflow);
+    expect(value().positions).toEqual(initial.positions);
   } finally {
     ui.unmount();
   }

@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
   type Ref,
 } from "react";
 
@@ -65,30 +66,59 @@ const nodeTypes = { status: Status };
 const edgeTypes = { transition: TransitionEdge };
 
 function Status({ data, selected }: NodeProps<StatusNode>) {
-  const { state, initial, restricted, editable, connectionState } = data;
-  const category =
-    taskStatusValues.find((category) => category === state.category) ?? "not_started";
+  const { state, restricted, editable, connectionState } = data;
+  const connectable = editable && !state.retired;
   return (
     <div
       className={cn(
         "relative w-56 rounded-lg border bg-card p-4 text-card-foreground shadow-sm",
         selected ? "border-primary ring-2 ring-primary/20" : "border-border",
-        state.retired && "opacity-50",
+        (state.retired || connectionState === "unavailable") && "opacity-50",
         connectionState === "source" && "ring-2 ring-primary",
         connectionState === "target" && "border-dashed border-primary",
-        connectionState === "unavailable" && "opacity-50",
       )}
     >
       {restricted && (
         <Handle
           type="target"
           position={Position.Left}
-          isConnectable={editable && !state.retired}
+          isConnectable={connectable}
           isConnectableStart={false}
           aria-label={`Connect to ${state.name}`}
           className="!size-5 !border-4 !border-background !bg-muted-foreground"
         />
       )}
+      <StatusDetails state={state} initial={data.initial} />
+      {restricted && (
+        <Handle
+          type="source"
+          position={Position.Right}
+          isConnectable={connectable && !state.terminal}
+          aria-label={`Connect from ${state.name}`}
+          className="!size-5 !border-4 !border-background !bg-muted-foreground"
+        />
+      )}
+      {connectionState && (
+        <p className="pointer-events-none absolute -top-6 left-0 bg-background px-1 text-xs text-muted-foreground">
+          {
+            {
+              source: "From here",
+              target: data.connectionLabel ?? "Choose destination",
+              unavailable: "Unavailable",
+            }[connectionState]
+          }
+        </p>
+      )}
+    </div>
+  );
+}
+
+function StatusDetails({ state, initial }: { state: LifecycleState; initial: boolean }) {
+  const category =
+    taskStatusValues.find((category) => category === state.category) ?? "not_started";
+  const required = state.requiredFieldIds?.length ?? 0;
+  return (
+    <>
       <div className="flex items-center gap-2">
         {/* oxlint-disable shadcn/no-inline-styles -- This helper sets only a CSS custom property for the saved, user-selected status color. */}
         <span
@@ -114,33 +144,12 @@ function Status({ data, selected }: NodeProps<StatusNode>) {
         {state.terminal && <span>Terminal</span>}
         {state.retired && <span>Retired</span>}
       </div>
-      {!!state.requiredFieldIds?.length && (
+      {required > 0 && (
         <p className="mt-2 text-sm text-muted-foreground">
-          {state.requiredFieldIds.length} required{" "}
-          {state.requiredFieldIds.length === 1 ? "field" : "fields"}
+          {required} required {required === 1 ? "field" : "fields"}
         </p>
       )}
-      {restricted && (
-        <Handle
-          type="source"
-          position={Position.Right}
-          isConnectable={editable && !state.retired && !state.terminal}
-          aria-label={`Connect from ${state.name}`}
-          className="!size-5 !border-4 !border-background !bg-muted-foreground"
-        />
-      )}
-      {connectionState && (
-        <p className="pointer-events-none absolute -top-6 left-0 bg-background px-1 text-xs text-muted-foreground">
-          {
-            {
-              source: "From here",
-              target: data.connectionLabel ?? "Choose destination",
-              unavailable: "Unavailable",
-            }[connectionState]
-          }
-        </p>
-      )}
-    </div>
+    </>
   );
 }
 
@@ -200,7 +209,7 @@ function TransitionEdge(props: EdgeProps<WorkflowEdge>) {
 
 export type WorkflowCanvasHandle = { cancelConnection: () => void };
 
-export function WorkflowCanvas(props: {
+type CanvasProps = {
   ref?: Ref<WorkflowCanvasHandle>;
   workflow: Lifecycle;
   positions: ProjectTaskConfiguration["positions"];
@@ -212,7 +221,9 @@ export function WorkflowCanvas(props: {
   onClear: () => void;
   onWorkflow: (workflow: Lifecycle) => void;
   onPositions: (positions: ProjectTaskConfiguration["positions"]) => void;
-}) {
+};
+
+export function WorkflowCanvas(props: CanvasProps) {
   return (
     <ReactFlowProvider
       key={`${props.workflow.id}:${props.editable}:${props.workflow.transitions !== undefined}`}
@@ -221,6 +232,143 @@ export function WorkflowCanvas(props: {
     </ReactFlowProvider>
   );
 }
+
+const fitOptions = { padding: "32px", maxZoom: 1 } as const;
+
+function ViewActions({
+  workflow,
+  positions,
+  editable,
+  selectedStatus,
+  selectedEdge,
+  onPositions,
+}: Pick<
+  CanvasProps,
+  "workflow" | "positions" | "editable" | "selectedStatus" | "selectedEdge" | "onPositions"
+>) {
+  const flow = useReactFlow<StatusNode, WorkflowEdge>();
+  const fitAfterLayout = useRef<CanvasProps["positions"] | null>(null);
+  useEffect(() => {
+    if (fitAfterLayout.current === positions) {
+      void flow.fitView(fitOptions);
+      fitAfterLayout.current = null;
+    }
+  }, [positions, flow]);
+  const arrange = () => {
+    const arranged = arrangeWorkflowGraph(workflow);
+    const changed = Object.entries(arranged).some(
+      ([id, position]) => positions[id]?.x !== position.x || positions[id].y !== position.y,
+    );
+    if (!changed) {
+      fitAfterLayout.current = null;
+      void flow.fitView(fitOptions);
+      return;
+    }
+    const next = { ...positions, ...arranged };
+    fitAfterLayout.current = next;
+    onPositions(next);
+  };
+  const actualSize = () => {
+    const edge = workflow.transitions?.find(({ from, to }) => edgeId(from, to) === selectedEdge);
+    const selected = workflow.states.find((state) => state.id === selectedStatus);
+    const ids = edge ? [edge.from, edge.to] : [selected?.id ?? workflow.initialStateId];
+    void flow.fitView({ ...fitOptions, nodes: ids.map((id) => ({ id })), minZoom: 1 });
+  };
+  return (
+    <div className="flex items-center gap-0.5" role="group" aria-label="Workflow view">
+      <IconAction type="button" label="Auto arrange" disabled={!editable} onClick={arrange}>
+        <LayoutGrid />
+      </IconAction>
+      <IconAction type="button" label="Fit workflow" onClick={() => void flow.fitView(fitOptions)}>
+        <Maximize2 />
+      </IconAction>
+      <IconAction type="button" size="xs" label="Actual size (100%)" onClick={actualSize}>
+        100%
+      </IconAction>
+      <IconAction type="button" label="Zoom out" onClick={() => void flow.zoomOut()}>
+        <ZoomOut />
+      </IconAction>
+      <IconAction type="button" label="Zoom in" onClick={() => void flow.zoomIn()}>
+        <ZoomIn />
+      </IconAction>
+    </div>
+  );
+}
+
+type Mode = "select" | "connect";
+
+function CanvasToolbar({
+  mode,
+  onMode,
+  editable,
+  transitions,
+  source,
+  message,
+  actions,
+}: {
+  actions: ReactNode;
+  mode: Mode;
+  onMode: (mode: Mode) => void;
+  editable: boolean;
+  transitions?: number;
+  source?: string;
+  message: string;
+}) {
+  let hint = "Select or drag cards.";
+  if (mode === "connect") hint = "Click a source card, then a destination. Escape cancels.";
+  if (source !== undefined)
+    hint = `Choose a destination for ${source}. Dashed cards are valid. Escape cancels.`;
+  return (
+    <>
+      <PageToolbar variant="pane" label="Workflow canvas actions" actions={actions}>
+        <div
+          className="flex items-center gap-2"
+          role="group"
+          aria-label="Workflow interaction mode"
+        >
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            aria-pressed={mode === "select"}
+            onClick={() => onMode("select")}
+          >
+            Select
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            aria-pressed={mode === "connect"}
+            disabled={!editable || transitions === undefined}
+            onClick={() => onMode("connect")}
+          >
+            Connect
+          </Button>
+          {(source !== undefined || mode === "connect") && (
+            <Button type="button" variant="ghost" size="xs" onClick={() => onMode("select")}>
+              Cancel
+            </Button>
+          )}
+          <GitBranch className="size-3 text-muted-foreground" />
+          <span className="text-xs text-muted-foreground">
+            {transitions === undefined ? "Free movement" : `${transitions} transitions`}
+          </span>
+        </div>
+      </PageToolbar>
+      <p className="px-4 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+        {message || hint}
+      </p>
+    </>
+  );
+}
+
+const directions = new Map([
+  ["ArrowLeft", { x: -1, y: 0 }],
+  ["ArrowRight", { x: 1, y: 0 }],
+  ["ArrowUp", { x: 0, y: -1 }],
+  ["ArrowDown", { x: 0, y: 1 }],
+]);
 
 function Canvas({
   ref,
@@ -234,11 +382,10 @@ function Canvas({
   onClear,
   onWorkflow,
   onPositions,
-}: Parameters<typeof WorkflowCanvas>[0]) {
+}: CanvasProps) {
   const { resolvedTheme } = useTheme();
-  const flow = useReactFlow<StatusNode, WorkflowEdge>();
   const { optionsStore, connectionStore } = useReactFlowStoreApi();
-  const [mode, setMode] = useState<"select" | "connect">("select");
+  const [mode, setMode] = useState<Mode>("select");
   const [sourceId, setSourceId] = useState<string>();
   const [message, setMessage] = useState("");
   const connectionActive = useRef(false);
@@ -256,12 +403,11 @@ function Canvas({
     setReconnectingView(undefined);
     setMessage("");
   };
-  useImperativeHandle(ref, () => ({
-    cancelConnection: () => {
-      cancelConnection();
-      setMode("select");
-    },
-  }));
+  const changeMode = (next: Mode) => {
+    cancelConnection();
+    setMode(next);
+  };
+  useImperativeHandle(ref, () => ({ cancelConnection: () => changeMode("select") }));
   const connect = (source: string, target: string) => {
     if (!editable) return;
     const previous = reconnecting.current;
@@ -278,11 +424,10 @@ function Canvas({
     setMessage(previous ? "Transition updated. Requirements kept." : "Transition added.");
   };
   const [dragPositions, setDragPositions] = useState<ProjectTaskConfiguration["positions"]>({});
-  const fitAfterLayout = useRef<ProjectTaskConfiguration["positions"] | null>(null);
   const defaults = useMemo(() => autoPositions(workflow), [workflow]);
-  const savedPositions = new Map(Object.entries(positions));
+  const savedPositions = new Map(Object.entries({ ...defaults, ...positions }));
   const currentPositions = new Map(Object.entries(dragPositions));
-  const defaultPositions = new Map(Object.entries(defaults));
+  const names = new Map(workflow.states.map((state) => [state.id, state.name]));
   const connectionState = (state: LifecycleState): StatusNode["data"]["connectionState"] => {
     if (reconnectingView) {
       const { edge: previous, endpoint } = reconnectingView;
@@ -299,17 +444,10 @@ function Canvas({
     }
     if (mode === "connect" && (state.terminal || state.retired)) return "unavailable";
   };
-  let hint = "Select or drag cards.";
-  if (mode === "connect") hint = "Click a source card, then a destination. Escape cancels.";
-  if (sourceId)
-    hint = `Choose a destination for ${workflow.states.find((state) => state.id === sourceId)?.name ?? "this status"}. Dashed cards are valid. Escape cancels.`;
   const nodes: StatusNode[] = workflow.states.map((state) => ({
     id: state.id,
     type: "status",
-    position:
-      currentPositions.get(state.id) ??
-      savedPositions.get(state.id) ??
-      defaultPositions.get(state.id)!,
+    position: currentPositions.get(state.id) ?? savedPositions.get(state.id)!,
     selected: selectedStatus === state.id,
     selectable: mode === "select",
     ariaLabel: `${state.name}, ${state.retired ? "retired, " : ""}${state.id === workflow.initialStateId ? "initial, " : ""}${state.terminal ? "terminal, " : ""}${state.category}`,
@@ -322,25 +460,24 @@ function Canvas({
       connectionLabel: reconnectingView?.endpoint === "source" ? "Choose source" : undefined,
     },
   }));
-  const edges: WorkflowEdge[] = (workflow.transitions ?? []).map((transition) => ({
-    id: edgeId(transition.from, transition.to),
-    source: transition.from,
-    target: transition.to,
-    type: "transition",
-    selected: selectedEdge === edgeId(transition.from, transition.to),
-    markerEnd: { type: MarkerType.ArrowClosed, color: "var(--muted-foreground)" },
-    ariaLabel: `Transition from ${workflow.states.find((state) => state.id === transition.from)?.name} to ${workflow.states.find((state) => state.id === transition.to)?.name}`,
-    data: {
-      requirements: transition.requiredFieldIds?.length ?? 0,
-      onInspect: () => onEdge(edgeId(transition.from, transition.to)),
+  const edges: WorkflowEdge[] = (workflow.transitions ?? []).map(
+    ({ from, to, requiredFieldIds }) => {
+      const id = edgeId(from, to);
+      return {
+        id,
+        source: from,
+        target: to,
+        type: "transition",
+        selected: selectedEdge === id,
+        markerEnd: { type: MarkerType.ArrowClosed, color: "var(--muted-foreground)" },
+        ariaLabel: `Transition from ${names.get(from)} to ${names.get(to)}`,
+        data: {
+          requirements: requiredFieldIds?.length ?? 0,
+          onInspect: () => onEdge(id),
+        },
+      };
     },
-  }));
-  useEffect(() => {
-    if (fitAfterLayout.current === positions) {
-      void flow.fitView({ padding: "32px", maxZoom: 1 });
-      fitAfterLayout.current = null;
-    }
-  }, [positions, flow]);
+  );
   return (
     <div
       className="flex h-128 min-w-0 flex-col overflow-hidden bg-inset"
@@ -349,155 +486,44 @@ function Canvas({
       onKeyDownCapture={(event) => {
         const target = event.target;
         if (event.key === "Escape") {
-          cancelConnection();
-          setMode("select");
+          changeMode("select");
           onClear();
           event.stopPropagation();
           return;
         }
-        if (
-          !editable ||
-          mode !== "select" ||
-          !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
-        )
-          return;
+        const direction = directions.get(event.key);
+        if (!editable || mode !== "select" || !direction) return;
         if (!(target instanceof HTMLElement)) return;
         const statusId = target.closest<HTMLElement>(".react-flow__node")?.dataset.id;
         if (!statusId) return;
-        const position = savedPositions.get(statusId) ?? defaultPositions.get(statusId);
+        const position = savedPositions.get(statusId);
         if (!position) return;
         event.preventDefault();
         event.stopPropagation();
         const step = event.shiftKey ? 20 : 5;
-        const x =
-          position.x +
-          (event.key === "ArrowRight" ? step : 0) -
-          (event.key === "ArrowLeft" ? step : 0);
-        const y =
-          position.y +
-          (event.key === "ArrowDown" ? step : 0) -
-          (event.key === "ArrowUp" ? step : 0);
+        const x = position.x + direction.x * step;
+        const y = position.y + direction.y * step;
         onPositions({ ...positions, [statusId]: { x, y } });
       }}
     >
-      <PageToolbar
-        variant="pane"
-        label="Workflow canvas actions"
+      <CanvasToolbar
+        mode={mode}
+        onMode={changeMode}
+        editable={editable}
+        transitions={workflow.transitions?.length}
+        message={message}
+        source={sourceId ? (names.get(sourceId) ?? "this status") : undefined}
         actions={
-          <div className="flex items-center gap-0.5" role="group" aria-label="Workflow view">
-            <IconAction
-              type="button"
-              label="Auto arrange"
-              disabled={!editable}
-              onClick={() => {
-                const arranged = arrangeWorkflowGraph(workflow);
-                const changed = Object.entries(arranged).some(
-                  ([id, position]) =>
-                    positions[id]?.x !== position.x || positions[id].y !== position.y,
-                );
-                fitAfterLayout.current = null;
-                if (!changed) {
-                  void flow.fitView({ padding: "32px", maxZoom: 1 });
-                  return;
-                }
-                const next = { ...positions, ...arranged };
-                fitAfterLayout.current = next;
-                onPositions(next);
-              }}
-            >
-              <LayoutGrid />
-            </IconAction>
-            <IconAction
-              type="button"
-              label="Fit workflow"
-              onClick={() => void flow.fitView({ padding: "32px", maxZoom: 1 })}
-            >
-              <Maximize2 />
-            </IconAction>
-            <IconAction
-              type="button"
-              size="xs"
-              label="Actual size (100%)"
-              onClick={() => {
-                const selected = workflow.states.find((state) => state.id === selectedStatus);
-                const ids = selected ? [selected.id] : [workflow.initialStateId];
-                if (selectedEdge) {
-                  const transition = workflow.transitions?.find(
-                    (edge) => edgeId(edge.from, edge.to) === selectedEdge,
-                  );
-                  if (transition) ids.splice(0, ids.length, transition.from, transition.to);
-                }
-                void flow.fitView({
-                  nodes: ids.map((id) => ({ id })),
-                  minZoom: 1,
-                  maxZoom: 1,
-                  padding: "32px",
-                });
-              }}
-            >
-              100%
-            </IconAction>
-            <IconAction type="button" label="Zoom out" onClick={() => void flow.zoomOut()}>
-              <ZoomOut />
-            </IconAction>
-            <IconAction type="button" label="Zoom in" onClick={() => void flow.zoomIn()}>
-              <ZoomIn />
-            </IconAction>
-          </div>
+          <ViewActions
+            workflow={workflow}
+            positions={positions}
+            editable={editable}
+            selectedStatus={selectedStatus}
+            selectedEdge={selectedEdge}
+            onPositions={onPositions}
+          />
         }
-      >
-        <div
-          className="flex items-center gap-2"
-          role="group"
-          aria-label="Workflow interaction mode"
-        >
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            aria-pressed={mode === "select"}
-            onClick={() => {
-              cancelConnection();
-              setMode("select");
-            }}
-          >
-            Select
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            aria-pressed={mode === "connect"}
-            disabled={!editable || workflow.transitions === undefined}
-            onClick={() => {
-              cancelConnection();
-              setMode("connect");
-            }}
-          >
-            Connect
-          </Button>
-          {(sourceId || mode === "connect") && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                cancelConnection();
-                setMode("select");
-              }}
-            >
-              Cancel
-            </Button>
-          )}
-          <GitBranch className="size-3 text-muted-foreground" />
-          <span className="text-xs text-muted-foreground">
-            {workflow.transitions === undefined ? "Free movement" : `${edges.length} transitions`}
-          </span>
-        </div>
-      </PageToolbar>
-      <p className="px-4 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
-        {message || hint}
-      </p>
+      />
       <div className="min-h-0 flex-1">
         <ReactFlow<StatusNode, WorkflowEdge>
           nodes={nodes}
@@ -506,7 +532,7 @@ function Canvas({
           edgeTypes={edgeTypes}
           forceColorMode={resolvedTheme}
           fitView
-          fitViewOptions={{ padding: "32px", maxZoom: 1 }}
+          fitViewOptions={fitOptions}
           minZoom={0.2}
           maxZoom={1.75}
           nodesDraggable={editable && mode === "select"}

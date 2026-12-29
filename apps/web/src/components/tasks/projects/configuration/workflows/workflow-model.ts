@@ -72,15 +72,26 @@ export function reconnectTransition(
   if (!transitions) return workflow;
   const previous = transitions.find((edge) => edgeId(edge.from, edge.to) === previousId);
   if (!previous || (previous.from === from && previous.to === to)) return workflow;
-  const remaining = {
-    ...workflow,
-    transitions: transitions.filter((edge) => edge !== previous),
-  };
-  if (!canConnect(remaining, from, to)) return workflow;
+  if (!canConnect(workflow, from, to)) return workflow;
   return {
     ...workflow,
     transitions: transitions.map((edge) => (edge === previous ? { ...edge, from, to } : edge)),
   };
+}
+
+export function statusNameError(states: LifecycleState[], name: string, current?: LifecycleState) {
+  const normalized = name.trim().toLocaleLowerCase();
+  if (!normalized) return "Enter a status name.";
+  if (current?.retired) return;
+  if (
+    states.some(
+      (state) =>
+        state.id !== current?.id &&
+        !state.retired &&
+        state.name.trim().toLocaleLowerCase() === normalized,
+    )
+  )
+    return "Use a unique name for each active status.";
 }
 
 export function patchStatus(

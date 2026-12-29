@@ -1,5 +1,5 @@
 import type { Lifecycle, LifecycleState } from "@substrate/contracts/objects/variants";
-import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
+import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { useContext, useId, useRef, useState } from "react";
@@ -7,15 +7,20 @@ import { useContext, useId, useRef, useState } from "react";
 import { UnavailableTaskFields } from "../unavailable-fields";
 import { WorkflowCanvas, type WorkflowCanvasHandle } from "./workflow-canvas";
 import { statusColorStyle } from "./workflow-color";
-import { StatusInspector, TransitionInspector, WorkflowSelect } from "./workflow-inspector";
+import {
+  StatusFields,
+  StatusInspector,
+  TransitionInspector,
+  WorkflowSelect,
+} from "./workflow-inspector";
 import {
   addTransition,
   autoPositions,
-  canConnect,
   connectionIssue,
   edgeId,
   patchStatus,
   statusColors,
+  statusNameError,
   unrestricted,
   workflowIssues,
 } from "./workflow-model";
@@ -60,8 +65,8 @@ export function WorkflowEditor({
   const [selection, setSelection] = useState<InspectorSelection>({ kind: "settings" });
   const [help, setHelp] = useState(false);
   const [detailsVisible, setDetailsVisible] = useState(true);
-  const [confirmUnrestricted, setConfirmUnrestricted] = useState(false);
   const [keyboardAction, setKeyboardAction] = useState<"retire" | "remove">();
+  const removing = keyboardAction === "remove";
   const selectedStatus = selection.kind === "status" ? selection.statusId : undefined;
   const selectedEdge = selection.kind === "edge" ? selection.edgeId : undefined;
   const adding = selection.kind === "adding";
@@ -74,10 +79,11 @@ export function WorkflowEditor({
     (field) => isScalarTaskField(field) && !unavailable.has(field.id),
   );
   const issues = workflowIssues(workflow, fields);
-  const editWorkflow = (next: Lifecycle) => {
+  const editWorkflow = (next: Lifecycle, positions = value.positions) => {
     if (!value.canEdit) return;
     onChange({
       ...value,
+      positions,
       catalog: {
         ...value.catalog,
         lifecycles: value.catalog.lifecycles.map((item) => (item.id === next.id ? next : item)),
@@ -85,14 +91,14 @@ export function WorkflowEditor({
     });
   };
   const clear = () => setSelection({ kind: "settings" });
-  const selectStatus = (statusId: string) => {
+  const inspect = (next: InspectorSelection) => {
     setDetailsVisible(true);
-    setSelection({ kind: "status", statusId });
+    setSelection(next);
   };
-  const selectEdge = (transitionId: string) => {
-    setDetailsVisible(true);
-    setSelection({ kind: "edge", edgeId: transitionId });
-  };
+  const selectStatus = (statusId: string) => inspect({ kind: "status", statusId });
+  const selectEdge = (id: string) => inspect({ kind: "edge", edgeId: id });
+  const settings = !adding && !state && !transition;
+  const missingName = !workflow.name.trim();
   return (
     <div
       className="@container/workflow overflow-hidden rounded-xl border bg-background"
@@ -128,30 +134,20 @@ export function WorkflowEditor({
               value={workflow.name}
               maxLength={200}
               disabled={!value.canEdit}
-              aria-invalid={!workflow.name.trim()}
-              aria-describedby={!workflow.name.trim() ? `${id}-name-error` : undefined}
+              aria-invalid={missingName}
+              aria-describedby={missingName ? `${id}-name-error` : undefined}
               onChange={(event) => editWorkflow({ ...workflow, name: event.target.value })}
             />
-            {!workflow.name.trim() && (
-              <FieldError id={`${id}-name-error`}>Enter a workflow name.</FieldError>
-            )}
+            {missingName && <FieldError id={`${id}-name-error`}>Enter a workflow name.</FieldError>}
           </Field>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="w-56">
-            <WorkflowSelect
-              label="Movement"
-              value={workflow.transitions === undefined ? "unrestricted" : "restricted"}
-              disabled={!value.canEdit}
-              options={[
-                { value: "unrestricted", label: "Unrestricted" },
-                { value: "restricted", label: "Restricted" },
-              ]}
-              onChange={(mode) => {
-                if (mode === "restricted") editWorkflow({ ...workflow, transitions: [] });
-                else if (workflow.transitions?.length) setConfirmUnrestricted(true);
-                else editWorkflow(unrestricted(workflow));
-              }}
+            <MovementSelect
+              workflow={workflow}
+              editable={value.canEdit}
+              onChange={editWorkflow}
+              onClear={clear}
             />
           </div>
           <Button
@@ -159,10 +155,7 @@ export function WorkflowEditor({
             variant="outline"
             size="sm"
             disabled={!value.canEdit}
-            onClick={() => {
-              setDetailsVisible(true);
-              setSelection({ kind: "adding" });
-            }}
+            onClick={() => inspect({ kind: "adding" })}
           >
             <Plus />
             Add status
@@ -281,13 +274,7 @@ export function WorkflowEditor({
           aria-label="Workflow inspector"
         >
           <div className="mb-4">
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              aria-pressed={!state && !transition && !adding}
-              onClick={clear}
-            >
+            <Button type="button" variant="ghost" size="xs" aria-pressed={settings} onClick={clear}>
               Workflow settings
             </Button>
           </div>
@@ -296,23 +283,16 @@ export function WorkflowEditor({
               workflow={workflow}
               editable={value.canEdit}
               onAdd={(next, statusId) => {
-                const positions = autoPositions(next);
-                onChange({
-                  ...value,
-                  positions: { ...value.positions, [statusId]: positions[statusId]! },
-                  catalog: {
-                    ...value.catalog,
-                    lifecycles: value.catalog.lifecycles.map((item) =>
-                      item.id === next.id ? next : item,
-                    ),
-                  },
+                editWorkflow(next, {
+                  ...value.positions,
+                  [statusId]: autoPositions(next)[statusId]!,
                 });
                 selectStatus(statusId);
               }}
               onCancel={clear}
             />
           )}
-          {!adding && state && (
+          {state && (
             <StatusInspector
               key={state.id}
               workflow={workflow}
@@ -322,7 +302,7 @@ export function WorkflowEditor({
               onChange={editWorkflow}
             />
           )}
-          {!adding && !state && transition && (
+          {transition && (
             <TransitionInspector
               key={selectedEdge}
               workflow={workflow}
@@ -334,57 +314,23 @@ export function WorkflowEditor({
               onSelect={selectEdge}
             />
           )}
-          {!adding && !state && !transition && (
-            <WorkflowSettings value={value} workflow={workflow} onChange={onChange} />
-          )}
+          {settings && <WorkflowSettings value={value} workflow={workflow} onChange={onChange} />}
         </aside>
       </div>
-      {!!issues.length && (
-        <div className="border-t bg-inset p-4" aria-live="polite">
-          <Collapsible>
-            <CollapsibleTrigger asChild>
-              <Button type="button" variant="ghost" size="sm">
-                <TriangleAlert />
-                {issues.length} {issues.length === 1 ? "item" : "items"} to review
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <ul className="mt-2 list-disc space-y-1 pl-6 text-sm text-muted-foreground">
-                {issues.map((issue) => (
-                  <li key={issue}>{issue}</li>
-                ))}
-              </ul>
-            </CollapsibleContent>
-          </Collapsible>
-        </div>
-      )}
-      {confirmUnrestricted && (
-        <ConfirmDialog
-          title="Allow unrestricted movement?"
-          description="This removes all transition lines and their requirements. Status entry requirements and terminal statuses still apply. You can undo this change before saving."
-          destructive
-          confirmLabel="Remove transition rules"
-          onClose={() => setConfirmUnrestricted(false)}
-          onConfirm={() => {
-            editWorkflow(unrestricted(workflow));
-            setConfirmUnrestricted(false);
-            clear();
-          }}
-        />
-      )}
+      <WorkflowIssues issues={issues} />
       {keyboardAction && (
         <ConfirmDialog
-          title={keyboardAction === "remove" ? "Remove transition?" : `Retire “${state?.name}”?`}
+          title={removing ? "Remove transition?" : `Retire “${state?.name}”?`}
           description={
-            keyboardAction === "remove"
+            removing
               ? "Tasks will no longer be able to use this direct path."
               : "Existing tasks keep their status. Transitions to and from this status will be removed."
           }
-          destructive={keyboardAction === "remove"}
-          confirmLabel={keyboardAction === "remove" ? "Remove transition" : "Retire status"}
+          destructive={removing}
+          confirmLabel={removing ? "Remove transition" : "Retire status"}
           onClose={() => setKeyboardAction(undefined)}
           onConfirm={() => {
-            if (keyboardAction === "remove" && transition)
+            if (removing && transition)
               editWorkflow({
                 ...workflow,
                 transitions: workflow.transitions?.filter((edge) => edge !== transition),
@@ -396,6 +342,75 @@ export function WorkflowEditor({
           }}
         />
       )}
+    </div>
+  );
+}
+
+function MovementSelect({
+  workflow,
+  editable,
+  onChange,
+  onClear,
+}: {
+  workflow: Lifecycle;
+  editable: boolean;
+  onChange: (workflow: Lifecycle) => void;
+  onClear: () => void;
+}) {
+  const [confirmUnrestricted, setConfirmUnrestricted] = useState(false);
+  return (
+    <>
+      <WorkflowSelect
+        label="Movement"
+        value={workflow.transitions === undefined ? "unrestricted" : "restricted"}
+        disabled={!editable}
+        options={[
+          { id: "unrestricted", name: "Unrestricted" },
+          { id: "restricted", name: "Restricted" },
+        ]}
+        onChange={(mode) => {
+          if (mode === "restricted") onChange({ ...workflow, transitions: [] });
+          else if (workflow.transitions?.length) setConfirmUnrestricted(true);
+          else onChange(unrestricted(workflow));
+        }}
+      />
+      {confirmUnrestricted && (
+        <ConfirmDialog
+          title="Allow unrestricted movement?"
+          description="This removes all transition lines and their requirements. Status entry requirements and terminal statuses still apply. You can undo this change before saving."
+          destructive
+          confirmLabel="Remove transition rules"
+          onClose={() => setConfirmUnrestricted(false)}
+          onConfirm={() => {
+            onChange(unrestricted(workflow));
+            setConfirmUnrestricted(false);
+            onClear();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function WorkflowIssues({ issues }: { issues: string[] }) {
+  if (!issues.length) return null;
+  return (
+    <div className="border-t bg-inset p-4" aria-live="polite">
+      <Collapsible>
+        <CollapsibleTrigger asChild>
+          <Button type="button" variant="ghost" size="sm">
+            <TriangleAlert />
+            {issues.length} {issues.length === 1 ? "item" : "items"} to review
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <ul className="mt-2 list-disc space-y-1 pl-6 text-sm text-muted-foreground">
+            {issues.map((issue) => (
+              <li key={issue}>{issue}</li>
+            ))}
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   );
 }
@@ -473,17 +488,10 @@ function NewStatus({
   onAdd: (next: Lifecycle, id: string) => void;
   onCancel: () => void;
 }) {
-  const id = useId();
   const [name, setName] = useState("");
   const [category, setCategory] = useState<TaskStatus>("not_started");
   const [submitted, setSubmitted] = useState(false);
-  const duplicate = workflow.states.some(
-    (state) =>
-      !state.retired && state.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase(),
-  );
-  let error: string | undefined;
-  if (!name.trim()) error = "Enter a status name.";
-  else if (duplicate) error = "Use a unique name for each active status.";
+  const error = statusNameError(workflow.states, name);
   const add = () => {
     setSubmitted(true);
     if (error || !editable) return;
@@ -508,32 +516,14 @@ function NewStatus({
       }}
     >
       <GroupTitle title="New status" />
-      <Field>
-        <FieldLabel htmlFor={`${id}-name`}>Status name</FieldLabel>
-        <Input
-          id={`${id}-name`}
-          autoFocus
-          maxLength={200}
-          value={name}
-          disabled={!editable}
-          aria-invalid={submitted && !!error}
-          aria-describedby={submitted && error ? `${id}-error` : undefined}
-          onChange={(event) => setName(event.target.value)}
-        />
-        {submitted && error && <FieldError id={`${id}-error`}>{error}</FieldError>}
-      </Field>
-      <WorkflowSelect
-        label="Native category"
-        value={category}
-        disabled={!editable}
-        onChange={(value) => {
-          const next = taskStatusValues.find((status) => status === value);
-          if (next) setCategory(next);
-        }}
-        options={taskStatusValues.map((status) => ({
-          value: status,
-          label: taskStatusLabels[status],
-        }))}
+      <StatusFields
+        autoFocus
+        name={name}
+        category={category}
+        editable={editable}
+        error={submitted ? error : undefined}
+        onName={setName}
+        onCategory={setCategory}
       />
       <div className="flex items-center gap-2">
         <Button type="button" size="sm" disabled={!editable} onClick={add}>
@@ -563,15 +553,11 @@ function TransitionList({
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const active = workflow.states.filter((state) => !state.retired);
-  const source =
-    active.find((state) => state.id === from && !state.terminal)?.id ??
-    active.find((state) => !state.terminal)?.id ??
-    "";
-  const target =
-    active.find((state) => state.id === to && state.id !== source)?.id ??
-    active.find((state) => state.id !== source)?.id ??
-    "";
-  const valid = canConnect(workflow, source, target);
+  const sources = active.filter((state) => !state.terminal);
+  const source = sources.some((state) => state.id === from) ? from : (sources[0]?.id ?? "");
+  const targets = active.filter((state) => state.id !== source);
+  const target = targets.some((state) => state.id === to) ? to : (targets[0]?.id ?? "");
+  const issue = connectionIssue(workflow, source, target);
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
@@ -583,18 +569,19 @@ function TransitionList({
       {workflow.transitions?.length ? (
         <ul className="flex flex-wrap gap-2" aria-label="Workflow transitions">
           {workflow.transitions.map((edge) => {
+            const id = edgeId(edge.from, edge.to);
             const fromName =
               workflow.states.find((state) => state.id === edge.from)?.name ?? "Unknown";
             const toName = workflow.states.find((state) => state.id === edge.to)?.name ?? "Unknown";
             return (
-              <li key={edgeId(edge.from, edge.to)}>
+              <li key={id}>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  aria-pressed={selectedId === edgeId(edge.from, edge.to)}
+                  aria-pressed={selectedId === id}
                   aria-label={`Edit transition from ${fromName} to ${toName}`}
-                  onClick={() => onSelect(edgeId(edge.from, edge.to))}
+                  onClick={() => onSelect(id)}
                 >
                   {fromName}
                   <ArrowRight />
@@ -630,9 +617,7 @@ function TransitionList({
                     label="From status"
                     value={source}
                     onChange={setFrom}
-                    options={active
-                      .filter((state) => !state.terminal)
-                      .map((state) => ({ value: state.id, label: state.name }))}
+                    options={sources}
                   />
                 </div>
                 <div className="w-48">
@@ -640,16 +625,14 @@ function TransitionList({
                     label="To status"
                     value={target}
                     onChange={setTo}
-                    options={active
-                      .filter((state) => state.id !== source)
-                      .map((state) => ({ value: state.id, label: state.name }))}
+                    options={targets}
                   />
                 </div>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={!valid}
+                  disabled={!!issue}
                   onClick={() => {
                     onChange(addTransition(workflow, source, target));
                     onSelect(edgeId(source, target));
@@ -659,9 +642,9 @@ function TransitionList({
                   Add transition
                 </Button>
               </div>
-              {!valid && (
+              {issue && (
                 <p className="text-xs text-muted-foreground" role="status">
-                  {connectionIssue(workflow, source, target)}
+                  {issue}
                 </p>
               )}
             </div>
