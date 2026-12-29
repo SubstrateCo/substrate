@@ -15,6 +15,7 @@ for (const nativePreview of [false, true])
     const reported = Promise.withResolvers<void>();
     const realtime = Promise.withResolvers<Headers>();
     const organizations = new Set<string>();
+    const previewReports: boolean[] = [];
     const platform = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -37,7 +38,13 @@ for (const nativePreview of [false, true])
           return reply({ turns: [], inputs: [], nextAvailableAt: null });
         }
         if (url.pathname.endsWith("/requests/answers")) return reply([]);
-        if (url.pathname.endsWith("/me/capabilities")) reported.resolve();
+        if (url.pathname.endsWith("/me/capabilities")) {
+          const body = z
+            .object({ capabilities: z.object({ interfacePreview: z.boolean() }) })
+            .parse(await request.json());
+          previewReports.push(body.capabilities.interfacePreview);
+          reported.resolve();
+        }
         return reply({});
       },
       websocket: {
@@ -93,6 +100,24 @@ for (const nativePreview of [false, true])
         capabilities: { interfacePreview: nativePreview },
       });
       expect(manifest.bootstrapToken).toBe(bootstrapToken);
+      const detach = (token: string) =>
+        fetch(`${manifest.url}/v1/local/detach`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+      expect((await detach("wrong-token".repeat(4))).status).toBe(401);
+      expect(await (await fetch(`${manifest.url}/v1/descriptor`)).json()).toMatchObject({
+        capabilities: { interfacePreview: nativePreview },
+      });
+      expect((await detach(bootstrapToken)).status).toBe(200);
+      expect(await (await fetch(`${manifest.url}/v1/descriptor`)).json()).toMatchObject({
+        ready: true,
+        capabilities: { interfacePreview: false },
+      });
+      const detached = JSON.parse(await readFile(join(directory.path, "runtime.json"), "utf8"));
+      expect(detached.capabilities.interfacePreview).toBe(false);
+      expect(previewReports.at(-1)).toBe(false);
       const stop = (token: string) =>
         fetch(`${manifest.url}/v1/local/shutdown`, {
           method: "POST",

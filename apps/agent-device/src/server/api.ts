@@ -21,6 +21,7 @@ export function createDeviceApi(options: {
   origins: readonly string[];
   handlers: DeviceHandlers;
   stopLocal?(token: string): boolean;
+  detachLocal?(token: string): Promise<boolean>;
 }) {
   const app = new Hono<{ Variables: { session: ClientSession } }>();
   app.use("*", async (c, next) => {
@@ -53,6 +54,14 @@ export function createDeviceApi(options: {
     if (!input.success || !options.stopLocal?.(input.data.token))
       return c.json({ error: "UNAUTHENTICATED" }, 401);
     return c.json({ stopped: true });
+  });
+  app.post("/v1/local/detach", async (c) => {
+    const input = z
+      .strictObject({ token: z.string().min(32).max(200) })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!input.success || !(await options.detachLocal?.(input.data.token)))
+      return c.json({ error: "UNAUTHENTICATED" }, 401);
+    return c.json({ detached: true });
   });
   app.post("/v1/auth/redeem", async (c) => {
     try {

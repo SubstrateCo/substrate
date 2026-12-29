@@ -1,5 +1,6 @@
 import { createDeviceSupervisor, type SupervisorPorts, type DeviceOwner } from "./supervisor.ts";
 import { expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 
 const deviceId = "de90ea5a-39a5-4f48-a06e-908da7d83502";
 const installationId = "60f631dc-1e43-449b-a615-1f0765135a96";
@@ -38,7 +39,6 @@ test("compatibility suspension stops the shell-managed background service", asyn
 function fixture(overrides: Partial<SupervisorPorts> = {}) {
   const calls: string[] = [];
   let paired = false;
-  let alive = true;
   const owner: DeviceOwner = {
     userId: "owner",
     platformOrigin: "https://api.example",
@@ -65,14 +65,15 @@ function fixture(overrides: Partial<SupervisorPorts> = {}) {
     },
     start: async () => {
       calls.push("spawn");
+      let alive = true;
       return {
-        runtime,
+        runtime: Promise.resolve(runtime),
         alive: () => alive,
         stop: async () => {
           calls.push("stop");
           alive = false;
         },
-        detach: () => {
+        detach: async () => {
           calls.push("detach");
         },
       };
@@ -153,19 +154,191 @@ test("remote-only mode stops only the child owned by Electron and clears local a
   expect(f.calls.filter((call) => call === "spawn")).toHaveLength(1);
 });
 
-test("legacy data requires one explicit reconnect before pairing and adopting agents", async () => {
+test("legacy agents are automatically adopted for a verified owner", async () => {
   const f = fixture({ legacyInstallationId: async () => installationId });
   expect(await f.supervisor.getStatus()).toMatchObject({
-    state: "needs_reconnect",
-    legacyInstallationId: installationId,
-    deviceId: null,
-  });
-  expect(f.calls).toEqual([]);
-  expect(await f.supervisor.reconnect({ adoptAgents: true })).toMatchObject({
     state: "running",
     legacyInstallationId: null,
   });
   expect(f.calls).toEqual([`adopt:${installationId}`, "spawn"]);
+  await f.supervisor.shutdown();
+});
+
+test("failed automatic adoption waits for explicit reconnect instead of retrying on polls", async () => {
+  const f = fixture({ legacyInstallationId: async () => installationId });
+  const pair = f.ports.pair.bind(f.ports);
+  f.ports.pair = async () => {
+    f.calls.push("failed-adoption");
+    throw new Error("Adoption unavailable");
+  };
+  expect(await f.supervisor.getStatus()).toMatchObject({
+    state: "needs_reconnect",
+    legacyInstallationId: installationId,
+    endpoint: null,
+    bootstrapToken: null,
+  });
+  await f.supervisor.getStatus();
+  expect(f.calls).toEqual(["failed-adoption"]);
+  f.ports.pair = pair;
+  expect(await f.supervisor.reconnect({ adoptAgents: true })).toMatchObject({
+    state: "running",
+    legacyInstallationId: null,
+  });
+  expect(f.calls).toEqual(["failed-adoption", `adopt:${installationId}`, "spawn"]);
+  await f.supervisor.shutdown();
+});
+
+test("an account change during legacy lookup prevents pairing and adoption", async () => {
+  const f = fixture();
+  f.ports.legacyInstallationId = async () => {
+    f.ports.owner = async () => null;
+    return installationId;
+  };
+  expect(await f.supervisor.getStatus()).toMatchObject({
+    state: "stopped",
+    bootstrapToken: null,
+  });
+  expect(f.calls).toEqual([]);
+});
+
+test("update shutdown stops a persistent owned child rather than detaching it", async () => {
+  const f = fixture({
+    settings: async () => ({ mode: "bundled_local", backgroundPersistence: true }),
+    service: async () => {
+      throw new Error("Service manager unavailable");
+    },
+  });
+  await f.supervisor.getStatus();
+  f.calls.length = 0;
+  await f.supervisor.shutdown({ forUpdate: true });
+  expect(f.calls).toEqual(["stop"]);
+});
+
+test("update shutdown never stops a discovered external daemon", async () => {
+  const f = fixture({
+    settings: async () => ({ mode: "bundled_local", backgroundPersistence: true }),
+    discover: async () => runtime,
+  });
+  await f.supervisor.getStatus();
+  await f.supervisor.shutdown({ forUpdate: true });
+  expect(f.calls).toEqual([]);
+});
+
+test("update preparation drains the verified managed service and fences later reconciliations", async () => {
+  const f = fixture({
+    settings: async () => ({ mode: "bundled_local", backgroundPersistence: true }),
+  });
+  f.ports.service = async (_owner, action) => {
+    f.calls.push(action);
+    f.ports.discover = async () => (action === "install" ? runtime : null);
+  };
+  await f.supervisor.getStatus();
+  f.calls.length = 0;
+  await f.supervisor.prepareUpdate();
+  await f.supervisor.getStatus();
+  await f.supervisor.shutdown({ forUpdate: true });
+  expect(f.calls).toEqual(["prepare-update"]);
+});
+
+test("failed service verification blocks update preparation without closing the supervisor", async () => {
+  const f = fixture();
+  await f.supervisor.getStatus();
+  f.calls.length = 0;
+  f.ports.service = async () => {
+    throw new Error("Task ownership mismatch");
+  };
+  await rejects(f.supervisor.prepareUpdate(), /Task ownership mismatch/);
+  expect(await f.supervisor.getStatus()).toMatchObject({
+    state: "running",
+    endpoint: runtime.endpoint,
+  });
+  expect(f.calls).toEqual([]);
+  await f.supervisor.shutdown();
+});
+
+test("offline update preparation does not request a backend session", async () => {
+  const f = fixture({
+    owner: async () => {
+      throw new Error("Update preparation must not contact the backend");
+    },
+    service: async (owner, action) => {
+      expect(owner).toBeNull();
+      expect(action).toBe("prepare-update");
+    },
+  });
+  await f.supervisor.prepareUpdate();
+  await f.supervisor.shutdown({ forUpdate: true });
+});
+
+for (const action of ["disable", "remote_only"] as const) {
+  test(`service fallback permits ${action} without keeping a detached child`, async () => {
+    const f = fixture({
+      settings: async () => ({ mode: "bundled_local", backgroundPersistence: true }),
+      service: async (_owner, action) => {
+        if (action === "install") throw new Error("Service manager unavailable");
+      },
+    });
+    await f.supervisor.getStatus();
+    f.calls.length = 0;
+    const status =
+      action === "disable"
+        ? await f.supervisor.setBackgroundPersistence(false)
+        : await f.supervisor.setMode("remote_only");
+    expect(status).toMatchObject({
+      backgroundPersistence: false,
+      state: action === "disable" ? "running" : "stopped",
+    });
+    await f.supervisor.shutdown();
+    expect(f.calls.filter((call) => call === "stop")).toHaveLength(1);
+    expect(f.calls).not.toContain("detach");
+  });
+}
+
+test("shutdown cancels owned startup and does not run queued reconciliations", async () => {
+  const ready = Promise.withResolvers<typeof runtime>();
+  const started = Promise.withResolvers<void>();
+  const f = fixture({
+    settings: async () => ({ mode: "bundled_local", backgroundPersistence: true }),
+    start: async () => {
+      started.resolve();
+      return {
+        runtime: ready.promise,
+        alive: () => true,
+        stop: async () => {
+          f.calls.push("stop-startup");
+          ready.reject(new Error("Startup cancelled"));
+        },
+        detach: async () => {
+          f.calls.push("detach-startup");
+        },
+      };
+    },
+  });
+  const first = f.supervisor.getStatus();
+  const queued = f.supervisor.getStatus();
+  await started.promise;
+  await f.supervisor.shutdown();
+  await Promise.all([first, queued]);
+  expect(f.calls).toEqual(["pair", "stop-startup"]);
+  expect(await f.supervisor.getStatus()).toMatchObject({ state: "stopped", endpoint: null });
+});
+
+test("shutdown during preparation does not pair or spawn after preparation returns", async () => {
+  const prepared = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const f = fixture();
+  const prepare = f.ports.prepare.bind(f.ports);
+  f.ports.prepare = async (owner) => {
+    prepared.resolve();
+    await release.promise;
+    return prepare(owner);
+  };
+  const checking = f.supervisor.getStatus();
+  await prepared.promise;
+  const closing = f.supervisor.shutdown();
+  release.resolve();
+  await Promise.all([checking, closing]);
+  expect(f.calls).toEqual([]);
 });
 
 test("a signed-out or unverified owner never receives a token or pairs a local device", async () => {
