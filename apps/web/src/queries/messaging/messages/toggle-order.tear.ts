@@ -9,6 +9,7 @@ const key = queryKeys.messages("org", "conversation");
 
 function open() {
   const client = new QueryClient();
+  const tick = Promise.resolve();
   let active = false;
   client.setQueryData(key, [{ id: "message", reactions: [] }]);
   return {
@@ -21,7 +22,7 @@ function open() {
             active,
             reactions: active ? [{ emoji: "👍", count: 1, reacted: true }] : [],
           };
-          for (let i = 0; i < delay; i++) await Promise.resolve();
+          for (let i = 0; i < delay; i++) await tick;
           return reply;
         },
       });

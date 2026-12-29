@@ -34,7 +34,7 @@ function open() {
     tick: () => ++tick,
   });
   const detached: Promise<unknown>[] = [];
-  const pending = new Map<string, () => Promise<void>>();
+  const pending = new Map<string, () => Promise<unknown>>();
   let sequence = 0;
   async function act(action: Action) {
     if (action.op === "edit") {
@@ -56,9 +56,9 @@ function open() {
         if (error !== rejection) throw error;
       });
       await Promise.race([received.promise, done]);
-      pending.set(description, async () => {
+      pending.set(description, () => {
         response.resolve();
-        await done;
+        return done;
       });
       if (action.rejected) return null;
       // Each commit's hint reaches the writer before its HTTP response.

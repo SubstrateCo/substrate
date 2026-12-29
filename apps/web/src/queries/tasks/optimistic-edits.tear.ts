@@ -38,7 +38,7 @@ function open() {
     tick: () => ++tick,
   });
   const detached: Promise<unknown>[] = [];
-  const pending = new Map<Field, () => Promise<void>>();
+  const pending = new Map<Field, () => Promise<unknown>>();
   const rejected = new Error("Rejected");
   async function act(action: Action) {
     if (action.op === "reconcile") {
@@ -63,9 +63,9 @@ function open() {
         if (error !== rejected) throw error;
       });
       await Promise.race([started.promise, done]);
-      pending.set(action.field, async () => {
+      pending.set(action.field, () => {
         response.reject(rejected);
-        await done;
+        return done;
       });
     }
     if (!pending.size) await Promise.all(detached.splice(0));
