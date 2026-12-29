@@ -35,17 +35,19 @@ import {
   type MessagingReference,
 } from "./message-references/messaging-references";
 import { relatedIds, requireRelatedAnchor } from "./records/related";
-import { searchableTypes, searchRecords } from "./records/search";
+import { searchableTypes, searchRecords, type RecordSearchInput } from "./records/search";
 import { messageEntityReferences } from "./schema";
 import {
   and,
   asc,
+  desc,
   eq,
   exists,
   gt,
   inArray,
   isNotNull,
   isNull,
+  ne,
   or,
   sql,
   type SQL,
@@ -102,6 +104,71 @@ function joinMessageConversationAndAuthor<T extends PgSelectQueryBuilder>(query:
   );
 }
 
+async function threadSuggestions(
+  ctx: RepositoryContext,
+  conversationId: string,
+  filter: SQL | undefined,
+  query: string,
+  limit: number,
+  signal?: AbortSignal,
+) {
+  const {
+    db,
+    scope: { actorEntityId },
+  } = ctx;
+  const root = messagingMessages;
+  const reply = alias(messagingMessages, "reply");
+  const liveReply = and(
+    eq(reply.conversationId, root.conversationId),
+    eq(reply.threadId, root.id),
+    isNull(reply.deletedAt),
+  );
+  // The latest live reply establishes both thread eligibility and activity.
+  const latest = db
+    .select({ at: reply.createdAt })
+    .from(reply)
+    .where(liveReply)
+    .orderBy(desc(reply.createdAt))
+    .limit(1)
+    .as("latest");
+  const page = (where: SQL | undefined, order: SQL[], size: number) =>
+    db
+      .select({
+        id: root.id,
+        title: root.body,
+        conversationId: root.conversationId,
+        conversationName: sql<string>`${conversationName()}`,
+      })
+      .from(root)
+      .innerJoin(messagingConversations, eq(messagingConversations.id, root.conversationId))
+      .innerJoinLateral(latest, sql`true`)
+      .where(and(filter, where))
+      .orderBy(...order, desc(latest.at), asc(root.id))
+      .limit(size);
+  const local = eq(root.conversationId, conversationId);
+  const participated = exists(
+    db
+      .select({ id: reply.id })
+      .from(reply)
+      .where(and(liveReply, eq(reply.authorActorEntityId, actorEntityId))),
+  );
+  const affinity = sql`case
+    when ${local} then 0
+    when ${root.authorActorEntityId} = ${actorEntityId} or ${participated} then 1
+    when ${root.conversationId} in (select conversation_id from messaging_participants
+      where actor_entity_id = ${actorEntityId} and left_at is null) then 2
+    else 3 end`;
+  if (query) return page(undefined, [matchRank(root.body, query), affinity], limit);
+  // Only an empty query guarantees that every local result outranks all remote ones.
+  const rows = await page(local, [], limit);
+  signal?.throwIfAborted();
+  if (rows.length < limit)
+    rows.push(
+      ...(await page(ne(root.conversationId, conversationId), [affinity], limit - rows.length)),
+    );
+  return rows;
+}
+
 export async function contextSearch(
   ctx: RepositoryContext,
   scope: SessionIdentity,
@@ -111,6 +178,7 @@ export async function contextSearch(
     after?: string;
     limit?: number;
     conversationId?: string;
+    picker?: { threadId?: string };
     editable?: boolean;
     accessRootId?: string;
     relatedToEntityId?: string;
@@ -131,19 +199,31 @@ export async function contextSearch(
     input.kinds
       ? input.kinds.includes(type)
       : kind === type || (kind === "all" && type !== "person" && type !== "agent");
-  if ((kind === "channel" || kind === "thread") && input.conversationId) {
+  const picker = input.picker;
+  let recordOrder: RecordSearchInput["order"] = ranked
+    ? { by: "rank" }
+    : { by: "id", after: input.after };
+  const channels = kind === "channel" || kind === "thread";
+  if ((channels || picker) && input.conversationId) {
     const [source] = await db
-      .select({ id: messagingConversations.id })
+      .select({ id: messagingConversations.id, subjectId: messagingConversations.subjectEntityId })
       .from(messagingConversations)
       .where(
         and(
           eq(messagingConversations.id, input.conversationId),
-          eq(messagingConversations.organizationId, scope.organizationId),
+          channels ? eq(messagingConversations.organizationId, scope.organizationId) : undefined,
           visibleConversations(db, scope),
         ),
       );
     signal?.throwIfAborted();
     if (!source) return [];
+    if (picker)
+      recordOrder = {
+        by: "picker",
+        conversationId: source.id,
+        subjectId: source.subjectId,
+        threadId: picker.threadId,
+      };
   }
 
   let anchorKind: "entity" | "message" | "conversation" | undefined;
@@ -261,7 +341,7 @@ export async function contextSearch(
         accessRootId: input.accessRootId,
         within: relatedEntities,
         exclude: anchorId,
-        order: ranked ? { by: "rank" } : { by: "id", after: input.after },
+        order: recordOrder,
         limit,
         eachType: !!input.kinds,
       }).then((rows) =>
@@ -327,9 +407,11 @@ export async function contextSearch(
         private: messagingConversations.private,
         membership: sql<ChannelMembership>`case when ${me.actorEntityId} is null then 'none'
           when ${me.leftAt} is null then 'joined' else 'left' end`,
-        memberCount: sql<number>`(select count(*)::int from ${messagingParticipants}
+        ...(!picker && {
+          memberCount: sql<number>`(select count(*)::int from ${messagingParticipants}
           where ${messagingParticipants.conversationId} = ${messagingConversations.id}
              and ${messagingParticipants.leftAt} is null and ${approvedParticipant(db)})`,
+        }),
       })
       .from(messagingConversations)
       .leftJoin(
@@ -363,46 +445,58 @@ export async function contextSearch(
             : undefined,
         ),
       )
-      .orderBy(sql`lower(${conversationName()})`, asc(messagingConversations.id))
+      .orderBy(
+        ...(picker && query ? [matchRank(conversationName(), query)] : []),
+        ...(picker ? [sql`(${me.actorEntityId} is not null and ${me.leftAt} is null) desc`] : []),
+        sql`lower(${conversationName()})`,
+        asc(messagingConversations.id),
+      )
       .limit(limit);
     signal?.throwIfAborted();
     return rows.map((row) => ({ ...row, kind: "channel" as const, conversationId: row.id }));
   }
   if (kind === "thread") {
-    const threads = db
-      .select({
-        ...messageResultColumns(),
-        conversationName: sql<string>`${conversationName()}`,
-      })
-      .from(messagingMessages)
-      .$dynamic();
-    const rows = await joinMessageConversationAndAuthor(threads)
-      .where(
-        and(
-          visibleConversations(db, scope),
-          eq(messagingConversations.organizationId, scope.organizationId),
-          eq(messagingConversations.kind, "channel"),
-          isNull(messagingMessages.threadId),
-          isNull(messagingMessages.deletedAt),
-          sql`exists (select 1 from messaging_messages replies where replies.conversation_id = ${messagingMessages.conversationId} and replies.thread_id = ${messagingMessages.id} and replies.deleted_at is null)`,
-          relatedMessages,
-          query
-            ? or(
-                matchesWords(searchDocument(messagingMessages.body), words),
-                containsText(conversationName(), query),
-                sql`exists (
+    const filter = and(
+      visibleConversations(db, scope),
+      eq(messagingConversations.organizationId, scope.organizationId),
+      eq(messagingConversations.kind, "channel"),
+      isNull(messagingMessages.threadId),
+      isNull(messagingMessages.deletedAt),
+      relatedMessages,
+      query
+        ? or(
+            matchesWords(searchDocument(messagingMessages.body), words),
+            containsText(conversationName(), query),
+            sql`exists (
           select 1 from messaging_messages replies where replies.conversation_id = ${messagingMessages.conversationId}
             and replies.thread_id = ${messagingMessages.id} and replies.deleted_at is null and ${matchesWords(searchDocument(sql`replies.body`), words)}
         )`,
-              )
-            : undefined,
-          input.after ? gt(messagingMessages.id, input.after) : undefined,
-        ),
-      )
-      .orderBy(asc(messagingMessages.id))
-      .limit(limit);
+          )
+        : undefined,
+      input.after ? gt(messagingMessages.id, input.after) : undefined,
+    );
+    const rows =
+      picker && input.conversationId
+        ? await threadSuggestions(ctx, input.conversationId, filter, query, limit, signal)
+        : await joinMessageConversationAndAuthor(
+            db
+              .select({
+                ...messageResultColumns(),
+                conversationName: sql<string>`${conversationName()}`,
+              })
+              .from(messagingMessages)
+              .$dynamic(),
+          )
+            .where(
+              and(
+                filter,
+                sql`exists (select 1 from messaging_messages replies where replies.conversation_id = ${messagingMessages.conversationId} and replies.thread_id = ${messagingMessages.id} and replies.deleted_at is null)`,
+              ),
+            )
+            .orderBy(asc(messagingMessages.id))
+            .limit(limit);
     signal?.throwIfAborted();
-    for (const row of rows) bodies.set(row.id, row.title);
+    if (!picker) for (const row of rows) bodies.set(row.id, row.title);
     results.push(
       ...rows.map((row) => ({
         ...row,
@@ -445,12 +539,13 @@ export async function contextSearch(
     );
   }
   if (searches("person") && input.conversationId) {
+    const conversationId = input.conversationId;
     const pending = db
       .select({
         id: actors.entityId,
         title: user.name,
-        image: memberPicture(sql`true`),
-        rank: rankBy(user.name),
+        image: memberPicture(sql`true`).as("picture"),
+        rank: rankBy(user.name).as("text_rank"),
       })
       .from(actors)
       .innerJoin(user, eq(user.id, actors.userId))
@@ -491,11 +586,56 @@ export async function contextSearch(
           query ? containsText(user.name, query) : undefined,
           input.after ? gt(actors.entityId, input.after) : undefined,
         ),
-      )
-      .orderBy(...rankOrder(user.name), asc(actors.entityId))
-      .limit(limit);
+      );
+    const pickerPeople = (threadId?: string) => {
+      const candidates = db.$with("candidates").as(pending);
+      // Scan activity once, and only when there are multiple people to rank.
+      const activity = db
+        .select({
+          author: messagingMessages.authorActorEntityId,
+          latest: sql`max(${messagingMessages.createdAt})`.as("latest"),
+          inThread: (threadId
+            ? sql`bool_or(${messagingMessages.id} = ${threadId} or ${messagingMessages.threadId} = ${threadId})`
+            : sql`false`
+          ).as("in_thread"),
+        })
+        .from(messagingMessages)
+        .where(
+          and(
+            eq(messagingMessages.conversationId, conversationId),
+            isNull(messagingMessages.deletedAt),
+            sql`exists (select 1 from ${candidates} offset 1)`,
+          ),
+        )
+        .groupBy(messagingMessages.authorActorEntityId)
+        .as("activity");
+      return db
+        .with(candidates)
+        .select({
+          id: candidates.id,
+          title: candidates.title,
+          image: candidates.image,
+          rank: candidates.rank,
+        })
+        .from(candidates)
+        .leftJoin(activity, eq(activity.author, candidates.id))
+        .orderBy(
+          candidates.rank,
+          ...(threadId ? [sql`coalesce(${activity.inThread},false) desc`] : []),
+          sql`(${candidates.id} in (select actor_entity_id from messaging_participants
+            where conversation_id = ${conversationId} and left_at is null)) desc`,
+          sql`(${candidates.id} = ${ctx.scope.actorEntityId})`,
+          sql`${activity.latest} desc nulls last`,
+          sql`lower(${candidates.title})`,
+          asc(candidates.id),
+        )
+        .limit(limit);
+    };
+    const people = picker
+      ? pickerPeople(picker.threadId)
+      : pending.orderBy(...rankOrder(user.name), asc(actors.entityId)).limit(limit);
     branchRows.push(
-      pending.then((rows) => rows.map((row) => ({ ...row, kind: "person" as const }))),
+      people.then((rows) => rows.map((row) => ({ ...row, kind: "person" as const }))),
     );
   }
   if (searches("agent") && input.conversationId) {
@@ -546,13 +686,16 @@ export async function contextSearch(
     rankOf(a) - rankOf(b) ||
     a.title.toLowerCase().localeCompare(b.title.toLowerCase()) ||
     byId(a, b);
-  const groups = input.kinds?.map((type) =>
-    results.filter((row) => row.kind === type).sort(ranked ? byRank : byId),
-  );
+  // Picker branches already applied their context tie-breakers before LIMIT.
+  const groups = input.kinds?.map((type) => {
+    const rows = results.filter((row) => row.kind === type);
+    return picker ? rows : rows.sort(ranked ? byRank : byId);
+  });
   if (ranked) groups?.sort((a, b) => rankOf(a[0]) - rankOf(b[0]));
-  const page = (groups?.flat() ?? results.sort(byId).slice(0, limit)).map(
+  const page = (groups?.flat() ?? (picker ? results : results.sort(byId).slice(0, limit))).map(
     ({ rank: _rank, ...row }): SearchResult => row,
   );
+  if (!bodies.size) return page;
   const excerpts = await messageExcerpts(
     ctx,
     db,

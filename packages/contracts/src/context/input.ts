@@ -73,6 +73,7 @@ export const contextSearch = workspaceInput
     after: z.uuid().optional(),
     limit: z.number().int().min(1).max(100).optional(),
     conversationId: z.uuid().optional(),
+    picker: z.object({ threadId: z.uuid().optional() }).optional(),
     editable: z.boolean().optional(),
     accessRootId: z.uuid().optional(),
     relatedToEntityId: z.uuid().optional(),
@@ -83,6 +84,15 @@ export const contextSearch = workspaceInput
       .refine((kinds) => new Set(kinds).size === kinds.length, "Each kind can appear once.")
       .optional(),
   })
+  .refine(
+    ({ picker, conversationId, after, kind, kinds }) =>
+      !picker ||
+      (!!conversationId && !after && (!!kinds || kind === "channel" || kind === "thread")),
+    {
+      message: "Reference suggestions require a conversation and an unpaged picker search.",
+      path: ["picker"],
+    },
+  )
   .refine((input) => !input.kinds || (input.kind === undefined && input.after === undefined), {
     message: "Search several kinds without a kind or a cursor.",
     path: ["kinds"],

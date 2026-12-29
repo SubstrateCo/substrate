@@ -34,6 +34,7 @@ export interface RecordSearchInput {
   order:
     | { by: "id"; after?: string }
     | { by: "rank" }
+    | { by: "picker"; conversationId: string; subjectId: string | null; threadId?: string }
     | { by: "updated"; before?: { at: string; id: string } };
   limit: number;
   /** Each type gets its own page of `limit` rows instead of one shared page. */
@@ -102,8 +103,11 @@ function branch(
   input: RecordSearchInput,
 ) {
   const title = displayTitle(record);
-  const ranked = input.order.by === "rank";
   const order = input.order;
+  const rank =
+    order.by === "rank" || (order.by === "picker" && input.query)
+      ? matchRank(title, input.query)
+      : sql`0`;
   let position: SQL | undefined;
   let orderBy: SQL;
   if (order.by === "id") {
@@ -114,6 +118,12 @@ function branch(
       ? sql`(${updated}, rec.entity_id) < (${order.before.at}::timestamptz, ${order.before.id}::uuid)`
       : undefined;
     orderBy = sql`${updated} DESC, rec.entity_id DESC`;
+  } else if (order.by === "picker") {
+    orderBy = sql`rank, case
+      when rec.entity_id = ${order.subjectId}::uuid or rec.access_entity_id = ${order.subjectId}::uuid then 0
+      when refs.in_thread then 1
+      when refs.entity_id is not null then 2
+      else 3 end, refs.last_used desc nulls last, lower(${title}), rec.entity_id`;
   } else orderBy = sql`${matchRank(title, input.query)}, lower(${title}), rec.entity_id`;
   const conditions = [
     sql`rec.organization_id = ${ctx.scope.organizationId}`,
@@ -133,10 +143,11 @@ function branch(
       CASE WHEN rec.access_entity_id <> rec.entity_id THEN ${displayTitle(container)} END AS "locationTitle",
       ${recordStatus({ organizationId: ctx.scope.organizationId, entityId: sql`rec.entity_id`, entityType: sql`rec.entity_type` })} AS status,
       (extract(epoch from ${updated}) * 1000)::bigint::text AS "updatedAt",
-      ${ranked ? matchRank(title, input.query) : sql`0`} AS rank
+      ${rank} AS rank
     FROM entities rec
     JOIN entities loc ON loc.organization_id = rec.organization_id
       AND loc.entity_id = rec.access_entity_id
+    ${order.by === "picker" ? sql`LEFT JOIN picker_refs refs ON refs.entity_id = rec.entity_id` : sql``}
     WHERE ${sql.join(conditions, sql` AND `)}
     ORDER BY ${orderBy} LIMIT ${input.limit})`;
 }
@@ -157,5 +168,16 @@ export async function searchRecords(
         sql` UNION ALL `,
       )
     : branch(ctx, input.types, input);
-  return ctx.db.execute<RecordSearchRow>(query);
+  const { order } = input;
+  if (order.by !== "picker") return ctx.db.execute<RecordSearchRow>(query);
+  return ctx.db.execute<RecordSearchRow>(sql`WITH picker_refs AS (
+    SELECT ref.entity_id, max(ref.created_at) AS last_used,
+      bool_or(m.id = ${order.threadId ?? null}::uuid OR m.thread_id = ${order.threadId ?? null}::uuid) AS in_thread
+    FROM message_entity_references ref
+    JOIN messaging_messages m ON m.conversation_id = ref.conversation_id AND m.id = ref.message_id
+    WHERE ref.organization_id = ${ctx.scope.organizationId}
+      AND ref.entity_type IN (${typeList(input.types)})
+      AND ref.conversation_id = ${order.conversationId} AND m.deleted_at IS NULL
+    GROUP BY ref.entity_id
+  ) ${query}`);
 }

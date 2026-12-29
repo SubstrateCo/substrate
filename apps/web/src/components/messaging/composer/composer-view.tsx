@@ -80,6 +80,7 @@ export function Composer({
   label,
   draftKey,
   conversationId,
+  threadId,
   attachmentControls,
   attachmentDrafts,
   recordingControls,
@@ -95,6 +96,7 @@ export function Composer({
   label: string;
   draftKey: string;
   conversationId: string;
+  threadId?: string;
   attachmentControls?: ReactNode;
   attachmentDrafts?: ReactNode;
   recordingControls?: ReactNode;
@@ -340,6 +342,7 @@ export function Composer({
                     >
                       <ReferencePicker
                         conversationId={conversationId}
+                        threadId={threadId}
                         activeReference={activeReference}
                         onInsert={insertReference}
                       />

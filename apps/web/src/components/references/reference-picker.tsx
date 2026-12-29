@@ -19,10 +19,12 @@ import { searchOptions } from "@/queries/context/search";
 
 export function ReferencePicker({
   conversationId,
+  threadId,
   activeReference,
   onInsert,
 }: {
   conversationId: string;
+  threadId?: string;
   activeReference: ReferenceQuery;
   onInsert: (token: string, reference: WorkspaceReference) => void;
 }) {
@@ -40,11 +42,11 @@ export function ReferencePicker({
     setSelection({ prefix: activeReference.kind, kind: activeReference.kind });
   const kind = kinds.includes(selection.kind) ? selection.kind : kinds[0]!;
   const rowKinds = kind === "all" ? mixed : [kind];
-  const debounced = useSearchDebounce(query, [organizationId, conversationId]);
+  const debounced = useSearchDebounce(query, [organizationId, conversationId, threadId]);
   const result = useQuery({
     ...searchOptions(
       referenceSearchInput(
-        { organizationId, conversationId, query: debounced.query },
+        { organizationId, conversationId, threadId, query: debounced.query },
         kind,
         apps.entityEnabled,
       ),
@@ -61,6 +63,7 @@ export function ReferencePicker({
   return (
     <ReferencePickerView
       key={query}
+      conversationId={conversationId}
       query={query}
       kind={kind}
       kinds={kinds}

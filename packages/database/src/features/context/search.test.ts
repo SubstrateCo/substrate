@@ -23,6 +23,98 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
+test("reference picker ranks local threads before limiting, but exact text beats a local prefix", async () => {
+  const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
+  const other = await chat.createConversation({ kind: "channel", name: "Elsewhere" });
+  const here = await chat.createConversation({ kind: "channel", name: "Here" });
+  const thread = async (id: string, body: string) => {
+    const root = await chat.sendMessage(id, body);
+    await chat.sendMessage(id, "reply", root.id);
+    return root.id;
+  };
+  const remote = await thread(other.id, "Launch");
+  const local = await thread(here.id, "Launch checklist");
+  const older = await thread(here.id, "Launch plan");
+  await chat.sendMessage(here.id, "newest", local);
+  const search = (query: string, limit = 1) =>
+    f.context().search({ query, kind: "thread", conversationId: here.id, picker: {}, limit });
+  expect((await search("")).map((row) => row.id)).toEqual([local]);
+  expect((await search("", 3)).map((row) => row.id)).toEqual([local, older, remote]);
+  expect((await search("newest")).map((row) => row.id)).toEqual([local]);
+  expect((await search("lau", 3)).map((row) => row.id)).toEqual([local, older, remote]);
+  expect((await search("launch")).map((row) => row.id)).toEqual([remote]);
+});
+
+test("reference picker prefers joined channels and rejects an inaccessible source", async () => {
+  const alice = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
+  const bob = createAcceptedMessagingService(f.db, { userId: "bob", organizationId: f.orgA });
+  const remote = await bob.createConversation({ kind: "channel", name: "Alpha" });
+  const hidden = await bob.createConversation({ kind: "channel", name: "Hidden", private: true });
+  const joined = await alice.createConversation({ kind: "channel", name: "Zeta" });
+  const suggestions = (conversationId: string, query = "") =>
+    f.context().search({ kind: "channel", conversationId, picker: {}, query });
+  expect((await suggestions(joined.id)).map((row) => row.id)).toEqual([joined.id, remote.id]);
+  expect((await suggestions(joined.id, "a")).map((row) => row.id)).toEqual([remote.id, joined.id]);
+  expect(await suggestions(hidden.id)).toEqual([]);
+  expect((await f.context().search({ kind: "channel", query: "" })).map((row) => row.id)).toEqual([
+    remote.id,
+    joined.id,
+  ]);
+});
+
+test("reference picker promotes thread authors and referenced records without losing workspace matches", async () => {
+  const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
+  const bob = createAcceptedMessagingService(f.db, { userId: "bob", organizationId: f.orgA });
+  const channel = await chat.createConversation({
+    kind: "channel",
+    name: "Discussion",
+    emails: ["bob@example.com"],
+  });
+  const root = await bob.sendMessage(channel.id, "Question");
+  const unrelated = await chat.sendMessage(channel.id, "Elsewhere");
+  const projects = f.forActor(f.alice).projects;
+  const other = await projects.create({ name: "Board A" });
+  const linked = await projects.create({ name: "Board Z" });
+  const context = f.context();
+  const reply = await chat.sendMessage(channel.id, `@[project:${linked.entityId}]`, root.id);
+  await context.attach(reply.id, linked.entityId);
+  await context.attach(unrelated.id, other.entityId);
+  const search = (query: string, limit: number, threadId = root.id) =>
+    context.search({
+      conversationId: channel.id,
+      picker: { threadId },
+      kinds: ["person", "project"],
+      query,
+      limit,
+    });
+  expect((await search("", 1)).map((row) => row.id)).toEqual([f.bob, linked.entityId]);
+  expect((await search("", 1, unrelated.id)).map((row) => row.id)).toEqual([
+    f.alice,
+    other.entityId,
+  ]);
+  expect((await search("board", 2)).map((row) => row.id)).toEqual([
+    linked.entityId,
+    other.entityId,
+  ]);
+  expect((await search("alice", 1)).map((row) => row.id)).toEqual([f.alice]);
+});
+
+test("mixed picker keeps the discussion subject ahead of other tasks within its own group", async () => {
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Work" });
+  await alice.tasks.create({ projectEntityId: project.entityId, title: "Alpha" });
+  const subject = await alice.tasks.create({ projectEntityId: project.entityId, title: "Zeta" });
+  const conversationId = await alice.tasks.ensureDiscussion(subject.entityId);
+  const rows = await f.context().search({
+    query: "",
+    conversationId,
+    picker: {},
+    kinds: ["task", "project"],
+    limit: 1,
+  });
+  expect(rows.map((row) => row.id)).toEqual([subject.entityId, project.entityId]);
+});
+
 test("editor destinations filter by access root before the first 30 folder matches", async () => {
   const organizationId = f.orgA;
   const library = libraryRepository(

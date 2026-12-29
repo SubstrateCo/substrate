@@ -11,6 +11,44 @@ const { EntityReference } = await import("./entity-reference");
 const { ReferencePickerLink } = await import("./reference-picker-context");
 const Providers = await appProviders();
 
+test("thread suggestions distinguish the current channel and preserve search order", () => {
+  const view = render(
+    <Providers>
+      <ReferencePickerView
+        conversationId="here"
+        query="launch"
+        kind="thread"
+        kinds={["channel", "thread"]}
+        results={[
+          {
+            id: "a",
+            kind: "thread",
+            title: "Launch",
+            conversationId: "other",
+            conversationName: "Sales",
+          },
+          {
+            id: "b",
+            kind: "thread",
+            title: "Launch plan",
+            conversationId: "here",
+            conversationName: "Engineering",
+          },
+        ]}
+        onKindChange={() => {}}
+        onInsert={() => {}}
+      />
+    </Providers>,
+  );
+  try {
+    const options = view.getAllByRole("option");
+    expect(options[0]?.textContent).toContain("In Sales");
+    expect(options[1]?.textContent).toContain("In this channel");
+  } finally {
+    view.unmount();
+  }
+});
+
 test("a failed reference search keeps retry available without suggesting unavailable actions", () => {
   let retries = 0;
   const view = render(

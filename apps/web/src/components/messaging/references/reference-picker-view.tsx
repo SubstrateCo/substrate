@@ -51,6 +51,7 @@ type ReferenceResult = {
   avatar?: AgentAvatarCode | null;
   provider?: ExternalProvider | null;
   conversationName?: string;
+  conversationId?: string;
   locationTitle?: string;
   status?: TaskStatus;
 };
@@ -59,7 +60,9 @@ function optionKey(item: ReferenceResult) {
   return `${item.kind}:${item.id}`.toLowerCase();
 }
 
-function optionDescription(item: ReferenceResult) {
+function optionDescription(item: ReferenceResult, conversationId?: string) {
+  if (item.kind === "thread" && conversationId && item.conversationId === conversationId)
+    return "In this channel";
   if (item.conversationName) return `In ${item.conversationName}`;
   return (
     [item.locationTitle, item.status && taskStatusLabels[item.status]]
@@ -116,6 +119,7 @@ function ReferenceSearchNotice({
 }
 
 export function ReferencePickerView({
+  conversationId,
   query,
   kind,
   kinds,
@@ -127,6 +131,7 @@ export function ReferencePickerView({
   onRetry,
   onInsert,
 }: {
+  conversationId?: string;
   query: string;
   kind: ReferenceTab;
   kinds: readonly ReferenceTab[];
@@ -227,7 +232,7 @@ export function ReferencePickerView({
 
   const renderOption = (item: ReferenceResult) => {
     const key = optionKey(item);
-    const description = optionDescription(item);
+    const description = optionDescription(item, conversationId);
     const actor =
       item.kind === "person" || item.kind === "agent"
         ? actorIdentity({

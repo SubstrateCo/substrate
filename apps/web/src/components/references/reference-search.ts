@@ -30,10 +30,14 @@ export function mixedKinds(entityEnabled: (type: EntityType) => boolean): MixedK
 }
 
 export function referenceSearchInput(
-  scope: { organizationId: string; conversationId: string; query: string },
+  {
+    threadId,
+    ...source
+  }: { organizationId: string; conversationId: string; threadId?: string; query: string },
   kind: ReferenceTab,
   entityEnabled: (type: EntityType) => boolean,
 ): SearchInput {
+  const scope = { ...source, picker: { threadId } };
   if (kind === "all") return { ...scope, kinds: mixedKinds(entityEnabled), limit: mixedLimit };
   if (kind === "channel" || kind === "thread") return { ...scope, kind };
   return { ...scope, kinds: [kind] };
@@ -50,7 +54,7 @@ export function referencePrefetchKind(event: {
   if (event.key === "#") return "channel";
 }
 
-export function usePrefetchReferences(conversationId: string) {
+export function usePrefetchReferences(conversationId: string, threadId?: string) {
   const { organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
   const client = useQueryClient();
@@ -58,7 +62,7 @@ export function usePrefetchReferences(conversationId: string) {
     const kind = referencePrefetchKind(event);
     if (!kind || !apps.ready) return;
     const input = referenceSearchInput(
-      { organizationId, conversationId, query: "" },
+      { organizationId, conversationId, threadId, query: "" },
       kind,
       apps.entityEnabled,
     );

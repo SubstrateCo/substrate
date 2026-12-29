@@ -3,6 +3,14 @@ import { expect, test } from "bun:test";
 
 const search = { organizationId: "org", query: "" };
 
+test("picker ordering requires a conversation and cannot use browse cursors", () => {
+  const input = { ...search, kind: "thread", picker: { threadId: crypto.randomUUID() } };
+  expect(contextSearch.safeParse(input).success).toBe(false);
+  const scoped = { ...input, conversationId: crypto.randomUUID() };
+  expect(contextSearch.safeParse(scoped).success).toBe(true);
+  expect(contextSearch.safeParse({ ...scoped, after: crypto.randomUUID() }).success).toBe(false);
+});
+
 test("access root filters apply only to editable folder searches", () => {
   const scoped = { ...search, accessRootId: crypto.randomUUID(), editable: true };
   expect(contextSearch.safeParse(scoped).success).toBe(false);

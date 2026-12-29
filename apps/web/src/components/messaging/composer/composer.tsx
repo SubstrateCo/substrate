@@ -51,7 +51,7 @@ function DestinationComposer({
   const { organizationId } = useWorkspaceScope();
   const uploadLimit = useUploadLimit(organizationId);
   const uploads = useAttachmentUploads(uploadLimit);
-  const prefetchReferences = usePrefetchReferences(conversationId);
+  const prefetchReferences = usePrefetchReferences(conversationId, threadId);
   const { drafts, requests, persist } = useComposerDrafts();
   if (!drafts || !requests || !persist) throw new Error("Composer requires ComposerDraftProvider");
   const draftKey = composerDraftKey(organizationId, conversationId, threadId);
@@ -141,6 +141,7 @@ function DestinationComposer({
         <ComposerView
           draftKey={draftKey}
           conversationId={conversationId}
+          threadId={threadId}
           label={label}
           hasAttachments={uploads.items.length > 0}
           attachmentsReady={!recording && (!uploads.items.length || uploads.ready)}
