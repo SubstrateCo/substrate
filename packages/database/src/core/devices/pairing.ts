@@ -114,6 +114,16 @@ async function pair(
     .returning();
   if (!device) throw new AccessDeniedError();
   await db
+    .update(devicePairingRequests)
+    .set({ status: "rejected" })
+    .where(
+      and(
+        eq(devicePairingRequests.deviceId, device.id),
+        eq(devicePairingRequests.userId, userId),
+        eq(devicePairingRequests.status, "approved"),
+      ),
+    );
+  await db
     .update(deviceCredentials)
     .set({ revokedAt: new Date() })
     .where(eq(deviceCredentials.deviceId, device.id));

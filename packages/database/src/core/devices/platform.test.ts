@@ -280,6 +280,21 @@ test("customName overrides display name, survives re-registration, and clears cl
   ).toBeInstanceOf(AccessDeniedError);
 });
 
+test("re-pairing rejects the superseded approved exchange and keeps the new one valid", async () => {
+  const repo = repository();
+  const input = descriptor();
+  const first = await repo.createPairing(input);
+  await repo.approvePairing("alice", first.pairingId, { organizationIds: [f.orgA] });
+  const next = await repo.createPairing(input);
+  const approval = await repo.approvePairing("alice", next.pairingId, { organizationIds: [f.orgA] });
+
+  expect(await rejection(repo.exchangePairing(first.pairingId, first.deviceCode))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  const current = await repo.exchangePairing(next.pairingId, next.deviceCode);
+  expect((await repo.authenticate(current.deviceAccessToken)).id).toBe(approval.result.deviceId);
+});
+
 test("standalone re-pairing revokes every prior credential family on approval", async () => {
   const repo = repository();
   const input = descriptor();
