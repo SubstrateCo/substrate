@@ -1,7 +1,8 @@
 import "@/components/test-support";
-import type { TableColumn } from "@substrate/contracts/tables/input";
+import type { TableColumn, TablesWrite } from "@substrate/contracts/tables/input";
 
 import type { DataRow, TableActor } from "../types";
+import type { SaveCell } from "./cell-editor";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, spyOn, test } from "bun:test";
 import { toast } from "sonner";
@@ -12,41 +13,111 @@ await mock.module("@/components/workspace/workspace-scope-context", () => ({
 const { MutationObserver, QueryClient, QueryClientProvider } =
   await import("@tanstack/react-query");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
+const write = mock(async (_input: TablesWrite): Promise<void> => {});
+await mock.module("@/api/tables/requests", () => ({
+  mutateTables: async ({ data }: { data: TablesWrite }) => {
+    await write(data);
+    return { rows: [] };
+  },
+}));
+const { useTableWrites } = await import("@/queries/tables/mutations");
 const { TableGrid } = await import("./table-grid");
 
-function mount(column: TableColumn, rows: DataRow[], actors: TableActor[] = []) {
-  const save = mock(async () => {});
+function mount(
+  column: TableColumn | TableColumn[],
+  rows: DataRow[],
+  actors: TableActor[] = [],
+  actions = false,
+) {
+  const columns = Array.isArray(column) ? column : [column];
+  const save = mock<SaveCell>(async () => {});
   const client = new QueryClient();
+  function ConnectedGrid() {
+    const writes = useTableWrites("org", "table", () => {});
+    return grid(writes.saveCell, (row, id) => writes.applyAction(3, row.entityId, row.version, id));
+  }
+  function grid(onSave: SaveCell, onApply?: (row: DataRow, id: string) => Promise<void>) {
+    return (
+      <TableGrid
+        tableEntityId="table"
+        columns={columns}
+        primaryColumnId={columns[0]!.id}
+        rows={rows}
+        actors={actors}
+        schemaVersion={3}
+        editable
+        onSave={onSave}
+        actions={actions ? [{ id: "complete", name: "Complete", set: { done: true } }] : []}
+        onApply={onApply}
+        onOpen={() => {}}
+        onDelete={() => {}}
+        loading={false}
+        fetching={false}
+        error={null}
+        onRetry={() => {}}
+        pagination={{
+          mode: "server",
+          pageIndex: 0,
+          pageSize: 100,
+          hasNextPage: false,
+          onPageChange: () => {},
+        }}
+      />
+    );
+  }
+  write.mockClear();
   const ui = render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <TableGrid
-          columns={[column]}
-          primaryColumnId={column.id}
-          rows={rows}
-          actors={actors}
-          schemaVersion={3}
-          editable
-          onSave={save}
-          onOpen={() => {}}
-          onDelete={() => {}}
-          loading={false}
-          fetching={false}
-          error={null}
-          onRetry={() => {}}
-          pagination={{
-            mode: "server",
-            pageIndex: 0,
-            pageSize: 100,
-            hasNextPage: false,
-            onPageChange: () => {},
-          }}
-        />
+        {columns.some((item) => item.type === "checkbox") ? <ConnectedGrid /> : grid(save)}
       </TooltipProvider>
     </QueryClientProvider>,
   );
   return { ui, client, save };
 }
+
+test("checkbox saves guard repeated clicks without blocking other cells in the same row", async () => {
+  const { ui, client } = mount(
+    [
+      { id: "done", name: "Done", type: "checkbox" },
+      { id: "reviewed", name: "Reviewed", type: "checkbox" },
+    ],
+    [{ entityId: "row", tableEntityId: "table", title: "Row", version: 1, values: {} }],
+  );
+  const done = Promise.withResolvers<void>();
+  const reviewed = Promise.withResolvers<void>();
+  write.mockImplementationOnce(() => done.promise).mockImplementationOnce(() => reviewed.promise);
+  try {
+    const first = ui.getByRole("checkbox", { name: "Done" });
+    const second = ui.getByRole("checkbox", { name: "Reviewed" });
+    act(() => {
+      fireEvent.click(first);
+      fireEvent.click(first);
+      fireEvent.click(second);
+    });
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+    expect(
+      write.mock.calls.map(([input]) => input.action === "mutateRows" && input.mutations),
+    ).toMatchObject([
+      [{ rowId: "row", set: { done: true } }],
+      [{ rowId: "row", set: { reviewed: true } }],
+    ]);
+    await waitFor(() => {
+      expect(first.hasAttribute("disabled")).toBe(true);
+      expect(second.hasAttribute("disabled")).toBe(true);
+    });
+    await act(async () => reviewed.resolve());
+    await waitFor(() => expect(second.hasAttribute("disabled")).toBe(false));
+    expect(first.hasAttribute("disabled")).toBe(true);
+    await act(async () => done.resolve());
+    await waitFor(() => expect(first.hasAttribute("disabled")).toBe(false));
+  } finally {
+    done.resolve();
+    reviewed.resolve();
+    ui.unmount();
+    client.clear();
+  }
+});
 
 test("a failed checkbox save allows retry while another row is still saving", async () => {
   const rows = ["first", "second"].map((entityId) => ({
@@ -56,11 +127,11 @@ test("a failed checkbox save allows retry while another row is still saving", as
     version: 1,
     values: { done: false },
   }));
-  const { ui, client, save } = mount({ id: "done", name: "Done", type: "checkbox" }, rows);
+  const { ui, client } = mount({ id: "done", name: "Done", type: "checkbox" }, rows);
   const pending = Promise.withResolvers<void>();
   const error = spyOn(toast, "error").mockReturnValue(1);
   try {
-    save
+    write
       .mockImplementationOnce(() => pending.promise)
       .mockImplementationOnce(() => {
         throw new Error("Private detail");
@@ -68,13 +139,72 @@ test("a failed checkbox save allows retry while another row is still saving", as
     const [first, second] = ui.getAllByRole("checkbox", { name: "Done" });
     fireEvent.click(first!);
     fireEvent.click(second!);
-    expect(error).toHaveBeenCalledWith("Your change couldn’t be saved. Try again.");
-    expect(first!.hasAttribute("disabled")).toBe(true);
+    await waitFor(() => {
+      expect(error).toHaveBeenCalledWith("Your change couldn’t be saved. Try again.");
+      expect(first!.hasAttribute("disabled")).toBe(true);
+      expect(second!.hasAttribute("disabled")).toBe(false);
+    });
     fireEvent.click(second!);
-    expect(save).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(3));
     await act(async () => pending.resolve());
-    expect(first!.hasAttribute("disabled")).toBe(false);
+    await waitFor(() => expect(first!.hasAttribute("disabled")).toBe(false));
   } finally {
+    error.mockRestore();
+    ui.unmount();
+    client.clear();
+  }
+});
+
+test("row actions guard repeated selection and let a failed row retry while another is pending", async () => {
+  const rows = ["first", "second"].map((entityId) => ({
+    entityId,
+    tableEntityId: "table",
+    title: entityId,
+    version: 1,
+    values: {},
+  }));
+  const firstSave = Promise.withResolvers<void>();
+  const secondSave = Promise.withResolvers<void>();
+  write
+    .mockImplementationOnce(() => firstSave.promise)
+    .mockImplementationOnce(() => secondSave.promise);
+  const { ui, client } = mount({ id: "done", name: "Done", type: "checkbox" }, rows, [], true);
+  const error = spyOn(toast, "error").mockReturnValue(1);
+  try {
+    const first = () => ui.getAllByRole("button", { name: "Apply action" })[0]!;
+    const second = () => ui.getAllByRole("button", { name: "Apply action" })[1]!;
+    fireEvent.keyDown(first(), { key: "ArrowDown" });
+    const action = await ui.findByRole("menuitem", { name: "Complete" });
+    act(() => {
+      fireEvent.click(action);
+      fireEvent.click(action);
+    });
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(first().hasAttribute("disabled")).toBe(true));
+    expect(second().hasAttribute("disabled")).toBe(false);
+    fireEvent.keyDown(second(), { key: "ArrowDown" });
+    fireEvent.click(await ui.findByRole("menuitem", { name: "Complete" }));
+    await waitFor(() => expect(second().hasAttribute("disabled")).toBe(true));
+    expect(
+      write.mock.calls.map(([input]) => input.action === "mutateRows" && input.mutations),
+    ).toMatchObject([
+      [{ rowId: "first", actionId: "complete" }],
+      [{ rowId: "second", actionId: "complete" }],
+    ]);
+    await act(async () => secondSave.reject(new Error("Private detail")));
+    await waitFor(() => {
+      expect(error).toHaveBeenCalledWith("The action could not be applied.");
+      expect(second().hasAttribute("disabled")).toBe(false);
+    });
+    expect(first().hasAttribute("disabled")).toBe(true);
+    fireEvent.keyDown(second(), { key: "ArrowDown" });
+    fireEvent.click(await ui.findByRole("menuitem", { name: "Complete" }));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(3));
+    await act(async () => firstSave.resolve());
+    await waitFor(() => expect(first().hasAttribute("disabled")).toBe(false));
+  } finally {
+    firstSave.resolve();
+    secondSave.resolve();
     error.mockRestore();
     ui.unmount();
     client.clear();

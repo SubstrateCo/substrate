@@ -8,7 +8,7 @@ import { InlineCellEditor, type SaveCell } from "./cell-editor";
 import { actorNames, cellText } from "./cell-value";
 import { RecordTags } from "./record-cell";
 import { RowActionMenu } from "./row-action-menu";
-import { runGridAction } from "./run-grid-action";
+import { checkboxKey, rowActionKey, useGridActions } from "./use-grid-actions";
 import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/data-table";
 import type { AppColumnMeta } from "@/components/data-table/table";
 import { RowAction } from "@/components/layout/actions/row-actions";
@@ -74,6 +74,7 @@ function ColumnHeader({ column: headerColumn }: { column: { id: string } }) {
 }
 
 export function TableGrid({
+  tableEntityId,
   columns,
   primaryColumnId,
   rows,
@@ -88,6 +89,7 @@ export function TableGrid({
   onApply,
   ...table
 }: {
+  tableEntityId: string;
   actors: TableActor[];
   schemaVersion: number;
   editable: boolean;
@@ -129,7 +131,7 @@ export function TableGrid({
   const byId = useMemo(() => new Map(columns.map((column) => [column.id, column])), [columns]);
   const names = useMemo(() => actorNames(actors), [actors]);
   const [editing, setEditing] = useState<{ rowId: string; columnId: string } | null>(null);
-  const [pendingCheckboxes, setPendingCheckboxes] = useState<ReadonlySet<string>>(() => new Set());
+  const { pending, run } = useGridActions(tableEntityId);
   const editCell = useRef<HTMLTableCellElement | null>(null);
   const onEditCell = useCallback((rowId: string, columnId: string) => {
     editCell.current = document.activeElement?.closest("td") ?? null;
@@ -159,9 +161,8 @@ export function TableGrid({
   }, []);
   const onToggleCheckbox = useCallback(
     (row: DataRow, column: TableColumn, checked: boolean) => {
-      const key = `${row.entityId}:${column.id}`;
-      setPendingCheckboxes((prev) => new Set(prev).add(key));
-      void runGridAction(
+      void run(
+        checkboxKey(row.entityId, column.id),
         () =>
           onSave({
             rowId: row.entityId,
@@ -171,16 +172,9 @@ export function TableGrid({
             value: checked,
           }),
         "Your change couldn’t be saved. Try again.",
-        () =>
-          setPendingCheckboxes((prev) => {
-            if (!prev.has(key)) return prev;
-            const next = new Set(prev);
-            next.delete(key);
-            return next;
-          }),
       );
     },
-    [onSave, schemaVersion],
+    [run, onSave, schemaVersion],
   );
   const gridValue = useMemo<GridEditing>(
     () => ({
@@ -188,7 +182,7 @@ export function TableGrid({
       primaryColumnId,
       names,
       editable,
-      pendingCheckboxes,
+      pendingCheckboxes: pending,
       onToggleCheckbox,
       onEditCell,
       editing,
@@ -202,7 +196,7 @@ export function TableGrid({
       primaryColumnId,
       names,
       editable,
-      pendingCheckboxes,
+      pending,
       onToggleCheckbox,
       onEditCell,
       editing,
@@ -238,7 +232,17 @@ export function TableGrid({
                 <PanelRightOpen aria-hidden="true" />
               </RowAction>
               {editable && actions.length > 0 && onApply && (
-                <RowActionMenu row={row} actions={actions} onApply={onApply} />
+                <RowActionMenu
+                  actions={actions}
+                  pending={pending.has(rowActionKey(row.entityId))}
+                  onApply={(actionId) =>
+                    void run(
+                      rowActionKey(row.entityId),
+                      () => onApply(row, actionId),
+                      "The action could not be applied.",
+                    )
+                  }
+                />
               )}
               {editable && (
                 <RowAction label="Delete row" destructive onClick={() => onDelete(row)}>
@@ -269,7 +273,7 @@ function EditableCell({
       <Checkbox
         aria-label={column.name}
         checked={value === true}
-        disabled={!editable || pendingCheckboxes.has(`${row.entityId}:${column.id}`)}
+        disabled={!editable || pendingCheckboxes.has(checkboxKey(row.entityId, column.id))}
         onCheckedChange={(checked) => onToggleCheckbox(row, column, checked === true)}
       />
     );

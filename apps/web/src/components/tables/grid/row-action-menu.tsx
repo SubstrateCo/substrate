@@ -1,39 +1,23 @@
-import { useState } from "react";
-
 import type { NamedAction } from "../named-behavior";
-import type { DataRow } from "../types";
-import { runGridAction } from "./run-grid-action";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Zap } from "lucide-react";
 
 export function RowActionMenu({
-  row,
   actions,
+  pending,
   onApply,
 }: {
-  row: DataRow;
   actions: NamedAction[];
-  onApply: (row: DataRow, actionId: string) => Promise<void>;
+  pending: boolean;
+  onApply: (actionId: string) => void;
 }) {
-  const [pending, setPending] = useState(false);
   return (
     <DropdownMenu>
       <MoreActionsTrigger label="Apply action" disabled={pending} />
       <DropdownMenuContent align="end">
         {actions.map((action) => (
-          <DropdownMenuItem
-            key={action.id}
-            disabled={pending}
-            onSelect={() => {
-              setPending(true);
-              void runGridAction(
-                () => onApply(row, action.id),
-                "The action could not be applied.",
-                () => setPending(false),
-              );
-            }}
-          >
+          <DropdownMenuItem key={action.id} disabled={pending} onSelect={() => onApply(action.id)}>
             <Zap aria-hidden="true" />
             {action.name}
           </DropdownMenuItem>

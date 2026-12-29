@@ -10,10 +10,15 @@ import {
 
 import { invalidateRowWrite, type RowsWritten } from "./invalidation";
 import { mutateTables } from "@/api/tables/requests";
+import { queryKeys } from "@/queries/keys";
 import { invalidateTableViews } from "@/queries/targets";
+
+export const tableWriteKey = (organizationId: string, tableId: string) =>
+  [...queryKeys.tables(organizationId), tableId, "write"] as const;
 
 export function tableMutationOptions(client: QueryClient, organizationId: string, tableId: string) {
   return mutationOptions({
+    mutationKey: tableWriteKey(organizationId, tableId),
     mutationFn: (data: TablesWrite) => mutateTables({ data }),
     onSettled: async (data, error, input) => {
       if (!error && input.action === "deleteTable") return;

@@ -498,6 +498,7 @@ export function TablePane({
           />
         )}
         <TableGrid
+          tableEntityId={table.entityId}
           columns={selectedColumns}
           widths={widths}
           primaryColumnId={table.primaryColumnId}
