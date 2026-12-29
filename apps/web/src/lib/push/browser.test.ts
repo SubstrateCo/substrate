@@ -68,6 +68,8 @@ function browser(owner: string) {
   };
   return {
     sync: (userId: string, sessionId: string) => syncPush(userId, sessionId, deps),
+    deps,
+    storage,
     renew: (next: string) => (endpoint = next),
     saved,
     unsubscribed: () => unsubscribed,
@@ -100,4 +102,55 @@ test("another account's subscription is removed, not saved", async () => {
   await push.sync("user", "session");
   expect(push.saved).toEqual([]);
   expect(push.unsubscribed()).toBe(1);
+});
+
+test("a retired session does not save or remove the next account's subscription", async () => {
+  const push = browser("user");
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof push.deps.subscription>>>();
+  const controller = new AbortController();
+  const syncing = syncPush("user", "session", {
+    ...push.deps,
+    subscription: () => pending.promise,
+    signal: controller.signal,
+  });
+  controller.abort();
+  push.storage.setItem("substrate:push-owner", "next-user");
+  pending.resolve(await push.deps.subscription());
+  await syncing;
+  expect(push.saved).toEqual([]);
+  expect(push.unsubscribed()).toBe(0);
+  expect(push.storage.getItem("substrate:push-owner")).toBe("next-user");
+});
+
+test("a retired save cannot mark the next session as saved", async () => {
+  const push = browser("user");
+  const saving = Promise.withResolvers<null>();
+  const started = Promise.withResolvers<void>();
+  const controller = new AbortController();
+  const syncing = syncPush("user", "session", {
+    ...push.deps,
+    signal: controller.signal,
+    save: async () => {
+      started.resolve();
+      return saving.promise;
+    },
+  });
+  await started.promise;
+  controller.abort();
+  saving.resolve(null);
+  await syncing;
+  expect(push.storage.getItem("substrate:push-saved")).toBeNull();
+});
+
+test("a failed save can be tried on the next app start", async () => {
+  const push = browser("user");
+  const failure = await syncPush("user", "session", {
+    ...push.deps,
+    save: async () => {
+      throw new Error("offline");
+    },
+  }).catch((error: Error) => error);
+  expect(failure).toEqual(new Error("offline"));
+  await push.sync("user", "session");
+  expect(push.saved).toEqual(["https://fcm.googleapis.com/fcm/send/first"]);
 });

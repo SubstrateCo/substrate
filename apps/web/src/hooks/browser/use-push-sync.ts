@@ -7,8 +7,10 @@ import { syncPush } from "@/lib/push/browser";
 export function usePushSync(userId: string, sessionId: string) {
   useEffect(() => {
     if (isDesktop()) return;
-    void syncPush(userId, sessionId).catch(() => {
-      console.warn("Could not sync the push subscription.");
+    const controller = new AbortController();
+    void syncPush(userId, sessionId, { signal: controller.signal }).catch(() => {
+      if (!controller.signal.aborted) console.warn("Could not sync the push subscription.");
     });
+    return () => controller.abort();
   }, [userId, sessionId]);
 }

@@ -9,8 +9,10 @@ import { api } from "@/api/client";
 import { compatibility } from "@/api/compatibility/client";
 import { getClientEnvironment } from "@/lib/browser/client-environment";
 
-const savePushSubscription = (subscription: PushSubscriptionInput) =>
-  readResult(api.notifications.push.subscription.$put({ json: subscription }));
+const savePushSubscription = (subscription: PushSubscriptionInput, signal?: AbortSignal) =>
+  readResult(
+    api.notifications.push.subscription.$put({ json: subscription }, { init: { signal } }),
+  );
 
 const compatibilityBlocked = () => compatibility.getSnapshot().status === "incompatible";
 
@@ -96,16 +98,19 @@ export async function syncPush(
     subscription = async () => pushManager(await registration())?.getSubscription() ?? null,
     save = savePushSubscription,
     storage = localStorage,
+    signal,
   }: {
     granted?: () => boolean;
     subscription?: () => Promise<Pick<PushSubscription, "toJSON" | "unsubscribe"> | null>;
     save?: typeof savePushSubscription;
     storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+    signal?: AbortSignal;
   } = {},
 ) {
-  if (compatibilityBlocked() || !granted()) return;
+  const stopped = () => signal?.aborted || compatibilityBlocked();
+  if (stopped() || !granted()) return;
   const current = await subscription();
-  if (!current || compatibilityBlocked()) return;
+  if (!current || stopped()) return;
   if (storage.getItem(ownerKey) !== userId) {
     storage.removeItem(ownerKey);
     storage.removeItem(savedKey);
@@ -115,6 +120,6 @@ export async function syncPush(
   const input = pushSubscriptionInput.parse(current.toJSON());
   const saved = JSON.stringify([sessionId, input.endpoint, input.keys.p256dh, input.keys.auth]);
   if (storage.getItem(savedKey) === saved) return;
-  await save(input);
-  storage.setItem(savedKey, saved);
+  await save(input, signal);
+  if (!stopped() && storage.getItem(ownerKey) === userId) storage.setItem(savedKey, saved);
 }
