@@ -368,7 +368,7 @@ export function createNotificationGroups(
           SELECT id, created_at, read_at FROM (${eligible(ctx, scope, { groupKey })}) visible
           WHERE group_key = ${groupKey}
         ), updated AS (
-          UPDATE ${notifications} SET read_at = ${read ? sql`now()` : sql`NULL`}
+          UPDATE ${notifications} SET read_at = ${read ? sql`now()` : sql`NULL`}, push_due_at = NULL
           WHERE ${notifications.id} = ANY(ARRAY(
             SELECT id FROM eligible WHERE ${read ? sql`read_at IS NULL` : sql`read_at IS NOT NULL`}
               AND (created_at, id) <= (${at}::timestamptz, ${id}::uuid)

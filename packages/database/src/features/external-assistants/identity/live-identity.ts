@@ -88,6 +88,8 @@ export async function authenticateLiveExternalAssistant(
 ): Promise<AuthenticatedExternalAssistant | null> {
   let query = selectLiveExternalAssistant(db, {
     lastSeenAt: externalAssistants.lastSeenAt,
+    apiKeyId: externalAssistants.apiKeyId,
+    oauthConnectedAt: externalAssistants.oauthConnectedAt,
   }).innerJoin(user, and(eq(user.id, userAgents.userId), eq(user.emailVerified, true)));
   if (match.via === "key")
     query = query.innerJoin(
@@ -96,7 +98,10 @@ export async function authenticateLiveExternalAssistant(
     );
   const [row] = await query.where(liveExternalAssistant(match.condition));
   if (!row) return null;
-  const { lastSeenAt, ...identity } = row;
+  const { lastSeenAt, apiKeyId, oauthConnectedAt, ...assistant } = row;
+  const credential =
+    match.via === "key" ? { apiKeyId: apiKeyId! } : { oauthConnectedAt: oauthConnectedAt! };
+  const identity = { ...assistant, credential };
   if (lastSeenAt && Date.now() - lastSeenAt.getTime() < 60_000)
     return { ...identity, firstContact: false };
   const [seen] = await db

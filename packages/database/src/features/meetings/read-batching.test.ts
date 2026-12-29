@@ -2,7 +2,7 @@ import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { measureDatabaseWork } from "../../measurement";
 import { member, user } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
-import { recordQueries } from "../../testing/queries";
+import { queryWrites, recordQueries } from "../../testing/queries";
 import { meetingMembers } from "./access";
 import {
   callState,
@@ -528,11 +528,10 @@ test("meeting sweep skips idle transactions, avoids duplicate live ring reconcil
     targetActorId: f.bob,
     requestId: crypto.randomUUID(),
   });
-  const live = await measureDatabaseWork(async () => {
-    for await (const _ of sweepMeetingState(f.db)) {
-    }
-  });
-  expect(live.statements).toBeLessThanOrEqual(12);
+  const live = recordQueries();
+  await Array.fromAsync(sweepMeetingState(live.db));
+  expect(live.queries.flatMap(queryWrites)).toEqual([]);
+  expect(live.queries.length).toBeLessThanOrEqual(12);
   expect((await (await f.forSession("bob")).meetingRings.inbox()).result.rings).toHaveLength(1);
 
   await f.db

@@ -72,6 +72,8 @@ export function createEventSubscriptions(deps: {
       assistant: ExternalAssistantIdentity,
       input: { url: string; secret: string; ttlMs: number | null | undefined },
     ): Promise<SubscribeResult> {
+      const stale = { refused: "invalid", message: "Connection or subscription changed. Retry." } as const;
+      if (!assistant.credential) return stale;
       if (!signingKey(input.secret))
         return {
           refused: "invalid",
@@ -100,6 +102,8 @@ export function createEventSubscriptions(deps: {
       const expiresAt = new Date(now() + grantedTtlMs(input.ttlMs));
       const result = await deps.publish(
         await subscribeEvents(deps.db, {
+          slot,
+          credential: assistant.credential,
           assistantId: assistant.assistantId,
           userId: assistant.userId,
           url: input.url,
@@ -108,11 +112,14 @@ export function createEventSubscriptions(deps: {
         }),
       );
       if (result.refused === "limit") return limitReached();
+      if (result.refused === "stale") return stale;
       return { refused: undefined, id, refreshBefore: expiresAt.toISOString() };
     },
     async unsubscribe(assistant: ExternalAssistantIdentity, url: string) {
+      if (!assistant.credential) return;
       await deps.publish(
         await unsubscribeEvents(deps.db, {
+          credential: assistant.credential,
           assistantId: assistant.assistantId,
           userId: assistant.userId,
           url,

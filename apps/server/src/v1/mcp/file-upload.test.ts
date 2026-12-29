@@ -110,6 +110,7 @@ test("an agent uploads once, publishes exact bytes, and can reuse the result on 
   const input = uploadInput();
   const uploaded = mcpTools.upload_file.output.parse(data(await call("upload_file", input)));
   expect(data(await call("upload_file", input))).toEqual(uploaded);
+  expect(storage.objects.size).toBe(1);
   const files = await f.db.select().from(storedFiles);
   expect(files).toHaveLength(1);
   expect(files[0]).toMatchObject({
@@ -284,12 +285,19 @@ const fillStorage = (usedBytes: number) =>
     .onConflictDoUpdate({ target: organizationStorage.organizationId, set: { usedBytes } });
 const quota = 2 * STORAGE_BYTES_PER_MEMBER;
 
-test("an agent upload counts once toward the organization's storage, even when replayed", async () => {
-  const { call } = await fixture();
+test("an upload that filled storage replays without another object or charge", async () => {
+  const { call, storage } = await fixture();
   const input = uploadInput();
-  await call("upload_file", input);
-  await call("upload_file", input);
-  expect(await storageUsed()).toBe(Buffer.from("report").length);
+  await fillStorage(quota - Buffer.from("report").length);
+  const first = data(await call("upload_file", input));
+  expect(data(await call("upload_file", input))).toEqual(first);
+  expect(await call("upload_file", { ...input, filename: "different.txt" })).toMatchObject({
+    success: false,
+    error: { code: "CONFLICT" },
+  });
+  expect(await storageUsed()).toBe(quota);
+  expect(storage.objects.size).toBe(1);
+  expect(await f.db.select().from(storageCandidates)).toHaveLength(1);
 });
 
 test("an agent upload that does not fit is refused before storage with a readable error", async () => {

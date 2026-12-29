@@ -4,6 +4,7 @@ import {
   deletionStep,
   finalWarningLeadMs,
   organizationOwners,
+  readOrganizationBilling,
   recordDeletionNotice,
   releaseDeletion,
   type Database,
@@ -23,8 +24,15 @@ import { Effect } from "effect";
 const leaseMs = 60 * 60_000;
 const firstRetryMs = 60_000;
 const maxRetryMs = 60 * 60_000;
+export const deletionBatchSize = 5;
 
 export type DeletionResult = "busy" | "not_due" | "notified" | "purged" | "failed";
+
+class PurgeStopped extends Error {
+  constructor(readonly result: "busy" | "not_due") {
+    super(result);
+  }
+}
 
 /** An organization that ever paid lost its subscription; one that never paid ran out of trial. */
 const reasonOf = (row: { everPaid: boolean }): LockReason =>
@@ -103,7 +111,20 @@ export function createOrganizationDeletion(deps: {
       const owners = await organizationOwners(db, organizationId);
       if (!owners?.emails.length) throw new Error("The organization has no owner to notify.");
       if (step.kind === "purge") {
-        await deps.purge.purge(organizationId);
+        await deps.purge.purge(organizationId, async () => {
+          const fresh = await readOrganizationBilling(db, organizationId);
+          const checkedAt = new Date(currentTime());
+          if (fresh?.deletionLeaseUntil?.getTime() !== lease.getTime() || checkedAt >= lease)
+            throw new PurgeStopped("busy");
+          const next = deletionStep({ ...fresh, deletionLeaseUntil: null }, checkedAt);
+          if (
+            next?.kind !== "purge" ||
+            next.at > checkedAt ||
+            next.access.state !== "deletion_due" ||
+            next.access.lockedAt?.getTime() !== step.access.lockedAt?.getTime()
+          )
+            throw new PurgeStopped("not_due");
+        });
         console.info(`Organization purge: ${organizationId} (${logReason(reason)}) purged`);
         retries.clear(organizationId);
         deletedMails.set(organizationId, {
@@ -124,13 +145,20 @@ export function createOrganizationDeletion(deps: {
           ? mail.deletionWarning(to, notice)
           : mail.workspaceLocked(to, notice),
       );
-      await recordDeletionNotice(db, organizationId, lease, {
+      const deliveredAt = new Date(currentTime());
+      if (deliveredAt >= lease) return "busy";
+      const recorded = await recordDeletionNotice(db, organizationId, lease, {
         notifiedLockAt: step.access.lockedAt!,
-        finalWarningSentAt: step.kind === "final_warning" ? new Date(currentTime()) : null,
+        finalWarningSentAt: step.kind === "final_warning" ? deliveredAt : null,
       });
       retries.clear(organizationId);
-      return "notified";
+      return recorded ? "notified" : "busy";
     } catch (error) {
+      if (error instanceof PurgeStopped) {
+        if (error.result === "not_due") await releaseDeletion(db, organizationId, lease, null);
+        retries.clear(organizationId);
+        return error.result;
+      }
       const errorName = error instanceof Error ? error.name : "Unknown error";
       if (step.kind === "purge")
         console.error(
@@ -148,13 +176,14 @@ export function createOrganizationDeletion(deps: {
   }
 
   return {
-    /** Organizations whose next step is due at `now`, and when the next later step is due. */
+    /** One batch and a lookahead to distinguish an immediate rerun from a later deadline. */
     async due(now: number, horizonMs: number) {
-      const schedule = await deletionSchedule(db, new Date(now), horizonMs);
+      const schedule = await deletionSchedule(db, new Date(now), horizonMs, deletionBatchSize + 1);
       const due = schedule.filter(({ step }) => step.at.getTime() <= now);
       const later = schedule.find(({ step }) => step.at.getTime() > now);
-      const found = new Set(due.map(({ organizationId }) => organizationId));
-      retries.prune(now, found);
+      // A full page can hide due retries. Preserve their backoff until the backlog drains.
+      if (due.length <= deletionBatchSize)
+        retries.prune(now, new Set(due.map(({ organizationId }) => organizationId)));
       return {
         organizationIds: due.map(({ organizationId }) => organizationId),
         next: later?.step.at.getTime(),

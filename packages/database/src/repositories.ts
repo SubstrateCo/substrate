@@ -9,7 +9,7 @@ import { requireBillingAccess } from "./core/billing/access";
 import { billingView } from "./core/billing/repository";
 import { connectionRepository } from "./core/connections/repository";
 import { verifyDeviceAccessToken } from "./core/devices/credentials";
-import { deviceOnlineMs, registerDevice, touchDevice } from "./core/devices/repository";
+import { deviceOnlineMs, registerDevice } from "./core/devices/repository";
 import {
   RepositoryEffects,
   collectedEffects,
@@ -33,7 +33,7 @@ import { AccessDeniedError } from "./errors";
 import { accessRequestRepository } from "./features/access-requests/repository";
 import { activityPage, listActivity } from "./features/activity/activity";
 import { createDeviceWorkRepository } from "./features/agent-work/device/device-repository";
-import { renewLeases } from "./features/agent-work/host/leases/lease";
+import { heartbeatDevice } from "./features/agent-work/host/leases/lease";
 import { createHostRepository } from "./features/agent-work/host/repository";
 import { createAgentWorkReadRepository } from "./features/agent-work/read-repository";
 import { createAgentRepository } from "./features/agents/repository";
@@ -227,8 +227,7 @@ function deviceOnlineHint(db: DatabaseExecutor, userId: string) {
 
 async function touchHost(db: DatabaseExecutor, userId: string, installationId: string) {
   // The device as it was before this heartbeat.
-  const device = await touchDevice(db, userId, installationId);
-  await renewLeases(db, device.id);
+  const device = await heartbeatDevice(db, userId, installationId);
   if (device.lastSeenAt.getTime() <= Date.now() - deviceOnlineMs) deviceOnlineHint(db, userId);
   return device;
 }
@@ -534,10 +533,7 @@ export function createRepositories(
     forOwnerDevices(identity: OwnerSessionIdentity) {
       return {
         touch: (installationId: string) =>
-          commit(db, async (tx) => {
-            await ownerSession(tx, identity);
-            return touchHost(tx, identity.userId, installationId);
-          }),
+          commit(db, (tx) => touchHost(tx, identity.userId, installationId)),
       };
     },
     /**
