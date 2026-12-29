@@ -16,6 +16,7 @@ for (const nativePreview of [false, true])
     const realtime = Promise.withResolvers<Headers>();
     const organizations = new Set<string>();
     const previewReports: boolean[] = [];
+    let rotations = 0;
     const platform = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -27,7 +28,10 @@ for (const nativePreview of [false, true])
           return new Response(null, { status: 400 });
         }
         const reply = (data: z.core.util.JSONType) => Response.json({ success: true, data });
-        if (url.pathname.endsWith("/credentials/refresh")) return reply(fixture.state.credentials);
+        if (url.pathname.endsWith("/credentials/refresh")) {
+          rotations++;
+          return reply(fixture.state.credentials);
+        }
         if (url.pathname.endsWith("/host/catalog"))
           return reply({ agents: [], organizations: [], runSettings: [] });
         if (url.pathname.endsWith("/host/apps"))
@@ -87,6 +91,7 @@ for (const nativePreview of [false, true])
     try {
       await Promise.race([reported.promise, Effect.runPromise(Fiber.join(fiber))]);
       expect([...organizations].sort()).toEqual(["org-a", "org-b"]);
+      expect(rotations).toBe(0);
       const headers = await realtime.promise;
       expect(headers.get("authorization")).toBe(
         `Bearer ${fixture.state.credentials.deviceAccessToken}`,

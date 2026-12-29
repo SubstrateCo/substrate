@@ -250,9 +250,12 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
   host.startRetention();
   yield* io(host.start);
   yield* deviceRealtime(client, host.receive).pipe(Effect.forkScoped);
+  // Avoid invalidating the bearer while the first host requests are in flight.
+  const remaining = Date.parse(client.state().credentials.accessExpiresAt) - Date.now();
   yield* client.refresh.pipe(
     Effect.catch((error) => Effect.logWarning(error.code)),
     Effect.repeat(Schedule.spaced("10 minutes")),
+    Effect.delay(Math.max(0, Math.min(remaining - 60_000, 600_000))),
     Effect.forkScoped,
   );
   let ready = true;
@@ -327,8 +330,7 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
     }),
     detachLocal: async (token) => {
       const active = ready && !shutdown.signal.aborted;
-      if (!authenticateLocal(token) || !localOrigin || !active)
-        return false;
+      if (!authenticateLocal(token) || !localOrigin || !active) return false;
       previewEnabled = false;
       await writeManifest(localOrigin);
       await runPromise(report.pipe(Effect.timeoutOption("1 second")));
