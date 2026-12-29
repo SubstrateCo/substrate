@@ -516,6 +516,13 @@ export function createRepositories(
       const device = await requireDevice(db, identity, clock());
       const resolved = Object.freeze({ ...identity, deviceId: device.id });
       return {
+        catalog: () =>
+          createAgentRepository(
+            db,
+            resolved.userId,
+            resolved.installationId,
+            resolved.organizationId,
+          ).list(),
         agentWork: createDeviceWorkRepository(db, resolved),
         host: createHostRepository(db, resolved),
       };

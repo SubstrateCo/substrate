@@ -52,6 +52,12 @@ test("pairing approval checks membership and consumption is atomic and single us
     repo.exchangePairing(pairing.pairingId, pairing.deviceCode),
   ]);
   expect(attempts.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  const issued = attempts.find((result) => result.status === "fulfilled");
+  if (issued?.status !== "fulfilled") throw new Error("Expected issued device credentials.");
+  expect(issued.value.userId).toBe("alice");
+  expect(
+    (await repo.list("alice")).find((device) => device.deviceId === issued.value.deviceId)?.userId,
+  ).toBe("alice");
   expect(
     await rejection(repo.exchangePairing(pairing.pairingId, pairing.deviceCode)),
   ).toBeInstanceOf(AccessDeniedError);

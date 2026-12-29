@@ -52,6 +52,7 @@ export const deviceConnectGrantPublicKey = z.strictObject({
 });
 export type DeviceConnectGrantPublicKey = z.infer<typeof deviceConnectGrantPublicKey>;
 export const deviceCredentialOutput = z.strictObject({
+  userId: z.string().min(1),
   deviceId: z.uuid(),
   deviceAccessToken: z.string(),
   deviceRefreshToken: z.string(),
@@ -107,6 +108,7 @@ export const deviceConnectGrantOutput = z.strictObject({
   expiresAt: z.iso.datetime(),
 });
 export const managedDeviceView = deviceDescriptor.omit({ ready: true }).extend({
+  userId: z.string().min(1),
   reportedName: z.string().trim().min(1).max(200),
   customName: z.string().trim().min(1).max(200).nullable(),
   runtimeVersion: z.string().nullable(),
