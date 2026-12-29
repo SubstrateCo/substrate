@@ -9,8 +9,6 @@ import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
 import { useQueryClient } from "@tanstack/react-query";
 
-import { useRef } from "react";
-
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { searchOptions, type SearchInput } from "@/queries/context/search";
@@ -56,11 +54,9 @@ export function usePrefetchReferences(conversationId: string) {
   const { organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
   const client = useQueryClient();
-  const loaded = useRef(new Set<ReferenceTab>());
   return (event: Parameters<typeof referencePrefetchKind>[0]) => {
     const kind = referencePrefetchKind(event);
-    if (!kind || !apps.ready || loaded.current.has(kind)) return;
-    loaded.current.add(kind);
+    if (!kind || !apps.ready) return;
     const input = referenceSearchInput(
       { organizationId, conversationId, query: "" },
       kind,
