@@ -2,7 +2,7 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import { commit, effectsFor, type Committed } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { admitEffect, workspaceLocks } from "../admission/admission";
-import { runWorkflow, step, type WorkFailure } from "../workflow";
+import { step, workflow, type WorkFailure } from "../workflow";
 import { limitedNextFire, runnableRoutine } from "./limits";
 import { agentRoutines } from "./routines.schema";
 import { dueOccurrence } from "./schedule";
@@ -13,31 +13,26 @@ const routineFireLimit = 100;
 
 const ownerAgent = eq(userAgents.id, agentRoutines.userAgentId);
 
-function dueRoutine(now: Date) {
+function eligibleRoutine(now: Date) {
   return and(
     runnableRoutine(now),
     isNotNull(agentRoutines.nextFireAt),
-    lte(agentRoutines.nextFireAt, now),
     eq(userAgents.enabled, true),
     isNull(userAgents.deletedAt),
   );
 }
 
-export function fireDueRoutines(db: DatabaseExecutor, now = new Date(), limit = routineFireLimit) {
-  return runWorkflow(queueDueRoutines(db, now, limit));
-}
-
 const queueDueRoutines = Effect.fn("queueDueRoutines")(function* (
   db: DatabaseExecutor,
-  now: Date,
-  limit: number,
+  now: Date = new Date(),
+  limit: number = routineFireLimit,
 ) {
   const due = yield* step(() =>
     db
       .select({ routine: agentRoutines })
       .from(agentRoutines)
       .innerJoin(userAgents, ownerAgent)
-      .where(dueRoutine(now))
+      .where(and(eligibleRoutine(now), lte(agentRoutines.nextFireAt, now)))
       .orderBy(agentRoutines.nextFireAt, agentRoutines.id)
       .limit(limit)
       .for("update", { of: agentRoutines, skipLocked: true }),
@@ -98,40 +93,23 @@ const queueDueRoutines = Effect.fn("queueDueRoutines")(function* (
   return fired;
 });
 
+export const fireDueRoutines = workflow(queueDueRoutines);
+
 /** When the earliest runnable routine is next due, or null when none is scheduled. */
 export async function nextRoutineFireAt(db: DatabaseExecutor, now = new Date()) {
   const [next] = await db
     .select({ at: agentRoutines.nextFireAt })
     .from(agentRoutines)
     .innerJoin(userAgents, ownerAgent)
-    .where(
-      and(
-        runnableRoutine(now),
-        isNotNull(agentRoutines.nextFireAt),
-        eq(userAgents.enabled, true),
-        isNull(userAgents.deletedAt),
-      ),
-    )
+    .where(eligibleRoutine(now))
     .orderBy(agentRoutines.nextFireAt)
     .limit(1);
   return next?.at ?? null;
 }
 
-/**
- * Fires due routines for every owner. Trusted: the server's periodic worker runs it. Returns how
- * many routine items it queued, and the hints to publish after commit.
- */
-export function fireRoutines(
-  db: DatabaseExecutor,
-  now = new Date(),
-  observedNext?: Date,
-): Promise<Committed<number>> {
-  return runWorkflow(scheduleRoutines(db, now, observedNext));
-}
-
 const scheduleRoutines = Effect.fn("scheduleRoutines")(function* (
   db: DatabaseExecutor,
-  now: Date,
+  now: Date = new Date(),
   observedNext?: Date,
 ): Effect.fn.Return<Committed<number>, WorkFailure> {
   // The locking query rechecks eligibility even if another worker already fired the routine.
@@ -139,3 +117,9 @@ const scheduleRoutines = Effect.fn("scheduleRoutines")(function* (
   if (!next || next > now) return { result: 0, hints: [] };
   return yield* step(() => commit(db, (tx) => fireDueRoutines(tx, now)));
 });
+
+/**
+ * Fires due routines for every owner. Trusted: the server's periodic worker runs it. Returns how
+ * many routine items it queued, and the hints to publish after commit.
+ */
+export const fireRoutines = workflow(scheduleRoutines);
