@@ -120,6 +120,8 @@ export function createDeviceHandlers(options: {
       if (agentId) await agent(organizationId, agentId);
       return harness.run("listModels", { harness: harnessKind, agentId });
     },
+    harnessQuota: async ({ harness: harnessKind }) =>
+      harness.run("readQuota", { harness: harnessKind }),
     harnessInstall: async ({ organizationId, harness: harnessKind, action }) => {
       const result = await harness.run("installHarness", { harness: harnessKind, action });
       const existing = jobs.get(result.jobId);
@@ -279,5 +281,7 @@ export function createDeviceHandlers(options: {
       return {};
     },
     mcpCatalogLogos: ({ organizationId }) => options.mcp(organizationId).catalogLogos(),
+    mcpFavicon: ({ organizationId, id, revision }) =>
+      options.mcp(organizationId).favicon({ id, revision }),
   };
 }

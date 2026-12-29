@@ -68,10 +68,7 @@ export function createLibraryRoutes(service: LibraryService, ep: Endpoints) {
     .post(
       "/attach",
       ...ep.workspaceWrite("json", attachInput, (s, { recordId, fileRecordId }) =>
-        s.repositories.transaction(async (repos) => {
-          const file = await repos.library.content(fileRecordId);
-          return repos.files.addResolvedFile(recordId, file.id, true);
-        }),
+        service.attachToRecord(s, recordId, fileRecordId),
       ),
     )
     .get("/playback", v("query", recordQuery), ep.scopes.workspace("query"), async (c) =>

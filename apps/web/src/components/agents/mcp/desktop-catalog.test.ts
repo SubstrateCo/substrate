@@ -1,5 +1,5 @@
-import { desktopCatalog } from "./desktop-catalog";
 import { catalogSetup, emptyCatalogSetup } from "@/lib/agents/mcp/catalog-setup";
+import { desktopCatalog } from "@/lib/agents/mcp/managed-presets";
 import { describe, expect, test } from "bun:test";
 
 describe("desktop connection catalog", () => {

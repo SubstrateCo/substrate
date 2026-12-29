@@ -13,14 +13,18 @@ import {
 } from "./runtime";
 
 /** Reuse harness job fixtures at the DeviceClient boundary, without native data globals. */
-export function installHarnessDeviceFixture<Fixture>(value: Fixture, kind: HarnessKind = "codex") {
+export function installHarnessDeviceFixture<Fixture>(
+  value: Fixture,
+  kind: HarnessKind = "codex",
+  userId = "user",
+) {
   // SAFETY: each test provides the subset of harness operations exercised by its component.
   const harness = value as HarnessAPI;
   clearDeviceSession();
-  setDeviceIdentity("user", "org");
-  syncManagedDevices("user", [managedDevice()]);
-  syncDeviceHomes("user", new Map([["agent", deviceA]]));
-  syncLocalDeviceStatus("user", {
+  setDeviceIdentity(userId, "org");
+  syncManagedDevices(userId, [managedDevice({ userId })]);
+  syncDeviceHomes(userId, new Map([["agent", deviceA]]));
+  syncLocalDeviceStatus(userId, {
     mode: "bundled_local",
     state: "running",
     ownership: "bundled",
@@ -51,6 +55,7 @@ export function installHarnessDeviceFixture<Fixture>(value: Fixture, kind: Harne
   };
   client.harnessModels = ({ organizationId: _organizationId, ...input }) =>
     harness.listModels(input);
+  client.harnessQuota = ({ organizationId: _organizationId, ...input }) => harness.readQuota(input);
   client.harnessInstall = ({ organizationId: _organizationId, ...input }) =>
     harness.installHarness(input);
   client.harnessInstallRead = ({ organizationId: _organizationId, ...input }) =>
@@ -91,6 +96,7 @@ export function installHarnessDeviceFixture<Fixture>(value: Fixture, kind: Harne
   };
   client.mcpList = () => harness.mcp.list({});
   client.mcpCatalogLogos = () => harness.mcp.catalogLogos({});
+  client.mcpFavicon = ({ organizationId: _organizationId, ...input }) => harness.mcp.favicon(input);
   client.mcpSave = ({ organizationId: _organizationId, ...input }) => harness.mcp.save(input);
   client.mcpSetAgent = async ({ organizationId: _organizationId, ...input }) => {
     await harness.mcp.setAgent(input);

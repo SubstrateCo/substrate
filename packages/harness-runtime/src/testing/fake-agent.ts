@@ -72,7 +72,14 @@ export type FakeStep =
   | { usage: { used: number; size: number } }
   | { compaction: string }
   | { notice: { severity: string; title: string; description?: string } }
-  | { permission: { toolCallId: string; options?: PermissionOption[]; sessionId?: string } }
+  | {
+      permission: {
+        toolCallId: string;
+        options?: PermissionOption[];
+        sessionId?: string;
+        _meta?: Record<string, boolean>;
+      };
+    }
   | {
       elicitation: {
         message: string;
@@ -250,6 +257,7 @@ function fakeAgentApp(
           record.permissions.push(
             await client.request("session/request_permission", {
               sessionId: step.permission.sessionId ?? sessionId,
+              _meta: step.permission._meta,
               toolCall: { toolCallId: step.permission.toolCallId, title: "Run tool" },
               options: step.permission.options ?? permissionOptions,
             }),

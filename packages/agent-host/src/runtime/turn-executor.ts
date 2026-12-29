@@ -798,6 +798,7 @@ export function createTurnExecutor(
       epoch: native.epoch,
       harness: opened.harness,
       capabilities: opened.capabilities,
+      mcpRevisions: new Map(open.mcpServers.map(({ id, revision }) => [id, revision])),
       items: loaded.remaining,
       steered: new Set(),
       consumed: new Set(),

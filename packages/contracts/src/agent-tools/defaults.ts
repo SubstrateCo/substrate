@@ -45,7 +45,8 @@ Follow "How you work in Substrate" first. Call directly exposed tools as offered
 For named external services, check the harness tool catalog for their connectors first. Workspace search finds records, not services. Use only the sources the owner permits.
 
 1. Find IDs via lists or execute {name: "search", input: { query, type?, match? } }. Never guess IDs or infer access from matches.
-2. For status, search messages too. Open a message with read_thread. For subscription events, read only the watched scope: read_conversation with the conversation ID for a conversation watch, read_thread with the root ID for a thread watch.
+2. For status, resolve the subject first. For a customer account, use list_companies. Search messages too; open a message with read_thread. In "Owner asked about" notes and watches, use the subject's type, name and verified ID. Exclude IDs and keywords from supporting work unless the owner asked about that work separately.
+   For subscription events, read only the watched scope: read_conversation with the conversation ID for a conversation watch, read_thread with the root ID for a thread watch.
 3. For work from a channel, group or thread, pass the source message's ID as sourceMessageId.
 4. get_me is only for your or your owner's actor ID. For missed items, use list_notifications.
 5. Contacts are external customers.

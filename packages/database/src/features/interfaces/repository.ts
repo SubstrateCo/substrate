@@ -1,8 +1,6 @@
 import { recordDenial } from "@substrate/contracts/access/capabilities";
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import {
-  createInterface,
-  updateInterface,
   type CreateInterface,
   type InterfaceDefinition,
   type InterfaceDetail,
@@ -14,7 +12,7 @@ import { requireOpenAccess, setArchived } from "../../core/entities/archive";
 import { headerAlias, headerOn } from "../../core/entities/header";
 import { objectChanges } from "../../core/objects/events";
 import { readableJoinedEntity } from "../../core/permissions/visibility";
-import type { RepositoryContext } from "../../core/repository-context";
+import type { AuthorizedAccess, RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { containsText } from "../../core/search/matching";
 import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } from "../../errors";
@@ -22,7 +20,7 @@ import { recordActivity } from "../activity/activity";
 import { recordSource } from "../context/source";
 import { deleteOwnedContainer } from "../resources/deleted-records";
 import { changeRecordAccess } from "../resources/sharing";
-import { tablesRepository } from "../tables/repository";
+import { tableForAccess, tablesRepository } from "../tables/repository";
 import { interfaceObject } from "./object";
 import { interfaceVersions, interfaces } from "./schema";
 import { and, eq, or, sql } from "drizzle-orm";
@@ -53,11 +51,10 @@ type ShareInterface = {
 
 /** Publish only dependencies the author can open, with live, declared columns. */
 export async function requireSources(ctx: RepositoryContext, definition: InterfaceDefinition) {
-  const tables = tablesRepository(ctx);
   for (const source of definition.sources) {
     const access = await ctx.requireAccess(source.tableId, "view", { type: "table" });
     requireOpenAccess(access);
-    const table = await tables.get(source.tableId);
+    const table = await tableForAccess(ctx, access);
     if (
       source.columns.some(
         (id) => !table.columns.some((column) => column.id === id && !column.retired),
@@ -67,7 +64,7 @@ export async function requireSources(ctx: RepositoryContext, definition: Interfa
   }
 }
 
-export function interfaceRepository(ctx: RepositoryContext) {
+function interfaceOperations(ctx: RepositoryContext) {
   const { db, scope } = ctx;
   const where = (id: string) =>
     and(eq(interfaces.organizationId, scope.organizationId), eq(interfaces.entityId, id));
@@ -114,8 +111,7 @@ export function interfaceRepository(ctx: RepositoryContext) {
       .limit(input.limit + 1);
   }
 
-  async function forViewer(interfaceId: string) {
-    const access = await ctx.requireAccess(interfaceId, "view", { type: "interface" });
+  async function readDetail(interfaceId: string) {
     const [row] = await db
       .select({ ...summary, definition: interfaceVersions.definition })
       .from(interfaces)
@@ -123,6 +119,12 @@ export function interfaceRepository(ctx: RepositoryContext) {
       .innerJoin(interfaceVersions, current)
       .where(where(interfaceId));
     if (!row) throw new AccessDeniedError();
+    return row;
+  }
+
+  async function forViewer(interfaceId: string) {
+    const access = await ctx.requireAccess(interfaceId, "view", { type: "interface" });
+    const row = await readDetail(interfaceId);
     const canShare = !recordDenial("interface", "share", {
       level: access.level,
       inherited: access.entity.accessEntityId !== interfaceId,
@@ -135,8 +137,7 @@ export function interfaceRepository(ctx: RepositoryContext) {
     return (await forViewer(interfaceId)).detail;
   }
 
-  async function create(raw: CreateInterface): Promise<InterfaceDetail> {
-    const input = createInterface.parse(raw);
+  async function create(input: CreateInterface): Promise<InterfaceDetail> {
     return ctx.transaction(async (tx) => {
       const repo = interfaceRepository(tx);
       await tx.requireActiveActor();
@@ -187,10 +188,9 @@ export function interfaceRepository(ctx: RepositoryContext) {
     });
   }
 
-  async function update(raw: UpdateInterface): Promise<InterfaceDetail> {
-    const input = updateInterface.parse(raw);
+  async function update(input: UpdateInterface): Promise<InterfaceDetail> {
     return ctx.transaction(async (tx) => {
-      const repo = interfaceRepository(tx);
+      const repo = interfaceOperations(tx);
       const access = await tx.requireAccess(input.interfaceId, "edit", { type: "interface" });
       requireOpenAccess(access);
       const previous = await previousRequest(
@@ -201,7 +201,7 @@ export function interfaceRepository(ctx: RepositoryContext) {
       );
       if (previous) return repo.get(previous);
       await tx.claimRoot(access);
-      const before = await repo.get(input.interfaceId);
+      const before = await repo.readDetail(input.interfaceId);
       const definition = input.definition ?? before.definition;
       await requireSources(tx, definition);
       const version = input.expectedVersion + 1;
@@ -261,10 +261,17 @@ export function interfaceRepository(ctx: RepositoryContext) {
     interfaceId: string,
     actorEntityId: string,
   ): Promise<InterfaceSharePreview> {
-    await ctx.requireAccess(interfaceId, "owner", { type: "interface" });
+    const access = await ctx.requireAccess(interfaceId, "owner", { type: "interface" });
+    return previewShareForAccess(access, actorEntityId);
+  }
+
+  async function previewShareForAccess(
+    access: AuthorizedAccess<"owner">,
+    actorEntityId: string,
+  ): Promise<InterfaceSharePreview> {
     const recipient = await ctx.requireActiveActor(actorEntityId);
     if (recipient.type !== "human") throw new AccessDeniedError();
-    const { definition } = await get(interfaceId);
+    const { definition } = await readDetail(access.entity.entityId);
     const missing: InterfaceSharePreview["missing"] = [];
     const sources = new Map<string, { optional: boolean; columns: Set<string> }>();
     for (const source of definition.sources) {
@@ -297,7 +304,7 @@ export function interfaceRepository(ctx: RepositoryContext) {
 
   async function share(input: ShareInterface) {
     return ctx.transaction(async (tx) => {
-      await tx.requireAccess(input.interfaceId, "owner", { type: "interface" });
+      const access = await tx.requireAccess(input.interfaceId, "owner", { type: "interface" });
       const previous = await previousRequest(
         tx,
         "interface_access",
@@ -307,7 +314,7 @@ export function interfaceRepository(ctx: RepositoryContext) {
       if (previous) return { interfaceId: previous };
       if (
         input.level !== null &&
-        !(await interfaceRepository(tx).previewShare(input.interfaceId, input.actorEntityId)).ready
+        !(await interfaceOperations(tx).previewShareForAccess(access, input.actorEntityId)).ready
       )
         throw new ValidationError(
           "Review and grant required source access before sharing this interface.",
@@ -352,8 +359,15 @@ export function interfaceRepository(ctx: RepositoryContext) {
     create,
     update,
     previewShare,
+    previewShareForAccess,
+    readDetail,
     share,
     archive,
     delete: remove,
   };
+}
+
+export function interfaceRepository(ctx: RepositoryContext) {
+  const { previewShareForAccess: _, readDetail: __, ...repository } = interfaceOperations(ctx);
+  return repository;
 }

@@ -74,7 +74,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 ## Scripts
 
 - Do not build any part of the app, including `bun run build`, unless the user explicitly asks for a build.
-- Do not run evals, including `bun run evals`, without explicit user consent, even when a skill or workflow says to run them.
+- For agent evals, load the `agent-evals` skill or read `bun run evals guidance`. Use `bun run evals` with subcommands, including `models` and `size`. Do not execute evals without explicit user consent, even when a skill or workflow says to run them.
 - Always run scripts from the root `package.json` so their results are cached. Do not run tools with `bunx` or from inside a package unless no root script covers the task.
 
 Run these commands from the repository root:

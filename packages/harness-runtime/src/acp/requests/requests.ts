@@ -89,6 +89,10 @@ export const acpRequestData = z
       .nullish()
       .catch(undefined),
     options: z.array(acpPermissionOption).optional().catch(undefined),
+    _meta: z
+      .looseObject({ is_mcp_tool_approval: z.boolean().optional() })
+      .optional()
+      .catch(undefined),
     mode: lenientText,
     message: lenientText,
     requestedSchema: z
