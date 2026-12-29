@@ -20,18 +20,19 @@ import { Ellipsis, Plus, RotateCcw, SlidersHorizontal } from "lucide-react";
 export function RecordPanelBar({ children }: { children?: ReactNode }) {
   const panel = useRecordPanel();
   if (!panel) return null;
-  if (panel.type === "task" || panel.type === "contact" || panel.type === "company")
+  const { type, setAddBar, setToolBar } = panel;
+  if (type === "task" || type === "contact" || type === "company")
     return <PanelActions>{children}</PanelActions>;
   return (
     <div className="flex min-h-7 items-start gap-2">
       <div
-        ref={panel.setAddBar}
+        ref={setAddBar}
         role="group"
-        aria-label={`Add to ${panelNouns[panel.type]}`}
+        aria-label={`Add to ${panelNouns[type]}`}
         className="-ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1"
       />
       <div className="flex items-center gap-0.5">
-        <div ref={panel.setToolBar} className="contents" />
+        <div ref={setToolBar} className="contents" />
         <CustomizePanel />
       </div>
     </div>
@@ -39,33 +40,30 @@ export function RecordPanelBar({ children }: { children?: ReactNode }) {
 }
 
 function PanelActions({ children }: { children?: ReactNode }) {
-  const panel = useRecordPanel()!;
+  const { type, menuTrigger, addBar, setAddBar, setToolBar, setDiscussionBar } = useRecordPanel()!;
   const [open, setOpen] = useState(false);
-  const trigger = panel.menuTrigger;
   const focusAfterRender = useFocusAfterRender();
   const mobile = !useMinWidth("sm");
   const sheet = usePageSheet();
-  const mobileTask = mobile && panel.type === "task";
-  const addLabel = `Add to ${panelNouns[panel.type]}`;
+  const mobileTask = mobile && type === "task";
+  const addLabel = `Add to ${panelNouns[type]}`;
   const label = mobileTask ? "Task actions" : addLabel;
   return (
     <div className="flex items-center gap-0.5">
-      <div ref={panel.setDiscussionBar} className="contents" />
+      <div ref={setDiscussionBar} className="contents" />
       <Popover
         open={open}
         onOpenChange={(next) => {
           if (next === open) return;
           setOpen(next);
           if (next)
-            focusAfterRender(() =>
-              panel.addBar?.querySelector<HTMLElement>("button:not(:disabled), a"),
-            );
+            focusAfterRender(() => addBar?.querySelector<HTMLElement>("button:not(:disabled), a"));
         }}
       >
         <ActionTooltip label={label}>
           <PopoverTrigger asChild>
             <Button
-              ref={trigger}
+              ref={menuTrigger}
               variant="ghost"
               size={mobile ? "icon-sm" : "sm"}
               aria-label={label}
@@ -87,7 +85,7 @@ function PanelActions({ children }: { children?: ReactNode }) {
               event.preventDefault();
               sheet?.onClose();
             } else {
-              focusAfterRender(() => trigger.current);
+              focusAfterRender(() => menuTrigger.current);
             }
           }}
           onClick={(event) => {
@@ -99,7 +97,7 @@ function PanelActions({ children }: { children?: ReactNode }) {
         >
           <div className="group/add-menu flex flex-col gap-1">
             <div
-              ref={panel.setAddBar}
+              ref={setAddBar}
               role="group"
               aria-label={addLabel}
               className="grid gap-1 empty:hidden [&>*]:w-full [&>*]:justify-start"
@@ -115,7 +113,7 @@ function PanelActions({ children }: { children?: ReactNode }) {
                   </div>
                 )}
                 <div data-slot="panel-options" className="grid gap-1 border-t pt-1">
-                  <div ref={panel.setToolBar} className="contents" />
+                  <div ref={setToolBar} className="contents" />
                   <CustomizePanel labelled />
                 </div>
               </>
@@ -125,7 +123,7 @@ function PanelActions({ children }: { children?: ReactNode }) {
       </Popover>
       {!mobile && (
         <>
-          <div ref={panel.setToolBar} className="contents" />
+          <div ref={setToolBar} className="contents" />
           <CustomizePanel />
           {children}
         </>

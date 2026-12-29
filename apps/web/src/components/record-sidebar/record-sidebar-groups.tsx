@@ -546,7 +546,7 @@ function GroupActions({
   onRename: () => void;
   onDelete: () => void;
 }) {
-  const drag = useDraggable({
+  const { setNodeRef, listeners } = useDraggable({
     id: groupDragId(id),
     data: { itemId: groupDragId(id) },
     disabled: pending,
@@ -556,11 +556,11 @@ function GroupActions({
     <>
       <span className="inline-flex touch-none" data-sidebar-drag-handle="">
         <IconAction
-          ref={drag.setNodeRef}
+          ref={setNodeRef}
           label={`Drag ${name} to reorder`}
           size="icon-xs"
           disabled={pending}
-          {...drag.listeners}
+          {...listeners}
         >
           <GripVertical aria-hidden="true" />
         </IconAction>
