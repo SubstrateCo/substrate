@@ -1,4 +1,10 @@
-import { billingAccess, billingNotice, trialEnd, type BillingFacts } from "./billing";
+import {
+  billingAccess,
+  billingNotice,
+  canManageBilling,
+  trialEnd,
+  type BillingFacts,
+} from "./billing";
 import { expect, test } from "bun:test";
 
 const day = 24 * 60 * 60_000;
@@ -13,6 +19,15 @@ const trial = (overrides: Partial<BillingFacts> = {}): BillingFacts => ({
   subscriptionEndedAt: null,
   everPaid: false,
   ...overrides,
+});
+
+test("only owners of non-complimentary workspaces can manage billing, including while locked", () => {
+  for (const state of ["trial", "active", "past_due", "locked", "deletion_due"] as const) {
+    expect(canManageBilling({ owner: true, state })).toBe(true);
+    expect(canManageBilling({ owner: false, state })).toBe(false);
+  }
+  expect(canManageBilling({ owner: true, state: "complimentary" })).toBe(false);
+  expect(canManageBilling(undefined)).toBe(false);
 });
 
 test("a trial is open until it ends and locked from the moment it ends", () => {
