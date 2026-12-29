@@ -135,12 +135,10 @@ export function fromTableFilters(columns: TableColumn[], filters: TableFilter[])
     const operator = fromOperator(filter.operator, column?.type === "number");
     const field = column && filterField(column, []);
     const supported =
-      byField.get(filter.fieldId)?.length === 1 &&
-      Boolean(field && operator) &&
-      filter.value !== undefined &&
-      (!field?.operators || field.operators.some((candidate) => candidate === operator)) &&
-      !(column?.type === "number" && filter.operator === "neq");
-    if (!supported || !operator) {
+      field &&
+      operator &&
+      (!field.operators || field.operators.some((candidate) => candidate === operator));
+    if (!supported || filter.value === undefined || byField.get(filter.fieldId)?.length !== 1) {
       additional.push(filter);
       continue;
     }

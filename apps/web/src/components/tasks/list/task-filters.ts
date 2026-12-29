@@ -35,7 +35,7 @@ export function hasActiveFilters(filters: TaskFilters) {
 }
 
 export function clearedFilters(filters: TaskFilters): TaskFilters {
-  return { ...filters, query: "", assignee: "any", scope: "all", labelIds: [] };
+  return { ...defaultTaskFilters, sort: filters.sort };
 }
 
 /** The filter choices keep actor order, and include only people assigned to a listed task. */

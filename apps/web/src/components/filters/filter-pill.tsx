@@ -2,13 +2,7 @@ import { Fragment, useState } from "react";
 
 import { FieldEditor } from "./editors/field-editor";
 import { FilterControlShell } from "./filter-control-shell";
-import {
-  clauseLabel,
-  fieldOperators,
-  operatorLabel,
-  showsOperator,
-  summarizeClause,
-} from "./filter-value";
+import { fieldOperators, operatorLabel, summarizeClause } from "./filter-value";
 import type { FilterClause, FilterField } from "./types";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import {
@@ -40,9 +34,13 @@ export function FilterPill({
   const count = clause.values.length;
   const operator = operatorLabel(clause.operator, count);
   const summary = summarizeClause(field, clause);
-  const withOperator = showsOperator(field, clause);
+  // A fixed "is" adds nothing to the pill or its accessible label.
+  const withOperator = operators.length > 1 || clause.operator !== "is";
+  const label = withOperator
+    ? `${field.label} ${operator} ${summary.text}`
+    : `${field.label}: ${summary.text}`;
   return (
-    <FilterControlShell role="group" aria-label={clauseLabel(field, clause)} className="min-w-0">
+    <FilterControlShell role="group" aria-label={label} className="min-w-0">
       <span className="flex shrink-0 items-center gap-1 px-2 font-medium">
         <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
         {field.label}

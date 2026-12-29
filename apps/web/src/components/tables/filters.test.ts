@@ -32,8 +32,10 @@ test("saved predicates unsupported by an editor remain active rather than silent
     name: "Amount",
     type: "number",
   });
-  const filter = { fieldId: column.id, operator: "gte" as const, value: 100 };
-  expect(fromTableFilters([column], [filter])).toEqual({ value: {}, additional: [filter] });
+  for (const operator of ["gte", "neq"] as const) {
+    const filter = { fieldId: column.id, operator, value: 100 };
+    expect(fromTableFilters([column], [filter])).toEqual({ value: {}, additional: [filter] });
+  }
 });
 
 test("a saved range keeps both bounds when the filter bar has one slot per column", () => {
