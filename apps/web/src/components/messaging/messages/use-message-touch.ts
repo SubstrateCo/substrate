@@ -9,7 +9,6 @@ import {
 
 const holdMs = 450;
 const moveTolerance = 12;
-const replyDistance = 72;
 const scrollSettleMs = 150;
 const controls =
   "button, a, input, textarea, select, [role=button], [role=slider], [contenteditable], audio, video";
@@ -68,18 +67,9 @@ type Gesture = {
   id: number;
   x: number;
   y: number;
-  distance: number;
-  swiping: boolean;
 };
 
-/** One owner for hold and swipe: neither can fire after scrolling or the other gesture. */
-export function useMessageTouch({
-  onLongPress,
-  onReply,
-}: {
-  onLongPress?: () => void;
-  onReply?: () => void;
-}) {
+export function useMessageTouch({ onLongPress }: { onLongPress?: () => void }) {
   const gesture = useRef<Gesture | null>(null);
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const feedback = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -87,21 +77,16 @@ export function useMessageTouch({
   const stopReleaseGuard = useRef<(() => void) | undefined>(undefined);
   const suppressClick = useRef(false);
   const [pressing, setPressing] = useState(false);
-  const [distance, setDistance] = useState(0);
-  const enabled = !!(onLongPress || onReply);
+  const enabled = !!onLongPress;
 
-  const clearTimers = useCallback(() => {
+  const cancel = useCallback(() => {
     clearTimeout(hold.current);
     clearTimeout(feedback.current);
-  }, []);
-  const cancel = useCallback(() => {
-    clearTimers();
     stopWatching.current?.();
     stopWatching.current = undefined;
     gesture.current = null;
     setPressing(false);
-    setDistance(0);
-  }, [clearTimers]);
+  }, []);
   const openActions = () => {
     if (!gesture.current || hasSelection()) {
       cancel();
@@ -128,8 +113,6 @@ export function useMessageTouch({
   }, [enabled, cancel]);
 
   return {
-    distance,
-    ready: distance >= replyDistance,
     handlers: enabled
       ? {
           "data-pressing": pressing || undefined,
@@ -145,84 +128,35 @@ export function useMessageTouch({
               id: event.pointerId,
               x: event.clientX,
               y: event.clientY,
-              distance: 0,
-              swiping: false,
             };
             // Only an active gesture watches cancellation. Idle rows have no selection listener
             // and do not reset state when the conversation scrolls.
             const selectionChanged = () => {
               if (hasSelection()) cancel();
             };
-            // A horizontal fling can make Chromium consume the next tap as a
-            // scroll stop, even after the thread has replaced this message.
-            const row = event.currentTarget;
-            const preventFling = (move: TouchEvent) => {
-              if (gesture.current?.swiping && move.cancelable) move.preventDefault();
-            };
-            row.addEventListener("touchmove", preventFling, { passive: false });
             document.addEventListener("scroll", cancel, { capture: true, passive: true });
             document.addEventListener("selectionchange", selectionChanged);
             stopWatching.current = () => {
-              row.removeEventListener("touchmove", preventFling);
               document.removeEventListener("scroll", cancel, { capture: true });
               document.removeEventListener("selectionchange", selectionChanged);
             };
-            if (onLongPress) {
-              feedback.current = setTimeout(() => setPressing(true), 120);
-              hold.current = setTimeout(openActions, holdMs);
-            }
+            feedback.current = setTimeout(() => setPressing(true), 120);
+            hold.current = setTimeout(openActions, holdMs);
           },
           onPointerMove: (event: PointerEvent<HTMLElement>) => {
             const current = gesture.current;
             if (!current || current.id !== event.pointerId) return;
             const dx = event.clientX - current.x;
-            const dy = Math.abs(event.clientY - current.y);
-            if (hasSelection()) {
-              cancel();
-              return;
-            }
-            if (!current.swiping) {
-              if (Math.hypot(dx, dy) < moveTolerance) return;
-              clearTimers();
-              setPressing(false);
-              if (!onReply || dx < moveTolerance || dx < dy * 1.5) {
-                cancel();
-                return;
-              }
-              current.swiping = true;
-              suppressClick.current = true;
-              // Keep implicit touch capture on the original child. Re-targeting it to this row
-              // emits a bubbling lostpointercapture and would cancel the swipe.
-            }
-            if (dx < 0 || dy > Math.max(24, dx * 0.75)) {
-              cancel();
-              return;
-            }
-            current.distance = dx;
-            // Direct manipulation, not an animation. Resistance limits displacement.
-            setDistance(
-              dx <= replyDistance ? dx : replyDistance + Math.min(24, (dx - replyDistance) / 4),
-            );
+            const dy = event.clientY - current.y;
+            if (hasSelection() || Math.hypot(dx, dy) >= moveTolerance) cancel();
           },
-          onPointerUp: (event: PointerEvent<HTMLElement>) => {
-            const current = gesture.current;
-            const reply =
-              current?.id === event.pointerId &&
-              current.swiping &&
-              current.distance >= replyDistance &&
-              !hasSelection();
-            cancel();
-            if (reply) {
-              if ("vibrate" in navigator) navigator.vibrate(10);
-              onReply?.();
-            }
-          },
+          onPointerUp: cancel,
           onPointerCancel: cancel,
           onLostPointerCapture: cancel,
           onContextMenu: (event: MouseEvent<HTMLElement>) => {
             if (onControl(event.target) || hasSelection()) return;
             if (gesture.current || suppressClick.current) event.preventDefault();
-            if (onLongPress && !gesture.current?.swiping) openActions();
+            openActions();
           },
           onClickCapture: (event: MouseEvent<HTMLElement>) => {
             if (!suppressClick.current || event.detail === 0) return;

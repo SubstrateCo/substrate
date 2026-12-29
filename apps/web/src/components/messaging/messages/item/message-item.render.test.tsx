@@ -167,7 +167,7 @@ function swipeMessage(row: Element) {
   }
 }
 
-test("touch swipe uses the existing reply target, or opens the message thread", () => {
+test("swiping a message neither selects a reply target nor opens a thread", () => {
   touch = true;
   const reply = mock();
   const thread = mock();
@@ -180,30 +180,11 @@ test("touch swipe uses the existing reply target, or opens the message thread", 
   );
   const view = render(content(reply));
   swipeMessage(view.getByRole("article"));
-  expect(reply).toHaveBeenCalledWith(message.id);
-  expect(thread).not.toHaveBeenCalled();
   view.rerender(content(null));
   swipeMessage(view.getByRole("article"));
-  expect(thread).toHaveBeenCalledWith(message.id);
-  expect(view.getByRole("button", { name: "Open message actions" })).toBeTruthy();
-});
-
-test("touch swipe does not reply to read-only, settled, or deleted messages", () => {
-  touch = true;
-  const thread = mock();
-  const content = (next: Message, canPost = true) => (
-    <Providers>
-      <MessageItem message={next} context={context} onThread={thread} canPost={canPost} />
-    </Providers>
-  );
-  const view = render(content(message, false));
-  swipeMessage(view.getByRole("article"));
-  view.rerender(content({ ...message, settledAt: "2026-12-10T10:00:00Z" }));
-  swipeMessage(view.getByRole("article"));
-  view.rerender(content({ ...message, deletedAt: "2026-12-10T10:00:00Z" }));
-  swipeMessage(view.getByRole("article"));
-  expect(view.queryByRole("button", { name: "Open message actions" })).toBeNull();
+  expect(reply).not.toHaveBeenCalled();
   expect(thread).not.toHaveBeenCalled();
+  expect(view.getByRole("button", { name: "Open message actions" })).toBeTruthy();
 });
 
 test.each([false, true])(

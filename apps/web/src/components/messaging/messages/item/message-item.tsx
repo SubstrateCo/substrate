@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { useMessageActions } from "./message-actions";
@@ -46,7 +46,6 @@ import {
   PersonCardContext,
   useHasPersonCard,
 } from "@/components/messaging/people/person-card-context";
-import { ReplyTarget } from "@/components/messaging/threads/reply-target";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { LinkMessageWork } from "@/components/records/links/link-message-work";
 import { ReferencedMessageBody } from "@/components/references/referenced-message-body";
@@ -132,7 +131,6 @@ export function MessageItem({
   } = useStateDialog<MessageDialog>(actionsTrigger);
   const reaction = useToggleReaction(organizationId, message.conversationId, message.id);
   const touch = useCoarsePointer();
-  const reply = useContext(ReplyTarget) ?? onThread;
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetOpener = useRef<Element | null>(null);
   const launcher = () => (touch ? sheetOpener.current : actionsTrigger.current);
@@ -282,7 +280,6 @@ export function MessageItem({
           highlighted={highlighted || activeThread || inEditor}
           arriving={arriving}
           onLongPress={onOpenActions}
-          onReply={canPostHere && !inEditor && reply ? () => reply(message.id) : undefined}
           actionsOpen={sheetOpen}
           touchActions={
             showTouchActions && (
