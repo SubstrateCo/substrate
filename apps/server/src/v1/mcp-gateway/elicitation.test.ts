@@ -87,6 +87,7 @@ function fixture(results: JsonValue[], choices: string[], write = false, qualifi
   }
   const base = gatewayFixture(connection);
   const calls: JSONRPCRequest[] = [];
+  const callHeaders: Headers[] = [];
   const remote = transport.createRemoteTransport(async (url, init) => {
     if (write && url !== googleWorkspaceProducts.gmail.endpoint)
       throw new Error("Wrong Google product");
@@ -110,6 +111,7 @@ function fixture(results: JsonValue[], choices: string[], write = false, qualifi
         ],
       });
     calls.push(message);
+    callHeaders.push(new Headers(init.headers));
     const next = results.shift();
     if (!next) throw new Error("lost response");
     return reply(next);
@@ -134,6 +136,7 @@ function fixture(results: JsonValue[], choices: string[], write = false, qualifi
     ...base,
     connection,
     calls,
+    callHeaders,
     open,
     answer,
     close,
@@ -164,6 +167,13 @@ test.each([false, true])(
     });
     expect(await f.run()).toMatchObject({ success: true });
     expect(f.open).toHaveBeenCalledTimes(2);
+    expect(f.callHeaders).toHaveLength(2);
+    for (const headers of f.callHeaders) {
+      expect(headers.get("mcp-protocol-version")).toBe("2026-07-28");
+      expect(headers.get("mcp-method")).toBe("tools/call");
+      expect(headers.get("mcp-name")).toBe(qualified ? "gmail.send_message" : "send_message");
+      expect(headers.get("authorization")).toBe("Bearer test-grant");
+    }
     for (const [, input] of f.open.mock.calls) {
       expect(input.payload.detail).toContain('"email":"maya@example.test"');
       expect(input.payload.detail).toContain('"alias":"Work"');

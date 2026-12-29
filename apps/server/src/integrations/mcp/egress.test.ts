@@ -61,6 +61,17 @@ test("public DNS is resolved once and pinned without changing TLS hostname", asy
   expect(upstream.lookups()).toBe(1);
 });
 
+test("pinned egress preserves the MCP call routing headers required by Gmail", async () => {
+  const upstream = fixture();
+  const headers = {
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call",
+    "mcp-name": "list_labels",
+  };
+  await upstream.fetch("https://gmailmcp.googleapis.com/mcp/v1", { method: "POST", headers });
+  expect(upstream.requests[0]?.options.headers).toMatchObject(headers);
+});
+
 test("mixed public/private DNS answers cause zero socket requests", async () => {
   const upstream = fixture({ addresses: ["8.8.8.8", "169.254.169.254"] });
   expect(await failure(upstream.fetch("https://tools.example.com/mcp", {}))).toMatchObject({

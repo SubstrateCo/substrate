@@ -41,7 +41,7 @@ function outboundHeaders(input: HeadersInit | undefined): Record<string, string>
   const headers = new Headers(input);
   for (const [name, value] of headers) {
     if (
-      !/^(authorization|accept|content-type|mcp-protocol-version|mcp-session-id|x-api-key|x-goog-api-key|api-key)$/.test(
+      !/^(authorization|accept|content-type|mcp-protocol-version|mcp-method|mcp-name|mcp-session-id|x-api-key|x-goog-api-key|api-key)$/.test(
         name,
       ) ||
       value.length > 8192
