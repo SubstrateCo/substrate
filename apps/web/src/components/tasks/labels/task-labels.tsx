@@ -57,9 +57,9 @@ function TaskLabels({
   labelIds,
 }: {
   labels: readonly ProjectLabel[];
-  labelIds: readonly string[];
+  labelIds: ReadonlySet<string>;
 }) {
-  const selected = labels.filter((label) => labelIds.includes(label.id));
+  const selected = labels.filter((label) => labelIds.has(label.id));
   if (!selected.length) return null;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1">
@@ -81,14 +81,16 @@ export function TaskLabelPicker({
   onChange?: (ids: string[]) => void;
   disabled?: boolean;
 }) {
-  if (!onChange) return value.length ? <TaskLabels labels={labels} labelIds={value} /> : <NotSet />;
+  const labelIds = new Set(value);
+  if (!onChange)
+    return value.length ? <TaskLabels labels={labels} labelIds={labelIds} /> : <NotSet />;
   return (
     <DropdownMenu>
       <span className="-ml-2.5 inline-grid max-w-full min-w-0 grid-cols-1">
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="property" disabled={disabled} aria-label="Edit labels">
             {value.length ? (
-              <TaskLabels labels={labels} labelIds={value} />
+              <TaskLabels labels={labels} labelIds={labelIds} />
             ) : (
               <>
                 <Plus aria-hidden="true" />
@@ -103,7 +105,7 @@ export function TaskLabelPicker({
           {labels.length ? "Project labels" : "Create labels in project settings"}
         </DropdownMenuLabel>
         {labels.map((label) => {
-          const checked = value.includes(label.id);
+          const checked = labelIds.has(label.id);
           return (
             <DropdownMenuItem
               key={label.id}

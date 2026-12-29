@@ -286,8 +286,7 @@ export function CellEditor({
         />
       );
     }
-    const offered = new Set(actors.map((a) => a.entityId));
-    const kept = selected.filter((id) => !offered.has(id));
+    const selectedIds = new Set(selected);
     const people = actors.map((a) => ({
       id: a.entityId,
       name: a.name,
@@ -305,15 +304,20 @@ export function CellEditor({
           onPendingTextChange={() => {}}
           placeholder="Search people"
           value={people
-            .filter((p) => selected.includes(p.id))
+            .filter((p) => selectedIds.has(p.id))
             .map((p) => ({ email: p.email.toLowerCase(), person: p }))}
-          onValueChange={(next) => onChange([...kept, ...next.flatMap((r) => r.person?.id ?? [])])}
+          onValueChange={(next) => {
+            const offered = new Set(people.map((person) => person.id));
+            const kept = selected.filter((id) => !offered.has(id));
+            onChange([...kept, ...next.flatMap((r) => r.person?.id ?? [])]);
+          }}
         />
       </Field>
     );
   }
   if (column.type === "multi_select") {
     const chosen = Array.isArray(value) ? value : [];
+    const chosenIds = new Set(chosen);
     return (
       <div
         role="group"
@@ -326,7 +330,7 @@ export function CellEditor({
         {column.options.map((option) => (
           <Label key={option.id}>
             <Checkbox
-              checked={chosen.includes(option.id)}
+              checked={chosenIds.has(option.id)}
               onCheckedChange={(checked) => {
                 const next = chosen.filter((id) => id !== option.id);
                 onChange(checked ? [...next, option.id] : next);

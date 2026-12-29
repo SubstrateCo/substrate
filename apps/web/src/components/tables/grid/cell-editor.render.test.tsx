@@ -6,7 +6,7 @@ import type { SaveCell } from "./cell-editor";
 import { expect, mock, test } from "bun:test";
 
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-const { InlineCellEditor } = await import("./cell-editor");
+const { CellEditor, InlineCellEditor } = await import("./cell-editor");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { act, fireEvent, render, waitFor } = await import("@testing-library/react");
 
@@ -57,6 +57,37 @@ function mount(onSave: SaveCell = async () => {}) {
     },
   };
 }
+
+test("multi-select reads the selection once and keeps its order when removing a choice", () => {
+  const options = Array.from({ length: 40 }, (_, i) => ({ id: String(i), name: `Choice ${i}` }));
+  const ids = ["29", "4", "18", "7", "33", "12"];
+  let reads = 0;
+  const value = new Proxy(ids, {
+    get(target, key, receiver) {
+      if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const onChange = mock(() => {});
+  const ui = render(
+    <CellEditor
+      column={{ id: "choices", type: "multi_select", name: "Choices", options }}
+      value={value}
+      references={[]}
+      actors={[]}
+      onChange={onChange}
+    />,
+  );
+  try {
+    const checked = ui.getAllByRole("checkbox", { checked: true });
+    expect(checked).toHaveLength(ids.length);
+    expect(reads).toBeLessThanOrEqual(ids.length);
+    fireEvent.click(ui.getByRole("checkbox", { name: "Choice 18" }));
+    expect(onChange).toHaveBeenCalledWith(["29", "4", "7", "33", "12"]);
+  } finally {
+    ui.unmount();
+  }
+});
 
 test("inline cell Tab retains a failed draft and retries with its original row versions", async () => {
   let fail = true;
