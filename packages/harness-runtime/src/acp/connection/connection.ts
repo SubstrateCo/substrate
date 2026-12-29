@@ -78,11 +78,12 @@ function spawnAcp(agent: AcpLaunch, cwd: string, log: ReturnType<typeof diagnost
     });
     resolve(new HarnessError("process-exit", `${agent.harness} ACP exited with code ${code}.`));
   });
+  const input = Readable.toWeb(child.stdout);
   return {
-    // SAFETY: piped Node stdout emits Buffer (a Uint8Array); Node and DOM stream types differ only in ambient declarations here.
     transport: {
       output: Writable.toWeb(child.stdin),
-      input: Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+      // SAFETY: piped stdout emits Buffer (a Uint8Array) through a standard Web stream.
+      input: input as typeof input & ReadableStream<Uint8Array>,
     },
     exited: Deferred.await(exited),
     stop: () => stopProcess(child),
