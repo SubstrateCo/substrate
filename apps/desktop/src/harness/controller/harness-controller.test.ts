@@ -181,6 +181,34 @@ describe("desktop harness authority", () => {
     expect(f.disposed()).toBe(1);
     await rejects(f.controller.execute(open), { code: "not-connected" });
   });
+  test("interrupted revocation cannot leave the worker serving a removed organization", async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let holding = false;
+    const f = fixture(undefined, [], {
+      agents: [catalogAgent, otherOrganizationAgent],
+      holdConfigure: async () => {
+        if (!holding) return;
+        started.resolve();
+        await release.promise;
+      },
+    });
+    await f.controller.run("synchronize");
+    f.setAgents([catalogAgent]);
+    holding = true;
+    const revoking = rejects(f.controller.run("synchronize"), { code: "harness-unavailable" });
+    await started.promise;
+    f.authority.invalidate();
+    await revoking;
+    expect(f.disposed()).toBe(1);
+    holding = false;
+    await f.controller.run("synchronize");
+    release.resolve();
+    await f.controller.execute(open);
+    expect(f.disposed()).toBe(1);
+    f.controller.disconnect();
+  });
+
   test("a failed workspace revocation disposes the worker rather than serving stale access", async () => {
     const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
     await f.controller.run("synchronize");
@@ -447,6 +475,37 @@ describe("desktop harness authority", () => {
       organizationId: "org-1",
     });
   });
+  test("worker failure releases the renderer queue before a stalled scan returns", async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const f = fixture(
+      () => {
+        started.resolve();
+        return release.promise;
+      },
+      [],
+      { agents: [catalogAgent], failExecute: "worker-stopped" },
+    );
+    try {
+      await f.controller.run("synchronize");
+      const scanning = rejects(
+        f.controller.run("scanConfiguration", {
+          agentId: "agent-1",
+          harness: "codex",
+        }),
+        { code: "harness-unavailable" },
+      );
+      await started.promise;
+      await rejects(f.controller.execute(open), { code: "worker-stopped" });
+      await f.controller.run("synchronize");
+      expect(f.directories).toHaveLength(2);
+      await scanning;
+    } finally {
+      release.resolve();
+      f.controller.disconnect();
+    }
+  });
+
   test("a stopped worker is replaced at the next synchronization", async () => {
     const f = fixture(undefined, [], { failExecute: "worker-stopped" });
     await f.controller.run("synchronize");
@@ -455,6 +514,18 @@ describe("desktop harness authority", () => {
     await f.controller.run("synchronize");
     expect(f.directories).toHaveLength(2);
   });
+  test("shutdown cannot close sessions under another account's authorization", async () => {
+    const f = fixture();
+    await f.controller.run("synchronize");
+    f.setSession({
+      user: { id: "user-2", emailVerified: true },
+      session: { activeOrganizationId: "org-2" },
+    });
+    await rejects(f.controller.closeSessions(), { code: "harness-unavailable" });
+    expect(f.calls.some(({ method }) => method === "closeOrganization")).toBe(false);
+    expect(f.disposed()).toBe(1);
+  });
+
   test("an account change disposes the worker", async () => {
     const f = fixture();
     await f.controller.run("synchronize");
@@ -493,6 +564,152 @@ describe("desktop harness authority", () => {
     await rejects(f.controller.execute(open), { code: "resume-failed" });
     expect(f.disposed()).toBe(0);
   });
+  test("repeated reconnects preserve native and renderer work without sending it twice", async () => {
+    const native = Promise.withResolvers<void>();
+    const scan = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const f = fixture(
+      () => {
+        scan.resolve();
+        return release.promise;
+      },
+      [],
+      {
+        agents: [catalogAgent],
+        holdExecute: () => {
+          native.resolve();
+          return release.promise;
+        },
+      },
+    );
+    try {
+      await f.controller.run("synchronize");
+      const opening = f.controller.execute(open);
+      const reading = f.controller.run("scanConfiguration", {
+        agentId: "agent-1",
+        harness: "codex",
+      });
+      await Promise.all([native.promise, scan.promise]);
+      f.authority.invalidate("reconnect");
+      f.authority.invalidate("reconnect");
+      release.resolve();
+      expect(await opening).toMatchObject({ id: "session-1" });
+      expect(await reading).toMatchObject({ agentId: "agent-1" });
+      expect(f.disposed()).toBe(0);
+      expect(f.calls.map(({ method }) => method).sort()).toEqual([
+        "configure",
+        "execute",
+        "scanConfiguration",
+      ]);
+    } finally {
+      release.resolve();
+      f.controller.disconnect();
+    }
+  });
+
+  test("reconnect denial retires the worker even without a new command", async () => {
+    const f = fixture();
+    await f.controller.run("synchronize");
+    f.revokeMembership("reconnect");
+    await rejects(f.authority.verify());
+    expect(f.disposed()).toBe(1);
+  });
+
+  test("reconnect cannot return a private scan to a changed account", async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const f = fixture(
+      () => {
+        started.resolve();
+        return release.promise;
+      },
+      [],
+      { agents: [catalogAgent] },
+    );
+    await f.controller.run("synchronize");
+    const reading = rejects(
+      f.controller.run("scanConfiguration", {
+        agentId: "agent-1",
+        harness: "codex",
+      }),
+      { code: "harness-unavailable" },
+    );
+    await started.promise;
+    f.setSession(
+      {
+        user: { id: "replacement", emailVerified: true },
+        session: { activeOrganizationId: "org-1" },
+      },
+      "reconnect",
+    );
+    release.resolve();
+    await reading;
+    expect(f.disposed()).toBe(1);
+  });
+
+  test("a reconnect outage blocks new work and keeps the worker for recovery", async () => {
+    const f = fixture();
+    try {
+      await f.controller.run("synchronize");
+      f.setOutage("server", "reconnect");
+      await rejects(f.controller.execute(open), { code: "harness-unavailable" });
+      expect(f.calls.map(({ method }) => method)).toEqual(["configure"]);
+      f.setOutage(undefined, "reconnect");
+      expect(await f.controller.execute(open)).toMatchObject({ id: "session-1" });
+      expect(f.disposed()).toBe(0);
+    } finally {
+      f.controller.disconnect();
+    }
+  });
+
+  test("account replacement releases old host work even when the worker ignores disposal", async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const f = fixture(undefined, [], {
+      holdExecute: () => {
+        started.resolve();
+        return release.promise;
+      },
+    });
+    try {
+      await f.controller.run("synchronize");
+      const opening = rejects(f.controller.execute(open), { code: "harness-unavailable" });
+      await started.promise;
+      f.setSession({
+        user: { id: "replacement", emailVerified: true },
+        session: { activeOrganizationId: "org-1" },
+      });
+      await f.controller.run("synchronize");
+      await opening;
+      release.resolve();
+      expect(await f.controller.execute(open)).toMatchObject({ id: "session-1" });
+      expect(f.disposed()).toBe(1);
+    } finally {
+      release.resolve();
+      f.controller.disconnect();
+    }
+  });
+
+  test("disconnect releases a stalled host command before the native response arrives", async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const f = fixture(undefined, [], {
+      holdExecute: () => {
+        started.resolve();
+        return release.promise;
+      },
+    });
+    await f.controller.run("synchronize");
+    const opening = rejects(f.controller.execute(open), { code: "harness-unavailable" });
+    await started.promise;
+    f.controller.disconnect();
+    await opening;
+    await f.controller.run("synchronize");
+    release.resolve();
+    expect(await f.controller.execute(open)).toMatchObject({ id: "session-1" });
+    f.controller.disconnect();
+  });
+
   test("interrupt is not queued behind a pending command", async () => {
     const hold = Promise.withResolvers<void>();
     const scan = Promise.withResolvers<void>();

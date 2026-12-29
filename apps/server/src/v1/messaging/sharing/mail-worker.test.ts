@@ -35,6 +35,7 @@ test("failed sends settle an unsuccessful attempt and return its retry time with
     finish: (_, sent) =>
       Effect.sync(() => {
         finished.push(sent);
+        return mailRetryDelayMs(1);
       }),
     reportFailure: (message) => {
       failures.push(message);
@@ -68,7 +69,7 @@ test("a failed claim is reported and does not block the next flush", async () =>
           : Effect.succeed(null);
       }),
     send: () => Effect.void,
-    finish: () => Effect.void,
+    finish: () => Effect.succeed(null),
     reportFailure: () => {
       failures++;
     },
@@ -94,6 +95,7 @@ test("the batch cap limits sends and reports backlog; successful sends settle as
       finish: (_, success) =>
         Effect.sync(() => {
           finished.push(success);
+          return null;
         }),
       reportFailure: () => {},
     }),
@@ -101,6 +103,49 @@ test("the batch cap limits sends and reports backlog; successful sends settle as
   expect(sent).toBe(sharingMailBatch);
   expect(finished).toEqual(Array.from({ length: sharingMailBatch }, () => true));
   expect(result).toEqual({ retryAt: undefined, backlog: true });
+});
+
+test("exhausted delivery does not promise or schedule another retry", async () => {
+  const failures: string[] = [];
+  let claimed = false;
+  const result = await Effect.runPromise(
+    createSharingMailWorker({
+      claim: () =>
+        Effect.sync(() => {
+          if (claimed) return null;
+          claimed = true;
+          return { ...invitation, attempt: 5 };
+        }),
+      send: () => Effect.fail(new MailDeliveryError({ cause: new Error("offline") })),
+      finish: () => Effect.succeed(null),
+      reportFailure: (message) => failures.push(message),
+    }),
+  );
+  expect(result.retryAt).toBeUndefined();
+  expect(failures).toEqual(["Sharing invitation delivery failed."]);
+});
+
+test("an unresponsive mail send settles before lease expiry and releases the worker", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const finished: boolean[] = [];
+      let claims = 0;
+      const worker = createSharingMailWorker({
+        claim: () => Effect.sync(() => (++claims === 1 ? invitation : null)),
+        send: () => Effect.never,
+        finish: (_, sent) =>
+          Effect.sync(() => {
+            finished.push(sent);
+            return mailRetryDelayMs(1);
+          }),
+        reportFailure: () => {},
+      });
+      yield* Effect.forkChild(Effect.uninterruptible(worker));
+      yield* TestClock.adjust(4 * 60_000);
+      expect(finished).toEqual([false]);
+      expect(claims).toBe(2);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
 });
 
 test("a failed settlement stops the batch instead of sending the next invitation", async () => {

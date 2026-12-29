@@ -12,6 +12,7 @@ import type {
 import { harnessConfigurationSchema } from "@substrate/contracts/harness-runtime";
 import type { HarnessChange, HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
 
+import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
 import { DesktopSessionAuthority } from "../../session/desktop-session-authority.ts";
 import { HarnessWorkerError } from "../worker/protocol.ts";
 import { createHarnessController } from "./harness-controller.ts";
@@ -62,6 +63,7 @@ export function fixture(
     homedElsewhere?: string[];
     failExecute?: HarnessErrorCode;
     failConfigure?: HarnessErrorCode;
+    holdConfigure?: () => Promise<void>;
     holdExecute?: () => Promise<void>;
     localToolHandler?: LocalToolProxy;
     signInState?: Partial<HarnessSignInState>;
@@ -72,6 +74,7 @@ export function fixture(
     pickedWorkspace?: string | null;
     pickWorkspace?: () => Promise<string | null>;
     skillPackages?: () => SkillPackages | Promise<SkillPackages>;
+    diagnostic?: DiagnosticLog;
   } = {},
 ) {
   let session = {
@@ -160,6 +163,7 @@ export function fixture(
   const workspaces = new Map<string, string>();
   const controller = createHarnessController({
     ...connection,
+    diagnostic: options.diagnostic,
     authority,
     onResult: () => {},
     onAuthChange: (change) => authChanges.push(change),
@@ -189,6 +193,7 @@ export function fixture(
       return {
         request: async (method, ...[value]) => {
           calls.push({ method, value });
+          if (method === "configure" && options.holdConfigure) await options.holdConfigure();
           if (method === "configure" && failConfigure) {
             const configuration = harnessConfigurationSchema.parse(value);
             if (
@@ -280,9 +285,9 @@ export function fixture(
     skillsChanges,
     authChanged: (harness: HarnessKind) => authChanged?.(harness),
     statusChanged: (harness: HarnessKind) => statusChanged?.(harness),
-    setSession: (value: typeof session) => {
+    setSession: (value: typeof session, reason?: "reconnect") => {
       session = value;
-      authority.invalidate();
+      authority.invalidate(reason);
     },
     setAgents: (value: AgentConfiguration[]) => {
       agents = value;
@@ -299,13 +304,13 @@ export function fixture(
     },
     requests: () => [...requests],
     disposed: () => disposed,
-    revokeMembership: () => {
+    revokeMembership: (reason?: "reconnect") => {
       membership = false;
-      authority.invalidate();
+      authority.invalidate(reason);
     },
-    setOutage: (value: typeof outage) => {
+    setOutage: (value: typeof outage, reason?: "reconnect") => {
       outage = value;
-      authority.invalidate();
+      authority.invalidate(reason);
     },
     failCatalog: (value: boolean) => {
       catalogFails = value;
