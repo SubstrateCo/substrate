@@ -1,6 +1,11 @@
 import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
 
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  onlineManager,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { authClient } from "@/api/auth/client";
 import { unwrap } from "@/api/auth/result";
@@ -45,10 +50,14 @@ export function organizationMutationOptions(queryClient: QueryClient, organizati
  */
 export function useDeleteOrganization(organizationId: string) {
   return useMutation({
-    mutationFn: () =>
-      leaveDocument("/organizations", async () => {
+    // Never queue a permanent deletion for a later reconnect.
+    networkMode: "always",
+    mutationFn: async () => {
+      if (!onlineManager.isOnline()) throw new Error("Reconnect to delete this workspace.");
+      return leaveDocument("/organizations", async () => {
         unwrap(await authClient.organization.delete({ organizationId }));
-      }),
+      });
+    },
   });
 }
 
