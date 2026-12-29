@@ -297,7 +297,7 @@ test("Google expansion keeps the active grant on cancellation, unverified email 
         })
       ).url,
     ).searchParams;
-    expect(params.get("login_hint")).toBe("123");
+    expect(params.has("login_hint")).toBe(false);
     f.respond(async () => tokenResponse({ access_token: "second", scope: params.get("scope")! }));
     f.profile.email_verified = scenario !== "email";
     f.profile.sub = scenario === "subject" ? "456" : "123";

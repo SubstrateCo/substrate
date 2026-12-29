@@ -299,7 +299,6 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
         "prompt",
         connection.googleSubject ? "consent" : "select_account consent",
       );
-      if (connection.googleSubject) url.searchParams.set("login_hint", connection.googleSubject);
     } else if (!config.excelTenant) {
       url.searchParams.set("resource", connection.endpoint);
     }
