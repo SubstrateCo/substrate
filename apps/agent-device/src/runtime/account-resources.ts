@@ -27,7 +27,6 @@ const heartbeatMs = 60_000;
 export const createAccountResources = Effect.fn("desktopAgentWork.accountResources")(
   function* (options: {
     openStore: () => Promise<AgentWorkStore>;
-    resetConnections?: () => Promise<void>;
     heartbeat: () => Promise<void>;
     log: (message: string) => void;
   }) {
@@ -43,8 +42,6 @@ export const createAccountResources = Effect.fn("desktopAgentWork.accountResourc
           discard: true,
         }).pipe(Effect.ensuring(Effect.sync(() => runtimes.clear()))),
     );
-    const resetConnections = options.resetConnections;
-    if (resetConnections) yield* Effect.addFinalizer(() => Effect.promise(resetConnections));
     const accountScope = yield* Effect.scope;
     // Stop scheduled work and drain in-flight writes before closing the account store.
     const timers = yield* Scope.fork(accountScope, "parallel");

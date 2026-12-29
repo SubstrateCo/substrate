@@ -29,7 +29,6 @@ export function createPlatformClient(options: {
   state: PairedState;
   save(state: PairedState): Promise<void>;
   onFenced(): void;
-  onCredentialsChanged?(): void;
   fetch?: (input: string, init?: RequestInit) => Promise<Response>;
 }) {
   const origin = platformOrigin(options.state.platformOrigin);
@@ -88,7 +87,6 @@ export function createPlatformClient(options: {
           message: "Runtime epoch changed; restart required.",
         });
       }
-      options.onCredentialsChanged?.();
     })().finally(() => {
       rotating = undefined;
     });
