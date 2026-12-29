@@ -28,7 +28,7 @@ import { resourceState } from "@/lib/resource-state";
 import {
   managedMcpOptions,
   managedMcpProbeOptions,
-  useManagedMcpMutations,
+  useManagedMcpSetup,
 } from "@/queries/agents/managed-mcp";
 
 export function ManagedMcpSetupDialog(props: {
@@ -43,7 +43,7 @@ export function ManagedMcpSetupDialog(props: {
   const { userId, organizationId } = useWorkspaceScope();
   const [connectionId, setConnectionId] = useState(props.connectionId);
   const [openedAt, setOpenedAt] = useState<number>();
-  const mutations = useManagedMcpMutations(userId, organizationId);
+  const mutations = useManagedMcpSetup(userId, organizationId);
   const list = useQuery({
     ...managedMcpOptions(userId, organizationId),
     enabled: !!connectionId,

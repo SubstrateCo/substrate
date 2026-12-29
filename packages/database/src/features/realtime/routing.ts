@@ -38,6 +38,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { dedupe } from "effect/Array";
 
 export async function profileRefreshHints(
   db: DatabaseExecutor,
@@ -376,7 +377,7 @@ export async function conversationRemovalHints(
       workOrganizationId: organizationId,
     })),
   ];
-  return [...new Map(hints.map((hint) => [JSON.stringify(hint), hint])).values()];
+  return dedupe(hints);
 }
 
 /**

@@ -1,4 +1,3 @@
-import { atLeast } from "@substrate/contracts/access/levels";
 import type { AccessDecision } from "@substrate/contracts/attention";
 import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
 import { shareableTypes } from "@substrate/contracts/records";
@@ -8,7 +7,6 @@ import { actors } from "../../core/actors/schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { entityAppsEnabled } from "../../core/permissions/app-visibility";
-import { directGrantLevel } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { PermissionLevel, RepositoryContext } from "../../core/repository-context";
@@ -239,13 +237,11 @@ export function accessRequestRepository(context: RepositoryContext) {
         if (!changed) throw new ConflictError("This access request was already decided.");
         let notified = false;
         if (decision === "approve") {
-          // Never downgrade a grant given while the request was waiting.
-          const existing = await directGrantLevel(ctx, access, request.requesterActorEntityId);
-          if (!atLeast(existing, request.level))
-            notified = !!(await changeResourceAccess(ctx, access, {
-              actorEntityId: request.requesterActorEntityId,
-              level: request.level,
-            }));
+          notified = !!(await changeResourceAccess(ctx, access, {
+            actorEntityId: request.requesterActorEntityId,
+            level: request.level,
+            minimum: true,
+          }));
         }
         if (!notified)
           await notify(

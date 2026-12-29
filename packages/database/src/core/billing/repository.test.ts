@@ -50,6 +50,7 @@ test("the billing view creates a missing row and shows seats and the caller's ow
   const owner = await billingView(f.db, { organizationId: f.orgA, userId: "alice" }, now);
   expect(owner).toEqual({
     state: "locked",
+    billingSetUp: false,
     trialEndsAt: at(-6).toISOString(),
     complimentaryUntil: null,
     lockedAt: at(-6).toISOString(),
@@ -65,6 +66,18 @@ test("the billing view creates a missing row and shows seats and the caller's ow
   expect((await billingView(f.db, { organizationId: f.orgB, userId: "outsider" }, now)).seats).toBe(
     1,
   );
+});
+
+test("the billing view reports setup during a trial with a Stripe subscription", async () => {
+  await f.db.insert(organizationBilling).values({
+    organizationId: f.orgA,
+    trialEndsAt: at(1),
+    subscriptionStatus: "trialing",
+    stripeCustomerId: "cus_1",
+    stripeSubscriptionId: "sub_1",
+  });
+  const view = await billingView(f.db, { organizationId: f.orgA, userId: "alice" }, now);
+  expect(view).toMatchObject({ state: "trial", billingSetUp: true });
 });
 
 test("marking an organization complimentary hints its members once, and again only on a change", async () => {

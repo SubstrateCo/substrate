@@ -14,10 +14,10 @@ interface Entry {
 type SendCancellation = (target: HarnessCancellationTarget, signal: AbortSignal) => Promise<void>;
 
 function key(target: HarnessCancellationTarget) {
-  let id: string | null = null;
-  if (target.type === "tool_call") id = target.toolCallId;
-  else if (target.type === "terminal") id = target.terminalId;
-  return JSON.stringify([target.type, target.sessionId, id]);
+  const { type, sessionId } = target;
+  if (type === "subagent") return `${type}:${sessionId}`;
+  const id = type === "tool_call" ? target.toolCallId : target.terminalId;
+  return `${type}:${sessionId.length}:${sessionId}:${id}`;
 }
 
 /** Cancellation acceptance is not completion. Only native updates settle work. */
@@ -36,7 +36,8 @@ export class SessionCancellation {
     capabilities: { cancel?: object | null } | null | undefined,
     active?: boolean,
   ) {
-    if (!this.associations.ownedRoot(target.sessionId)) return;
+    const root = this.associations.ownedRoot(target.sessionId);
+    if (!root) return;
     const id = key(target);
     if (active === false && target.type !== "subagent") {
       this.entries.delete(id);
@@ -53,52 +54,47 @@ export class SessionCancellation {
       if (active && !entry.active) entry.sent = false;
       entry.active = active;
     }
-    const root = this.associations.ownedRoot(target.sessionId);
-    const send = root ? this.interrupted.get(root) : undefined;
-    if (root && send && this.isBackground(target)) void this.bestEffort(root, target, send);
+    const send = this.interrupted.get(root);
+    if (send) void this.bestEffort(root, id, send);
   }
 
-  private isBackground(target: HarnessCancellationTarget) {
-    return target.type === "subagent" || this.listed.get(target.sessionId)?.has(key(target));
+  private isBackground(id: string, target: HarnessCancellationTarget) {
+    return target.type === "subagent" || this.listed.get(target.sessionId)?.has(id);
   }
 
-  private available(root: string, target: HarnessCancellationTarget, live: boolean) {
-    const entry = this.entries.get(key(target));
-    if (!entry || !entry.active || !entry.cancellable) return;
-    if (entry.sent || this.associations.ownedRoot(target.sessionId) !== root) return;
+  private available(root: string, id: string, live: boolean) {
+    const entry = this.entries.get(id);
+    if (!entry?.active || !entry.cancellable || entry.sent) return;
+    const { target } = entry;
+    if (this.associations.ownedRoot(target.sessionId) !== root) return;
     if (live && this.associations.root(target.sessionId) !== root) return;
-    if (!this.isBackground(target)) return;
-    if (target.type === "subagent") {
-      if (this.associations.isRoot(target.sessionId)) return;
-    }
+    if (!this.isBackground(id, target)) return;
+    if (target.type === "subagent" && this.associations.isRoot(target.sessionId)) return;
     return entry;
   }
 
   cancellable(root: string) {
-    return [...this.entries.values()].flatMap(({ target }) =>
-      this.available(root, target, true) ? [{ ...target }] : [],
-    );
+    return [...this.entries.keys()].flatMap((id) => {
+      const entry = this.available(root, id, true);
+      return entry ? [{ ...entry.target }] : [];
+    });
   }
 
   /** Selective cancellation never retires the enclosing turn. */
   async cancel(root: string, target: HarnessCancellationTarget, send: SendCancellation) {
-    const entry = this.available(root, target, true);
+    const entry = this.available(root, key(target), true);
     if (!entry)
       throw new HarnessError("unsupported-capability", "This work cannot currently be cancelled.");
     await this.send(entry, send);
   }
 
-  private async bestEffort(
-    root: string,
-    target: HarnessCancellationTarget,
-    send: SendCancellation,
-  ) {
-    const entry = this.available(root, target, false);
+  private async bestEffort(root: string, id: string, send: SendCancellation) {
+    const entry = this.available(root, id, false);
     if (!entry) return;
     try {
       await this.send(entry, send);
     } catch {
-      this.failed(target);
+      this.failed(entry.target);
     }
   }
 
@@ -133,8 +129,8 @@ export class SessionCancellation {
     if (!this.associations.isRoot(root)) return Promise.resolve([]);
     this.interrupted.set(root, send);
     return Promise.all(
-      [...this.entries.values()].flatMap((entry) =>
-        this.isBackground(entry.target) ? [this.bestEffort(root, entry.target, send)] : [],
+      [...this.entries].flatMap(([id, { target }]) =>
+        this.isBackground(id, target) ? [this.bestEffort(root, id, send)] : [],
       ),
     );
   }
