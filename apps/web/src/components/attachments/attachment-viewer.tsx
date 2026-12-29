@@ -100,6 +100,8 @@ export function AttachmentPreviewLink({
         href={href}
         aria-haspopup="dialog"
         onClick={(event) => {
+          const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+          if (modified) return;
           event.preventDefault();
           setOpen(true);
         }}

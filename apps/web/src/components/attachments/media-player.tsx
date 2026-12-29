@@ -21,14 +21,18 @@ export function MediaPlayer(props: MediaPlayerProps) {
 
 function MediaPlayback({ src, filename, contentType, autoPlay, fill }: MediaPlayerProps) {
   const [failed, setFailed] = useState(false);
-  const attachPlayer = useCallback((element: HTMLMediaElement | null) => {
-    if (!element) return;
-    return () => {
-      element.pause();
-      element.removeAttribute("src");
-      element.load();
-    };
-  }, []);
+  const attachPlayer = useCallback(
+    (element: HTMLMediaElement | null) => {
+      if (!element) return;
+      if (!element.hasAttribute("src")) element.src = src;
+      return () => {
+        element.pause();
+        element.removeAttribute("src");
+        element.load();
+      };
+    },
+    [src],
+  );
   const kind = fileMediaKind(contentType);
   if (failed || !kind)
     return (

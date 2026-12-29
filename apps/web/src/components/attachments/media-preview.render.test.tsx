@@ -1,6 +1,8 @@
 import "@/components/test-support";
 import type { Attachment } from "@substrate/contracts/files/attachments";
 
+import { StrictMode } from "react";
+
 import { AttachmentList } from "./attachment-list";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
@@ -23,13 +25,15 @@ test.each([
       size: 100,
     };
     const view = render(
-      <TooltipProvider>
-        <AttachmentList
-          attachments={[attachment]}
-          href={() => "/download"}
-          playbackHref={() => "/playback"}
-        />
-      </TooltipProvider>,
+      <StrictMode>
+        <TooltipProvider>
+          <AttachmentList
+            attachments={[attachment]}
+            href={() => "/download"}
+            playbackHref={() => "/playback"}
+          />
+        </TooltipProvider>
+      </StrictMode>,
     );
     expect(view.queryByLabelText("recording")).toBeNull();
     fireEvent.click(view.getByRole("link", { name: "Play recording" }));
