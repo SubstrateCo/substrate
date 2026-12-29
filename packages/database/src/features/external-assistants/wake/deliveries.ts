@@ -24,30 +24,53 @@ export type ClaimedWake = {
   id: string;
   channelId: string;
   itemId: string;
+  /** Exact PostgreSQL timestamp; a retry replaces this lease without advancing attempts. */
+  leaseUntil: string;
   /** This attempt's number, from 1. */
   attempt: number;
 };
+
+function currentClaim(claimed: ClaimedWake) {
+  const delivery = externalWakeDeliveries;
+  return and(
+    eq(delivery.id, claimed.id),
+    eq(delivery.attempts, claimed.attempt),
+    sql`${delivery.dueAt} = ${claimed.leaseUntil}::timestamptz AND ${delivery.dueAt} > now()`,
+  );
+}
 
 /**
  * Claims due wakes for one attempt each: one statement. A claim moves the row 5 minutes on, so a
  * crashed attempt is tried again then, as a Web Push claim is.
  */
-export async function claimWakes(db: DatabaseExecutor, limit = 20): Promise<ClaimedWake[]> {
+export async function claimWakes(db: DatabaseExecutor, limit = 20) {
   const delivery = externalWakeDeliveries;
-  const rows = await db.execute<ClaimedWake>(sql`
+  const rows = await db.execute<ClaimedWake | { id: null; delay: number | null }>(sql`
     WITH candidate AS (
       SELECT ${delivery.id} AS id FROM ${delivery}
       WHERE ${delivery.dueAt} <= now()
       ORDER BY ${delivery.dueAt}
       FOR UPDATE SKIP LOCKED LIMIT ${limit}
+    ), claimed AS (
+      UPDATE ${delivery}
+      SET attempts = ${delivery.attempts} + 1, due_at = now() + interval '5 minutes'
+      FROM candidate WHERE ${delivery.id} = candidate.id
+      RETURNING ${delivery.id} AS id, ${delivery.channelId} AS "channelId",
+        ${delivery.itemId} AS "itemId", ${delivery.attempts} AS attempt,
+        ${delivery.dueAt}::text AS "leaseUntil"
     )
-    UPDATE ${delivery}
-    SET attempts = ${delivery.attempts} + 1, due_at = now() + interval '5 minutes'
-    FROM candidate WHERE ${delivery.id} = candidate.id
-    RETURNING ${delivery.id} AS id, ${delivery.channelId} AS "channelId",
-      ${delivery.itemId} AS "itemId", ${delivery.attempts} AS attempt
+    SELECT *, NULL::int AS delay FROM claimed
+    UNION ALL
+    SELECT NULL, NULL, NULL, NULL, NULL,
+      (SELECT ceil(extract(epoch FROM (due_at - now())) * 1000)::int
+       FROM ${delivery} WHERE due_at > now() ORDER BY due_at LIMIT 1)
+    WHERE NOT EXISTS (SELECT FROM claimed)
   `);
-  return [...rows];
+  const first = rows[0];
+  return {
+    claimed: rows.filter((row): row is ClaimedWake => row.id !== null),
+    delay: first?.id === null ? first.delay : null,
+  };
 }
 
 /** What the worker sends for a claimed wake. The secret is sealed; only the server opens it. */
@@ -56,7 +79,13 @@ export interface WakeToSend {
   url: string;
   secretCiphertext: string;
   assistantId: string;
-  item: { id: string; reason: InboxReason; sourceRef: InboxSourceRef; createdAt: Date };
+  item: {
+    id: string;
+    reason: InboxReason;
+    sourceRef: InboxSourceRef;
+    createdAt: Date;
+    revision?: number;
+  };
 }
 
 /**
@@ -75,8 +104,13 @@ export async function loadWake(
       secretCiphertext: externalWakeChannels.secretCiphertext,
       assistantId: userAgents.id,
       itemId: externalInboxItems.id,
+      revision: externalInboxItems.revision,
       reason: externalInboxItems.reason,
-      sourceRef: externalInboxItems.sourceRef,
+      sourceRef: sql<InboxSourceRef>`jsonb_strip_nulls(jsonb_build_object(
+        'conversationId', ${externalInboxItems.sourceRef}->'conversationId',
+        'threadId', ${externalInboxItems.sourceRef}->'threadId',
+        'messageId', ${externalInboxItems.sourceRef}->'messageId',
+        'entityId', ${externalInboxItems.sourceRef}->'entityId'))`,
       createdAt: externalInboxItems.createdAt,
       expired: sql<boolean>`coalesce(${externalWakeChannels.expiresAt} <= now(), false)`,
     })
@@ -84,8 +118,7 @@ export async function loadWake(
     .innerJoin(
       externalWakeDeliveries,
       and(
-        eq(externalWakeDeliveries.id, claimed.id),
-        eq(externalWakeDeliveries.attempts, claimed.attempt),
+        currentClaim(claimed),
         eq(externalWakeDeliveries.channelId, externalWakeChannels.id),
         eq(externalWakeDeliveries.itemId, claimed.itemId),
       ),
@@ -110,17 +143,23 @@ export async function loadWake(
       and(eq(externalWakeChannels.id, claimed.channelId), isNull(externalWakeChannels.endedAt)),
     );
   if (!row) return null;
-  const { itemId, reason, sourceRef, createdAt, expired, ...channel } = row;
+  const { itemId, reason, sourceRef, createdAt, expired, revision, ...channel } = row;
   if (expired) {
     await db
       .update(externalWakeChannels)
       .set({ endedAt: sql`now()`, endedReason: "expired" })
       .where(
-        and(eq(externalWakeChannels.id, claimed.channelId), isNull(externalWakeChannels.endedAt)),
+        and(
+          eq(externalWakeChannels.id, claimed.channelId),
+          isNull(externalWakeChannels.endedAt),
+          sql`${externalWakeChannels.expiresAt} <= now()`,
+        ),
       );
     return null;
   }
-  return { ...channel, item: { id: itemId, reason, sourceRef, createdAt } };
+  const item: WakeToSend["item"] = { id: itemId, reason, sourceRef, createdAt };
+  if (reason === "subscription") item.revision = revision;
+  return { ...channel, item };
 }
 
 /**
@@ -141,9 +180,10 @@ export async function finishWake(
   db: DatabaseExecutor,
   claimed: ClaimedWake,
   outcome: WakeOutcome,
+  subscriptionRevision?: number,
 ): Promise<RealtimeHint | null> {
   const delivery = externalWakeDeliveries;
-  const guarded = and(eq(delivery.id, claimed.id), eq(delivery.attempts, claimed.attempt));
+  const guarded = currentClaim(claimed);
   const delay = outcome === "retry" ? wakeRetryDelayMs(claimed.attempt) : null;
   if (delay !== null) {
     await db
@@ -159,12 +199,27 @@ export async function finishWake(
   const status: WakeDeliveryStatus = outcome === "retry" ? "failed" : outcome;
   const channel = externalWakeChannels;
   const set = channelOutcome(status);
+  // An append can coalesce into the leased wake while HTTP is in flight. Serialize a successful
+  // subscription finish with appends on the item, in the same item -> delivery order as enqueue.
+  // UPDATE sees a concurrent winner's revision after waiting; a snapshot read could miss it.
+  const finish =
+    status === "sent" && subscriptionRevision !== undefined
+      ? sql`checked AS (
+          UPDATE ${externalInboxItems} SET revision = revision
+          WHERE id = ${claimed.itemId} AND state = 'unhandled'
+            AND EXISTS (SELECT FROM ${delivery} WHERE ${guarded})
+          RETURNING revision
+        ), finished AS (
+          DELETE FROM ${delivery} USING (SELECT max(revision) AS current_revision FROM checked) item
+          WHERE ${guarded}
+          RETURNING channel_id, item_id, item.current_revision
+        ), requeued AS (
+          INSERT INTO ${delivery} (channel_id, item_id)
+          SELECT channel_id, item_id FROM finished WHERE current_revision <> ${subscriptionRevision}
+        )`
+      : sql`finished AS (DELETE FROM ${delivery} WHERE ${guarded} RETURNING channel_id)`;
   const [row] = await db.execute<{ userId: string; changed: boolean }>(sql`
-    WITH finished AS (
-      DELETE FROM ${delivery} WHERE ${delivery.id} = ${claimed.id}
-        AND ${delivery.attempts} = ${claimed.attempt}
-      RETURNING ${delivery.channelId} AS channel_id
-    )
+    WITH ${finish}
     UPDATE ${channel} SET
       last_status = ${set.lastStatus},
       last_delivery_at = ${set.lastDeliveryAt},

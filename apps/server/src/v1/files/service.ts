@@ -6,6 +6,7 @@ import {
 import { newId } from "@substrate/contracts/ids";
 import {
   finalObjectKey,
+  storageCleanupBatchSize,
   type StorageRepository,
   type StorageScope,
 } from "@substrate/database/storage";
@@ -91,6 +92,28 @@ export function createFileService(
   deps: FileServiceDependencies & { deletion: FileDeletionService },
 ) {
   const { repository, storage } = deps;
+  async function removeOrphans(before: Date) {
+    for (let round = 0; round < cleanupRounds; round++) {
+      const candidates = await repository.cleanupCandidates(before);
+      if (!candidates.length) break;
+      const forgotten = await deps.deletion.remove(candidates.map(({ objectKey }) => objectKey));
+      if (forgotten.length !== candidates.length)
+        throw new Error("Storage cleanup did not remove every orphan.");
+      if (candidates.length < storageCleanupBatchSize) break;
+    }
+  }
+  async function removeExpired(before: Date) {
+    for (let round = 0; round < cleanupRounds; round++) {
+      const uploads = await repository.expiredUploads(before);
+      if (!uploads.length) break;
+      const removed = new Set(await storage.removeMany(uploads.map((upload) => upload.temporaryKey)));
+      const completed = uploads.filter((upload) => removed.has(upload.temporaryKey));
+      await repository.forgetUploads(completed.map((upload) => upload.id));
+      if (completed.length !== uploads.length)
+        throw new Error("Storage cleanup did not remove every temporary object.");
+      if (uploads.length < storageCleanupBatchSize) break;
+    }
+  }
   return {
     createUpload(scope: StorageScope, input: CreateUploadInput) {
       return serviceResult(async () => {
@@ -159,25 +182,17 @@ export function createFileService(
     },
     async cleanup() {
       const before = new Date(Date.now() - 24 * 60 * 60_000);
-      await repository.pruneUnusedFiles(before);
-      for (let round = 0; round < cleanupRounds; round++) {
-        const candidates = await repository.cleanupCandidates(before);
-        if (!candidates.length) break;
-        const forgotten = await deps.deletion.remove(candidates.map(({ objectKey }) => objectKey));
-        if (forgotten.length !== candidates.length)
-          throw new Error("Storage cleanup did not remove every orphan.");
+      // Each queue has its own durable retry state. A failure must not starve the others.
+      const errors: unknown[] = [];
+      for (const run of [repository.pruneUnusedFiles, removeOrphans, removeExpired]) {
+        try {
+          await run(before);
+        } catch (error) {
+          errors.push(error);
+        }
       }
-      for (let round = 0; round < cleanupRounds; round++) {
-        const uploads = await repository.expiredUploads(before);
-        if (!uploads.length) break;
-        const removed = new Set(
-          await storage.removeMany(uploads.map((upload) => upload.temporaryKey)),
-        );
-        const completed = uploads.filter((upload) => removed.has(upload.temporaryKey));
-        await repository.forgetUploads(completed.map((upload) => upload.id));
-        if (completed.length !== uploads.length)
-          throw new Error("Storage cleanup did not remove every temporary object.");
-      }
+      if (errors.length === 1) throw errors[0];
+      if (errors.length) throw new AggregateError(errors, "Storage cleanup failed.");
     },
   };
 }

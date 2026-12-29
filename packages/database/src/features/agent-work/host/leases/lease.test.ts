@@ -9,7 +9,7 @@ import { agentTurns, agentWorkItems, desktopDevices, user, userAgents } from "..
 import { hostFixture } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
 import { rejection } from "../../../../testing/rejection";
-import { renewLeases, sweepExpiredLeases } from "./lease";
+import { heartbeatDevice, sweepExpiredLeases } from "./lease";
 import { leaseGraceMs, leaseMs } from "./lease-time";
 import { nextAgentSweepAt, sweepAgentLeases, sweepOfflineDevices } from "./sweep";
 import { expect, test } from "bun:test";
@@ -70,6 +70,15 @@ test("a started turn whose host is gone ends interrupted and resumes in the next
   expect((await recoveryItems(x.claimed.turn.id)).map((item) => item.body)).toEqual([
     interruptionNote("app"),
   ]);
+});
+
+test("competing sweeps count and hint a lost assignment only once", async () => {
+  const x = await claimedTurn();
+  const gone = new Date(Date.now() + leaseMs + leaseGraceMs + 60_000);
+  const sweeps = await Promise.all([sweepAgentLeases(f.db, gone), sweepAgentLeases(f.db, gone)]);
+  expect(sweeps.map((sweep) => sweep.result).sort()).toEqual([0, 1]);
+  expect(sweeps.find((sweep) => !sweep.result)?.hints).toEqual([]);
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
 });
 
 test("a lost turn with an unconfirmed steered item needs the owner", async () => {
@@ -169,7 +178,17 @@ test("a heartbeat renews the leases of the device's live turns", async () => {
   );
   const { leaseExpiresAt } = await x.turnRow(x.claimed.turn.id);
   expect(leaseExpiresAt!.getTime()).toBeGreaterThan(Date.now() + leaseMs - 10_000);
-  expect(measured.statements).toBeLessThanOrEqual(5);
+  // One guarded statement plus BEGIN and COMMIT.
+  expect(measured.statements).toBeLessThanOrEqual(3);
+});
+
+test("an unknown installation cannot refresh the owner's live turns", async () => {
+  const x = await claimedTurn();
+  const id = x.claimed.turn.id;
+  const expiry = (await x.turnRow(id)).leaseExpiresAt;
+  const devices = createRepositories(f.db).forOwnerDevices(x.agent.identity);
+  expect(await rejection(devices.touch(crypto.randomUUID()))).toBeInstanceOf(AccessDeniedError);
+  expect((await x.turnRow(id)).leaseExpiresAt).toEqual(expiry);
 });
 
 test("a heartbeat cannot revive a lease after the grace period", async () => {
@@ -177,7 +196,7 @@ test("a heartbeat cannot revive a lease after the grace period", async () => {
   const id = x.claimed.turn.id;
   const expiry = (await x.turnRow(id)).leaseExpiresAt!;
   const now = new Date(expiry.getTime() + leaseGraceMs);
-  await renewLeases(f.db, x.identity.deviceId, now);
+  await heartbeatDevice(f.db, x.identity.userId, x.identity.installationId, now);
   expect((await x.turnRow(id)).leaseExpiresAt).toEqual(expiry);
   expect(await x.run((tx) => sweepExpiredLeases(tx, now))).toBe(1);
 });
@@ -190,7 +209,8 @@ test("a heartbeat from the previous home cannot extend a lease during grace", as
     .update(userAgents)
     .set({ homeDeviceId: null })
     .where(eq(userAgents.id, x.agent.agentId));
-  await renewLeases(f.db, x.identity.deviceId, new Date(expiry.getTime() + 1));
+  const now = new Date(expiry.getTime() + 1);
+  await heartbeatDevice(f.db, x.identity.userId, x.identity.installationId, now);
   expect((await x.turnRow(id)).leaseExpiresAt).toEqual(expiry);
 });
 

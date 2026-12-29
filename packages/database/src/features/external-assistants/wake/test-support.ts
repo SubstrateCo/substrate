@@ -1,10 +1,16 @@
+import type { DatabaseExecutor } from "../../../core/executor";
 import { userAgents } from "../../../schema";
 import type { setupDatabase } from "../../../testing/database/database";
 import { externalAssistant } from "../inbox/test-support";
+import { claimWakes as claimBatch } from "./deliveries";
 import { externalWakeChannels, externalWakeDeliveries } from "./wake.schema";
 import { asc, eq } from "drizzle-orm";
 
 type Fixture = ReturnType<typeof setupDatabase>;
+
+export async function claimWakes(db: DatabaseExecutor) {
+  return (await claimBatch(db)).claimed;
+}
 
 /** Alice's enabled Grok assistant: a provider that takes a webhook. */
 export async function grokAssistant(f: Fixture, name = "Grok") {

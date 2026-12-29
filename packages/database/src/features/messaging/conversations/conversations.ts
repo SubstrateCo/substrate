@@ -428,6 +428,40 @@ export function conversationOperations(
           : null;
         let conversation: typeof messagingConversations.$inferSelect | undefined;
         while (!conversation) {
+          if (dmKey) {
+            const [existing] = await tx
+              .select({
+                conversation: messagingConversations,
+                hiddenAt: messagingParticipants.sidebarHiddenAt,
+              })
+              .from(messagingConversations)
+              .leftJoin(
+                messagingParticipants,
+                and(
+                  eq(messagingParticipants.conversationId, messagingConversations.id),
+                  eq(messagingParticipants.actorEntityId, actor.entityId),
+                ),
+              )
+              .where(eq(messagingConversations.dmKey, dmKey));
+            if (existing) {
+              if (existing.hiddenAt) {
+                const shown = await tx
+                  .update(messagingParticipants)
+                  .set({ sidebarHiddenAt: null })
+                  .where(
+                    and(
+                      eq(messagingParticipants.conversationId, existing.conversation.id),
+                      eq(messagingParticipants.actorEntityId, actor.entityId),
+                      isNotNull(messagingParticipants.sidebarHiddenAt),
+                    ),
+                  )
+                  .returning({ conversationId: messagingParticipants.conversationId });
+                if (shown.length) sidebarChanged(tx, scope.organizationId, actor.entityId);
+              }
+              return conversationView(existing.conversation);
+            }
+          }
+          // A concurrent DM creator may win after the lookup. Read its row on the next pass.
           [conversation] = await tx
             .insert(messagingConversations)
             .values({
@@ -440,28 +474,11 @@ export function conversationOperations(
               channelEntityId: channel?.entityId,
               name: channel ? null : values.name,
             })
-            .onConflictDoNothing()
+            .onConflictDoNothing({
+              target: messagingConversations.dmKey,
+              where: isNotNull(messagingConversations.dmKey),
+            })
             .returning();
-          if (conversation) break;
-          const [existing] = await tx
-            .select()
-            .from(messagingConversations)
-            .where(eq(messagingConversations.dmKey, dmKey!));
-          if (existing) {
-            const shown = await tx
-              .update(messagingParticipants)
-              .set({ sidebarHiddenAt: null })
-              .where(
-                and(
-                  eq(messagingParticipants.conversationId, existing.id),
-                  eq(messagingParticipants.actorEntityId, actor.entityId),
-                  isNotNull(messagingParticipants.sidebarHiddenAt),
-                ),
-              )
-              .returning({ conversationId: messagingParticipants.conversationId });
-            if (shown.length) sidebarChanged(tx, scope.organizationId, actor.entityId);
-            return conversationView(existing);
-          }
         }
         await writeMembers(
           tx,

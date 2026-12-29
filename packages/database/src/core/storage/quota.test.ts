@@ -137,13 +137,16 @@ describe("organization storage quota", () => {
   });
 
   test("completion checks the quota again and stores nothing that does not fit", async () => {
-    const repo = createStorageRepository(f.db);
+    const { db, queries } = recordQueries();
+    const repo = createStorageRepository(db);
     const late = await upload(repo, alice(), 10);
     // Other uploads filled the organization after this ticket was signed.
     await setUsed(f.orgA, 20 * GiB - 9);
+    queries.length = 0;
     const error = await rejection(late.complete());
     expect(error).toBeInstanceOf(StorageQuotaExceededError);
     expect(error).toMatchObject({ quotaBytes: 20 * GiB });
+    expect(queries.filter((query) => query.includes('"organization_storage"'))).toHaveLength(1);
     expect(await f.db.select().from(storedFiles).where(eq(storedFiles.id, late.id))).toEqual([]);
     expect(await usedBytes(f.orgA)).toBe(20 * GiB - 9);
   });
@@ -289,14 +292,15 @@ describe("quota work per upload", () => {
       await f.db.execute(sql`ANALYZE stored_files`);
       const recorded = recordQueries();
       const item = await upload(createStorageRepository(recorded.db), alice(), 5);
-      // Ticket: order admissions per uploader, unfinished uploads, membership, usage, insert.
-      expect(recorded.queries.length).toBeLessThanOrEqual(5);
+      // Pending uploads and charged bytes must come from the same snapshot.
+      expect(recorded.queries.length).toBeLessThanOrEqual(4);
       const ticketCount = recorded.queries.length;
       const fileRead = /\b(?:from|join) "stored_files"/i;
       const probes = recorded.queries.filter((query) => fileRead.test(query));
       expect(probes).toHaveLength(1);
       const probe = probes[0]!;
-      expect(probe).toMatch(/^select /i);
+      expect(probe).toContain('"organization_storage"');
+      expect(probe.trimStart()).toMatch(/^select /i);
       const plan = await explainAnalyze(
         probe,
         recorded.parameters[recorded.queries.indexOf(probe)]!,
@@ -308,7 +312,7 @@ describe("quota work per upload", () => {
         rowsVisited(plan, (node) => node["Relation Name"] === "stored_files"),
       ).toBeLessThanOrEqual(1);
       await item.complete();
-      // Completion: upload, membership, file insert, counter charge, deletion check. Before: 4.
+      // Completion: upload, membership, file insert, deletion check, counter charge.
       expect(recorded.queries.length - ticketCount).toBeLessThanOrEqual(5);
       const reads = recordQueries();
       await createStorageRepository(reads.db).usage(alice());

@@ -167,6 +167,29 @@ test("backoff doubles up to its bound and ready resets it", () => {
   expect(f.retries.at(-1)!.delay).toBe(500);
 });
 
+test("presence failures after ready back off until a connected heartbeat", () => {
+  const f = fixture({ presence: true });
+  const heartbeat = JSON.stringify({
+    version: 1,
+    type: "heartbeat",
+    compatibility: compatibilityPolicy,
+  });
+  f.connection.connect({ organizationId: "org" });
+  for (let index = 0; index < 3; index++) {
+    const socket = f.sockets[index]!;
+    socket.message(heartbeat);
+    socket.message(ready);
+    socket.end();
+    f.retries[index]!.callback();
+  }
+  const recovered = f.sockets.at(-1)!;
+  recovered.message(ready);
+  recovered.message(heartbeat);
+  recovered.end();
+  expect(f.retries.map((retry) => retry.delay)).toEqual([500, 1000, 2000, 500]);
+  f.connection.disconnect();
+});
+
 test("forbidden endings stop retrying until an explicit connect", () => {
   const f = fixture();
   f.connection.connect({ organizationId: "org" });

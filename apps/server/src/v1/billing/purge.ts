@@ -6,7 +6,9 @@ export function createBillingAccountRelease(
   db: Database,
   stripe: StripeBillingWorkService | undefined,
 ) {
-  if (stripe) return (organizationId: string) => stripe.releaseBillingForPurge(organizationId);
+  if (stripe)
+    return (organizationId: string, mode: "scheduled" | "explicit" = "explicit") =>
+      stripe.releaseBillingForPurge(organizationId, mode);
   return async (organizationId: string) => {
     const billing = await readOrganizationBilling(db, organizationId);
     if (billing?.stripeCustomerId || billing?.stripeSubscriptionId)
