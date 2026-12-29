@@ -185,10 +185,7 @@ function receivesChange(identity: AuthenticatedReceiver, change: Change) {
       identity.organizationId === change.workOrganizationId;
     return ownerHint && granted && workspace;
   }
-  return relevant(identity, change.audience);
-}
-
-function relevant(identity: RealtimeReceiver, audience: Readonly<RealtimeAudience>) {
+  const { audience } = change;
   switch (audience[0]) {
     case "user":
       return audience[1] === realtimeKeys.user(identity.userId)[1];
@@ -211,6 +208,11 @@ function relevant(identity: RealtimeReceiver, audience: Readonly<RealtimeAudienc
     case "conversation":
       return identity.organizationId !== null;
   }
+}
+
+function relevant({ identity, presence }: Connection, change: Change) {
+  if (!presence && change.domain === "presence-preferences") return false;
+  return receivesChange(identity, change);
 }
 
 export function createRealtimeHub(
@@ -436,6 +438,28 @@ export function createRealtimeHub(
     }
   }
 
+  function audienceFilters(candidates: [Connection, Change[]][], mode: "replay" | "live") {
+    const audiences = new Map<
+      string,
+      { audience: Change["audience"]; receivers: RealtimeReceiver[] }
+    >();
+    for (const [connection, matching] of candidates) {
+      for (const { audience } of matching) {
+        const key = JSON.stringify(audience);
+        const group = audiences.get(key);
+        if (!group) audiences.set(key, { audience, receivers: [connection.identity] });
+        else if (mode === "live") group.receivers.push(connection.identity);
+      }
+    }
+    const filters = new Map<string, Promise<AudienceFilter>>();
+    for (const [key, { audience, receivers }] of audiences) {
+      const filter = deps.recipients(audience, receivers);
+      void filter.catch(() => {});
+      filters.set(key, filter);
+    }
+    return ({ audience }: Change) => filters.get(JSON.stringify(audience))!;
+  }
+
   /**
    * The accepted changes newest first, within the covered time and the message budget. Durations
    * round down, so the client never trusts a read that started before a change arrived here.
@@ -524,21 +548,13 @@ export function createRealtimeHub(
         return;
       }
       checked = pending.at(-1)!.seq;
-      const candidates = pending.filter(
-        ({ change }) =>
-          (connection.presence || change.domain !== "presence-preferences") &&
-          receivesChange(connection.identity, change),
+      const candidates = pending.filter(({ change }) => relevant(connection, change));
+      const filterFor = audienceFilters(
+        [[connection, candidates.map(({ change }) => change)]],
+        "replay",
       );
-      const filters = new Map<string, Promise<AudienceFilter>>();
-      for (const { change } of candidates) {
-        const key = JSON.stringify(change.audience);
-        if (filters.has(key)) continue;
-        const filter = deps.recipients(change.audience, [connection.identity]);
-        void filter.catch(() => {});
-        filters.set(key, filter);
-      }
       for (const entry of candidates) {
-        const receives = await filters.get(JSON.stringify(entry.change.audience))!;
+        const receives = await filterFor(entry.change);
         if (receives(connection.identity)) accepted.set(entry.seq, entry);
       }
       const recheck =
@@ -682,38 +698,18 @@ export function createRealtimeHub(
       const candidates: [Connection, Change[]][] = [];
       for (const connection of connections) {
         if (!connection.transport || !connection.ready) continue;
-        const matching = changes.filter(
-          (change) =>
-            (connection.presence || change.domain !== "presence-preferences") &&
-            receivesChange(connection.identity, change),
-        );
+        const matching = changes.filter((change) => relevant(connection, change));
         if (!matching.length) continue;
         candidates.push([connection, matching]);
         connection.delivering.add(first);
       }
       if (!candidates.length) return;
-      const audiences = new Map<
-        string,
-        { audience: Readonly<RealtimeAudience>; receivers: RealtimeReceiver[] }
-      >();
-      for (const [connection, matching] of candidates)
-        for (const { audience } of matching) {
-          const key = JSON.stringify(audience);
-          const entry = audiences.get(key) ?? { audience, receivers: [] };
-          entry.receivers.push(connection.identity);
-          audiences.set(key, entry);
-        }
-      const filters = new Map<string, Promise<AudienceFilter>>();
-      for (const [key, { audience, receivers }] of audiences) {
-        const filter = deps.recipients(audience, receivers);
-        void filter.catch(() => {});
-        filters.set(key, filter);
-      }
+      const filterFor = audienceFilters(candidates, "live");
       await forEachLimited(candidates, maxConcurrentChecks, async ([connection, matching]) => {
         try {
           const received: Change[] = [];
           for (const change of matching) {
-            const receives = await filters.get(JSON.stringify(change.audience))!;
+            const receives = await filterFor(change);
             if (receives(connection.identity)) received.push(change);
           }
           if (!received.length) return;

@@ -21,15 +21,7 @@ import { createRuntimeWork, runtimeCall, runRuntime, RuntimeWorkError } from "./
 import { Effect, Fiber } from "effect";
 
 const cycleIntervalMs = 30_000;
-/**
- * An idle host whose realtime connection is live wakes on hints and at the time the next queued
- * item becomes available. This slow cycle only backs them up.
- */
 const idleBackstopMs = 5 * 60_000;
-/**
- * A live turn or an awaited answer with live realtime: stops, moves, steering input and answers
- * all send hints, and the heartbeat renews leases. This cycle only backs up a lost hint.
- */
 const liveBackstopMs = 2 * 60_000;
 const hintWindowMs = 300;
 
@@ -82,17 +74,13 @@ export function createAgentWorkRuntime(
     later(callback, milliseconds) {
       if (!active()) return () => {};
       return timers.schedule(
-        Effect.sleep(milliseconds).pipe(
-          Effect.andThen(
-            Effect.sync(() => {
-              if (active())
-                execution.fork(
-                  Effect.suspend(() => callback() ?? Effect.void),
-                  "Could not run scheduled agent work.",
-                );
-            }),
-          ),
-        ),
+        Effect.sync(() => {
+          if (active())
+            execution.fork(
+              Effect.suspend(() => callback() ?? Effect.void),
+              "Could not run scheduled agent work.",
+            );
+        }).pipe(Effect.delay(milliseconds)),
       );
     },
   };
