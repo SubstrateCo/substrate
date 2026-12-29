@@ -6,6 +6,10 @@ import { handleBridge, type IpcValue } from "@substrate/contracts/desktop/ipc";
 import { resolveDesktopLink } from "@substrate/contracts/desktop/links";
 import { defaultMeetingReminderSettings } from "@substrate/contracts/desktop/screen-notifications-ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
+import {
+  navigationReadyChannel,
+  navigationReadySchema,
+} from "@substrate/contracts/desktop/window-ipc";
 import * as cacheIPC from "@substrate/contracts/desktop/workspace-cache-ipc";
 import * as harnessIPC from "@substrate/contracts/harness/ipc";
 import { noticeURL } from "@substrate/contracts/notifications/notice";
@@ -36,7 +40,12 @@ import {
   type ScreenNotifications,
 } from "./notifications/screen-notifications.ts";
 import { createUserSettingsStore } from "./settings/user-settings-store.ts";
-import { applicationURL, bundledApplicationURL, navigationTarget } from "./shell/navigation.ts";
+import {
+  applicationURL,
+  bundledApplicationURL,
+  navigateWorkspace,
+  navigationTarget,
+} from "./shell/navigation.ts";
 import { configureScreenCapture } from "./shell/screen-capture/media.ts";
 import { registerWindowBridge } from "./shell/title-bar/title-bar.ts";
 import { trustedSender } from "./shell/trusted-sender.ts";
@@ -199,12 +208,13 @@ function main() {
   let mainWindow: BrowserWindow | undefined;
   let meetingWindow: BrowserWindow | undefined;
   const windowEvents = trackWindowEvents();
-  const pendingDestinations: string[] = [];
+  let pendingDestination: string | undefined;
+  let navigationReady = false;
 
   function acceptLinks(values: string[]) {
     for (const value of values) {
       const destination = resolveDesktopLink(value, rendererURL, desktopScheme);
-      if (destination) pendingDestinations.push(destination);
+      if (destination) pendingDestination = destination;
       else
         void handleAuthLink(value).catch(() => {
           mainWindow?.webContents.send("better-auth:error", {
@@ -217,10 +227,16 @@ function main() {
   }
 
   function navigatePending() {
-    if (!mainWindow || !pendingDestinations.length) return;
-    const destination = pendingDestinations.pop();
-    pendingDestinations.length = 0;
-    if (destination) void mainWindow.loadURL(destination).catch(() => {});
+    if (!mainWindow || !pendingDestination) return;
+    const destination = pendingDestination;
+    pendingDestination = undefined;
+    navigateWorkspace(mainWindow, destination, rendererURL, navigationReady);
+  }
+
+  function openDestination(destination: string) {
+    pendingDestination = destination;
+    showWindow();
+    navigatePending();
   }
 
   acceptLinks(process.argv);
@@ -261,10 +277,12 @@ function main() {
       errorPage,
       shouldHide: () => !quitting && !smokeTest,
       onClosed: () => {
+        navigationReady = false;
         void stopSession().catch(console.error);
         mainWindow = undefined;
       },
       onNavigation: () => {
+        navigationReady = false;
         realtime?.disconnect();
         void dictation?.cancel();
       },
@@ -277,7 +295,15 @@ function main() {
     window.on("show", () => workspaceCache?.setHidden(false));
     window.on("unresponsive", () => timing("window-unresponsive", { msSinceStart: sinceStart() }));
     window.on("responsive", () => timing("window-responsive", { msSinceStart: sinceStart() }));
-    window.webContents.on("render-process-gone", () => void dictation?.cancel());
+    window.webContents.ipc.on(navigationReadyChannel, (event, value) => {
+      if (!trustedSender(event, mainWindow?.webContents, rendererURL)) return;
+      const ready = navigationReadySchema.safeParse(value);
+      if (ready.success) navigationReady = ready.data;
+    });
+    window.webContents.on("render-process-gone", () => {
+      navigationReady = false;
+      void dictation?.cancel();
+    });
     if (!windowTimed) {
       windowTimed = true;
       if (!startHidden || smokeTest)
@@ -286,7 +312,7 @@ function main() {
         timing("page-loaded", { msSinceStart: sinceStart() }),
       );
     }
-    if (pendingDestinations.length) navigatePending();
+    if (pendingDestination) navigatePending();
     else void window.loadURL(rendererURL).catch(console.error);
   }
 
@@ -573,10 +599,7 @@ function main() {
             flashNotification(mainWindow, flash, powerMonitor);
             return () => notification.close();
           },
-          openNotification: (target) => {
-            showWindow();
-            void mainWindow?.loadURL(noticeURL(target, rendererURL)).catch(() => {});
-          },
+          openNotification: (target) => openDestination(noticeURL(target, rendererURL)),
           screenNotifications,
           openExternal: (url) => void shell.openExternal(url).catch(console.error),
           openCalendarEvent: ({ organizationId, eventId, date }) => {
@@ -584,8 +607,7 @@ function main() {
             destination.searchParams.set("workspaceId", organizationId);
             destination.searchParams.set("eventId", eventId);
             destination.searchParams.set("date", date);
-            showWindow();
-            void mainWindow?.loadURL(destination.href).catch(() => {});
+            openDestination(destination.href);
           },
           pickWorkspace,
         });

@@ -1,12 +1,42 @@
+import { noticeURL } from "@substrate/contracts/notifications/notice";
+
 import {
   allowsMeetingWindow,
   bundledApplicationURL,
   isMeetingWindowURL,
+  navigateWorkspace,
   navigationTarget,
 } from "./navigation.ts";
 import { describe, expect, test } from "bun:test";
 
 describe("desktop navigation", () => {
+  test("a thread alert uses the live router and only loads a page before it is ready", () => {
+    const origin = bundledApplicationURL;
+    const destination = noticeURL(
+      { kind: "message", organizationId: "org", conversationId: "channel", messageId: "reply" },
+      origin,
+    );
+    const loads: string[] = [];
+    const routes: string[] = [];
+    const window = {
+      loadURL: async (url: string) => {
+        loads.push(url);
+      },
+      webContents: {
+        getURL: () => `${origin}/tasks`,
+        send: (_channel: string, href: string) => routes.push(href),
+      },
+    };
+    navigateWorkspace(window, destination, origin, true);
+    expect(loads).toEqual([]);
+    expect(routes).toEqual([
+      "/messages?workspaceId=org&conversationId=channel&messageId=reply&messageView=auto",
+    ]);
+
+    navigateWorkspace(window, destination, origin, false);
+    expect(loads).toEqual([destination]);
+  });
+
   test("the MCP OAuth handoff opens externally even when the API shares the renderer origin", () => {
     const renderer = "http://localhost:3000";
     const start = `${renderer}/api/v1/mcp-connections/oauth/browser-start?ticket=opaque`;

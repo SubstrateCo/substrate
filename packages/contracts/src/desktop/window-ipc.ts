@@ -7,6 +7,9 @@ export type GoogleLinkRequest = z.infer<typeof googleLinkRequest>;
 
 export const channel = "substrate:window";
 export const fullscreenChannel = "substrate:fullscreen";
+export const navigationChannel = "substrate:navigate";
+export const navigationReadyChannel = "substrate:navigation-ready";
+export const navigationReadySchema = z.boolean();
 export const methods = {
   isFullscreen: { input: z.undefined(), output: z.boolean() },
   setTheme: { input: z.enum(["light", "dark", "system"]) },
@@ -23,4 +26,5 @@ export interface DesktopWindowAPI extends WindowMethods {
   platform: string;
   production: boolean;
   onFullscreenChange(callback: (fullscreen: boolean) => void): () => void;
+  onNavigate(callback: (href: string) => void): () => void;
 }

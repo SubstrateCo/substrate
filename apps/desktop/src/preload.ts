@@ -50,6 +50,14 @@ if (isTrustedFrame()) {
     production: process.argv.includes("--substrate-production"),
     ...exposeBridge(windowIPC.channel, windowIPC.methods, invoke),
     onFullscreenChange: (callback) => subscribe(windowIPC.fullscreenChannel, callback),
+    onNavigate: (callback) => {
+      const unsubscribe = subscribe(windowIPC.navigationChannel, callback);
+      ipcRenderer.send(windowIPC.navigationReadyChannel, true);
+      return () => {
+        unsubscribe();
+        ipcRenderer.send(windowIPC.navigationReadyChannel, false);
+      };
+    },
   };
   contextBridge.exposeInMainWorld("substrateWindow", windowAPI);
   exposeMediaBridge();

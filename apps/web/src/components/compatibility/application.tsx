@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "reac
 import { CompatibilityGate, DraftUpdateConsent } from "./compatibility-gate";
 import { compatibility } from "@/api/compatibility/client";
 import { ShortcutsProvider } from "@/components/shortcuts/shortcuts-provider";
-import { isDesktop } from "@/lib/desktop/bridges";
+import { isDesktop, windowBridge } from "@/lib/desktop/bridges";
 import { desktopSafetyBridges } from "@/lib/desktop/safety-bridges";
 import { dismissPhoneOverlay } from "@/lib/navigation/phone-overlay";
 import { confirmDiscardDrafts } from "@/lib/navigation/unsaved-drafts";
@@ -28,7 +28,10 @@ export function Application({
   const [desktop] = useState(desktopSafetyBridges);
   // Register on the mounted router before route-level draft guards.
   useLayoutEffect(() => {
-    if (isDesktop()) return;
+    if (isDesktop())
+      return windowBridge()?.onNavigate((href) => {
+        void router.navigate({ href }).catch(console.error);
+      });
     return router.history.block({
       blockerFn: ({ action }) => action === "BACK" && dismissPhoneOverlay(),
       enableBeforeUnload: false,

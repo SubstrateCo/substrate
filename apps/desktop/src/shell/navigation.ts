@@ -1,12 +1,34 @@
 import {
   desktopOrigin,
+  desktopPath,
   meetingWindowName,
   meetingWindowPath,
 } from "@substrate/contracts/desktop/links";
+import { navigationChannel } from "@substrate/contracts/desktop/window-ipc";
 
 export const applicationURL = new URL(process.env.SUBSTRATE_WEB_URL ?? "http://localhost:3000")
   .origin;
 export const bundledApplicationURL = desktopOrigin;
+
+export function navigateWorkspace(
+  window: {
+    loadURL(url: string): Promise<void>;
+    webContents: { getURL(): string; send(channel: string, href: string): void };
+  },
+  destination: string,
+  rendererURL: string,
+  ready: boolean,
+) {
+  if (navigationTarget(destination, rendererURL) !== "internal") return;
+  const url = new URL(destination);
+  const href = desktopPath.safeParse(url.pathname + url.search + url.hash);
+  if (!href.success) return;
+  if (ready && navigationTarget(window.webContents.getURL(), rendererURL) === "internal") {
+    window.webContents.send(navigationChannel, href.data);
+  } else {
+    void window.loadURL(destination).catch(console.error);
+  }
+}
 
 export function navigationTarget(value: string, appURL = applicationURL) {
   let url;
