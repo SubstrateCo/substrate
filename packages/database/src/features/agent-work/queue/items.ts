@@ -21,7 +21,7 @@ import {
 import { resolveItemLineageEffect } from "./lineage";
 import { agentColumns, type SessionRow } from "./sessions";
 import { agentWorkItems } from "./work-items.schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
 
 export type ItemRow = typeof agentWorkItems.$inferSelect;
@@ -41,21 +41,18 @@ export const steerableSources = inboxSources.filter((source) => triggerRegistry[
 
 export const setItemStatusEffect = Effect.fn("setItemStatusEffect")(function* (
   db: DatabaseExecutor,
-  ids: string[],
+  target: string[] | SQL | undefined,
   event: ItemEvent,
   extra: Partial<Pick<ItemRow, "reason" | "held" | "turnId" | "steered" | "sourceRef">> = {},
 ) {
-  if (!ids.length) return [];
+  if (target === undefined) return yield* Effect.die(new Error("Missing work item target"));
+  if (Array.isArray(target) && !target.length) return [];
+  const where = Array.isArray(target) ? inArray(agentWorkItems.id, target) : target;
   return yield* step(() =>
     db
       .update(agentWorkItems)
       .set({ status: inboxItemMachine.events[event].to, ...extra })
-      .where(
-        and(
-          inArray(agentWorkItems.id, ids),
-          inStates(agentWorkItems.status, inboxItemMachine.from(event)),
-        ),
-      )
+      .where(and(where, inStates(agentWorkItems.status, inboxItemMachine.from(event))))
       .returning({ id: agentWorkItems.id }),
   );
 });

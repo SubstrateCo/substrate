@@ -143,20 +143,12 @@ const endDeletedAgentWorkWorkflow = Effect.fn("endDeletedAgentWork")(function* (
   now = new Date(),
 ) {
   yield* endAgentTurnsWorkflow(db, userAgentId, now);
-  const open = yield* step(() =>
-    db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.userAgentId, userAgentId),
-          inArray(agentWorkItems.status, claimableStatuses),
-        ),
-      ),
-  );
   yield* setItemStatusEffect(
     db,
-    open.map((item) => item.id),
+    and(
+      eq(agentWorkItems.userAgentId, userAgentId),
+      inArray(agentWorkItems.status, claimableStatuses),
+    ),
     "drop",
     { reason: "agent_deleted" },
   );
@@ -173,23 +165,12 @@ const endDeletedAgentWorkWorkflow = Effect.fn("endDeletedAgentWork")(function* (
       .returning({ id: agentTurns.id }),
   );
   if (attention.length) {
-    const held = yield* step(() =>
-      db
-        .select({ id: agentWorkItems.id })
-        .from(agentWorkItems)
-        .where(
-          and(
-            inArray(
-              agentWorkItems.turnId,
-              attention.map((turn) => turn.id),
-            ),
-            inArray(agentWorkItems.status, ["submitted", "uncertain"]),
-          ),
-        ),
-    );
     yield* setItemStatusEffect(
       db,
-      held.map((item) => item.id),
+      inArray(
+        agentWorkItems.turnId,
+        attention.map((turn) => turn.id),
+      ),
       "dismiss",
       { reason: "agent_deleted" },
     );

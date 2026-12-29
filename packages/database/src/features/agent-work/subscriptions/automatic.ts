@@ -25,29 +25,26 @@ const dropQueued = Effect.fn("dropQueued")(function* (
   rows: SubscriptionRow[],
 ) {
   if (!rows.length) return;
-  const pending = yield* step(() =>
-    db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
-      .where(
-        and(
-          eq(agentWorkItems.status, "pending"),
-          eq(agentWorkItems.source, "subscription_event"),
-          or(
-            ...rows.map((row) =>
-              and(
-                eq(agentSessions.userAgentId, row.userAgentId),
-                eq(agentSessions.subscriptionId, row.id),
-              ),
-            ),
+  const sessions = db
+    .select({ id: agentSessions.id })
+    .from(agentSessions)
+    .where(
+      or(
+        ...rows.map((row) =>
+          and(
+            eq(agentSessions.userAgentId, row.userAgentId),
+            eq(agentSessions.subscriptionId, row.id),
           ),
         ),
       ),
-  );
+    );
   yield* setItemStatusEffect(
     db,
-    pending.map((item) => item.id),
+    and(
+      eq(agentWorkItems.status, "pending"),
+      eq(agentWorkItems.source, "subscription_event"),
+      inArray(agentWorkItems.sessionId, sessions),
+    ),
     "drop",
     { reason: "automatic_follow_ended" },
   );

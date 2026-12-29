@@ -735,7 +735,7 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
         now,
       );
       if (!item) continue;
-      yield* afterAdmitTriggerEffect(db, trigger, agent, decision, item, now);
+      yield* afterAdmitTriggerEffect(db, trigger, agent, item, now);
       items.push(item);
     }
   return {

@@ -272,23 +272,9 @@ const dismissTurnEffect = Effect.fn("dismissTurn")(function* (
       .returning({ id: agentTurns.id }),
   );
   if (!dismissed.length) return yield* failWork(new ConflictError("This work does not need you."));
-  const items = yield* step(() =>
-    db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.turnId, turn.id),
-          inArray(agentWorkItems.status, ["submitted", "uncertain"]),
-        ),
-      ),
-  );
-  yield* setItemStatusEffect(
-    db,
-    items.map((item) => item.id),
-    "dismiss",
-    { reason: "dismissed" },
-  );
+  yield* setItemStatusEffect(db, eq(agentWorkItems.turnId, turn.id), "dismiss", {
+    reason: "dismissed",
+  });
   hintAgentWork(db, identity);
 });
 
