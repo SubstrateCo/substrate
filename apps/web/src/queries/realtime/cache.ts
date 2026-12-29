@@ -471,10 +471,12 @@ export function createRealtimeCache({
     });
   }
   function accessChange() {
-    return queue.enqueue("access", recheckAccess(), ["access"]).catch((error: Error) => {
-      transition("failed");
-      throw error;
-    });
+    return queue
+      .enqueue("access", recheckAccess(), (kind) => kind === "access")
+      .catch((error: Error) => {
+        transition("failed");
+        throw error;
+      });
   }
 
   function revoke() {
@@ -524,9 +526,9 @@ export function createRealtimeCache({
     try {
       if (resume) {
         // Use the live path in order, including access checks and duplicate suppression.
-        for (const { ageMs: _ageMs, ...change } of replay?.changes ?? []) {
+        for (const change of replay?.changes ?? []) {
           if (!current() || disposed()) return;
-          await receive(change);
+          await receiveChange(change);
         }
       } else if (count === 1) {
         await queue.enqueue("sync", (job) => initialSync(job, readyAt, replay));
@@ -658,7 +660,7 @@ export function createRealtimeCache({
           yield* recheck(job).pipe(Effect.tapError(() => Effect.sync(() => restore(superseded))));
           yield* attempt(() => refresh([everything], job, { since, inflightReads: "detach" }));
         }),
-      ["access", "flush"],
+      (kind) => kind === "access" || kind === "flush",
     );
   }
   /**
@@ -705,12 +707,16 @@ export function createRealtimeCache({
       ),
   );
 
-  async function receive(value: RealtimeEvent) {
+  function receive(value: RealtimeEvent) {
     const parsed = realtimeEvent.safeParse(value);
-    if (disposed() || !parsed.success) return;
+    if (disposed() || !parsed.success) return Promise.resolve();
     const event = parsed.data;
     if (event.type === "ready") return ready(event.replay, !!event.resumed);
-    if (event.type === "presence") return;
+    if (event.type === "presence") return Promise.resolve();
+    return receiveChange(event);
+  }
+
+  async function receiveChange(event: Change) {
     const policy = changePolicy(event);
     const lane = policy.lane(event, userId);
     if (lane.kind === "immediate") {

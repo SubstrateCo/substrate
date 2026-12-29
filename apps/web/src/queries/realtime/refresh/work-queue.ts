@@ -103,10 +103,14 @@ export function createWorkQueue() {
       return [...running, ...queued].find((item) => item.kind === kind)?.done.promise;
     },
     /** Queues work after dropping the queued work it subsumes. */
-    enqueue(kind: WorkKind, run: Run, supersedes: readonly WorkKind[] = []) {
-      for (const dropped of queued.filter((item) => supersedes.includes(item.kind))) {
-        queued.splice(queued.indexOf(dropped), 1);
-        dropped.done.resolve();
+    enqueue(kind: WorkKind, run: Run, supersedes?: (kind: WorkKind) => boolean) {
+      if (supersedes) {
+        let kept = 0;
+        for (const item of queued) {
+          if (supersedes(item.kind)) item.done.resolve();
+          else queued[kept++] = item;
+        }
+        queued.length = kept;
       }
       const added = entry(kind, run);
       queued.push(added);
