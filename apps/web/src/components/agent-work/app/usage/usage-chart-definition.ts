@@ -29,28 +29,23 @@ const hour = new Intl.DateTimeFormat("en-US", {
 });
 
 export function usageChartRows(buckets: UsageBucket[], models: ModelUsage[], mode: UsageMode) {
+  const emptyLabel = mode === "costUsd" ? formatCost(0) : "0";
   return buckets.flatMap((bucket) =>
     models.map((model) => {
       const totals = bucket.models.get(model.id);
-      let label = mode === "costUsd" ? formatCost(0) : "0";
-      if (totals) label = metricLabel(totals, mode);
-      const incomplete = mode === "tokens" && totals?.incomplete.tokens;
-      let trendValue: number | null = totals?.[mode] ?? 0;
-      if (totals && totals[mode] === null) trendValue = null;
-      if (incomplete) trendValue = null;
-      if (mode === "costUsd" && totals && totals.pricedTurns < totals.turns) trendValue = null;
-      let detail: string | undefined;
-      if (incomplete && totals.tokens !== null) detail = "Known tokens only";
+      const value = totals ? totals[mode] : 0;
+      const incompleteTokens = mode === "tokens" && totals?.incomplete.tokens;
+      const incompleteCost = mode === "costUsd" && totals && totals.pricedTurns < totals.turns;
       return {
         id: `${bucket.bucket}:${model.id}`,
         bucket: bucket.bucket,
         modelId: model.id,
         model: model.model,
         color: model.color,
-        value: totals?.[mode] ?? 0,
-        trendValue,
-        label,
-        detail,
+        value: value ?? 0,
+        trendValue: incompleteTokens || incompleteCost ? null : value,
+        label: totals ? metricLabel(totals, mode) : emptyLabel,
+        detail: incompleteTokens && value !== null ? "Known tokens only" : undefined,
       };
     }),
   );
@@ -63,12 +58,7 @@ export function usageUsesLines(days: UsageDays, mode: UsageMode, modelCount: num
 }
 
 export function isolatedUsagePoints(rows: UsageChartRow[]) {
-  const series = new Map<string, UsageChartRow[]>();
-  for (const row of rows) {
-    const group = series.get(row.modelId) ?? [];
-    group.push(row);
-    series.set(row.modelId, group);
-  }
+  const series = Map.groupBy(rows, (row) => row.modelId);
   const isolated = new Set<string>();
   for (const group of series.values()) {
     group.forEach((row, index) => {

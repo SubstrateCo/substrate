@@ -1,5 +1,5 @@
 import { ModelLabel } from "./usage-model-label";
-import { formatCost, formatCount, freshInput, tokenLabel, type ModelUsage } from "./usage-summary";
+import { formatCount, freshInput, metricLabel, tokenLabel, type ModelUsage } from "./usage-summary";
 import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Heading } from "@/components/ui/heading";
@@ -34,13 +34,13 @@ const columns = helper.columns([
     header: "Turns",
     enableSorting: false,
     meta: { align: "end", width: "w-20" },
-    cell: (context) => formatCount(context.getValue()),
+    cell: (context) => metricLabel(context.row.original, "turns"),
   }),
   helper.accessor("tokens", {
     header: "Tokens",
     enableSorting: false,
     meta: { align: "end", width: "w-20" },
-    cell: (context) => tokenLabel(context.row.original, "tokens"),
+    cell: (context) => metricLabel(context.row.original, "tokens"),
   }),
   helper.display({
     id: "freshInput",
@@ -67,7 +67,7 @@ const columns = helper.columns([
     header: "Est. cost",
     enableSorting: false,
     meta: { align: "end", width: "w-24" },
-    cell: (context) => (context.row.original.pricedTurns ? formatCost(context.getValue()) : "—"),
+    cell: (context) => metricLabel(context.row.original, "costUsd"),
   }),
 ]);
 
@@ -109,12 +109,10 @@ export function UsageBreakdown({ models }: { models: ModelUsage[] }) {
           <div className="min-w-0 space-y-4 p-4">
             <div className="flex flex-wrap items-start justify-between gap-2 text-sm font-medium">
               <ModelLabel model={model} />
-              <span className="tabular-nums">
-                {model.pricedTurns ? formatCost(model.costUsd) : "—"}
-              </span>
+              <span className="tabular-nums">{metricLabel(model, "costUsd")}</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              {formatCount(model.turns)} turns · {tokenLabel(model, "tokens")} tokens
+              {metricLabel(model, "turns")} turns · {metricLabel(model, "tokens")} tokens
             </p>
             <TokenDetails model={model} />
           </div>

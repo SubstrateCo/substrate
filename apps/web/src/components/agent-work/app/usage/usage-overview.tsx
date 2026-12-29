@@ -9,10 +9,8 @@ import { UsageChart } from "./usage-chart";
 import { UsageFilters } from "./usage-filters";
 import {
   cacheReadShare,
-  formatCost,
-  formatCount,
+  metricLabel,
   summarizeUsage,
-  tokenLabel,
   type UsageDays,
   type UsageFilters as UsageFilterValue,
   type UsageMode,
@@ -33,9 +31,9 @@ function UsageStats({ totals }: { totals: UsageTotals }) {
   return (
     <dl className="grid grid-cols-2 gap-4 @xl:grid-cols-4">
       {[
-        ["Est. API cost", totals.pricedTurns ? formatCost(totals.costUsd) : "—"],
-        ["Total tokens", tokenLabel(totals, "tokens")],
-        ["Turns", formatCount(totals.turns)],
+        ["Est. API cost", metricLabel(totals, "costUsd")],
+        ["Total tokens", metricLabel(totals, "tokens")],
+        ["Turns", metricLabel(totals, "turns")],
         ["Cache read share", share === null ? "—" : `${Math.round(share * 100)}%`],
       ].map(([label, value]) => (
         <div key={label} className="min-w-0 space-y-2">
