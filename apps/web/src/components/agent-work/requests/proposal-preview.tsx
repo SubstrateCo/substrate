@@ -316,9 +316,9 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
     case "share_records":
       return (
         <div className="grid gap-4">
-          {target.entries.map((entry, index) => (
+          {target.entries.map((entry) => (
             <PropertyRows
-              key={index}
+              key={`${entry.input.recordId}:${entry.input.actorId}`}
               rows={[
                 ["Action", entry.input.level ? "Share a record" : "Remove access to a record"],
                 ["Record", rec(entry.record, "record")],
@@ -332,9 +332,9 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
     case "attach_files":
       return (
         <div className="grid gap-4">
-          {target.entries.map((entry, index) => (
+          {target.entries.map((entry) => (
             <PropertyRows
-              key={index}
+              key={`${entry.input.recordId}:${JSON.stringify(entry.input.file)}`}
               rows={[
                 ["Action", "Attach a file"],
                 ["Record", rec(entry.record, "record")],
