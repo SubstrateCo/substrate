@@ -63,7 +63,12 @@ await mock.module("./grid/table-grid", () => ({
     columns,
     widths,
   }: {
-    pagination: { sorting: { onChange: (value: { id: string; desc: boolean }[]) => void } };
+    pagination: {
+      pageIndex: number;
+      hasNextPage: boolean;
+      onPageChange: (index: number) => void;
+      sorting: { onChange: (value: { id: string; desc: boolean }[]) => void };
+    };
     editable: boolean;
     columns: TableColumn[];
     widths: typeof gridWidths;
@@ -72,9 +77,17 @@ await mock.module("./grid/table-grid", () => ({
     gridColumns = columns.map((item) => item.id);
     gridWidths = widths;
     return (
-      <Button onClick={() => pagination.sorting.onChange([{ id: column.id, desc: true }])}>
-        Sort rows
-      </Button>
+      <>
+        <Button onClick={() => pagination.sorting.onChange([{ id: column.id, desc: true }])}>
+          Sort rows
+        </Button>
+        {pagination.hasNextPage && (
+          <Button onClick={() => pagination.onPageChange(pagination.pageIndex + 1)}>
+            Next page
+          </Button>
+        )}
+        <span>Page {pagination.pageIndex + 1}</span>
+      </>
     );
   },
 }));
@@ -90,7 +103,8 @@ let peopleReads = 0;
 const archiveWrites: { organizationId: string; tableId: string; archived: boolean }[] = [];
 await mock.module("@/api/tables/requests", () => ({
   ...requests,
-  queryTableRows: async () => ({ rows: [], nextCursor: null, schemaVersion: 1 }),
+  getTable: async () => detail(1, 0),
+  queryTableRows: async () => ({ rows: [], nextCursor: "next", schemaVersion: 1 }),
   getTablePeople: async () => {
     peopleReads++;
     return [];
@@ -276,6 +290,44 @@ test("saving a view retains its original schema version and draft after a confli
     if (!(input instanceof HTMLInputElement)) throw new Error("Expected the view name input");
     expect(input.value).toBe("My unsaved view");
     expect(f.ui.getByRole("alert").textContent).toBe("Schema conflict");
+  } finally {
+    f.close();
+  }
+});
+
+test("reset returns to the first page and loads the refreshed view's columns", async () => {
+  const extra = { ...column, id: crypto.randomUUID(), name: "Extra" };
+  const f = mount(0, { columns: [column, extra] });
+  try {
+    fireEvent.click(f.ui.getByRole("button", { name: "Sort rows" }));
+    fireEvent.click(await f.ui.findByRole("button", { name: "Next page" }));
+    f.refresh(7, { views: detail(7, 0).table.views });
+    expect(gridColumns).toEqual([column.id, extra.id]);
+    expect(f.ui.getByText("Page 2")).toBeDefined();
+    fireEvent.click(f.ui.getByRole("button", { name: "Reset view" }));
+    expect(f.ui.getByText("Page 1")).toBeDefined();
+    expect(gridColumns).toEqual([column.id]);
+    expect(f.ui.queryByRole("button", { name: "Reset view" })).toBeNull();
+  } finally {
+    f.close();
+  }
+});
+
+test("the next view save uses the confirmed schema version even after a remote change", async () => {
+  const f = mount();
+  const save = async () => {
+    fireEvent.click(f.ui.getByRole("button", { name: "Save view changes" }));
+    await act(async () => {
+      fireEvent.submit(f.ui.getByRole("form", { name: "Save view" }));
+      await settle();
+    });
+  };
+  try {
+    fireEvent.click(f.ui.getByRole("button", { name: "Sort rows" }));
+    await save();
+    f.refresh(9);
+    await save();
+    expect(writes[1]).toMatchObject({ action: "updateTable", expectedSchemaVersion: 8 });
   } finally {
     f.close();
   }

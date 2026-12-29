@@ -28,6 +28,15 @@ export function viewQuery(columns: TableColumn[], view: TableView | undefined): 
   };
 }
 
+export function columnLayout(columns: TableColumn[], visible: string[]) {
+  const active = columns.filter((column) => !column.retired);
+  const byId = new Map(active.map((column) => [column.id, column]));
+  const positions = new Map(visible.map((id, index) => [id, index]));
+  const selected = visible.flatMap((id) => byId.get(id) ?? []);
+  const ordered = [...selected, ...active.filter((column) => !positions.has(column.id))];
+  return { selected, ordered, positions, visible };
+}
+
 export function viewChanged(
   columns: TableColumn[],
   query: ViewQuery,

@@ -1,29 +1,24 @@
 import { recordCapabilities } from "@substrate/contracts/access/capabilities";
 import { permissionVerbs } from "@substrate/contracts/access/levels";
 import { viewFormSchema } from "@substrate/contracts/tables/forms";
-import {
-  canTitleRows,
-  type TableColumn,
-  type TableView,
-  type UpdateTable,
-} from "@substrate/contracts/tables/input";
+import type { TableColumn, TableView } from "@substrate/contracts/tables/input";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { ColumnControls } from "./column-controls";
 import { ColumnForm } from "./column-form";
-import { fromTableFilters, tableFilterFields, toTableFilters } from "./filters";
+import { tableFilterFields } from "./filters";
 import { TableGrid } from "./grid/table-grid";
 import { NamedBehaviorMenu } from "./named-behavior-menu";
 import { TableDetailsForm } from "./table-details-form";
 import type { DataRow, TableDetail } from "./types";
-import { viewChanged, viewQuery, type ViewQuery } from "./view-query";
+import { useTableView } from "./use-table-view";
+import { columnLayout } from "./view-query";
 import type { listTables } from "@/api/tables/requests";
-import { useCursorPages } from "@/components/data-table";
 import type { AppColumnMeta } from "@/components/data-table/table";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ResponsiveAction } from "@/components/feedback/actions/responsive-action";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -31,31 +26,23 @@ import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar, ViewOptionControl } from "@/components/filters";
-import { OptionSelect } from "@/components/forms/option-select";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { PageSection, PageView, PageToolbar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePhone } from "@/hooks/media/use-media-query";
 import { useArchiveRecord } from "@/queries/records/archive";
-import { useTableWrites } from "@/queries/tables/mutations";
-import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables/options";
+import { tablePeopleQueryOptions } from "@/queries/tables/options";
 import {
-  ArrowDown,
-  ArrowUp,
   Archive,
   BetweenVerticalEnd,
-  Columns3,
   ListFilter,
   Pencil,
   Plus,
@@ -64,8 +51,6 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-
-const maxPageSize = 100;
 
 type PaneDialog =
   | { kind: "column"; column?: TableColumn; baseVersion: number }
@@ -85,7 +70,7 @@ export function TablePane({
   onViewChange,
   onOpenRow,
   onDeleted,
-  pageSize: fixedPageSize,
+  pageSize,
   tables = [],
 }: {
   back?: ReactNode;
@@ -108,84 +93,28 @@ export function TablePane({
     level: table.level,
     archived: table.archived,
   });
-  const pages = useCursorPages<string>();
-  const [ownViewId, setOwnViewId] = useState(viewId);
-  const selectedViewId = onViewChange ? viewId : ownViewId;
-  const selectView = onViewChange ?? setOwnViewId;
-  const view = table.views.find((item) => item.id === selectedViewId);
-  const [query, setQuery] = useState(() => viewQuery(table.columns, view));
-  const [selectedRuleId, setSelectedRuleId] = useState("");
-  const { filters, additional, sort, visible } = query;
-  const dirty = viewChanged(table.columns, query, view);
-  const viewBaseVersion = useRef(table.schemaVersion);
+  const {
+    view,
+    dirty,
+    chooseView,
+    selectedRuleId,
+    chooseRule,
+    query: { filters, additional, visible },
+    changeQuery,
+    rows,
+    pagination,
+    retry,
+    writes,
+  } = useTableView({ organizationId, table, viewId, onViewChange, pageSize });
+  const columns = columnLayout(table.columns, visible);
   const dialog = useStateDialog<PaneDialog>();
   const people = useQuery({
     ...tablePeopleQueryOptions(organizationId, table.entityId),
     enabled: dialog.value?.kind === "share",
   });
-  const [pageSize, setPageSize] = useState(fixedPageSize);
   const [widths, setWidths] = useState<Record<string, AppColumnMeta["width"]>>({});
-  const changeQuery = (change: Partial<ViewQuery>) => {
-    if ("filters" in change || "additional" in change) setSelectedRuleId("");
-    setQuery({ ...query, ...change });
-    pages.reset();
-  };
-  const input = {
-    tableId: table.entityId,
-    filters: [...toTableFilters(table.columns, filters), ...additional],
-    sort,
-    columnIds: visible,
-    cursor: pages.cursor,
-    limit: pageSize ?? 1,
-  };
-  const rows = useQuery({
-    ...tableRowsQueryOptions(organizationId, input),
-    enabled: pageSize !== undefined,
-    placeholderData: keepPreviousData,
-  });
-  const writes = useTableWrites(organizationId, table.entityId, () => pages.reset());
   const archiveMutation = useArchiveRecord(organizationId, "tables");
-  const { mutation } = writes;
-  const updateSchema = async (
-    expectedSchemaVersion: number,
-    change: Pick<
-      UpdateTable,
-      "columns" | "primaryColumnId" | "views" | "name" | "description" | "aliases" | "terms"
-    >,
-  ) => {
-    const result = await writes.updateSchema(expectedSchemaVersion, change);
-    if (viewBaseVersion.current === expectedSchemaVersion && "schemaVersion" in result)
-      viewBaseVersion.current = result.schemaVersion;
-  };
-  const chooseView = (id: string) => {
-    setSelectedRuleId("");
-    setQuery(
-      viewQuery(
-        table.columns,
-        table.views.find((item) => item.id === id),
-      ),
-    );
-    selectView(id || undefined);
-    viewBaseVersion.current = table.schemaVersion;
-    pages.reset();
-  };
-  const activeColumns = table.columns.filter((column) => !column.retired);
-  const byId = new Map(activeColumns.map((column) => [column.id, column]));
-  const positions = new Map(visible.map((id, index) => [id, index]));
-  const selectedColumns = visible.flatMap((id) => byId.get(id) ?? []);
-  const orderedColumns = [
-    ...selectedColumns,
-    ...activeColumns.filter((column) => !positions.has(column.id)),
-  ];
-  const moveColumn = (id: string, direction: number) => {
-    const index = positions.get(id);
-    if (index === undefined) return;
-    const target = index + direction;
-    if (target < 0 || target >= visible.length) return;
-    const next = [...visible];
-    [next[index], next[target]] = [next[target]!, next[index]!];
-    changeQuery({ visible: next });
-  };
+  const { mutation, updateSchema } = writes;
   const editingColumn = dialog.value?.kind === "column" ? dialog.value : undefined;
   const deleting = dialog.value?.kind === "delete" ? dialog.value.row : undefined;
   const renaming = dialog.value?.kind === "renameView" ? dialog.value.view : undefined;
@@ -324,12 +253,7 @@ export function TablePane({
                   label="Rule"
                   icon={ListFilter}
                   value={selectedRuleId}
-                  onValueChange={(id) => {
-                    const rule = table.rules.find((item) => item.id === id);
-                    const next = fromTableFilters(table.columns, rule?.filters ?? []);
-                    changeQuery({ filters: next.value, additional: next.additional });
-                    setSelectedRuleId(id);
-                  }}
+                  onValueChange={chooseRule}
                   options={[
                     { value: "", label: "No rule" },
                     ...table.rules.map((rule) => ({ value: rule.id, label: rule.name })),
@@ -364,119 +288,28 @@ export function TablePane({
                   {view ? "Save view changes" : "Save view"}
                 </Button>
               )}
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" size="sm">
-                    <Columns3 aria-hidden="true" />
-                    Columns
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" width="wide" collisionPadding={16}>
-                  <div className="grid max-h-96 gap-3 overflow-y-auto">
-                    {canManageAccess && (
-                      <div className="grid gap-2">
-                        <Label htmlFor="primary-column">Row title</Label>
-                        <OptionSelect
-                          trigger={{ id: "primary-column" }}
-                          value={table.primaryColumnId ?? ""}
-                          disabled={mutation.isPending}
-                          onChange={(next) => {
-                            mutation.reset();
-                            void updateSchema(table.schemaVersion, {
-                              primaryColumnId: next || null,
-                            }).catch(() => {});
-                          }}
-                          options={[
-                            { value: "", label: "No title" },
-                            ...table.columns
-                              .filter(canTitleRows)
-                              .map((col) => ({ value: col.id, label: col.name })),
-                          ]}
-                        />
-                        <p className="text-sm text-muted-foreground">
-                          Rows are named by this column in links, search and row details.
-                        </p>
-                      </div>
-                    )}
-                    {activeColumns.length === 0 && (
-                      <p className="text-sm text-muted-foreground">No columns yet.</p>
-                    )}
-                    {orderedColumns.map((column) => (
-                      <div key={column.id} className="flex min-w-0 items-center gap-2">
-                        <div className="flex min-w-0 flex-1 items-center justify-between gap-1">
-                          <div className="min-w-0">
-                            <Label>
-                              <Checkbox
-                                checked={positions.has(column.id)}
-                                disabled={visible.length === 1 && visible[0] === column.id}
-                                onCheckedChange={(checked) =>
-                                  changeQuery({
-                                    visible: checked
-                                      ? [...visible, column.id]
-                                      : visible.filter((id) => id !== column.id),
-                                  })
-                                }
-                              />
-                              <span className="truncate">{column.name}</span>
-                            </Label>
-                          </div>
-                          <div className="flex items-center gap-0.5">
-                            {positions.has(column.id) && (
-                              <>
-                                <IconAction
-                                  size="icon-xs"
-                                  label={`Move ${column.name} left`}
-                                  disabled={positions.get(column.id) === 0}
-                                  onClick={() => moveColumn(column.id, -1)}
-                                >
-                                  <ArrowUp aria-hidden="true" />
-                                </IconAction>
-                                <IconAction
-                                  size="icon-xs"
-                                  label={`Move ${column.name} right`}
-                                  disabled={positions.get(column.id) === visible.length - 1}
-                                  onClick={() => moveColumn(column.id, 1)}
-                                >
-                                  <ArrowDown aria-hidden="true" />
-                                </IconAction>
-                              </>
-                            )}
-                            {canManageAccess && (
-                              <IconAction
-                                size="icon-xs"
-                                label={`Edit ${column.name}`}
-                                onClick={() =>
-                                  openDialog({
-                                    kind: "column",
-                                    column,
-                                    baseVersion: table.schemaVersion,
-                                  })
-                                }
-                              >
-                                <Pencil aria-hidden="true" />
-                              </IconAction>
-                            )}
-                          </div>
-                        </div>
-                        {positions.has(column.id) && (
-                          <OptionSelect
-                            trigger={{ "aria-label": `${column.name} width` }}
-                            value={widths[column.id] ?? "w-44"}
-                            onChange={(value) => {
-                              setWidths({ ...widths, [column.id]: value });
-                            }}
-                            options={[
-                              { value: "w-28", label: "Narrow" },
-                              { value: "w-44", label: "Medium" },
-                              { value: "w-56", label: "Wide" },
-                            ]}
-                          />
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </PopoverContent>
-              </Popover>
+              <ColumnControls
+                layout={columns}
+                onVisibleChange={(visible) => changeQuery({ visible })}
+                widths={widths}
+                onWidthsChange={setWidths}
+                management={
+                  canManageAccess
+                    ? {
+                        table,
+                        pending: mutation.isPending,
+                        onPrimaryChange: (primaryColumnId) => {
+                          mutation.reset();
+                          void updateSchema(table.schemaVersion, { primaryColumnId }).catch(
+                            () => {},
+                          );
+                        },
+                        onEdit: (column) =>
+                          openDialog({ kind: "column", column, baseVersion: table.schemaVersion }),
+                      }
+                    : undefined
+                }
+              />
             </>
           }
         />
@@ -499,7 +332,7 @@ export function TablePane({
         )}
         <TableGrid
           tableEntityId={table.entityId}
-          columns={selectedColumns}
+          columns={columns.selected}
           widths={widths}
           primaryColumnId={table.primaryColumnId}
           rows={rows.data?.rows ?? []}
@@ -516,33 +349,8 @@ export function TablePane({
           loading={rows.isPending}
           fetching={rows.isFetching}
           error={rows.error}
-          onRetry={() => {
-            pages.reset();
-            void rows.refetch();
-          }}
-          pagination={pages.tablePagination(rows.data?.nextCursor, {
-            pageSize: pageSize ?? 1,
-            onFitPageSize:
-              fixedPageSize === undefined
-                ? (fit) => {
-                    const next = Math.min(fit, maxPageSize);
-                    if (next === pageSize) return;
-                    setPageSize(next);
-                    pages.reset();
-                  }
-                : undefined,
-            sorting: {
-              value: sort ? [{ id: sort.fieldId, desc: sort.direction === "desc" }] : [],
-              onChange: (value) => {
-                const first = value.at(0);
-                changeQuery({
-                  sort: first
-                    ? { fieldId: first.id, direction: first.desc ? "desc" : "asc" }
-                    : null,
-                });
-              },
-            },
-          })}
+          onRetry={retry}
+          pagination={pagination}
         />
       </PageSection>
       {dialog.value?.kind === "details" && (
@@ -559,15 +367,7 @@ export function TablePane({
           columns={table.columns}
           tables={tables}
           {...dialogProps}
-          onSave={async (column) => {
-            const exists = table.columns.some((existing) => existing.id === column.id);
-            await updateSchema(editingColumn.baseVersion, {
-              columns: exists
-                ? table.columns.map((existing) => (existing.id === column.id ? column : existing))
-                : [...table.columns, column],
-            });
-            if (!exists) setQuery((cur) => ({ ...cur, visible: [...cur.visible, column.id] }));
-          }}
+          onSave={(column) => writes.saveColumn(editingColumn.baseVersion, column)}
         />
       )}
       {dialog.value?.kind === "share" && (
@@ -607,27 +407,7 @@ export function TablePane({
           {...dialogProps}
           onSave={async (name) => {
             try {
-              if (renaming) {
-                await updateSchema(table.schemaVersion, {
-                  views: table.views.map((item) =>
-                    item.id === renaming.id ? { ...item, name } : item,
-                  ),
-                });
-              } else {
-                const saved: TableView = {
-                  id: view?.id ?? crypto.randomUUID(),
-                  name,
-                  filters: input.filters,
-                  sort,
-                  visibleColumnIds: visible,
-                };
-                const baseVersion = viewBaseVersion.current;
-                await writes.updateSchema(baseVersion, {
-                  views: [...table.views.filter((item) => item.id !== saved.id), saved],
-                });
-                selectView(saved.id);
-                viewBaseVersion.current = baseVersion + 1;
-              }
+              await writes.saveView(name, renaming);
               dialog.close();
             } catch {}
           }}
