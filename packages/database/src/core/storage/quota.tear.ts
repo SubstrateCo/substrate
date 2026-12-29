@@ -43,7 +43,12 @@ const storage = host<Awaited<ReturnType<typeof open>>, Action, string, Snapshot>
     try {
       if (action.op === "delete") await repo.deleteFile(scope, id);
       else
-        await repo.complete(scope, id, { size, contentType, objectKey: id, sha256: "a".repeat(64) });
+        await repo.complete(scope, id, {
+          size,
+          contentType,
+          objectKey: id,
+          sha256: "a".repeat(64),
+        });
       return "ok";
     } catch (error) {
       if (error instanceof ConflictError) return "deleted";

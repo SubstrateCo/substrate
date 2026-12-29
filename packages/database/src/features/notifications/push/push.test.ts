@@ -202,6 +202,19 @@ test("a browser belongs to the last account that saved it, and signing out remov
   expect(await f.db.select().from(pushSubscriptions)).toEqual([]);
 });
 
+test("a deferred first attempt cannot settle the next first attempt", async () => {
+  await messageBob();
+  await (await push("bob")).save(await signIn("bob"), { endpoint: endpoint("live"), keys });
+  const repository = createPushDeliveryRepository(f.db, webURL, async () => true);
+  const [first] = await claimPushes(f.db);
+  await Effect.runPromise(repository.load(first!));
+  await f.db.update(notifications).set({ pushDueAt: sql`now()` });
+  const [next] = await claimPushes(f.db);
+  expect(next!.attempt).toBe(1);
+  await finishPush(f.db, first!, false);
+  expect(await finishPush(f.db, next!, true)).toBeGreaterThan(Date.now());
+});
+
 test("desktop grace is bounded by creation time and a read cancels the deferred push", async () => {
   const { dm } = await messageBob();
   await (await push("bob")).save(await signIn("bob"), { endpoint: endpoint("live"), keys });
@@ -234,11 +247,12 @@ test("the Effect retry deadline matches the stored due time and stops at the att
       const [stored] = yield* Effect.promise(() => f.db.select().from(notifications));
       expect(stored!.pushDueAt!.getTime()).toBe(now + 60_000);
       yield* Effect.promise(() =>
-        f.db.update(notifications).set({ pushAttempts: pushAttemptLimit }),
+        f.db
+          .update(notifications)
+          .set({ pushAttempts: pushAttemptLimit - 1, pushDueAt: sql`now()` }),
       );
-      expect(
-        yield* repository.finish({ ...claimed!, attempt: pushAttemptLimit }, true),
-      ).toBeUndefined();
+      const [last] = yield* repository.claim();
+      expect(yield* repository.finish(last!, true)).toBeUndefined();
       const [finished] = yield* Effect.promise(() => f.db.select().from(notifications));
       expect(finished!.pushDueAt).toBeNull();
     }).pipe(Effect.provide(TestClock.layer())),

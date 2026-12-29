@@ -72,7 +72,10 @@ export function createEventSubscriptions(deps: {
       assistant: ExternalAssistantIdentity,
       input: { url: string; secret: string; ttlMs: number | null | undefined },
     ): Promise<SubscribeResult> {
-      const stale = { refused: "invalid", message: "Connection or subscription changed. Retry." } as const;
+      const stale = {
+        refused: "invalid",
+        message: "Connection or subscription changed. Retry.",
+      } as const;
       if (!assistant.credential) return stale;
       if (!signingKey(input.secret))
         return {

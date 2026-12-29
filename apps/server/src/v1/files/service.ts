@@ -106,7 +106,9 @@ export function createFileService(
     for (let round = 0; round < cleanupRounds; round++) {
       const uploads = await repository.expiredUploads(before);
       if (!uploads.length) break;
-      const removed = new Set(await storage.removeMany(uploads.map((upload) => upload.temporaryKey)));
+      const removed = new Set(
+        await storage.removeMany(uploads.map((upload) => upload.temporaryKey)),
+      );
       const completed = uploads.filter((upload) => removed.has(upload.temporaryKey));
       await repository.forgetUploads(completed.map((upload) => upload.id));
       if (completed.length !== uploads.length)
@@ -184,7 +186,11 @@ export function createFileService(
       const before = new Date(Date.now() - 24 * 60 * 60_000);
       // Each queue has its own durable retry state. A failure must not starve the others.
       const errors: unknown[] = [];
-      for (const run of [repository.pruneUnusedFiles, removeOrphans, removeExpired]) {
+      for (const run of [
+        repository.pruneUnusedFiles.bind(repository),
+        removeOrphans,
+        removeExpired,
+      ]) {
         try {
           await run(before);
         } catch (error) {

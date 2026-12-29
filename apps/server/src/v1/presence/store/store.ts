@@ -40,7 +40,7 @@ export function createPresenceStore(options: { url?: string; topic?: string } = 
   const runScript = createPresenceScriptRunner((command, args) => client.send(command, args));
   async function mutate(
     person: Pick<PresencePerson, "userId">,
-    operation: "open" | "renew" | "close" | "read",
+    operation: "open" | "renew" | "close" | "disconnect" | "read",
     connection = "",
     sequence = 0,
     activity: PresenceActivity = "away",
