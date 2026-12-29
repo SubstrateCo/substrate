@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { desktopPlatform } from "@/lib/desktop/bridges";
 import { cn } from "cn";
 import { Building2, Plus, Users } from "lucide-react";
 
@@ -44,6 +45,22 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   if (event.key === "Home") next = 0;
   if (event.key === "End") next = links.length - 1;
   links[next]?.focus();
+}
+
+// Electron on macOS can show blank tiles for a frame on large wheel jumps.
+// Scroll by the same distance on the main thread so the new rows paint first.
+function syncLargeWheelSteps(list: HTMLDivElement | null) {
+  if (!list || desktopPlatform() !== "darwin") return;
+  const onWheel = (event: WheelEvent) => {
+    const modified = event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
+    if (modified || !event.cancelable || event.defaultPrevented) return;
+    if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || event.deltaX !== 0) return;
+    if (Math.abs(event.deltaY) < list.clientHeight / 2) return;
+    event.preventDefault();
+    list.scrollBy({ top: event.deltaY, behavior: "instant" });
+  };
+  list.addEventListener("wheel", onWheel, { passive: false });
+  return () => list.removeEventListener("wheel", onWheel);
 }
 
 export function RecordList({
@@ -116,6 +133,7 @@ export function RecordList({
   return (
     <>
       <div
+        ref={syncLargeWheelSteps}
         aria-label={kind === "contacts" ? "People" : "Companies"}
         aria-busy={fetching}
         onKeyDown={moveFocus}
@@ -152,7 +170,8 @@ export function RecordList({
                     >
                       <ItemMedia>
                         {kind === "contacts" ? (
-                          <PersonAvatar name={row.name} size="md" />
+                          // Keep each blended border from creating a pane-sized layer.
+                          <PersonAvatar name={row.name} size="md" className="isolate" />
                         ) : (
                           <span className="flex size-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
                             <Building2 aria-hidden="true" className="size-4" />
