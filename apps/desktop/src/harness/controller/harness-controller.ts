@@ -161,13 +161,29 @@ export function createHarnessController(options: {
   let maintenance: Fiber.Fiber<unknown> | undefined;
   let scans = createSkillScans();
   const localToolHandler = options.localToolHandler;
-  authority.onChange((denial) => {
-    // A verification hint invalidates renderer work. A denial also revokes native sessions.
-    if (denial) disconnect();
-    else cancelCommands();
+  let rechecking: Promise<void> | undefined;
+  authority.onChange((reason) => {
+    if (reason instanceof HarnessAccessDenied) return disconnect();
+    if (reason !== "reconnect" || !worker) return cancelCommands();
+    // Share the agent service's fresh session read. A newer hint supersedes this check.
+    syncing = undefined;
+    const check = authority.verify().then(
+      (auth) => {
+        if (rechecking !== check) return;
+        rechecking = undefined;
+        if (auth.identity !== identity) disconnect();
+      },
+      (error: Error) => {
+        if (rechecking !== check) return;
+        if (error instanceof HarnessAccessDenied) disconnect();
+        else cancelCommands();
+      },
+    );
+    rechecking = check;
   });
 
   function retireWorker() {
+    rechecking = undefined;
     const previous = resources;
     resources = Scope.makeUnsafe("parallel");
     maintenance = undefined;
@@ -181,6 +197,7 @@ export function createHarnessController(options: {
   }
 
   function cancelCommands() {
+    rechecking = undefined;
     const previous = commands;
     commands = Scope.makeUnsafe("parallel");
     syncing = undefined;
@@ -194,15 +211,22 @@ export function createHarnessController(options: {
 
   function capture() {
     const current = generation;
-    const verified = authority.generation;
-    const active = () => current === generation && verified === authority.generation;
+    const scope = commands;
+    const active = () => current === generation && scope === commands;
+    async function waitForAccount() {
+      while (active() && rechecking) await rechecking;
+      return active();
+    }
     return {
       current,
       active,
-      assertCurrent(expected?: string) {
-        if (!active() || (expected !== undefined && identity !== expected))
-          throw new Error("Session changed.");
+      async assertCurrent(expected: string) {
+        if (rechecking) await waitForAccount();
+        if (!active() || identity !== expected) throw new Error("Session changed.");
       },
+      ready: Effect.suspend(() =>
+        rechecking ? Effect.promise(waitForAccount) : Effect.succeed(active()),
+      ),
     };
   }
 
@@ -240,7 +264,7 @@ export function createHarnessController(options: {
         const input = rendererLocalSchemas[method].parse(value);
         const organizationId = await requireAgent(input.agentId);
         const changes = method !== "scanSkillPackages" && method !== "previewSkillSource";
-        session.assertCurrent(auth.identity);
+        await session.assertCurrent(auth.identity);
         const revision = scans.revision;
         const result = await target.request(method, { ...input, organizationId }).finally(() => {
           if (!changes || !session.active()) return;
@@ -250,7 +274,7 @@ export function createHarnessController(options: {
           options.onSkillsChange?.({ organizationId, agentId: input.agentId });
         });
         if (method === "scanSkillPackages") {
-          session.assertCurrent(auth.identity);
+          await session.assertCurrent(auth.identity);
           const packages = skillPackagesSchema.parse(result);
           scans.remember(input.agentId, packages, revision);
           return packages;
@@ -261,9 +285,9 @@ export function createHarnessController(options: {
       case "chooseWorkspace": {
         const { agentId } = rendererLocalSchemas.chooseWorkspace.parse(value);
         const organizationId = await requireAgent(agentId);
-        session.assertCurrent(auth.identity);
+        await session.assertCurrent(auth.identity);
         const chosen = await options.pickWorkspace();
-        session.assertCurrent(auth.identity);
+        await session.assertCurrent(auth.identity);
         if (chosen === null) return;
         const accountDirectory = join(options.accountsDirectory, auth.accountKey);
         let path: string;
@@ -272,25 +296,25 @@ export function createHarnessController(options: {
         } catch (error) {
           throw new WorkspaceRejected(error instanceof Error ? error.message : undefined);
         }
-        session.assertCurrent(auth.identity);
+        await session.assertCurrent(auth.identity);
         return options.workspaces.set(organizationId, agentId, path, auth.accountKey);
       }
       case "clearWorkspace": {
         const { agentId } = rendererLocalSchemas.clearWorkspace.parse(value);
         const organizationId = await requireAgent(agentId);
-        session.assertCurrent(auth.identity);
+        await session.assertCurrent(auth.identity);
         return options.workspaces.set(organizationId, agentId, null, auth.accountKey);
       }
 
       case "scanConfiguration": {
         const parsed = rendererLocalSchemas[method].parse(value);
         const organizationId = await requireAgent(parsed.agentId);
-        session.assertCurrent(auth.identity);
+        await session.assertCurrent(auth.identity);
         const input = { ...parsed, organizationId };
         const native = harnessNativeConfigurationSchema.parse(await target.request(method, input));
-        session.assertCurrent(auth.identity);
+        await session.assertCurrent(auth.identity);
         const mcpServers = await options.mcpServers.forAgent(organizationId, input.agentId);
-        session.assertCurrent(auth.identity);
+        await session.assertCurrent(auth.identity);
         return harnessLocalConfigurationSchema.parse({
           ...native,
           mcpServers,
@@ -302,7 +326,7 @@ export function createHarnessController(options: {
         const agent = parsed.agentId
           ? (await authority.catalog()).agents.find((entry) => entry.id === parsed.agentId)
           : undefined;
-        session.assertCurrent(auth.identity);
+        await session.assertCurrent(auth.identity);
         const input = { ...parsed, organizationId: agent?.organizationId ?? auth.organizationId };
         const catalog = harnessModelCatalogSchema.parse(await target.request(method, input));
         if (catalog.harness !== input.harness) throw new Error("Invalid model catalog.");
@@ -319,7 +343,7 @@ export function createHarnessController(options: {
       case "saveSkill": {
         const { harness, agentId, ...skill } = rendererLocalSchemas[method].parse(value);
         const organizationId = await requireAgent(agentId);
-        session.assertCurrent(auth.identity);
+        await session.assertCurrent(auth.identity);
         return target.request(method, {
           organizationId,
           agentId,
@@ -331,7 +355,7 @@ export function createHarnessController(options: {
       case "resetDefaults": {
         const input = rendererLocalSchemas[method].parse(value);
         const organizationId = await requireAgent(input.agentId);
-        session.assertCurrent(auth.identity);
+        await session.assertCurrent(auth.identity);
         return target.request(method, { ...input, organizationId });
       }
     }
@@ -408,15 +432,16 @@ export function createHarnessController(options: {
     if (!worker || identity !== auth.identity) throw new Error("Organization unavailable.");
     const local = capture();
     const result = await run(worker);
-    local.assertCurrent(auth.identity);
+    await local.assertCurrent(auth.identity);
     return result;
   }
 
   const synchronize = Effect.fn("Harness.synchronize")(function* (auth: Authorization) {
     const sync = capture();
+    const settingsGeneration = authority.generation;
     // Each organization with agents homed here, and the active one, which the window shows.
     const catalog = yield* attempt(() => authority.catalog());
-    if (!sync.active()) return yield* Effect.fail(unavailable());
+    if (!(yield* sync.ready)) return yield* Effect.fail(unavailable());
     const homed = homedAgentsByOrganization(catalog);
     if (!homed.has(auth.organizationId)) homed.set(auth.organizationId, []);
     const organizationNames = new Map(catalog.organizations.map(({ id, name }) => [id, name]));
@@ -455,13 +480,15 @@ export function createHarnessController(options: {
         ),
       { concurrency: "unbounded" },
     );
+    // A reconnect aborts outstanding settings reads. Missing results are not revocations.
+    if (settingsGeneration !== authority.generation) return yield* Effect.fail(unavailable());
     const configurations = resolved.filter((configuration) => configuration !== undefined);
     const available = new Set(configurations.map(({ organizationId }) => organizationId));
     // Removed or inaccessible organizations close their sessions before healthy ones refresh.
     const retired = [...configured].filter((organizationId) => !available.has(organizationId));
-    if (!sync.active()) return yield* Effect.fail(unavailable());
+    if (!(yield* sync.ready)) return yield* Effect.fail(unavailable());
     yield* attempt((signal) => authority.confirm(auth, signal));
-    if (!sync.active()) return yield* Effect.fail(unavailable());
+    if (!(yield* sync.ready)) return yield* Effect.fail(unavailable());
     worker ??= yield* Effect.acquireRelease(
       Effect.try({
         try: () =>
@@ -507,7 +534,7 @@ export function createHarnessController(options: {
           }),
         ),
       );
-      if (!sync.active()) return yield* Effect.fail(unavailable());
+      if (!(yield* sync.ready)) return yield* Effect.fail(unavailable());
     });
     for (const organizationId of retired) yield* retire(organizationId);
     let configurationFailure: HarnessOperationError | undefined;
@@ -522,7 +549,7 @@ export function createHarnessController(options: {
           ),
         ),
       );
-      if (!sync.active()) return yield* Effect.fail(unavailable());
+      if (!(yield* sync.ready)) return yield* Effect.fail(unavailable());
       if (Result.isFailure(result)) {
         const error = result.failure.cause;
         if (
@@ -570,7 +597,7 @@ export function createHarnessController(options: {
         if (cause instanceof HarnessWorkerError && cause.code === "worker-stopped") throw cause;
         throw new CommandFailure();
       });
-    inspection.assertCurrent(auth.identity);
+    await inspection.assertCurrent(auth.identity);
     return {
       connected: true,
       organizationId: auth.organizationId,
@@ -606,7 +633,7 @@ export function createHarnessController(options: {
     const result = yield* Effect.result(
       Effect.gen(function* () {
         const auth = yield* attempt(() => authority.verify());
-        if (!session.active()) return yield* Effect.fail(unavailable());
+        if (!(yield* session.ready)) return yield* Effect.fail(unavailable());
         if (identity && identity !== auth.identity) {
           retireWorker();
           session = capture();
@@ -662,7 +689,7 @@ export function createHarnessController(options: {
   const connected = Effect.fn("Harness.connected")(function* (organizationId?: string) {
     const session = capture();
     const verified = yield* Effect.result(attempt(() => authority.verify()));
-    if (!session.active()) return yield* Effect.fail(unavailable());
+    if (!(yield* session.ready)) return yield* Effect.fail(unavailable());
     if (Result.isFailure(verified)) {
       if (verified.failure.cause instanceof HarnessAccessDenied) retireWorker();
       return yield* Effect.fail(unavailable());
@@ -685,10 +712,10 @@ export function createHarnessController(options: {
     target: Effect.Success<ReturnType<typeof connected>>,
     run: () => Promise<IpcValue>,
   ) {
-    if (!target.session.active())
+    if (!(yield* target.session.ready))
       return yield* Effect.fail(new HarnessCommandError("session-changed"));
     const result = yield* Effect.result(attempt(run));
-    if (!target.session.active())
+    if (!(yield* target.session.ready))
       return yield* Effect.fail(new HarnessCommandError("session-changed"));
     if (Result.isSuccess(result)) return result.success;
     const code =

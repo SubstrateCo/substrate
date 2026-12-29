@@ -455,7 +455,7 @@ export function createAgentWorkService(options: {
         );
       };
       if (event.type === "ready") {
-        sessionChanged();
+        authority.invalidate("reconnect");
         void ensure().then(resync);
       }
       if (event.type !== "change") return;

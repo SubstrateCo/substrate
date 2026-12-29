@@ -32,6 +32,8 @@ export class HarnessAccessDenied extends Error {
   invalidatedGeneration?: number;
 }
 
+type SessionListener = (reason?: HarnessAccessDenied | "reconnect") => void;
+
 class SessionReadError extends Data.TaggedError("SessionReadError")<{ cause: unknown }> {}
 
 /**
@@ -79,7 +81,7 @@ export class DesktopSessionAuthority {
   private cachedCatalog: Promise<HarnessCatalog> | undefined;
   private cachedOrganizationNames: Promise<z.output<typeof organizationNamesSchema>> | undefined;
   private cachedApps = new Map<string, Promise<z.output<typeof appSettingsSchema>["data"]>>();
-  private listeners = new Set<(denial?: HarnessAccessDenied) => void>();
+  private listeners = new Set<SessionListener>();
   private options: AuthorityOptions;
   constructor(options: AuthorityOptions) {
     this.options = options;
@@ -104,14 +106,14 @@ export class DesktopSessionAuthority {
     return exit.value;
   }
 
-  onChange(listener: (denial?: HarnessAccessDenied) => void) {
+  onChange(listener: SessionListener) {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
     };
   }
 
-  invalidate(denial?: HarnessAccessDenied) {
+  invalidate(reason?: HarnessAccessDenied | "reconnect") {
     this.generation++;
     const previous = this.lifetime;
     this.lifetime = Scope.makeUnsafe();
@@ -120,7 +122,7 @@ export class DesktopSessionAuthority {
     this.invalidateCatalog();
     this.identity = undefined;
     Effect.runFork(Scope.close(previous, Exit.void));
-    for (const listener of this.listeners) listener(denial);
+    for (const listener of this.listeners) listener(reason);
   }
 
   invalidateCatalog() {

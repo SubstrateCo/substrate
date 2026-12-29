@@ -282,9 +282,9 @@ export function fixture(
     skillsChanges,
     authChanged: (harness: HarnessKind) => authChanged?.(harness),
     statusChanged: (harness: HarnessKind) => statusChanged?.(harness),
-    setSession: (value: typeof session) => {
+    setSession: (value: typeof session, reason?: "reconnect") => {
       session = value;
-      authority.invalidate();
+      authority.invalidate(reason);
     },
     setAgents: (value: AgentConfiguration[]) => {
       agents = value;
@@ -301,13 +301,13 @@ export function fixture(
     },
     requests: () => [...requests],
     disposed: () => disposed,
-    revokeMembership: () => {
+    revokeMembership: (reason?: "reconnect") => {
       membership = false;
-      authority.invalidate();
+      authority.invalidate(reason);
     },
-    setOutage: (value: typeof outage) => {
+    setOutage: (value: typeof outage, reason?: "reconnect") => {
       outage = value;
-      authority.invalidate();
+      authority.invalidate(reason);
     },
     failCatalog: (value: boolean) => {
       catalogFails = value;
