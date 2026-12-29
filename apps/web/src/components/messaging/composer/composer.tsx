@@ -56,13 +56,17 @@ function DestinationComposer({
   if (!drafts || !requests || !persist) throw new Error("Composer requires ComposerDraftProvider");
   const draftKey = composerDraftKey(organizationId, conversationId, threadId);
   const send = useSendMessage(organizationId, conversationId, threadId, () => uploads.clear());
-  const [savingDraft, setSavingDraft] = useState(false);
-  const [voiceSend, setVoiceSend] = useState<{
-    file: File;
-    replyToMessageId?: string;
-    body: string;
-    onSuccess: () => void;
-  } | null>(null);
+  const [submission, setSubmission] = useState<
+    | {
+        file: File;
+        replyToMessageId?: string;
+        body: string;
+        onSuccess: () => void;
+      }
+    | "saving"
+    | null
+  >(null);
+  const voiceSend = submission === "saving" ? null : submission;
   const [draftError, setDraftError] = useState<Error | null>(null);
   const submitting = useRef(false);
   const mobilePwa = useMobilePwa();
@@ -74,16 +78,16 @@ function DestinationComposer({
     onRecorded: (file, intent) => {
       uploads.add([file]);
       if (intent === "send")
-        setVoiceSend({ file, replyToMessageId, ...captureVoiceDraft(drafts, draftKey) });
+        setSubmission({ file, replyToMessageId, ...captureVoiceDraft(drafts, draftKey) });
     },
   });
   const recording = voice.phase !== "idle";
   const mobileRecording = recording && mobilePwa;
-  const pending = send.isPending || savingDraft || !!voiceSend;
+  const pending = send.isPending || submission !== null;
   const submitDraft = (body: string, onSuccess: () => void, replyId?: string) => {
     if (submitting.current) return;
     submitting.current = true;
-    setSavingDraft(true);
+    setSubmission("saving");
     setDraftError(null);
     // Completion still belongs to this destination if its composer unmounts.
     void sendSavedDraft({
@@ -106,7 +110,7 @@ function DestinationComposer({
       })
       .finally(() => {
         submitting.current = false;
-        setSavingDraft(false);
+        setSubmission(null);
       });
   };
   const submitVoice = useEffectEvent((intent: NonNullable<typeof voiceSend>) =>
@@ -114,17 +118,11 @@ function DestinationComposer({
   );
   const voiceItem = voiceSend && uploads.items.find((item) => item.file === voiceSend.file);
   const uploadFailed = uploads.items.some((item) => item.status === "failed");
+  if (voiceSend && (!voiceItem || uploadFailed || uploads.error)) setSubmission(null);
   useEffect(() => {
-    if (!voiceSend) return;
-    if (!voiceItem || uploadFailed || uploads.error) {
-      // oxlint-disable-next-line react/set-state-in-effect -- A failed upload ends the captured send intent and restores the retryable preview.
-      setVoiceSend(null);
-      return;
-    }
-    if (!uploads.ready) return;
-    setVoiceSend(null);
+    if (!voiceSend || !uploads.ready) return;
     submitVoice(voiceSend);
-  }, [voiceSend, voiceItem, uploadFailed, uploads.error, uploads.ready]);
+  }, [voiceSend, uploads.ready]);
   return (
     <div className="shrink-0" onKeyDownCapture={prefetchReferences}>
       <FileDropZone

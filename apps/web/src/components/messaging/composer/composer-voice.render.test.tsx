@@ -1,3 +1,5 @@
+import { useLayoutEffect } from "react";
+
 import { createDraftStore } from "./draft-store";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { appProviders } from "@/components/test-support";
@@ -6,6 +8,7 @@ import { expect, mock, test } from "bun:test";
 
 const send = mock(async (_input: { replyToMessageId?: string }) => {});
 const upload = mock((_file: File) => Promise.resolve("file"));
+const committed = mock(() => {});
 let recorded: (file: File, intent: "send") => void;
 await mock.module("@/api/files/attachments", () => ({ uploadAttachment: upload }));
 await mock.module("@/queries/messaging/messages/messages", () => ({
@@ -13,6 +16,7 @@ await mock.module("@/queries/messaging/messages/messages", () => ({
 }));
 await mock.module("@/components/voice/use-voice-recording", () => ({
   useVoiceRecording: ({ onRecorded }: { onRecorded: typeof recorded }) => {
+    useLayoutEffect(committed);
     recorded = onRecorded;
     return { phase: "idle" };
   },
@@ -71,9 +75,11 @@ test("a failed companion upload releases voice send so the user can retry", asyn
     });
     record();
     await act(async () => voice.resolve("audio"));
+    committed.mockClear();
     await act(async () => other.reject(new Error("offline")));
     const retry = await view.findByRole("button", { name: "Retry notes.txt" });
     expect(retry.hasAttribute("disabled")).toBe(false);
+    expect(committed).toHaveBeenCalledTimes(1);
     expect(send).not.toHaveBeenCalled();
   } finally {
     view.unmount();
