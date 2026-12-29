@@ -17,7 +17,7 @@ import { createBillingService } from "./service";
 import { createStripeBillingWork } from "./stripe-billing";
 import { signedEvent, stripeBillingFixture, type EventObject } from "./test-support";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const day = 24 * 60 * 60_000;
@@ -297,7 +297,7 @@ test("a payment whose webhook never came opens the workspace when the owner retu
   expect(state((await readOrganizationBilling(f.db, f.orgA))!).state).toBe("active");
 });
 
-test("first Checkout creates a customer and reads billing and seat count once each", async () => {
+test("first Checkout refreshes billing after customer creation and counts seats once", async () => {
   await f.db.insert(organizationBilling).values({
     organizationId: f.orgA,
     complimentary: true,
@@ -322,7 +322,48 @@ test("first Checkout creates a customer and reads billing and seat count once ea
   expect({
     billingReads: queries.filter((query) => selectsFrom(query, "organization_billing")).length,
     seatCounts: queries.filter((query) => /count\(\*\)\s+from\s+"member"/i.test(query)).length,
-  }).toEqual({ billingReads: 1, seatCounts: 1 });
+  }).toEqual({ billingReads: 2, seatCounts: 1 });
+});
+
+async function duringCustomerCreation(change: (organizationId: string) => Promise<void>) {
+  const { service, stripe } = await trialing();
+  const createCustomer = stripe.client.createCustomer.bind(stripe.client);
+  stripe.client.createCustomer = async (input, key) => {
+    const customerId = await createCustomer(input, key);
+    await change(input.organizationId);
+    return customerId;
+  };
+  return { service, stripe };
+}
+
+test("complimentary access granted during Stripe customer creation prevents first Checkout", async () => {
+  const { service, stripe } = await duringCustomerCreation(async (organizationId) => {
+    await markComplimentary(f.db, organizationId, { until: null, note: null });
+  });
+
+  expect(await service.openSession(await scope("alice"))).toMatchObject({
+    success: false,
+    error: {
+      code: "CONFLICT",
+      userMessage: "This workspace is complimentary; it has nothing to pay.",
+    },
+  });
+  expect(stripe.callsOf("checkout")).toHaveLength(0);
+});
+
+test("ownership revoked during Stripe customer creation prevents first Checkout", async () => {
+  const { service, stripe } = await duringCustomerCreation(async (organizationId) => {
+    await f.db
+      .update(member)
+      .set({ role: "admin" })
+      .where(and(eq(member.organizationId, organizationId), eq(member.userId, "alice")));
+  });
+
+  expect(await service.openSession(await scope("alice"))).toMatchObject({
+    success: false,
+    error: { code: "FORBIDDEN" },
+  });
+  expect(stripe.callsOf("checkout")).toHaveLength(0);
 });
 
 test("complimentary access granted during Stripe sync prevents a payment session", async () => {
