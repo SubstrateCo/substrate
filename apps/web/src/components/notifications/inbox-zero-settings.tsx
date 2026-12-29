@@ -170,10 +170,9 @@ function SettingsDialog({
       onClose();
     } catch {
       setError("Couldn’t save Inbox Zero settings. Your changes are still here. Try again.");
-    } finally {
-      saving.current = false;
-      setPending(false);
     }
+    saving.current = false;
+    setPending(false);
   };
   return (
     <>

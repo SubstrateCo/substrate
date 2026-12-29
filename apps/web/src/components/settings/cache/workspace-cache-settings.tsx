@@ -78,9 +78,8 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
       toast.success("Local cache cleared. Drafts are unchanged.");
     } catch {
       setRefreshState("error");
-    } finally {
-      if (available) void stats.refetch();
     }
+    if (available) void stats.refetch();
   }
   const storageStats = available ? stats.data : null;
   const pending = refreshState === "pending";

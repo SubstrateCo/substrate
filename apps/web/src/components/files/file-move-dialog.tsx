@@ -105,9 +105,8 @@ export function FileMoveDialog({
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause : new Error("Couldn’t move these items."));
-    } finally {
-      setPending(false);
     }
+    setPending(false);
   };
   const pager = pages.pager("Folders", folders.data?.nextCursor, folders.isFetching || pending);
   let description =
