@@ -284,19 +284,21 @@ test("repeated state cannot cause a second prompt or another replay", async () =
   expect(f.calls).toHaveLength(2);
 });
 
-test("a provider cannot return an opaque continuation in the final transcript", async () => {
-  const token = '{"opaque":"provider-state"}';
-  const f = fixture(
-    [
-      challenge("choice", token),
-      { ...complete, content: [{ type: "text", text: `token: ${token}` }] },
-    ],
-    ["choice-0"],
-  );
-  const result = await f.run();
-  expect(result.success).toBe(false);
-  expect(JSON.stringify(result)).not.toContain("provider-state");
-});
+test.each(['{"opaque":"provider-state"}', "abc123"])(
+  "a provider cannot embed continuation %s in the final transcript",
+  async (token) => {
+    const f = fixture(
+      [
+        challenge("choice", token),
+        { ...complete, content: [{ type: "text", text: `token: ${token}` }] },
+      ],
+      ["choice-0"],
+    );
+    const result = await f.run();
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result)).not.toContain(token);
+  },
+);
 
 test("unsupported server input never reaches the owner or model", async () => {
   const f = fixture(

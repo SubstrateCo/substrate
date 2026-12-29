@@ -56,8 +56,7 @@ const challenge = z.object({
 function rejectStateEcho(text: string, states: Set<string>) {
   for (const state of states) {
     const encoded = JSON.stringify(state);
-    if (text.includes(state.length < 8 ? encoded : encoded.slice(1, -1)))
-      throw new ManagedMcpTransportError("unexpected_state");
+    if (text.includes(encoded.slice(1, -1))) throw new ManagedMcpTransportError("unexpected_state");
   }
 }
 export const formCapabilities = { elicitation: { form: {} } };
