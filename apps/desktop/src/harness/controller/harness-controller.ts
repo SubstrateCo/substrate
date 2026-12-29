@@ -1,4 +1,4 @@
-import { harnessConfiguration, toolBindingSchema } from "@substrate/contracts/agent-tools";
+import { toolBindingSchema } from "@substrate/contracts/agent-tools";
 import type { ManagedGatewayPort } from "@substrate/contracts/agent-tools/gateway";
 import {
   workspaceApiResult,
@@ -23,7 +23,6 @@ import {
   skillSourcePreviewSchema,
   type HarnessCommand,
   type HarnessCommandResult,
-  type HarnessErrorCode,
   type HarnessKind,
 } from "@substrate/contracts/harness-runtime";
 import {
@@ -54,14 +53,23 @@ import { createManagedGatewayProxy } from "../mcp/managed-gateway-proxy.ts";
 import { createMcpApiProxy } from "../mcp/mcp-api-proxy.ts";
 import { HarnessWorkerError, type HarnessWorker } from "../worker/protocol.ts";
 import {
+  attempt,
+  HarnessCommandError,
+  type HarnessOperationError,
+  operationError,
+  runScoped,
+  unavailable,
+} from "./command-runtime.ts";
+import { createHarnessLifetime } from "./harness-lifetime.ts";
+import {
   AgentNotHomedHere,
-  homedAgentsByOrganization,
   requireHomedHere,
   type LocalMcpServers,
   type LocalWorkspaces,
 } from "./local-configuration.ts";
 import { createSkillScans } from "./skill-maintenance.ts";
-import { Cause, Effect, Exit, Fiber, Result, Schedule, Schema, Scope, Semaphore } from "effect";
+import { createWorkspaceSync } from "./workspace-sync.ts";
+import { Cause, Effect, Fiber, Result, Schedule, Scope, Semaphore } from "effect";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -78,47 +86,8 @@ class WorkspaceRejected extends Error {
   }
 }
 
-export class HarnessCommandError extends Error {
-  readonly code: HarnessErrorCode;
-  constructor(code: HarnessErrorCode, message = "Harness command failed.") {
-    super(message);
-    this.name = "HarnessCommandError";
-    this.code = code;
-  }
-}
-
 type Authorization = Awaited<ReturnType<DesktopSessionAuthority["verify"]>>;
 type HarnessResult<M extends HarnessMethod> = Awaited<ReturnType<HarnessAPI[M]>>;
-
-class HarnessOperationError extends Schema.TaggedError<
-  HarnessOperationError,
-  { readonly brand: unique symbol }
->()("HarnessOperationError", {
-  cause: Schema.Defect(),
-}) {}
-
-function operationError(cause: unknown) {
-  return new HarnessOperationError({ cause });
-}
-
-function attempt<A>(run: (signal: AbortSignal) => Promise<A>) {
-  return Effect.tryPromise({ try: run, catch: operationError });
-}
-
-function unavailable() {
-  return new HarnessCommandError(
-    "harness-unavailable",
-    "Harness unavailable. Verify your session and synchronize again.",
-  );
-}
-
-async function runScoped<A>(scope: Scope.Scope, task: Effect.Effect<A, Error>) {
-  const fiber = Fiber.runIn(Effect.runFork(task), scope);
-  const exit = await Effect.runPromise(Fiber.await(fiber));
-  if (Exit.isSuccess(exit)) return exit.value;
-  if (Cause.hasInterrupts(exit.cause)) throw unavailable();
-  throw Cause.squash(exit.cause);
-}
 
 const skillUpdateCheckIntervalMs = 60_000;
 
@@ -152,94 +121,34 @@ export function createHarnessController(options: {
   const authority = options.authority;
   let worker: HarnessWorker | undefined;
   let identity: string | undefined;
-  let generation = 0;
   const serial = Semaphore.makeUnsafe(1);
-  let commands = Scope.makeUnsafe("parallel");
-  let resources = Scope.makeUnsafe("parallel");
   let syncing: ReturnType<typeof perform> | undefined;
-  /** Organizations the worker is configured for: each has agents homed here. */
-  const configured = new Set<string>();
-  const configurationErrors = new Map<string, HarnessErrorCode>();
+  let workspaces = createWorkspaceSync(authority, options.diagnostic);
   let maintenance: Fiber.Fiber<unknown> | undefined;
   let scans = createSkillScans(options.diagnostic);
   const localToolHandler = options.localToolHandler;
-  let rechecking: Promise<void> | undefined;
-  authority.onChange((reason) => {
-    if (reason instanceof HarnessAccessDenied) return disconnect();
-    if (reason !== "reconnect" || !worker) return cancelCommands();
-    // Share the agent service's fresh session read. A newer hint supersedes this check.
-    syncing = undefined;
-    const check = authority.verify().then(
-      (auth) => {
-        if (rechecking !== check) return;
-        rechecking = undefined;
-        if (auth.identity !== identity) disconnect();
-      },
-      (error: Error) => {
-        if (rechecking !== check) return;
-        if (error instanceof HarnessAccessDenied) disconnect();
-        else cancelCommands();
-      },
-    );
-    rechecking = check;
+  const lifetime = createHarnessLifetime(authority, {
+    identity: () => identity,
+    resetSync() {
+      syncing = undefined;
+    },
+    resetWorker() {
+      maintenance = undefined;
+      worker = undefined;
+      identity = undefined;
+      workspaces = createWorkspaceSync(authority, options.diagnostic);
+      scans = createSkillScans(options.diagnostic);
+    },
   });
+  const { capture, retireWorker, disconnect } = lifetime;
 
-  function retireWorker() {
-    rechecking = undefined;
-    const previous = resources;
-    resources = Scope.makeUnsafe("parallel");
-    maintenance = undefined;
-    generation++;
-    worker = undefined;
-    identity = undefined;
-    configured.clear();
-    configurationErrors.clear();
-    scans = createSkillScans(options.diagnostic);
-    Effect.runFork(Scope.close(previous, Exit.void));
-  }
-
-  function cancelCommands() {
-    rechecking = undefined;
-    const previous = commands;
-    commands = Scope.makeUnsafe("parallel");
-    syncing = undefined;
-    Effect.runFork(Scope.close(previous, Exit.void));
-  }
-
-  function disconnect() {
-    cancelCommands();
-    retireWorker();
-  }
-
-  function capture() {
-    const current = generation;
-    const scope = commands;
-    const active = () => current === generation && scope === commands;
-    async function waitForAccount() {
-      while (active() && rechecking) await rechecking;
-      return active();
-    }
-    return {
-      current,
-      active,
-      async assertCurrent(expected: string) {
-        if (rechecking) await waitForAccount();
-        if (!active() || identity !== expected) throw new Error("Session changed.");
-      },
-      ready: Effect.suspend(() =>
-        rechecking ? Effect.promise(waitForAccount) : Effect.succeed(active()),
-      ),
-    };
-  }
-
-  function localTools(current: number): LocalToolProxy {
+  function localTools(ownsWorker: () => boolean): LocalToolProxy {
     return async (raw) => {
-      if (current !== generation || !localToolHandler)
-        throw new Error("Local tools are unavailable.");
+      if (!ownsWorker() || !localToolHandler) throw new Error("Local tools are unavailable.");
       const request = localToolCall.parse(raw);
       mcpTools[request.tool].input.parse(request.input);
       const result = await localToolHandler(request);
-      if (current !== generation) throw new Error("Local tools are unavailable.");
+      if (!ownsWorker()) throw new Error("Local tools are unavailable.");
       return workspaceApiResult.parse(result);
     };
   }
@@ -421,7 +330,8 @@ export function createHarnessController(options: {
     notify: ((change: HarnessChange) => void) | undefined,
   ) {
     return (harness: HarnessKind) => {
-      if (sync.current !== generation || identity !== auth.identity) return;
+      if (!sync.ownsWorker() || identity !== auth.identity) return;
+      const { configured } = workspaces;
       for (const organizationId of configured.size ? configured : [auth.organizationId])
         notify?.({ organizationId, harness });
     };
@@ -440,57 +350,7 @@ export function createHarnessController(options: {
 
   const synchronize = Effect.fn("Harness.synchronize")(function* (auth: Authorization) {
     const sync = capture();
-    const settingsGeneration = authority.generation;
-    // Each organization with agents homed here, and the active one, which the window shows.
-    const catalog = yield* attempt(() => authority.catalog());
-    if (!(yield* sync.ready)) return yield* Effect.fail(unavailable());
-    const homed = homedAgentsByOrganization(catalog);
-    if (!homed.has(auth.organizationId)) homed.set(auth.organizationId, []);
-    const organizationNames = new Map(catalog.organizations.map(({ id, name }) => [id, name]));
-    const fallbackNames = yield* Effect.cached(attempt(() => authority.organizationNames()));
-    const resolved = yield* Effect.forEach(
-      [...homed],
-      ([organizationId, agents]) =>
-        Effect.gen(function* () {
-          const settings = yield* attempt(() => authority.appSettings(organizationId));
-          let organizationName = organizationNames.get(organizationId);
-          if (agents.length && !organizationName) {
-            const names = yield* fallbackNames;
-            organizationName = names.find(({ id }) => id === organizationId)?.name;
-            if (!organizationName)
-              return yield* operationError("Agent workspace name unavailable.");
-          }
-          return yield* Effect.try({
-            try: () =>
-              harnessConfiguration({
-                agents,
-                enabledApps: settings.enabledApps,
-                organizationId,
-                organizationName,
-              }),
-            catch: operationError,
-          });
-        }).pipe(
-          Effect.catch((error) => {
-            if (error.cause instanceof HarnessAccessDenied) return Effect.fail(error);
-            options.diagnostic?.("harness.configuration.failed", {
-              operation: "settings",
-              code: Cause.isTimeoutError(error.cause) ? "timeout" : "unavailable",
-            });
-            return Effect.succeed(undefined);
-          }),
-        ),
-      { concurrency: "unbounded" },
-    );
-    // A reconnect aborts outstanding settings reads. Missing results are not revocations.
-    if (settingsGeneration !== authority.generation) return yield* Effect.fail(unavailable());
-    const configurations = resolved.filter((configuration) => configuration !== undefined);
-    const available = new Set(configurations.map(({ organizationId }) => organizationId));
-    // Removed or inaccessible organizations close their sessions before healthy ones refresh.
-    const retired = [...configured].filter((organizationId) => !available.has(organizationId));
-    if (!(yield* sync.ready)) return yield* Effect.fail(unavailable());
-    yield* attempt((signal) => authority.confirm(auth, signal));
-    if (!(yield* sync.ready)) return yield* Effect.fail(unavailable());
+    const configurations = yield* workspaces.load(auth, sync.ready);
     worker ??= yield* Effect.acquireRelease(
       Effect.try({
         try: () =>
@@ -500,18 +360,18 @@ export function createHarnessController(options: {
               capturePreview: options.capturePreview,
               backend: options.backend,
               fetchAPI: options.fetchAPI,
-              isActive: () => sync.current === generation,
+              isActive: sync.ownsWorker,
               onResult: options.onResult,
               approval: options.approval,
             }),
-            localTools(sync.current),
+            localTools(sync.ownsWorker),
             broadcastHarnessChange(sync, auth, options.onAuthChange),
             broadcastHarnessChange(sync, auth, options.onStatusChange),
             options.installationId
               ? createManagedGatewayProxy({
                   backend: options.backend,
                   installationId: options.installationId,
-                  isActive: () => sync.current === generation,
+                  isActive: sync.ownsWorker,
                   confirmAccount: () => authority.confirm(auth),
                   fetchAPI: options.fetchAPI,
                 })
@@ -520,61 +380,15 @@ export function createHarnessController(options: {
         catch: operationError,
       }),
       (target) => Effect.sync(() => target.dispose()),
-    ).pipe(Scope.provide(resources));
+    ).pipe(Scope.provide(lifetime.resources));
     identity = auth.identity;
-    configurationErrors.clear();
     const target = worker;
-    const retire = Effect.fn("Harness.revoke")(function* (organizationId: string) {
-      configured.delete(organizationId);
-      yield* attempt(() =>
-        target.request("configure", harnessConfiguration({ agents: [], organizationId })),
-      ).pipe(
-        Effect.onError(() =>
-          Effect.sync(() => {
-            // A failed or interrupted revocation cannot leave stale workspace access.
-            if (target === worker) retireWorker();
-          }),
-        ),
-      );
-      if (!(yield* sync.ready)) return yield* Effect.fail(unavailable());
+    yield* workspaces.apply(target, configurations, sync.ready, () => {
+      if (target === worker) retireWorker();
     });
-    for (const organizationId of retired) yield* retire(organizationId);
-    let configurationFailure: HarnessOperationError | undefined;
-    for (const configuration of configurations) {
-      const result = yield* Effect.result(
-        attempt(() => target.request("configure", configuration)).pipe(
-          Effect.onInterrupt(() =>
-            Effect.sync(() => {
-              // The worker may have applied a configuration that we never recorded.
-              if (target === worker) retireWorker();
-            }),
-          ),
-        ),
-      );
-      if (!(yield* sync.ready)) return yield* Effect.fail(unavailable());
-      if (Result.isFailure(result)) {
-        const error = result.failure.cause;
-        if (
-          error instanceof HarnessAccessDenied ||
-          (error instanceof HarnessWorkerError && error.code === "worker-stopped")
-        )
-          return yield* result.failure;
-        options.diagnostic?.("harness.configuration.failed", {
-          operation: "configure",
-          code: error instanceof HarnessWorkerError ? error.code : "harness-error",
-        });
-        configurationFailure = result.failure;
-        if (error instanceof HarnessWorkerError)
-          configurationErrors.set(configuration.organizationId, error.code);
-        yield* retire(configuration.organizationId);
-        continue;
-      }
-      configured.add(configuration.organizationId);
-    }
-    if (!configured.size && configurationFailure) return yield* configurationFailure;
     maintenance ??= yield* scheduledUpdates(target).pipe(
       Effect.schedule(Schedule.spaced(skillUpdateCheckIntervalMs)),
-      Effect.forkIn(resources, { startImmediately: true }),
+      Effect.forkIn(lifetime.resources, { startImmediately: true }),
     );
     return { connected: true, organizationId: auth.organizationId };
   });
@@ -648,7 +462,7 @@ export function createHarnessController(options: {
     if (result.failure instanceof HarnessCommandError) return yield* Effect.fail(result.failure);
     const error = result.failure.cause;
     if (
-      session.current === generation &&
+      session.ownsWorker() &&
       (error instanceof HarnessAccessDenied ||
         (error instanceof HarnessWorkerError && error.code === "worker-stopped"))
     )
@@ -718,10 +532,10 @@ export function createHarnessController(options: {
       retireWorker();
       return yield* Effect.fail(unavailable());
     }
-    if (organizationId !== undefined && !configured.has(organizationId))
+    if (organizationId !== undefined && !workspaces.configured.has(organizationId))
       return yield* Effect.fail(
         new HarnessCommandError(
-          configurationErrors.get(organizationId) ?? "organization-unavailable",
+          workspaces.errors.get(organizationId) ?? "organization-unavailable",
         ),
       );
     return { worker, session };
@@ -746,12 +560,12 @@ export function createHarnessController(options: {
 
   // Close the scope after the reporting fiber exits so its worker-stopped error survives.
   async function runHost<A>(task: Effect.Effect<A, HarnessCommandError>) {
-    const scope = resources;
+    const scope = lifetime.resources;
     try {
       return await runScoped(scope, task);
     } catch (error) {
       if (
-        scope === resources &&
+        scope === lifetime.resources &&
         error instanceof HarnessCommandError &&
         error.code === "worker-stopped"
       )
@@ -763,7 +577,7 @@ export function createHarnessController(options: {
   const closeSessions = Effect.fn("Harness.closeSessions")(function* () {
     if (!worker) return;
     const target = yield* connected();
-    const organizations = [...configured];
+    const organizations = [...workspaces.configured];
     for (const organizationId of organizations)
       yield* request(target, () => target.worker.request("closeOrganization", organizationId));
   });
@@ -812,7 +626,7 @@ export function createHarnessController(options: {
         : serial.withPermit(task);
       const command = parsed.data === "synchronize" ? shareSynchronization(work) : work;
       // SAFETY: perform() returns the contract's output shape for each method; the bridge parses it again.
-      return runScoped(commands, command) as Promise<HarnessResult<M>>;
+      return runScoped(lifetime.commands, command) as Promise<HarnessResult<M>>;
     },
     async execute<C extends HarnessCommand>(command: C): Promise<HarnessCommandResult<C>> {
       let parsed: HarnessCommand;
@@ -849,7 +663,7 @@ export function createHarnessController(options: {
       connectionId: string;
       agentId?: string;
     }): Promise<void> {
-      if (!worker || !configured.has(input.organizationId)) return;
+      if (!worker || !workspaces.configured.has(input.organizationId)) return;
       await runHost(
         send(input.organizationId, (target) => target.request("resetMcpConnection", input)),
       );
