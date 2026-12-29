@@ -12,6 +12,7 @@ import {
   undoLayoutEdit,
   type LayoutHistory,
 } from "@/components/layout/sheet-editor/layout-history";
+import { countArrayReads } from "@/test-support/array-reads";
 import { describe, expect, test } from "bun:test";
 
 describe("task layout editing", () => {
@@ -72,6 +73,18 @@ describe("task layout editing", () => {
     const next = reorderLayoutSection(layout, "properties", 1);
     expect(next.sections.map((section) => section.id)).toEqual(["work", "properties"]);
     expect(next.sections[1]).toEqual(layout.sections[0]);
+  });
+
+  test("editing a populated section drops obsolete placements in one pass over its items", () => {
+    const ids = Array.from({ length: 48 }, (_, i) => `field-${i}`);
+    const items = [...ids];
+    const reads = countArrayReads(items);
+    const placements = Object.fromEntries(
+      [...ids, "removed"].map((id, y) => [id, { x: 0, y, w: 6, h: 1 }]),
+    );
+    const next = updateLayoutSection(fixture(), "properties", { items, placements });
+    expect(Object.keys(next.sections[0]!.placements!)).toEqual(ids);
+    expect(reads()).toBeLessThanOrEqual(ids.length);
   });
 
   test("section property edits leave other sections and content unchanged", () => {

@@ -58,6 +58,8 @@ function RequiredFields({
   onChange: (ids: string[]) => void;
 }) {
   const id = useId();
+  const required = new Set(value);
+  const available = new Set(fields.map((field) => field.id));
   return (
     <FieldSet>
       <FieldLegend>Required fields</FieldLegend>
@@ -74,13 +76,13 @@ function RequiredFields({
       {[
         ...fields,
         ...value
-          .filter((fieldId) => !fields.some((field) => field.id === fieldId))
+          .filter((fieldId) => !available.has(fieldId))
           .map((id) => ({ id, name: "Unavailable field", type: undefined })),
       ].map((field) => (
         <Field key={field.id} orientation="horizontal">
           <Checkbox
             id={`${id}-${field.id}`}
-            checked={value.includes(field.id)}
+            checked={required.has(field.id)}
             disabled={disabled}
             onCheckedChange={(checked) =>
               onChange(

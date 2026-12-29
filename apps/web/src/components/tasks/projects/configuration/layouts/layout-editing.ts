@@ -77,10 +77,11 @@ export function updateLayoutSection(
 
 export function cleanSectionPlacements(section: TaskLayoutSection): TaskLayoutSection {
   if (!section.placements) return section;
+  const items = new Set(section.items);
   return {
     ...section,
     placements: Object.fromEntries(
-      Object.entries(section.placements).filter(([id]) => section.items.includes(id)),
+      Object.entries(section.placements).filter(([id]) => items.has(id)),
     ),
   };
 }
