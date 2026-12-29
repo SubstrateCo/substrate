@@ -53,7 +53,7 @@ export function useRecordSectionsPending(
   const conversationId = discussion.data?.conversationId ?? null;
   const messages = useQuery({
     ...discussionPreviewOptions(organizationId, conversationId, discussion.data?.threadId),
-    enabled: enabled && !!hiding.discussion && !!conversationId,
+    enabled: discussion.isEnabled && !!conversationId,
   });
   const relatedContext = useQuery({
     ...relatedContextOptions(organizationId, entityId),
@@ -73,20 +73,22 @@ export function useRecordSectionsPending(
   });
   useFirstPageOnLeave(structureOptions.queryKey);
   useFirstPageOnLeave(linksOptions.queryKey);
-  const pending =
-    enabled &&
-    ((structure && !structureQuery.isFetched) ||
-      !linksQuery.isFetched ||
-      !attachments.isFetched ||
-      attachments.isPending ||
-      (!!hiding.discussion &&
-        (!discussion.isFetched || (!!conversationId && !messages.isFetched))) ||
-      (!!hiding.relatedContext && !relatedContext.isFetched) ||
-      !!hiding.followUpsPending ||
-      (!!hiding.meetingsOf && !meetings.isFetched) ||
-      (!!hiding.sourceAttachmentsProjectId &&
-        (!sourceAttachments.isFetched || sourceAttachments.isPending)));
   const [shown, setShown] = useState<string | null>(null);
-  if (!pending && enabled && shown !== entityId) setShown(entityId);
-  return pending && shown !== entityId;
+  if (!enabled || shown === entityId) return false;
+  const sections = [
+    structureQuery,
+    linksQuery,
+    attachments,
+    discussion,
+    messages,
+    relatedContext,
+    meetings,
+    sourceAttachments,
+  ];
+  if (sections.some((query) => query.isEnabled && !query.isFetched)) return true;
+  if (attachments.isPending || (sourceAttachments.isEnabled && sourceAttachments.isPending))
+    return true;
+  if (hiding.followUpsPending) return true;
+  setShown(entityId);
+  return false;
 }

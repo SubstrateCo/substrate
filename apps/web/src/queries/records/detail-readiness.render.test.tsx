@@ -10,13 +10,18 @@ import { useRecordSectionsPending } from "./detail-readiness";
 import { act, renderHook } from "@testing-library/react";
 import { expect, test } from "bun:test";
 
-test("record readiness waits for the caller's follow-ups without a second subscription", () => {
+function recordClient() {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData([...queryKeys.related("org", "record"), "links"], {
     pages: [{ items: [], nextCursor: null }],
     pageParams: [undefined],
   });
   client.setQueryData(queryKeys.recordAttachments("org", "record"), []);
+  return client;
+}
+
+test("record readiness waits for the caller's follow-ups without a second subscription", () => {
+  const client = recordClient();
   const key = followUpsOptions("org", "record").queryKey;
   client.setQueryData(key, {
     tasks: [],
@@ -46,30 +51,56 @@ test("record readiness waits for the caller's follow-ups without a second subscr
   }
 });
 
-test("opening a new discussion does not hide an already opened record while its preview loads", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData([...queryKeys.related("org", "record"), "links"], {
-    pages: [{ items: [], nextCursor: null }],
-    pageParams: [undefined],
-  });
-  client.setQueryData(queryKeys.recordAttachments("org", "record"), []);
-  client.setQueryData(queryKeys.recordDiscussion("org", "record"), { conversationId: null });
+function discussionPanel(enabled: boolean, conversationId: string | null) {
+  const client = recordClient();
+  client.setQueryData(queryKeys.recordDiscussion("org", "record"), { conversationId });
   const preview = discussionPreviewOptions("org", "discussion").queryKey;
   const response = Promise.withResolvers<never[]>();
   const queryFn = () => response.promise;
+  const read = client.query({ queryKey: preview, queryFn });
   const view = renderHook(
-    () => useRecordSectionsPending("org", "record", false, true, { discussion: true }),
+    (enabled: boolean) =>
+      useRecordSectionsPending("org", "record", false, enabled, { discussion: true }),
     {
+      initialProps: enabled,
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),
     },
   );
-  let read: Promise<unknown> | undefined;
+  async function finish() {
+    await act(async () => {
+      response.resolve([]);
+      await read;
+    });
+  }
+  function close() {
+    response.resolve([]);
+    view.unmount();
+    client.clear();
+  }
+  return { client, view, preview, finish, close };
+}
+
+test("a hidden panel waits for its existing discussion preview when first enabled", async () => {
+  const { view, finish, close } = discussionPanel(false, "discussion");
+  try {
+    expect(view.result.current).toBe(false);
+    view.rerender(true);
+    expect(view.result.current).toBe(true);
+    await finish();
+    view.rerender(true);
+    expect(view.result.current).toBe(false);
+  } finally {
+    close();
+  }
+});
+
+test("opening a new discussion does not hide an already opened record while its preview loads", async () => {
+  const { client, view, preview, finish, close } = discussionPanel(true, null);
   try {
     expect(view.result.current).toBe(false);
     await act(async () => {
-      read = client.query({ queryKey: preview, queryFn });
       client.setQueryData(queryKeys.recordDiscussion("org", "record"), {
         conversationId: "discussion",
       });
@@ -77,14 +108,9 @@ test("opening a new discussion does not hide an already opened record while its 
     expect(client.getQueryState(preview)?.status).toBe("pending");
     expect(client.getQueryState(preview)?.fetchStatus).toBe("fetching");
     expect(view.result.current).toBe(false);
-    await act(async () => {
-      response.resolve([]);
-      await read;
-    });
+    await finish();
     expect(view.result.current).toBe(false);
   } finally {
-    response.resolve([]);
-    view.unmount();
-    client.clear();
+    close();
   }
 });
