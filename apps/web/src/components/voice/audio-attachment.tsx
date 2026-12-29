@@ -2,7 +2,7 @@ import type { DictationAPI } from "@substrate/contracts/desktop/dictation-ipc";
 import type { Attachment } from "@substrate/contracts/files/attachments";
 import { transcriptionLeaseMs } from "@substrate/contracts/files/transcription";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { TranscriptDialogContent, TranscriptText } from "./transcript-text";
 import { MediaPlayer } from "@/components/attachments/media-player";
@@ -13,6 +13,7 @@ import {
   type MenuKit,
 } from "@/components/layout/actions/menu-kit";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent } from "@/components/ui/context-menu";
 import { Dialog } from "@/components/ui/dialog";
 import {
@@ -88,7 +89,6 @@ function AudioAttachmentView({
   const pending = busy || processing;
   const completed = transcript?.status === "completed";
   const voiceText = isVoiceNote && completed ? transcript.text : null;
-  const transcriptId = useId();
   const [expanded, setExpanded] = useState(preferences.voiceTranscriptExpanded.read);
   const [dialogOpen, setDialogOpen] = useState(false);
   const mobilePwa = useMobilePwa();
@@ -158,81 +158,94 @@ function AudioAttachmentView({
             aria-label={`Audio attachment ${attachment.filename}`}
             className={cn("group/row w-full max-w-2xl min-w-0", isVoiceNote && "bg-card")}
           >
-            <ItemContent>
-              <div className="flex min-w-0 items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  <MediaPlayer
-                    src={playbackHref}
-                    filename={attachment.filename}
-                    contentType={attachment.contentType}
-                    voiceNote={isVoiceNote}
-                  />
-                </div>
-                {voiceText && (
-                  <IconAction
-                    type="button"
-                    label={expanded ? "Hide transcript" : "Show transcript"}
-                    hitSlop="coarse"
-                    variant={expanded ? "accent" : "ghost"}
-                    aria-expanded={expanded}
-                    aria-controls={transcriptId}
-                    onClick={() => {
-                      setExpanded(!expanded);
-                      preferences.voiceTranscriptExpanded.write(!expanded);
-                    }}
-                  >
-                    <TextAlignStart
-                      aria-hidden="true"
-                      className={expanded ? "text-primary" : undefined}
+            <Collapsible
+              asChild
+              open={expanded}
+              onOpenChange={(open) => {
+                setExpanded(open);
+                preferences.voiceTranscriptExpanded.write(open);
+              }}
+            >
+              <ItemContent>
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <MediaPlayer
+                      src={playbackHref}
+                      filename={attachment.filename}
+                      contentType={attachment.contentType}
+                      voiceNote={isVoiceNote}
                     />
-                  </IconAction>
+                  </div>
+                  {voiceText && (
+                    <CollapsibleTrigger asChild>
+                      <IconAction
+                        type="button"
+                        label={expanded ? "Hide transcript" : "Show transcript"}
+                        hitSlop="coarse"
+                        variant={expanded ? "accent" : "ghost"}
+                      >
+                        <TextAlignStart
+                          aria-hidden="true"
+                          className={expanded ? "text-primary" : undefined}
+                        />
+                      </IconAction>
+                    </CollapsibleTrigger>
+                  )}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <IconAction
+                        label="Audio actions"
+                        hitSlop={isVoiceNote ? "coarse" : undefined}
+                      >
+                        <Ellipsis aria-hidden="true" />
+                      </IconAction>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {menuItems(dropdownMenuKit)}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+                {(!isVoiceNote || pending) && (
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    {!isVoiceNote && (
+                      <span className="min-w-0 truncate">
+                        {attachment.filename} · {formatFileSize(attachment.size)}
+                      </span>
+                    )}
+                    {pending && (
+                      <span aria-live="polite" className="flex items-center gap-2">
+                        <Spinner />
+                        Transcribing with Hex…
+                      </span>
+                    )}
+                  </div>
                 )}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <IconAction label="Audio actions" hitSlop={isVoiceNote ? "coarse" : undefined}>
-                      <Ellipsis aria-hidden="true" />
-                    </IconAction>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {menuItems(dropdownMenuKit)}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-              {(!isVoiceNote || pending) && (
-                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  {!isVoiceNote && (
-                    <span className="min-w-0 truncate">
-                      {attachment.filename} · {formatFileSize(attachment.size)}
-                    </span>
-                  )}
-                  {pending && (
-                    <span aria-live="polite" className="flex items-center gap-2">
-                      <Spinner />
-                      Transcribing with Hex…
-                    </span>
-                  )}
-                </div>
-              )}
-              {voiceText ? (
-                <div id={transcriptId} hidden={!expanded} className="mt-1 border-t pt-3">
-                  {expanded && (
-                    <p
-                      tabIndex={0}
-                      className="max-h-42 overflow-y-auto pr-3 text-sm/6 wrap-anywhere whitespace-pre-wrap text-foreground/90"
+                {voiceText ? (
+                  <CollapsibleContent>
+                    <div
+                      className={cn(
+                        "mt-1 border-t pt-3 duration-150 ease-out",
+                        expanded ? "animate-in fade-in" : "animate-out fade-out fill-mode-forwards",
+                      )}
                     >
-                      {voiceText}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <TranscriptionResult
-                  transcript={transcript}
-                  pending={pending}
-                  expired={expired}
-                  retry={onTranscribe}
-                />
-              )}
-            </ItemContent>
+                      <p
+                        tabIndex={0}
+                        className="max-h-42 overflow-y-auto pr-3 text-sm/6 wrap-anywhere whitespace-pre-wrap text-foreground/90"
+                      >
+                        {voiceText}
+                      </p>
+                    </div>
+                  </CollapsibleContent>
+                ) : (
+                  <TranscriptionResult
+                    transcript={transcript}
+                    pending={pending}
+                    expired={expired}
+                    retry={onTranscribe}
+                  />
+                )}
+              </ItemContent>
+            </Collapsible>
           </section>
         </Item>
       </ContextMenuTrigger>
