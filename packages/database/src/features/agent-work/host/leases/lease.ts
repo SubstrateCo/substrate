@@ -8,7 +8,7 @@ import { inStates } from "../../machine-sql";
 import { hintTurnPresence, isPresent } from "../../presence/presence";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { step, workflow } from "../../workflow";
+import { runWorkflow, step, workflow } from "../../workflow";
 import { liveStatuses, type TurnRow } from "../held-turn";
 import { endLostTurnEffect } from "../lifecycle/recovery";
 import { leaseGraceMs, leaseUntil } from "./lease-time";
