@@ -80,6 +80,25 @@ test("gateway refusal and invalid results never trigger an automatic retry or ex
   }
 });
 
+test("a lost call response reports uncertainty without retrying or disclosing network details", async () => {
+  let calls = 0;
+  const proxy = createManagedGatewayProxy({
+    backend: "https://workspace.example",
+    installationId: "home-a",
+    isActive: () => true,
+    fetchAPI: async () => {
+      calls++;
+      throw new Error("provider-secret");
+    },
+  });
+  await rejects(
+    proxy(request),
+    (error: Error) =>
+      error.message.includes("Do not retry") && !error.message.includes("provider-secret"),
+  );
+  expect(calls).toBe(1);
+});
+
 test("an admission refusal keeps the server's actionable error and performs no retry", async () => {
   let calls = 0;
   const error = { code: "FORBIDDEN", message: "Sign in to this managed connection first." };
