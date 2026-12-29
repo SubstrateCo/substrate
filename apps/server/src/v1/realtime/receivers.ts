@@ -1,6 +1,6 @@
 import type { RealtimeReceiver, ReceiverIdentity } from "@substrate/database/realtime";
 
-import { Deferred, Effect, Fiber, Option, Queue, Result, Schema, Scope } from "effect";
+import { Deferred, Effect, Fiber, Queue, Result, Schema, Scope } from "effect";
 
 export class ReceiverBatchError extends Schema.TaggedError<
   ReceiverBatchError,
@@ -26,14 +26,10 @@ export const createReceiverCoalescer = Effect.fn("createReceiverCoalescer")(func
   const scope = yield* Effect.scope;
   const context = yield* Effect.context<Scope.Scope>();
   const queue = yield* Queue.unbounded<Lookup>();
+  const batchLimit = maxBatch > 1 ? Math.ceil(maxBatch) : 1;
   const worker = Effect.gen(function* () {
     for (;;) {
-      const batch: Lookup[] = [yield* Queue.take(queue)];
-      while (batch.length < maxBatch) {
-        const next = yield* Queue.poll(queue);
-        if (Option.isNone(next)) break;
-        batch.push(next.value);
-      }
+      const batch = yield* Queue.takeBetween(queue, 1, batchLimit);
       const settled = yield* Effect.result(
         Effect.tryPromise({
           try: () => resolveMany(batch.map((lookup) => lookup.identity)),
