@@ -38,7 +38,7 @@ function open() {
     tick: () => ++tick,
   });
   const detached: Promise<unknown>[] = [];
-  const pending = new Map<Field, () => Promise<unknown>>();
+  const pending = new Map<Field, () => Promise<{ id: string } | void>>();
   const rejected = new Error("Rejected");
   async function act(action: Action) {
     if (action.op === "reconcile") {

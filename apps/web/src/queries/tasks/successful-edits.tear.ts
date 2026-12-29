@@ -34,7 +34,7 @@ function open() {
     tick: () => ++tick,
   });
   const detached: Promise<unknown>[] = [];
-  const pending = new Map<string, () => Promise<unknown>>();
+  const pending = new Map<string, () => Promise<{ id: string } | void>>();
   let sequence = 0;
   async function act(action: Action) {
     if (action.op === "edit") {
