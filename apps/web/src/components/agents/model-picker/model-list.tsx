@@ -77,7 +77,7 @@ export function ModelList(props: {
   const state = modelCatalogState({
     desktop,
     catalog: shown,
-    loading: catalog.isPending && catalog.fetchStatus === "fetching",
+    loading: catalog.isLoading,
     error: showError ? catalog.error : null,
   });
   const { choices } = withSavedModel(shown?.models ?? [], model);
