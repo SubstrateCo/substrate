@@ -1,6 +1,5 @@
 import {
   mutationOptions,
-  MutationObserver,
   queryOptions,
   replaceEqualDeep,
   skipToken,
@@ -473,9 +472,10 @@ export function useConversationRead(
       const data = { conversationId, threadId, messageId, viewing, ...(renewal && { renewal }) };
       return queue("read", () =>
         first
-          ? new MutationObserver(client, conversationReadOptions(client, organizationId)).mutate(
-              data,
-            )
+          ? client
+              .getMutationCache()
+              .build(client, conversationReadOptions(client, organizationId))
+              .execute(data)
           : markConversationRead({ data: { ...data, organizationId } }),
       );
     };
