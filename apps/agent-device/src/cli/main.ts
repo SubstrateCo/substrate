@@ -1,5 +1,5 @@
 import { StorageError } from "../errors.ts";
-import { daemonLayer } from "../runtime/daemon.ts";
+import { serveDevice } from "../runtime/daemon.ts";
 import { compiledExecutable } from "../runtime/executable.ts";
 import { configuredPreviewCapture } from "../runtime/preview-capture.ts";
 import { manageService, type ServiceAction } from "../service-manager/service.ts";
@@ -8,7 +8,7 @@ import { pairDevice } from "./pair.ts";
 import { runSkillsCli } from "./skills-cli.ts";
 import { unpairDevice } from "./unpair.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import { Console, Effect, Layer, Option } from "effect";
+import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -34,8 +34,8 @@ const serve = Command.make(
     bootstrap: Flag.String("local-bootstrap-file").pipe(Flag.optional),
   },
   ({ dataDir, apiUrl, host, port, bootstrap }) =>
-    Layer.launch(
-      daemonLayer({
+    Effect.scoped(
+      serveDevice({
         dataDir: resolve(dataDir),
         host,
         port,

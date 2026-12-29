@@ -27,7 +27,7 @@ import { childProcesses } from "../worker/transport.ts";
 import { compiledExecutable } from "./executable.ts";
 import { startAutonomousHost, type AutonomousHost } from "./host.ts";
 import { createUsagePriceCache } from "./usage/price-cache.ts";
-import { Effect, Layer, Schedule } from "effect";
+import { Deferred, Effect, Schedule } from "effect";
 import { timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { hostname } from "node:os";
@@ -66,18 +66,26 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
   const events = yield* Effect.acquireRelease(Effect.sync(createDeviceEvents), (events) =>
     Effect.sync(() => events.close()),
   );
+  const shutdown = yield* Deferred.make<void, DeviceError>();
   const client = createPlatformClient({
     state: initial,
     save: (state) => savePairing(options.dataDir, cipher, state),
     onFenced: () => {
       sessions.revokeAll();
-      shutdown.abort();
+      Deferred.doneUnsafe(
+        shutdown,
+        Effect.fail(
+          new DeviceError({
+            code: "DEVICE_REVOKED",
+            message: "Device runtime revoked or fenced.",
+          }),
+        ),
+      );
     },
   });
   // Rotation can finish a durable credential write; drain it before releasing the directory lock.
   yield* Effect.addFinalizer(() => Effect.promise(() => client.close()));
   const authority = new DeviceAuthority(client);
-  const shutdown = new AbortController();
   const bootstrapToken = options.localBootstrapFile
     ? (yield* io(() => readFile(options.localBootstrapFile!, "utf8"))).trim()
     : undefined;
@@ -329,7 +337,7 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
       dataDirectory: options.dataDir,
     }),
     detachLocal: async (token) => {
-      const active = ready && !shutdown.signal.aborted;
+      const active = ready && !Deferred.isDoneUnsafe(shutdown);
       if (!authenticateLocal(token) || !localOrigin || !active) return false;
       previewEnabled = false;
       await writeManifest(localOrigin);
@@ -339,7 +347,7 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
     stopLocal: (token) => {
       if (!authenticateLocal(token)) return false;
       // Let the acknowledgement leave the socket before closing API, host leases and storage.
-      setTimeout(() => shutdown.abort(), 0);
+      setTimeout(() => Deferred.doneUnsafe(shutdown, Effect.void), 0);
       return true;
     },
   });
@@ -383,16 +391,5 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
   );
   yield* report.pipe(Effect.repeat(Schedule.spaced("1 minute")), Effect.forkScoped);
   yield* Effect.logInfo(`Substrate device listening at ${url.origin}`);
-  yield* Effect.callback<void>((resume) => {
-    const stop = () => resume(Effect.void);
-    if (shutdown.signal.aborted) stop();
-    else shutdown.signal.addEventListener("abort", stop, { once: true });
-    return Effect.sync(() => shutdown.signal.removeEventListener("abort", stop));
-  });
-  return yield* new DeviceError({
-    code: "DEVICE_REVOKED",
-    message: "Device runtime revoked or fenced.",
-  });
+  yield* Deferred.await(shutdown);
 });
-
-export const daemonLayer = (options: ServeOptions) => Layer.effectDiscard(serveDevice(options));

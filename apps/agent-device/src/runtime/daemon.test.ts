@@ -3,7 +3,7 @@ import { pairingFixture, temporaryDirectory } from "../test-support.ts";
 import { openFileVault } from "../vault/cipher.ts";
 import { serveDevice } from "./daemon.ts";
 import { expect, test } from "bun:test";
-import { Effect, Fiber } from "effect";
+import { Effect, Exit, Fiber } from "effect";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
@@ -131,7 +131,7 @@ for (const nativePreview of [false, true])
         });
       expect((await stop("wrong-token".repeat(4))).status).toBe(401);
       expect((await stop(bootstrapToken)).status).toBe(200);
-      await Effect.runPromise(Fiber.await(fiber));
+      expect(Exit.isSuccess(await Effect.runPromise(Fiber.await(fiber)))).toBe(true);
     } finally {
       await Effect.runPromise(Fiber.interrupt(fiber));
       await platform.stop(true);
@@ -150,3 +150,39 @@ for (const nativePreview of [false, true])
       await directory.close();
     }
   });
+
+test("daemon fails with DEVICE_REVOKED when the platform rejects credential refresh", async () => {
+  const directory = await temporaryDirectory();
+  const { state } = pairingFixture();
+  const platform = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      return new Response(null, {
+        status: new URL(request.url).pathname === "/api/v1/devices/credentials/refresh" ? 403 : 500,
+      });
+    },
+  });
+  try {
+    state.platformOrigin = platform.url.origin;
+    state.credentials.accessExpiresAt = new Date(0).toISOString();
+    await savePairing(directory.path, await openFileVault(directory.path), state);
+    const error = await Effect.runPromise(
+      serveDevice({
+        host: "127.0.0.1",
+        port: 0,
+        dataDir: directory.path,
+        tunnel: false,
+        usagePrices: {
+          read: async () => {
+            throw new Error("This test must never fetch public model prices.");
+          },
+        },
+      }).pipe(Effect.scoped, Effect.flip),
+    );
+    expect(error).toMatchObject({ _tag: "DeviceError", code: "DEVICE_REVOKED" });
+  } finally {
+    await platform.stop(true);
+    await directory.close();
+  }
+});
