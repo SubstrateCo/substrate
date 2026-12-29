@@ -61,34 +61,63 @@ export function invalidateMcpConnections(
   ]);
 }
 
+function requireController(controller: McpConnectionsController | undefined) {
+  if (!controller) throw new Error("Open this agent on its home desktop to manage connections.");
+  return controller;
+}
+
+export function useMcpAssignment(
+  userId: string,
+  organizationId: string,
+  controller: McpConnectionsController | undefined,
+) {
+  return useSettlingMutation(
+    (input: Parameters<McpConnectionsController["setAgent"]>[0]) =>
+      requireController(controller).setAgent(input),
+    (client) => invalidateMcpConnections(client, userId, organizationId),
+    { errorMessage: "Couldn't change this connection. Try again." },
+  );
+}
+
+export function useMcpSignIn(
+  userId: string,
+  organizationId: string,
+  controller: McpConnectionsController | undefined,
+) {
+  const invalidate = (client: QueryClient) =>
+    invalidateMcpConnections(client, userId, organizationId);
+  return {
+    signIn: useSettlingMutation(
+      (id: string) => requireController(controller).signIn(id),
+      invalidate,
+    ),
+    cancelSignIn: useSettlingMutation(
+      (id: string) => requireController(controller).cancelSignIn(id),
+      invalidate,
+    ),
+  };
+}
+
 export function useMcpConnectionMutations(
   userId: string,
   organizationId: string,
   controller: McpConnectionsController | undefined,
 ) {
-  function requireController() {
-    if (!controller) throw new Error("Open this agent on its home desktop to manage connections.");
-    return controller;
-  }
   const invalidate = (client: QueryClient) =>
     invalidateMcpConnections(client, userId, organizationId);
   return {
+    ...useMcpSignIn(userId, organizationId, controller),
     save: useSettlingMutation(
-      (input: McpConnectionSave) => requireController().save(input),
+      (input: McpConnectionSave) => requireController(controller).save(input),
       invalidate,
     ),
-    remove: useSettlingMutation((id: string) => requireController().delete(id), invalidate),
-    setAgent: useSettlingMutation(
-      (input: { agentId: string; connectionId: string; enabled: boolean }) =>
-        requireController().setAgent(input),
-      invalidate,
-      { errorMessage: "Couldn't change this connection. Try again." },
-    ),
-    signIn: useSettlingMutation((id: string) => requireController().signIn(id), invalidate),
-    cancelSignIn: useSettlingMutation(
-      (id: string) => requireController().cancelSignIn(id),
+    remove: useSettlingMutation(
+      (id: string) => requireController(controller).delete(id),
       invalidate,
     ),
-    signOut: useSettlingMutation((id: string) => requireController().signOut(id), invalidate),
+    signOut: useSettlingMutation(
+      (id: string) => requireController(controller).signOut(id),
+      invalidate,
+    ),
   };
 }

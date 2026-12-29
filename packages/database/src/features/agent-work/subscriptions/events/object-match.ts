@@ -6,7 +6,7 @@ import { pairKey, readablePairs } from "../../../../core/permissions/readable-pa
 import { RepositoryContext } from "../../../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../../../errors";
 import { objectCandidate } from "../../../objects/events/normalize";
-import { filterCurrentValues } from "../current-values";
+import { filterCurrentValues, isCurrentCondition } from "../current-values";
 import { disableObjectBinding } from "../object-bindings";
 import { agentObjectBindings } from "../object-bindings.schema";
 import { compatibleBinding, matchesDefinedChange, objectDefinition } from "../object-definitions";
@@ -33,10 +33,8 @@ export async function boundObjectEvents(
   }
   let definition;
   const variant = variantWatch(binding.fields);
-  const current = binding.conditions.filter((condition) => condition.operator === "current_equals");
-  const historical = binding.conditions.filter(
-    (condition) => condition.operator !== "current_equals",
-  );
+  const current = binding.conditions.filter(isCurrentCondition);
+  const historical = binding.conditions.filter((condition) => !isCurrentCondition(condition));
   const fields = binding.fields.filter(
     (field) =>
       field.type !== "variant" &&

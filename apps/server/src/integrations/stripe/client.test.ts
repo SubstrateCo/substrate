@@ -1,6 +1,6 @@
 import { createServiceResult } from "../../shared/service-result";
 import { createStripeBilling, seatSubscription, stripeFailure } from "./client";
-import { StripeCheckoutPendingError } from "./types";
+import { StripeCheckoutPendingError, StripeSignatureError } from "./types";
 import { expect, spyOn, test } from "bun:test";
 import Stripe from "stripe";
 
@@ -123,6 +123,39 @@ test("a failed Stripe request logs Stripe's code and message without customer da
     ],
   ]);
   expect(JSON.stringify(logs)).not.toMatch(/jane|4242/i);
+  expect(result).toEqual({
+    success: false,
+    error: { code: "INTERNAL_ERROR", message: "The operation is unavailable. Please try again." },
+  });
+});
+
+test("an unexpected webhook verifier failure reaches the caller unchanged", async () => {
+  const { sdk, stripe } = recordedCheckout();
+  const failure = new Error("Verifier unavailable");
+  spyOn(sdk.webhooks, "constructEventAsync").mockRejectedValueOnce(failure);
+  expect(await stripe.event("{}", "signature").catch((error: Error) => error)).toBe(failure);
+});
+
+test.each([
+  [
+    "an invalid signature",
+    '{"id":"evt_1","type":"invoice.paid","data":{"object":{}}}',
+    "whsec_wrong",
+  ],
+  ["correctly signed malformed JSON", '{"id":', "whsec_offline"],
+] as const)("a webhook with %s is rejected as invalid input", async (_case, payload, secret) => {
+  const { sdk, stripe } = recordedCheckout();
+  const signature = await sdk.webhooks.generateTestHeaderStringAsync({ payload, secret });
+  expect(await stripe.event(payload, signature).catch((error: Error) => error)).toBeInstanceOf(
+    StripeSignatureError,
+  );
+});
+
+test("a malformed Stripe subscription customer produces a generic service failure", async () => {
+  const malformed = Object.assign(subscription([]), { customer: {} });
+  const result = await createServiceResult(() => undefined)(async () =>
+    seatSubscription(malformed, "price_seat"),
+  );
   expect(result).toEqual({
     success: false,
     error: { code: "INTERNAL_ERROR", message: "The operation is unavailable. Please try again." },

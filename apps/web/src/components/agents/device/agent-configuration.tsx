@@ -24,7 +24,7 @@ import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
+import { useAgentSkillMutations } from "@/queries/agents/configuration-mutations";
 import {
   localAgentConfiguration,
   localConfigurationOptions,
@@ -212,7 +212,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
   const packages = useQuery(
     skillPackagesOptions(userId, organizationId, agentId, harness, controller),
   );
-  const { save, remove, reset } = useAgentConfigurationMutations(local);
+  const { save, remove, reset } = useAgentSkillMutations(local);
   const [view, setView] = useState<SkillCatalogView>("installed");
   const [query, setQuery] = useState("");
   const scanned = configuration.data?.skills;

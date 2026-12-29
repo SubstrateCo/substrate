@@ -56,6 +56,8 @@ export function seatSubscription(
   subscription: Stripe.Subscription,
   seatPriceId: string,
 ): StripeSeatSubscription {
+  const customer = reference.safeParse(subscription.customer);
+  if (!customer.success) throw new Error("Invalid Stripe subscription customer.");
   const item = subscription.items.data.find((entry) => entry.price.id === seatPriceId);
   const invoice = initialInvoice.safeParse(subscription.latest_invoice);
   // Delayed payment methods can report active before their first invoice is paid.
@@ -67,7 +69,7 @@ export function seatSubscription(
     invoice.data.status !== "paid";
   return {
     id: subscription.id,
-    customerId: reference.parse(subscription.customer),
+    customerId: customer.data,
     status: initialPaymentPending ? "incomplete" : subscriptionStatus(subscription.status),
     created: new Date(subscription.created * 1000),
     trialEnd: fromSeconds(subscription.trial_end),
@@ -321,8 +323,13 @@ export function createStripeBilling(
       let event: Stripe.Event;
       try {
         event = await stripe.webhooks.constructEventAsync(payload, signature, config.webhookSecret);
-      } catch {
-        throw new StripeSignatureError();
+      } catch (error) {
+        if (
+          error instanceof Stripe.errors.StripeSignatureVerificationError ||
+          error instanceof SyntaxError
+        )
+          throw new StripeSignatureError();
+        throw error;
       }
       return { id: event.id, type: event.type, customerId: eventCustomer(event) };
     },
