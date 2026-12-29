@@ -6,7 +6,6 @@ import {
   isReadOnlyTool,
   isManagedTool,
   providerWrites,
-  type WriteCatalog,
   validateToolArguments,
   type RemoteTool,
   type ToolArguments,
@@ -17,7 +16,7 @@ import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { JsonSchemaType } from "@modelcontextprotocol/sdk/validation/types.js";
 import { z } from "zod";
 
-type Connection = { endpoint: string; headers: Record<string, string> };
+type Connection = { endpoint: string; headers: Record<string, string>; googleWorkspace?: boolean };
 let activeOperations = 0;
 
 class DispatchDenied extends Error {
@@ -97,7 +96,7 @@ async function withClient<T>(
   }
 }
 
-async function listTools(client: Client, endpoint: string, writes: WriteCatalog) {
+async function listTools(client: Client, { endpoint, googleWorkspace }: Connection) {
   const tools: { remote: RemoteTool; tool: Tool }[] = [];
   const names = new Set<string>();
   let cursor: string | undefined;
@@ -109,7 +108,8 @@ async function listTools(client: Client, endpoint: string, writes: WriteCatalog)
         throw new ManagedMcpTransportError("catalog");
       }
       names.add(tool.name);
-      const reviewedWrite = writes.get(endpoint)?.has(tool.name) === true;
+      const reviewedWrite =
+        googleWorkspace === true && providerWrites.get(endpoint)?.has(tool.name) === true;
       const remoteTool: RemoteTool = {
         name: tool.name,
         inputSchema: tool.inputSchema,
@@ -135,16 +135,12 @@ type ToolCall = Connection &
     beforeDispatch?: () => Promise<void>;
   };
 
-export function createRemoteTransport(
-  fetchUpstream: typeof safeFetch,
-  writes: WriteCatalog = providerWrites,
-) {
+export function createRemoteTransport(fetchUpstream: typeof safeFetch) {
   return {
     discoverTools: (connection: Connection): Promise<RemoteTool[]> =>
       withClient(
         connection,
-        async (client) =>
-          (await listTools(client, connection.endpoint, writes)).map((entry) => entry.remote),
+        async (client) => (await listTools(client, connection)).map((entry) => entry.remote),
         fetchUpstream,
       ),
     // oxlint-disable-next-line deslop/no-unknown-returns -- Gateway contract carries provider output to the service's result parser, including adapter-specific results.
@@ -152,7 +148,7 @@ export function createRemoteTransport(
       withClient(
         input,
         async (client, signal) => {
-          const entry = (await listTools(client, input.endpoint, writes)).find(
+          const entry = (await listTools(client, input)).find(
             (candidate) => candidate.remote.name === input.tool,
           );
           if (!entry || !isManagedTool(entry.remote))

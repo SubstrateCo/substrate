@@ -1,7 +1,17 @@
+import { googleWorkspaceConnection } from "@substrate/contracts/mcp-connections/google";
+
 import { test } from "../test-support/fixtures";
 import { existingOAuthConnection } from "./existing-oauth";
 import { managedStorage } from "./managed-storage";
-import { connections, dispatch, mutation, runningTurn } from "./managed-support";
+import {
+  connections,
+  createConnection,
+  headers,
+  managementPath,
+  dispatch,
+  mutation,
+  runningTurn,
+} from "./managed-support";
 import { recordingUpstream } from "./recording-upstream";
 import { expect, type APIRequestContext } from "@playwright/test";
 import { createHash } from "node:crypto";
@@ -39,6 +49,54 @@ function callbackFailureStatus(authorizationUrl: URL) {
     ? 400
     : 403;
 }
+
+test("Google browser handoff binds the member selection and never sends the private alias to Google", async ({
+  actors,
+  workspace,
+}) => {
+  const [owner, member] = await workspace(actors.owner, actors.member);
+  const connection = await createConnection(
+    owner.request,
+    googleWorkspaceConnection({
+      tier: "workspace",
+      clientId: "client",
+      secret: "secret",
+      services: ["gmail", "docs"],
+      access: "write",
+    }),
+  );
+  const consent = {
+    services: ["gmail"],
+    access: "read",
+    alias: "Private label",
+    revision: 1,
+    confirmExpansion: false,
+  };
+  const path = `${managementPath}/${connection.id}/google`;
+  const start = await member.request.post(path, { headers, data: consent });
+  expect(start.ok(), await start.text()).toBe(true);
+  const handoff = await member.request.get((await start.json()).data.url, { maxRedirects: 0 });
+  expect(handoff.status()).toBe(302);
+  const redirect = new URL(handoff.headers().location!);
+  expect(redirect.origin).toBe("https://accounts.google.com");
+  expect(redirect.searchParams.get("scope")).toBe(
+    "openid email https://www.googleapis.com/auth/gmail.readonly",
+  );
+  expect(redirect.searchParams.get("prompt")).toContain("select_account");
+  expect(redirect.searchParams.toString()).not.toContain("Private");
+  const unauthorized = await member.request.post(path, {
+    headers,
+    data: { ...consent, services: ["drive"] },
+  });
+  const rejected = await member.request.get((await unauthorized.json()).data.url, {
+    maxRedirects: 0,
+  });
+  expect(rejected.status()).toBe(400);
+  expect(
+    (await connections(owner.request)).connections.find((row) => row.id === connection.id)
+      ?.connected,
+  ).toBe(false);
+});
 
 test("workspace OAuth grants are encrypted per member, callbacks are single use and disconnect does not borrow another member's identity", async ({
   actors,

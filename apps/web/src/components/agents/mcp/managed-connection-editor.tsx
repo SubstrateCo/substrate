@@ -8,7 +8,7 @@ import { useState } from "react";
 import { ConnectionBadge } from "./connection-badge";
 import { parseFieldErrors, useFormFields, zodFieldErrors } from "./connection-labels";
 import { TextField, TierCredentialNote } from "./form-fields";
-import { ExcelConnectionEditor, GoogleWorkspaceConnectionEditor } from "./managed-oauth-editors";
+import { ExcelConnectionEditor } from "./managed-oauth-editors";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SelectField } from "@/components/forms/select-field";
 import { TextLink } from "@/components/ui/text-link";
@@ -32,8 +32,6 @@ const providerInstructions = {
 
 export function ManagedConnectionEditor(props: ManagedEditorProps) {
   if (props.preset?.provider === "excel") return <ExcelConnectionEditor {...props} />;
-  if (props.preset?.provider === "google-workspace")
-    return <GoogleWorkspaceConnectionEditor {...props} />;
   if (props.preset) return <ManagedProviderEditor {...props} preset={props.preset} />;
   return <CustomConnectionEditor {...props} />;
 }

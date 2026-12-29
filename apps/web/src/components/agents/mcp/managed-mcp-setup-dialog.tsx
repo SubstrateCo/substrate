@@ -1,7 +1,10 @@
+import { GOOGLE_WORKSPACE_ENDPOINT } from "@substrate/contracts/mcp-connections/google";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { useEffect, useRef, useState } from "react";
 
+import { GoogleWorkspaceSetup } from "./google-workspace-setup";
 import { ManagedConnectionEditor } from "./managed-connection-editor";
 import { ManagedToolsDialog } from "./managed-tools-dialog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -33,6 +36,7 @@ export function ManagedMcpSetupDialog(props: {
   preset?: ManagedMcpPreset;
   connectionId?: string;
   signInOnly?: boolean;
+  advanced?: boolean;
   onClose: () => void;
   onComplete?: (connectionId: string) => void;
 }) {
@@ -51,10 +55,16 @@ export function ManagedMcpSetupDialog(props: {
   });
   const connection = resourceState(list).data?.connections.find((item) => item.id === connectionId);
   const { connect } = mutations;
+  const google =
+    connection?.endpoint === GOOGLE_WORKSPACE_ENDPOINT ||
+    props.preset?.provider === "google-workspace";
   const requestLink = connect.mutate;
   const signInId =
-    connection?.auth === "oauth" && !connection.connected ? connection.id : undefined;
-  const needsTools = !signInId && !props.signInOnly && !!connection?.canManage;
+    !google && connection?.auth === "oauth" && !connection.connected ? connection.id : undefined;
+  const needsTools =
+    !signInId &&
+    !props.signInOnly &&
+    (google ? !!props.advanced && !!connection?.connected : !!connection?.canManage);
   const discovery = useQuery({
     ...managedMcpProbeOptions(userId, organizationId, connectionId ?? ""),
     enabled: needsTools,
@@ -90,6 +100,15 @@ export function ManagedMcpSetupDialog(props: {
     requestLink(signInId);
   }, [requestLink, signInId]);
 
+  if (google && !needsTools)
+    return (
+      <GoogleWorkspaceSetup
+        tier={props.tier}
+        connection={connection}
+        onClose={props.onClose}
+        onComplete={props.onComplete}
+      />
+    );
   if (!connectionId) {
     return (
       <ManagedConnectionEditor
@@ -221,7 +240,7 @@ export function ManagedMcpSetupDialog(props: {
   const discoveryError = discovery.error
     ? actionErrorMessage(discovery.error, "Check the connection and try again.")
     : "Check the connection and try again.";
-  const loadingText = connection ? "Discovering read tools…" : "Loading connection…";
+  const loadingText = connection ? "Discovering tools…" : "Loading connection…";
   const unavailable =
     (connection ? resourceState(discovery) : resourceState(list)).status === "unavailable";
   return (

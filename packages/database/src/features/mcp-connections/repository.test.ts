@@ -1,4 +1,5 @@
 import type { CreateManagedConnection } from "@substrate/contracts/mcp-connections";
+import { googleWorkspaceConnection } from "@substrate/contracts/mcp-connections/google";
 
 import { member } from "../../core/organizations/schema";
 import { idempotentRequests } from "../../core/requests/schema";
@@ -91,6 +92,111 @@ test("personal records stay private and management views never contain ciphertex
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("Google consent expands one account atomically and keeps other members' tools and identity private", async () => {
+  const connectionId = crypto.randomUUID();
+  const preset = googleWorkspaceConnection({
+    tier: "workspace",
+    services: ["gmail"],
+    clientId: "client",
+    secret: "secret",
+  });
+  await managedMcp.create(f.db, {
+    ...owner(),
+    ...preset,
+    id: connectionId,
+    encryptedSecret: "secret",
+  });
+  const alice = { ...owner(), connectionId };
+  const other = { ...bob(), connectionId };
+  for (const input of [alice, other]) {
+    await managedMcp.saveGrant(f.db, {
+      ...input,
+      revision: 1,
+      grantVersion: 0,
+      encryptedGrant: "token",
+      googleAccount: {
+        sub: input.userId,
+        email: `${input.userId}@example.test`,
+        alias: input.userId,
+        access: "read",
+        services: ["gmail"],
+        tools: ["gmail.get_message"],
+        revision: 1,
+      },
+    });
+  }
+  const agent = await ownedAgent(f, "alice", "Mail reader");
+  await managedMcp.assign(f.db, { ...alice, agentId: agent.agentId, enabled: true });
+  const update = {
+    ...alice,
+    revision: 1,
+    grantVersion: 1,
+    encryptedGrant: "expanded",
+    googleAccount: {
+      sub: "alice",
+      email: "alice@example.test",
+      access: "write",
+      services: ["gmail", "docs"],
+      tools: ["gmail.get_message", "gmail.send_message", "docs.update_doc"],
+      revision: 2,
+    },
+  } satisfies Parameters<typeof managedMcp.saveGrant>[1];
+  expect(await rejection(managedMcp.saveGrant(f.db, update))).toBeInstanceOf(Error);
+  expect((await managedMcp.resolve(f.db, alice)).encryptedGrant).toBe("token");
+  await managedMcp.saveGrant(f.db, { ...update, confirmExpansion: true });
+  const current = await managedMcp.resolve(f.db, alice);
+  expect(current.agentIds).toEqual([agent.agentId]);
+  expect(current.tools).toContain("gmail.send_message");
+  const result = await managedMcp.list(f.db, bob());
+  expect(result.connections[0]?.googleAccount?.email).toBe("bob@example.test");
+  expect(result.connections[0]?.tools).toEqual(["gmail.get_message"]);
+  const serialized = JSON.stringify(result);
+  expect(serialized).not.toContain("alice");
+  expect(serialized).not.toContain('"sub"');
+  await managedMcp.updateTools(f.db, { ...other, revision: 1, tools: [], confirmExpansion: false });
+  expect((await managedMcp.resolve(f.db, other)).tools).toEqual([]);
+  expect((await managedMcp.resolve(f.db, alice)).tools).toContain("docs.update_doc");
+  expect(
+    await rejection(
+      managedMcp.updateTools(f.db, {
+        ...other,
+        revision: 1,
+        tools: ["gmail.get_message"],
+        confirmExpansion: true,
+      }),
+    ),
+  ).toBeInstanceOf(ConflictError);
+  await managedMcp.disconnect(f.db, alice);
+  expect((await managedMcp.resolve(f.db, alice)).googleSubject).toBe("alice");
+  expect((await managedMcp.resolve(f.db, other)).connected).toBe(true);
+});
+
+test("an incompatible Google registration stays removable and cannot expose its grant", async () => {
+  const connectionId = crypto.randomUUID();
+  const preset = googleWorkspaceConnection({
+    tier: "personal",
+    services: ["gmail"],
+    clientId: "client",
+    secret: "secret",
+  });
+  await managedMcp.create(f.db, {
+    ...owner(),
+    ...preset,
+    id: connectionId,
+    oauth: { ...preset.oauth!, scopes: ["https://www.googleapis.com/auth/gmail.readonly"] },
+  });
+  const input = { ...owner(), connectionId };
+  await managedMcp.saveGrant(f.db, {
+    ...input,
+    encryptedGrant: "old",
+    revision: 1,
+    grantVersion: 0,
+  });
+  expect((await managedMcp.list(f.db, owner())).connections[0]?.connected).toBe(false);
+  await managedMcp.remove(f.db, input);
+  expect((await managedMcp.list(f.db, owner())).connections).toEqual([]);
 });
 
 test("assignments cannot select another owner's agent, including by direct SQL", async () => {

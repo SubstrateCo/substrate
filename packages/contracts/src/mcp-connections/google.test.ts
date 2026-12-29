@@ -1,6 +1,8 @@
 import {
   googleWorkspaceConnection,
   googleWorkspaceProducts,
+  googleWorkspacePolicy,
+  classifyGoogleWorkspaceTool,
   selectedGoogleWorkspaceServices,
   type GoogleWorkspaceService,
 } from "./google";
@@ -20,6 +22,8 @@ test("one Google connection requests only selected read scopes and starts with n
   expect(selectedGoogleWorkspaceServices(result)).toEqual(["gmail", "sheets"]);
   expect(result.tools).toEqual([]);
   expect(result.oauth?.scopes).toEqual([
+    "openid",
+    "email",
     ...googleWorkspaceProducts.gmail.scopes,
     ...googleWorkspaceProducts.sheets.scopes,
   ]);
@@ -71,17 +75,45 @@ test("new arbitrary OAuth registrations are rejected", () => {
   ).toBe(false);
 });
 
-test("existing per-service Google Sheets registrations retain their generic MCP path", () => {
+test("Google OAuth cannot bypass the account flow through an individual product", () => {
   const stored = {
     ...connection(),
     endpoint: googleWorkspaceProducts.sheets.endpoint,
     tools: ["get_values"],
     oauth: { ...connection().oauth!, scopes: googleWorkspaceProducts.sheets.scopes },
   };
-  expect(selectedGoogleWorkspaceServices(stored)).toBeUndefined();
+  expect(() => selectedGoogleWorkspaceServices(stored)).toThrow("Workspace");
   expect(
     selectedGoogleWorkspaceServices({ ...stored, auth: "bearer", oauth: undefined }),
   ).toBeUndefined();
+});
+
+test("writes require the matching product and an exact reviewed scope bundle", () => {
+  const write = googleWorkspaceConnection({
+    ...input,
+    services: ["gmail", "docs"],
+    access: "write",
+  });
+  const policy = googleWorkspacePolicy({ services: ["gmail", "docs"], access: "write" });
+  expect(policy.tools).toContain("gmail.send_message");
+  expect(policy.tools).toContain("docs.update_doc");
+  expect(policy.tools).not.toContain("gmail.create_filter");
+  expect(selectedGoogleWorkspaceServices({ ...write, tools: policy.tools })).toEqual([
+    "gmail",
+    "docs",
+  ]);
+  expect(
+    classifyGoogleWorkspaceTool(googleWorkspaceProducts.gmail.endpoint, "gmail.send_message"),
+  ).toBe("write");
+  expect(
+    classifyGoogleWorkspaceTool(googleWorkspaceProducts.chat.endpoint, "gmail.send_message"),
+  ).toBeUndefined();
+  expect(() =>
+    selectedGoogleWorkspaceServices({
+      ...write,
+      oauth: { ...write.oauth!, scopes: write.oauth!.scopes.filter((s) => s !== "openid") },
+    }),
+  ).toThrow();
 });
 
 test("custom tool namespaces do not identify a Google connection", () => {
