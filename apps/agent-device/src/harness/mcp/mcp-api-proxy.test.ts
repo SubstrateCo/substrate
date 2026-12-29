@@ -1,6 +1,7 @@
 import type { WorkspaceApiRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
 import { mcpCall } from "@substrate/contracts/agent-tools/tools";
 import type { ProposalOutcome } from "@substrate/contracts/agent-work";
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
 
 import { createHarnessProcess } from "../../worker/harness-process.ts";
 import { createMcpApiProxy, type ApprovalWaiter } from "./mcp-api-proxy.ts";
@@ -75,7 +76,7 @@ function fixture() {
 test("a call after a workspace switch tells the agent to start a new run", async () => {
   const f = fixture();
   expect(await f.proxy(projects)).toEqual({ success: true, data: ["project"] });
-  expect(new Headers(f.requests[0]?.init.headers).get("X-Substrate-API-Protocol")).toBe("3");
+  expect(new Headers(f.requests[0]?.init.headers).get(apiProtocolHeader)).toBe(String(apiProtocol));
   f.switchWorkspace();
   expect(await f.proxy(projects)).toEqual({
     success: false,
