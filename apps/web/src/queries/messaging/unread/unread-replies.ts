@@ -16,8 +16,11 @@ export function unreadRepliesByThread({
   openThreadId?: string;
 }) {
   const counts = countByThread(live);
-  for (const [id, count] of countByThread(opening))
-    if (!opened.includes(id)) counts.set(id, Math.max(count, counts.get(id) ?? 0));
+  if (opening.length) {
+    const initial = countByThread(opening);
+    for (const id of opened) initial.delete(id);
+    for (const [id, count] of initial) counts.set(id, Math.max(count, counts.get(id) ?? 0));
+  }
   if (openThreadId) counts.delete(openThreadId);
   return counts;
 }
