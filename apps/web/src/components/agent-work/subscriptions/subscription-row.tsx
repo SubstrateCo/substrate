@@ -46,13 +46,7 @@ const iconProps = { "aria-hidden": true, className: "text-muted-foreground" } as
 
 type VisibleTarget = Exclude<SubscriptionTarget, { kind: "hidden" }>;
 
-function SubscriptionIcon({
-  scope,
-  target,
-}: {
-  scope: SubscriptionScope;
-  target: VisibleTarget;
-}) {
+function SubscriptionIcon({ scope, target }: { scope: SubscriptionScope; target: VisibleTarget }) {
   if (target.kind === "conversation")
     return <ConversationKindIcon kind={target.conversation.kind} {...iconProps} />;
   if (target.kind === "text")
@@ -130,27 +124,10 @@ export function SubscriptionRow({
       </Item>
     );
   const paused = subscription.status === "paused";
+  const quiet = subscription.pauseReason === "quiet";
   const rowEvents = subscription.actions
     ?.map((action) => (action === "row_created" ? "Row added" : "Row updated"))
     .join(" · ");
-  const creators = { system: "Built in", owner: "You", agent: agentName };
-  const stats: [string, ReactNode, string?][] = [
-    ["Added by", creators[subscription.createdBy], "wrap-anywhere"],
-  ];
-  if (subscription.destination === null)
-    stats.push([
-      "Matched events",
-      subscription.figures.eventsMatched.toLocaleString(),
-      "tabular-nums",
-    ]);
-  else
-    stats.push(
-      [
-        "Last run",
-        subscription.lastFiredAt ? <Timestamp value={subscription.lastFiredAt} /> : "Not yet",
-      ],
-      ["Runs (30d)", subscription.figures.turns.toLocaleString(), "tabular-nums"],
-    );
   return (
     <Item asChild size="xs">
       <li className="group/row">
@@ -164,7 +141,7 @@ export function SubscriptionRow({
                 <div className="flex min-w-0">
                   <ItemTitle>
                     <SubscriptionTargetName organizationId={organizationId} target={target} />
-                    {subscription.pauseReason === "quiet" && (
+                    {quiet && (
                       <Tag icon={<Pause className="size-3" />}>
                         {subscriptionStatusLabel(subscription)}
                       </Tag>
@@ -200,14 +177,7 @@ export function SubscriptionRow({
                 {subscription.expiresAt && " · Automatic thread follow"}
               </p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <dl className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  {stats.map(([label, value, extra]) => (
-                    <div key={label} className="flex min-w-0 gap-1">
-                      <dt>{label}</dt>
-                      <dd className={`text-foreground ${extra ?? ""}`}>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
+                <SubscriptionStats subscription={subscription} agentName={agentName} />
                 <CollapsibleTrigger asChild>
                   <Button type="button" variant="disclosure" size="xs">
                     <ChevronRight className="group-data-[state=open]/button:rotate-90" />
@@ -221,7 +191,7 @@ export function SubscriptionRow({
                   {describeNextRun(subscription.nextRun, agentName)}
                 </p>
               )}
-              {subscription.pauseReason === "quiet" && (
+              {quiet && (
                 <p className="text-xs text-muted-foreground">
                   Paused because its recent runs had nothing to tell you. Turn it on to listen
                   again.
@@ -264,5 +234,42 @@ export function SubscriptionRow({
         </Collapsible>
       </li>
     </Item>
+  );
+}
+
+function SubscriptionStats({
+  subscription,
+  agentName,
+}: {
+  subscription: SubscriptionView;
+  agentName: string;
+}) {
+  const creators = { system: "Built in", owner: "You", agent: agentName };
+  const stats: [string, ReactNode, string?][] = [
+    ["Added by", creators[subscription.createdBy], "wrap-anywhere"],
+  ];
+  if (subscription.destination === null)
+    stats.push([
+      "Matched events",
+      subscription.figures.eventsMatched.toLocaleString(),
+      "tabular-nums",
+    ]);
+  else
+    stats.push(
+      [
+        "Last run",
+        subscription.lastFiredAt ? <Timestamp value={subscription.lastFiredAt} /> : "Not yet",
+      ],
+      ["Runs (30d)", subscription.figures.turns.toLocaleString(), "tabular-nums"],
+    );
+  return (
+    <dl className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {stats.map(([label, value, extra]) => (
+        <div key={label} className="flex min-w-0 gap-1">
+          <dt>{label}</dt>
+          <dd className={`text-foreground ${extra ?? ""}`}>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

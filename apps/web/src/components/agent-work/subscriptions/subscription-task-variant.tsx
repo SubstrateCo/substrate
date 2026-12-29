@@ -18,6 +18,18 @@ import {
   type SubscriptionDraft,
 } from "@/lib/agent-work/subscriptions/draft";
 
+function workflowOptions(
+  items: readonly { id: string; name: string }[],
+  selected: string | undefined,
+  empty: string,
+  unavailable: string,
+) {
+  const options = items.map(({ id, name }) => ({ value: id, label: name }));
+  if (selected && !items.some((item) => item.id === selected))
+    options.unshift({ value: selected, label: unavailable });
+  return [{ value: "", label: empty }, ...options];
+}
+
 export function SubscriptionTaskVariant({
   configuration,
   unavailable,
@@ -47,6 +59,7 @@ export function SubscriptionTaskVariant({
   else if (configuration.catalogRevision <= 0)
     configurationMessage = "Publish a task workflow to filter by task type.";
   const locked = disabled || !!configurationMessage;
+  const statesLocked = locked || !!invalid;
   const reviewed =
     value && configuration ? { ...value, expectedRevision: configuration.catalogRevision } : null;
   return (
@@ -55,13 +68,12 @@ export function SubscriptionTaskVariant({
       <SelectField
         label="Task type (optional)"
         value={value?.variantId ?? ""}
-        options={[
-          { value: "", label: "Use selected events" },
-          ...(value && !selected
-            ? [{ value: value.variantId, label: "Unavailable task type" }]
-            : []),
-          ...variants.map((variant) => ({ value: variant.id, label: variant.name })),
-        ]}
+        options={workflowOptions(
+          variants,
+          value?.variantId,
+          "Use selected events",
+          "Unavailable task type",
+        )}
         disabled={locked}
         onChange={(variantId) =>
           onChange(
@@ -101,14 +113,13 @@ export function SubscriptionTaskVariant({
                   : "To workflow state (optional)"
               }
               value={value[field] ?? ""}
-              options={[
-                { value: "", label: "Any state" },
-                ...(value[field] && !states.some((state) => state.id === value[field])
-                  ? [{ value: value[field]!, label: "Unavailable workflow state" }]
-                  : []),
-                ...states.map((state) => ({ value: state.id, label: state.name })),
-              ]}
-              disabled={locked || !!invalid}
+              options={workflowOptions(
+                states,
+                value[field],
+                "Any state",
+                "Unavailable workflow state",
+              )}
+              disabled={statesLocked}
               onChange={(stateId) => {
                 const next = { ...value };
                 if (stateId) next[field] = stateId;
@@ -121,7 +132,7 @@ export function SubscriptionTaskVariant({
             <Checkbox
               id={id}
               checked={value.changedTo === true}
-              disabled={locked || !!invalid}
+              disabled={statesLocked}
               onCheckedChange={(checked) => {
                 const next = { ...value };
                 if (checked === true) next.changedTo = true;

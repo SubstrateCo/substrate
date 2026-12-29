@@ -71,16 +71,7 @@ const containerLabel = new Intl.ListFormat("en-US", { type: "disjunction" }).for
 const toggle = <T,>(values: readonly T[], value: T, on: boolean) =>
   on ? [...values, value] : values.filter((item) => item !== value);
 
-export function SubscriptionEditor({
-  agentName,
-  editing,
-  supportsTaskVariants,
-  pending,
-  error,
-  onSave,
-  onCancel,
-  onRestoreFocus,
-}: {
+type SubscriptionEditorProps = {
   agentName: string;
   editing?: SubscriptionView;
   supportsTaskVariants: boolean;
@@ -89,9 +80,15 @@ export function SubscriptionEditor({
   onSave: (draft: SubscriptionDraft) => void;
   onCancel: () => void;
   onRestoreFocus: () => void;
-}) {
+};
+
+function useSubscriptionForm({
+  editing,
+  supportsTaskVariants,
+  pending,
+  onSave,
+}: SubscriptionEditorProps) {
   const id = useId();
-  const apps = useOrganizationApps();
   const { organizationId } = useWorkspaceScope();
   const eligible =
     supportsTaskVariants &&
@@ -113,18 +110,16 @@ export function SubscriptionEditor({
     onSubmit: ({ value }) => !pending && onSave(value),
   });
   const draft = useSelector(form.store, (state) => state.values);
+  const projectScope = eligible && draft.scope === "container";
   const projects = useQuery({
     ...projectsQueryOptions(organizationId),
-    enabled: eligible && !editing && draft.scope === "container" && !!draft.recordId,
+    enabled: projectScope && !editing && !!draft.recordId,
   });
   let projectId: string | undefined;
-  if (eligible && draft.scope === "container") {
-    if (editing) {
-      if (editing.scopeRecord?.entityType === "project") projectId = editing.scopeRecord.id;
-    } else {
-      projectId = projects.data?.find((project) => project.entityId === draft.recordId)?.entityId;
-    }
-  }
+  if (projectScope && !editing)
+    projectId = projects.data?.find((project) => project.entityId === draft.recordId)?.entityId;
+  if (projectScope && editing?.scopeRecord?.entityType === "project")
+    projectId = editing.scopeRecord.id;
   const configuration = useTaskConfiguration(organizationId, projectId);
   const errors = useSelector(form.store, (state) => state.errorMap.onDynamic) ?? {};
   const fieldId = (name: string) => `${id}-${name}`;
@@ -132,11 +127,104 @@ export function SubscriptionEditor({
     errors[name] && (
       <FieldError id={fieldId(`${name}-error`)} errors={[{ message: errors[name] }]} />
     );
+  function selectContent() {
+    form.setFieldValue("events", ["content"]);
+    form.setFieldValue("taskStatus", null);
+    form.setFieldValue("changedFields", []);
+  }
+  return {
+    fields: { form, draft, pending, fieldId, fieldError },
+    errors,
+    selectContent,
+    projectId,
+    configuration,
+    eligible,
+  };
+}
+
+type SubscriptionForm = ReturnType<typeof useSubscriptionForm>["fields"];
+
+const tasksOnly = (types: SubscriptionDraft["recordTypes"]) =>
+  types.length === 1 && types[0] === "task";
+
+function SubscriptionScopeFields({ form, draft, pending, fieldId, fieldError }: SubscriptionForm) {
+  const apps = useOrganizationApps();
   const types = subscribableTypes.filter((type) => apps.entityEnabled(type));
-  const canFilterTaskStatus =
-    draft.events.includes("progress") &&
-    draft.standing !== undefined &&
-    (draft.scope !== "type" || (draft.recordTypes.length === 1 && draft.recordTypes[0] === "task"));
+  return (
+    <FieldSet>
+      <FieldLegend>Listen to</FieldLegend>
+      <SegmentedControl
+        aria-label="Listen to"
+        value={draft.scope}
+        options={scopeOptions}
+        disabled={pending}
+        onValueChange={(scope) => {
+          form.setFieldValue("scope", scope);
+          form.setFieldValue("recordId", "");
+          form.setFieldValue("conversationId", "");
+          form.setFieldValue("threadId", "");
+          form.setFieldValue("taskStatus", null);
+          form.setFieldValue("taskVariant", null);
+          form.setFieldValue("changedFields", []);
+        }}
+      />
+      {draft.scope === "type" && (
+        <div role="group" aria-label="Record types" className="grid min-w-0 gap-2 sm:grid-cols-2">
+          {types.map((type) => (
+            <Field key={type} orientation="horizontal">
+              <Checkbox
+                id={fieldId(`type-${type}`)}
+                checked={draft.recordTypes.includes(type)}
+                onCheckedChange={(checked) => {
+                  const next = toggle(draft.recordTypes, type, checked === true);
+                  form.setFieldValue("recordTypes", next);
+                  if (!tasksOnly(next)) form.setFieldValue("taskStatus", null);
+                }}
+              />
+              <FieldContent>
+                <FieldLabel htmlFor={fieldId(`type-${type}`)}>
+                  {recordTypes[type].plural}
+                </FieldLabel>
+              </FieldContent>
+            </Field>
+          ))}
+        </div>
+      )}
+      {draft.scope === "conversation" && (
+        <SubscriptionConversationPicker
+          value={draft.conversationId}
+          disabled={pending}
+          onChange={(conversationId) => {
+            form.setFieldValue("conversationId", conversationId);
+            form.setFieldValue("threadId", "");
+          }}
+        />
+      )}
+      {(draft.scope === "record" || draft.scope === "container") && (
+        <RecordPicker
+          key={draft.scope}
+          kinds={draft.scope === "record" ? subscribableRecordKinds : subscribableContainerKinds}
+          label={draft.scope === "record" ? "Record" : containerLabel}
+          value={draft.recordId}
+          disabled={pending}
+          onChange={(recordId) => {
+            form.setFieldValue("recordId", recordId);
+            form.setFieldValue("taskVariant", null);
+          }}
+        />
+      )}
+      {fieldError("record")}
+      {fieldError("conversation")}
+      {fieldError("recordTypes")}
+    </FieldSet>
+  );
+}
+
+export function SubscriptionEditor(props: SubscriptionEditorProps) {
+  const { agentName, editing, pending, error, onCancel, onRestoreFocus } = props;
+  const { fields, errors, projectId, configuration, eligible, selectContent } =
+    useSubscriptionForm(props);
+  const { form, draft, fieldId } = fields;
   let warningSource: "follow" | "instruction" | "watch" = "follow";
   if (draft.standing !== undefined) warningSource = draft.standing ? "instruction" : "watch";
   return (
@@ -155,81 +243,7 @@ export function SubscriptionEditor({
       onRestoreFocus={onRestoreFocus}
       onSubmit={() => void form.handleSubmit()}
     >
-      {!editing && (
-        <FieldSet>
-          <FieldLegend>Listen to</FieldLegend>
-          <SegmentedControl
-            aria-label="Listen to"
-            value={draft.scope}
-            options={scopeOptions}
-            disabled={pending}
-            onValueChange={(scope) => {
-              form.setFieldValue("scope", scope);
-              form.setFieldValue("recordId", "");
-              form.setFieldValue("conversationId", "");
-              form.setFieldValue("threadId", "");
-              form.setFieldValue("taskStatus", null);
-              form.setFieldValue("taskVariant", null);
-              form.setFieldValue("changedFields", []);
-            }}
-          />
-          {draft.scope === "type" && (
-            <div
-              role="group"
-              aria-label="Record types"
-              className="grid min-w-0 gap-2 sm:grid-cols-2"
-            >
-              {types.map((type) => (
-                <Field key={type} orientation="horizontal">
-                  <Checkbox
-                    id={fieldId(`type-${type}`)}
-                    checked={draft.recordTypes.includes(type)}
-                    onCheckedChange={(checked) => {
-                      const next = toggle(draft.recordTypes, type, checked === true);
-                      form.setFieldValue("recordTypes", next);
-                      if (next.length !== 1 || next[0] !== "task")
-                        form.setFieldValue("taskStatus", null);
-                    }}
-                  />
-                  <FieldContent>
-                    <FieldLabel htmlFor={fieldId(`type-${type}`)}>
-                      {recordTypes[type].plural}
-                    </FieldLabel>
-                  </FieldContent>
-                </Field>
-              ))}
-            </div>
-          )}
-          {draft.scope === "conversation" && (
-            <SubscriptionConversationPicker
-              value={draft.conversationId}
-              disabled={pending}
-              onChange={(conversationId) => {
-                form.setFieldValue("conversationId", conversationId);
-                form.setFieldValue("threadId", "");
-              }}
-            />
-          )}
-          {(draft.scope === "record" || draft.scope === "container") && (
-            <RecordPicker
-              key={draft.scope}
-              kinds={
-                draft.scope === "record" ? subscribableRecordKinds : subscribableContainerKinds
-              }
-              label={draft.scope === "record" ? "Record" : containerLabel}
-              value={draft.recordId}
-              disabled={pending}
-              onChange={(recordId) => {
-                form.setFieldValue("recordId", recordId);
-                form.setFieldValue("taskVariant", null);
-              }}
-            />
-          )}
-          {fieldError("record")}
-          {fieldError("conversation")}
-          {fieldError("recordTypes")}
-        </FieldSet>
-      )}
+      {!editing && <SubscriptionScopeFields {...fields} />}
       {(projectId || draft.taskVariant) && (
         <SubscriptionTaskVariant
           configuration={configuration.data}
@@ -239,11 +253,7 @@ export function SubscriptionEditor({
           error={errors.taskVariant}
           onChange={(selection) => {
             form.setFieldValue("taskVariant", selection);
-            if (selection) {
-              form.setFieldValue("events", ["content"]);
-              form.setFieldValue("taskStatus", null);
-              form.setFieldValue("changedFields", []);
-            }
+            if (selection) selectContent();
           }}
         />
       )}
@@ -263,86 +273,12 @@ export function SubscriptionEditor({
         />
       )}
       {hasEventChoice(draft.scope) && (
-        <FieldSet data-invalid={!!errors.events}>
-          <FieldLegend>Changes to hear about</FieldLegend>
-          {editing?.scopeRecord?.entityType === "table" && (
-            <SelectField
-              label="Row changes"
-              value={draft.actions?.length === 2 ? "both" : (draft.actions?.[0] ?? "")}
-              options={
-                [
-                  { value: "", label: "Use selected events" },
-                  { value: "row_created", label: "Row added" },
-                  { value: "row_updated", label: "Row updated" },
-                  { value: "both", label: "Row added or updated" },
-                ] as const
-              }
-              disabled={pending}
-              onChange={(action) => {
-                if (!action) return form.setFieldValue("actions", []);
-                form.setFieldValue("events", ["content"]);
-                form.setFieldValue("changedFields", []);
-                form.setFieldValue("taskStatus", null);
-                form.setFieldValue(
-                  "actions",
-                  action === "both" ? ["row_created", "row_updated"] : [action],
-                );
-              }}
-            />
-          )}
-          <div className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
-            {eventGroups.map((group) => (
-              <Field key={group} orientation="horizontal">
-                <Checkbox
-                  id={fieldId(`event-${group}`)}
-                  checked={draft.events.includes(group)}
-                  disabled={
-                    pending ||
-                    draft.taskStatus !== null ||
-                    !!draft.taskVariant ||
-                    !!draft.actions?.length
-                  }
-                  onCheckedChange={(checked) => {
-                    if (group === "content" && !checked) form.setFieldValue("changedFields", []);
-                    form.setFieldValue(
-                      "events",
-                      toggle<EventGroup>(draft.events, group, checked === true),
-                    );
-                  }}
-                />
-                <FieldContent>
-                  <FieldLabel htmlFor={fieldId(`event-${group}`)}>
-                    {eventGroupLabels[group]}
-                  </FieldLabel>
-                  <FieldDescription>{eventDescriptions[group]}</FieldDescription>
-                </FieldContent>
-              </Field>
-            ))}
-          </div>
-          {fieldError("events")}
-          {canFilterTaskStatus && (
-            <SelectField
-              label="Only when a task changes to"
-              value={draft.taskStatus ?? ("" as const)}
-              options={[{ value: "", label: "Use selected events" }, ...taskStatusOptions]}
-              disabled={pending}
-              onChange={(status) => {
-                form.setFieldValue("taskStatus", status || null);
-                if (status) {
-                  form.setFieldValue("events", ["progress"]);
-                  form.setFieldValue("changedFields", []);
-                }
-              }}
-            />
-          )}
-          {draft.events.includes("content") && !draft.taskVariant && !draft.actions?.length && (
-            <SubscriptionFields
-              value={draft.changedFields}
-              onChange={(fields) => form.setFieldValue("changedFields", fields)}
-              disabled={pending}
-            />
-          )}
-        </FieldSet>
+        <SubscriptionEventFields
+          {...fields}
+          invalid={!!errors.events}
+          selectContent={selectContent}
+          table={editing?.scopeRecord?.entityType === "table"}
+        />
       )}
       <TextField
         id={fieldId("instructions")}
@@ -373,5 +309,96 @@ export function SubscriptionEditor({
         </Field>
       )}
     </FormDialog>
+  );
+}
+
+function SubscriptionEventFields({
+  form,
+  draft,
+  invalid,
+  pending,
+  fieldId,
+  fieldError,
+  selectContent,
+  table,
+}: SubscriptionForm & { table: boolean; invalid: boolean; selectContent: () => void }) {
+  const canFilterTaskStatus =
+    draft.events.includes("progress") &&
+    draft.standing !== undefined &&
+    (draft.scope !== "type" || tasksOnly(draft.recordTypes));
+  const contentOnly = !!draft.taskVariant || !!draft.actions?.length;
+  const locked = pending || draft.taskStatus !== null || contentOnly;
+  return (
+    <FieldSet data-invalid={invalid}>
+      <FieldLegend>Changes to hear about</FieldLegend>
+      {table && (
+        <SelectField
+          label="Row changes"
+          value={draft.actions?.length === 2 ? "both" : (draft.actions?.[0] ?? "")}
+          options={
+            [
+              { value: "", label: "Use selected events" },
+              { value: "row_created", label: "Row added" },
+              { value: "row_updated", label: "Row updated" },
+              { value: "both", label: "Row added or updated" },
+            ] as const
+          }
+          disabled={pending}
+          onChange={(action) => {
+            if (!action) return form.setFieldValue("actions", []);
+            selectContent();
+            form.setFieldValue(
+              "actions",
+              action === "both" ? ["row_created", "row_updated"] : [action],
+            );
+          }}
+        />
+      )}
+      <div className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
+        {eventGroups.map((group) => (
+          <Field key={group} orientation="horizontal">
+            <Checkbox
+              id={fieldId(`event-${group}`)}
+              checked={draft.events.includes(group)}
+              disabled={locked}
+              onCheckedChange={(checked) => {
+                if (group === "content" && !checked) form.setFieldValue("changedFields", []);
+                form.setFieldValue(
+                  "events",
+                  toggle<EventGroup>(draft.events, group, checked === true),
+                );
+              }}
+            />
+            <FieldContent>
+              <FieldLabel htmlFor={fieldId(`event-${group}`)}>{eventGroupLabels[group]}</FieldLabel>
+              <FieldDescription>{eventDescriptions[group]}</FieldDescription>
+            </FieldContent>
+          </Field>
+        ))}
+      </div>
+      {fieldError("events")}
+      {canFilterTaskStatus && (
+        <SelectField
+          label="Only when a task changes to"
+          value={draft.taskStatus ?? ("" as const)}
+          options={[{ value: "", label: "Use selected events" }, ...taskStatusOptions]}
+          disabled={pending}
+          onChange={(status) => {
+            form.setFieldValue("taskStatus", status || null);
+            if (status) {
+              form.setFieldValue("events", ["progress"]);
+              form.setFieldValue("changedFields", []);
+            }
+          }}
+        />
+      )}
+      {draft.events.includes("content") && !contentOnly && (
+        <SubscriptionFields
+          value={draft.changedFields}
+          onChange={(fields) => form.setFieldValue("changedFields", fields)}
+          disabled={pending}
+        />
+      )}
+    </FieldSet>
   );
 }

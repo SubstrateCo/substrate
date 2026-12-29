@@ -7,16 +7,16 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { optionField, useAutomationCrud } from "../work-hooks";
-import { AutomationShell, EditDeleteActions, GroupedSettingsList, SourceWarning } from "../work-ui";
+import { AutomationShell, GroupedSettingsList, SourceWarning } from "../work-ui";
 import { routineWriteDraft, type RoutineDraft } from "./editor/routine-draft";
 import { RoutineEditor } from "./editor/routine-editor";
 import { RoutineApprovalView } from "./routine-approval-view";
+import { routineControls, type RoutineRowActions } from "./routine-controls";
 import { describeSchedule } from "./schedule";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
 import { Pager } from "@/components/data-table/pagination/table-pagination";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
@@ -31,15 +31,9 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Switch } from "@/components/ui/switch";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import {
-  needsApproval,
-  routineEnded,
-  type RoutineFilter,
-  type RoutineGroup,
-} from "@/lib/agent-work/routines/groups";
+import type { RoutineFilter, RoutineGroup } from "@/lib/agent-work/routines/groups";
 import { routinePage } from "@/lib/agent-work/routines/page";
 import { formatDateTime, formatTimeZone, formatZonedDateTime } from "@/lib/format/date";
 import { agentLink } from "@/lib/navigation/record-links";
@@ -67,15 +61,6 @@ const filterOptions = [
   { value: "ended", label: "Ended" },
 ] as const satisfies readonly { value: RoutineFilter; label: string }[];
 
-export type RoutineRowActions = {
-  onEdit: (routineId: string) => void;
-  onDelete: (routine: AgentRoutineView) => void;
-  onApprove: (routine: AgentRoutineView) => void;
-  onEnabledChange: (routine: AgentRoutineView, enabled: boolean) => void;
-  approvingId?: string;
-  togglingId?: string;
-};
-
 function RoutineRow({
   routine,
   now,
@@ -86,9 +71,10 @@ function RoutineRow({
   actions: RoutineRowActions;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const ended = routineEnded(routine, now);
-  const approval = !ended && needsApproval(routine);
-  const next = !ended && !approval && routine.enabled && routine.nextFireAt;
+  const controls = routineControls(routine, now, actions, "row");
+  const ended = controls.status === "ended";
+  const next = controls.status === "approved" && routine.enabled && routine.nextFireAt;
+  const deadline = routine.expiresAt && formatZonedDateTime(routine.expiresAt, routine.timezone);
   return (
     <Item asChild size="xs">
       <li className="group/row">
@@ -113,7 +99,7 @@ function RoutineRow({
               </div>
               <ItemDescription>{routine.prompt}</ItemDescription>
               {!ended && <SourceWarning source="schedule" />}
-              {(ended || approval) && (
+              {controls.status !== "approved" && (
                 <div className="pt-1">
                   {ended ? (
                     <Tag>Ended</Tag>
@@ -139,10 +125,9 @@ function RoutineRow({
                   Next run {formatDateTime(next)}
                 </ItemDescription>
               )}
-              {routine.expiresAt && (
-                <ItemDescription title={formatZonedDateTime(routine.expiresAt, routine.timezone)}>
-                  {ended ? "Deadline" : "Ends"}{" "}
-                  {formatZonedDateTime(routine.expiresAt, routine.timezone)}
+              {deadline && (
+                <ItemDescription title={deadline}>
+                  {ended ? "Deadline" : "Ends"} {deadline}
                 </ItemDescription>
               )}
               {routine.maxRuns !== null && (
@@ -155,33 +140,9 @@ function RoutineRow({
         </ItemContent>
         <div className="flex self-start @3xl/routines:w-44 @3xl/routines:justify-end">
           <ItemActions>
-            <EditDeleteActions
-              name={routine.name}
-              onEdit={() => actions.onEdit(routine.id)}
-              onDelete={() => actions.onDelete(routine)}
-            />
-            {approval ? (
-              <PendingButton
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-label={`Approve ${routine.name}`}
-                disabled={!!actions.approvingId}
-                pending={actions.approvingId === routine.id}
-                onClick={() => actions.onApprove(routine)}
-              >
-                Approve
-              </PendingButton>
-            ) : (
-              !ended && (
-                <Switch
-                  aria-label={`Run ${routine.name} on schedule`}
-                  checked={routine.enabled}
-                  disabled={actions.togglingId === routine.id}
-                  onCheckedChange={(enabled) => actions.onEnabledChange(routine, enabled)}
-                />
-              )
-            )}
+            {controls.editDelete}
+            {controls.approve}
+            {controls.toggle}
           </ItemActions>
         </div>
       </li>
@@ -272,18 +233,15 @@ export function Routines({
   const selected = selectedId ? list.find((routine) => routine.id === selectedId) : undefined;
   const page = routinePage(list, { now, query, filter, pageIndex });
   const rowActions: RoutineRowActions = {
-    onEdit: (routineId) => {
-      const routine = list.find((row) => row.id === routineId);
-      if (!routine) return;
+    onEdit: (routine) =>
       askAgent(
         {
           ownAgentId: agentId,
           body: `Update your routine ${JSON.stringify(routine.name)} (routine ID: ${routine.id}). Keep other settings unchanged. Changes: `,
         },
-        () => crud.editor.open(routineId),
-      );
-    },
-    onDelete: (routine) => crud.deletion.open(routine),
+        () => crud.editor.open(routine.id),
+      ),
+    onDelete: crud.deletion.open,
     approvingId: approve.isPending ? approve.variables.routineId : undefined,
     onApprove: (routine) =>
       approve.mutate(

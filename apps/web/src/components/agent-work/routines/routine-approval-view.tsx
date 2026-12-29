@@ -1,9 +1,8 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 
-import { EditDeleteActions, PropertyRows, SourceWarning } from "../work-ui";
-import type { RoutineRowActions } from "./routines";
+import { PropertyRows, SourceWarning } from "../work-ui";
+import { routineControls, type RoutineRowActions } from "./routine-controls";
 import { describeSchedule } from "./schedule";
-import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
@@ -12,9 +11,7 @@ import { PaneState } from "@/components/feedback/states/pane-state";
 import { RecordSection } from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { Switch } from "@/components/ui/switch";
 import { useNow } from "@/hooks/timing/use-now";
-import { needsApproval, routineEnded } from "@/lib/agent-work/routines/groups";
 import { formatZonedDateTime } from "@/lib/format/date";
 import {
   ArrowLeft,
@@ -78,12 +75,10 @@ export function RoutineApprovalView({
         action={back}
       />
     );
-  const ended = routineEnded(routine, now);
-  const pending = !ended && needsApproval(routine);
-  let badgeKey: keyof typeof approvalBadges = "approved";
-  if (ended) badgeKey = "ended";
-  else if (pending) badgeKey = "pending";
-  const { label, tone, Icon } = approvalBadges[badgeKey];
+  const controls = routineControls(routine, now, actions, "detail");
+  const ended = controls.status === "ended";
+  const pending = controls.status === "pending";
+  const { label, tone, Icon } = approvalBadges[controls.status];
   return (
     <section aria-label="Routine approval" className="grid min-w-0 gap-6">
       <div className="flex items-start justify-between gap-4">
@@ -100,12 +95,7 @@ export function RoutineApprovalView({
               : "Manage the instructions and schedule for this routine."}
           </p>
         </div>
-        <EditDeleteActions
-          inline
-          name={routine.name}
-          onEdit={() => actions.onEdit(routine.id)}
-          onDelete={() => actions.onDelete(routine)}
-        />
+        {controls.editDelete}
       </div>
       {revision !== undefined && revision !== routine.revision && (
         <InlineNotice icon={TriangleAlert} tone="warning">
@@ -113,7 +103,7 @@ export function RoutineApprovalView({
           approving.
         </InlineNotice>
       )}
-      {!pending && !ended && (
+      {controls.status === "approved" && (
         <InlineNotice icon={Check}>This routine version is already approved.</InlineNotice>
       )}
       <RecordSection title="Instructions">
@@ -138,17 +128,7 @@ export function RoutineApprovalView({
                 : `${routine.runsStarted} started · No run limit`,
             ],
             ["Version", `Revision ${routine.revision}`],
-            !pending &&
-              !ended && [
-                "Run on schedule",
-                <Switch
-                  key="enabled"
-                  aria-label={`Run ${routine.name} on schedule`}
-                  checked={routine.enabled}
-                  disabled={actions.togglingId === routine.id}
-                  onCheckedChange={(enabled) => actions.onEnabledChange(routine, enabled)}
-                />,
-              ],
+            controls.toggle && ["Run on schedule", controls.toggle],
           ]}
         />
       </RecordSection>
@@ -163,19 +143,7 @@ export function RoutineApprovalView({
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           {back}
-          {pending && (
-            <PendingButton
-              type="button"
-              size="sm"
-              aria-label={`Approve ${routine.name}`}
-              disabled={!!actions.approvingId}
-              pending={actions.approvingId === routine.id}
-              onClick={() => actions.onApprove(routine)}
-            >
-              <Check aria-hidden="true" />
-              Approve routine
-            </PendingButton>
-          )}
+          {controls.approve}
         </div>
       </div>
     </section>

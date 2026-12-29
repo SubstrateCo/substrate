@@ -1,6 +1,11 @@
 import { useState } from "react";
 
-import type { RoutineDraft, RoutineErrors, RoutineField } from "./routine-draft";
+import {
+  routineDraftSchema,
+  type RoutineDraft,
+  type RoutineErrors,
+  type RoutineField,
+} from "./routine-draft";
 import { durationExpiration, endOfMonthDate, expirationThroughDate } from "./routine-ending";
 import { DateField } from "@/components/forms/date-field";
 import { LabeledField } from "@/components/forms/labeled-field";
@@ -25,6 +30,16 @@ function initialEnding(draft: RoutineDraft): Ending {
   return "never";
 }
 
+function expirationPreview(draft: RoutineDraft, ending: Ending) {
+  let expiresAt = draft.expiresAt;
+  if (ending === "duration") {
+    const days = routineDraftSchema.shape.expiresInDays.safeParse(draft.expiresInDays);
+    if (days.success && days.data != null) expiresAt = durationExpiration(days.data);
+  }
+  if (!expiresAt || !Number.isFinite(Date.parse(expiresAt))) return;
+  return `No new prompts from ${formatZonedDateTime(expiresAt, draft.timezone)} (${draft.timezone}). Queued work can finish.`;
+}
+
 export function RoutineEndingFields({
   draft,
   errors,
@@ -39,30 +54,14 @@ export function RoutineEndingFields({
   onChange: (changes: Partial<RoutineDraft>) => void;
 }) {
   const [ending, setEnding] = useState<Ending>(() => initialEnding(draft));
-  const date =
-    draft.expiresAt && Number.isFinite(Date.parse(draft.expiresAt))
-      ? dateInZone(Date.parse(draft.expiresAt) - 1, draft.timezone)
-      : "";
+  const deadline = Date.parse(draft.expiresAt ?? "");
+  const date = Number.isFinite(deadline) ? dateInZone(deadline - 1, draft.timezone) : "";
   const isDuration = ending === "duration";
   const limit = isDuration ? "expiresInDays" : "maxRuns";
   const value = draft[limit];
-  const validDuration =
-    draft.expiresInDays != null &&
-    Number.isInteger(draft.expiresInDays) &&
-    draft.expiresInDays > 0 &&
-    draft.expiresInDays <= 365_000;
-  const expiresAt =
-    isDuration && validDuration && draft.expiresInDays
-      ? durationExpiration(draft.expiresInDays)
-      : draft.expiresAt;
-  const preview =
-    expiresAt && Number.isFinite(Date.parse(expiresAt))
-      ? `No new prompts from ${formatZonedDateTime(expiresAt, draft.timezone)} (${draft.timezone}). Queued work can finish.`
-      : undefined;
+  const preview = expirationPreview(draft, ending);
   const runsDescription =
-    ending === "both"
-      ? "Total runs started, including failed runs. Pausing and edits do not reset the count. The first limit reached ends the routine."
-      : "Total runs started, including failed runs. Pausing and edits do not reset the count.";
+    "Total runs started, including failed runs. Pausing and edits do not reset the count.";
   return (
     <div className="grid min-w-0 gap-4">
       <SelectField
@@ -118,7 +117,8 @@ export function RoutineEndingFields({
           description={
             isDuration
               ? `From when you save. Each day is 24 hours. ${preview ?? ""}`
-              : runsDescription
+              : runsDescription +
+                (ending === "both" ? " The first limit reached ends the routine." : "")
           }
           renderControl={({ id, invalid, describedBy }) => (
             <Input
