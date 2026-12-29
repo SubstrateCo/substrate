@@ -1,5 +1,6 @@
 import {
   earliestRefresh,
+  type AgentActivityFilters,
   type AgentActivityView,
   type AgentConversationWorkView,
   type AgentNeedsYou,
@@ -130,17 +131,22 @@ export const turnOptions = (userId: string, organizationId: string, turnId: stri
     retry: false,
   });
 
+function readActivity(
+  agentId: string,
+  query: AgentActivityFilters & { organizationId: string; cursor: string | undefined },
+  signal: AbortSignal,
+) {
+  return readWorkResult<AgentActivityView>(
+    routes.agents[":id"].activity.$get({ param: { id: agentId }, query }, { init: { signal } }),
+  );
+}
+
 export const agentActivityOptions = (userId: string, organizationId: string, agentId: string) =>
   infiniteQueryOptions({
     queryKey: queryKeys.agentWorkActivity(userId, organizationId, agentId),
     queryFn: userId
       ? ({ pageParam, signal }: { pageParam: string | undefined; signal: AbortSignal }) =>
-          readWorkResult<AgentActivityView>(
-            routes.agents[":id"].activity.$get(
-              { param: { id: agentId }, query: { organizationId, cursor: pageParam } },
-              { init: { signal } },
-            ),
-          )
+          readActivity(agentId, { organizationId, cursor: pageParam }, signal)
       : skipToken,
     initialPageParam: undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
@@ -200,14 +206,10 @@ export const routineOverviewOptions = (
         (pageParam ?? agentIds.map((agentId) => ({ agentId, cursor: undefined }))).map(
           async ({ agentId, cursor }) => ({
             agentId,
-            activity: await readWorkResult<AgentActivityView>(
-              routes.agents[":id"].activity.$get(
-                {
-                  param: { id: agentId },
-                  query: { organizationId, cursor, since, sessionKind: "routine" },
-                },
-                { init: { signal } },
-              ),
+            activity: await readActivity(
+              agentId,
+              { organizationId, cursor, since, sessionKind: "routine" },
+              signal,
             ),
           }),
         ),

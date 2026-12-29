@@ -43,7 +43,11 @@ import {
 import { routinePage } from "@/lib/agent-work/routines/page";
 import { formatDateTime, formatTimeZone, formatZonedDateTime } from "@/lib/format/date";
 import { agentLink } from "@/lib/navigation/record-links";
-import { useRoutineActions } from "@/queries/agent-work/mutations";
+import {
+  useApproveRoutine,
+  useRoutineActions,
+  useUpdateRoutine,
+} from "@/queries/agent-work/mutations";
 import { routinesOptions } from "@/queries/agent-work/server";
 import { CalendarClock, Hand, Plus, Repeat, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -237,12 +241,17 @@ export function Routines({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const routines = useQuery(routinesOptions(userId, organizationId, agentId));
-  const actions = useRoutineActions(userId, organizationId, {
-    approve: "We couldn't approve this routine. It may have changed; check it and try again.",
-  });
-  const toggles = useRoutineActions(userId, organizationId, {
-    update: "We couldn’t change this routine. Try again.",
-  });
+  const actions = useRoutineActions(userId, organizationId);
+  const approve = useApproveRoutine(
+    userId,
+    organizationId,
+    "We couldn't approve this routine. It may have changed; check it and try again.",
+  );
+  const toggle = useUpdateRoutine(
+    userId,
+    organizationId,
+    "We couldn’t change this routine. Try again.",
+  );
   const askAgent = useAgentAction();
   const now = useNow(true, 60_000);
   const [scopeError, setScopeError] = useState<string>();
@@ -275,15 +284,15 @@ export function Routines({
       );
     },
     onDelete: (routine) => crud.deletion.open(routine),
-    approvingId: actions.approve.isPending ? actions.approve.variables.routineId : undefined,
+    approvingId: approve.isPending ? approve.variables.routineId : undefined,
     onApprove: (routine) =>
-      actions.approve.mutate(
+      approve.mutate(
         { routineId: routine.id, revision: routine.revision },
         { onSuccess: () => toast.success(`${routine.name} approved.`) },
       ),
-    togglingId: toggles.update.isPending ? toggles.update.variables.routineId : undefined,
+    togglingId: toggle.isPending ? toggle.variables.routineId : undefined,
     onEnabledChange: (routine, enabled) =>
-      toggles.update.mutate(
+      toggle.mutate(
         { routineId: routine.id, changes: { enabled } },
         { onSuccess: () => toast.success(`${routine.name} ${enabled ? "turned on" : "paused"}.`) },
       ),

@@ -20,21 +20,22 @@ import {
   type RealtimeConnectionEvent,
   type RealtimeConnectionState,
 } from "./connection-machine.ts";
-import { Clock, Duration, Effect, Exit, Fiber, Schedule, Scope } from "effect";
+import { Array, Clock, Duration, Effect, Equivalence, Exit, Fiber, Schedule, Scope } from "effect";
 import { z } from "zod";
 
 const compatibilityFrame = z.object({ type: z.enum(["ready", "heartbeat"]) });
-const reconnectBackoff = Schedule.exponential(500).pipe(
-  Schedule.modifyDelay(({ duration }) =>
-    Effect.succeed(Math.min(30_000, Duration.toMillis(duration))),
-  ),
+const sameActorIds = Array.makeEquivalence(Equivalence.String);
+const sameViews = Array.makeEquivalence<RealtimeView>(
+  (a, b) => a.conversationId === b.conversationId && a.threadId === b.threadId,
+);
+const makeBackoff = Schedule.toStep(
+  Schedule.min([Schedule.exponential(500), Schedule.spaced(30_000)]),
 );
 
 /** Callbacks a transport reports through. Calls from a replaced or ended socket are ignored. */
 export interface RealtimeTransportHandlers {
   /** Fence transport-specific asynchronous work to this socket attempt. */
   isCurrent: () => boolean;
-  /** Report one decoded text frame. */
   message: (text: string) => void;
   /** Report that the socket ended. Forbidden endings do not retry. */
   end: (forbidden?: boolean) => void;
@@ -45,11 +46,12 @@ interface RealtimeTransport {
   send?(text: string): void;
 }
 
-/**
- * Owns the realtime connection lifecycle independent of the socket implementation:
- * state transitions, scoped socket attempts, stale-socket fencing, bounded retry with jitter,
- * event validation, and ending a connected socket that stays silent for `realtimeSilenceMs`.
- */
+interface ActiveAttempt {
+  socket: RealtimeTransport;
+  end: () => void;
+  checkLiveness: () => void;
+}
+
 export const makeRealtimeConnection = Effect.fnUntraced(function* ({
   origin,
   emit,
@@ -90,9 +92,7 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
   }
   let lifetime: Scope.Closeable | undefined;
   let state: RealtimeConnectionState = "disconnected";
-  let socket: RealtimeTransport | undefined;
-  let checkLiveness: (() => void) | undefined;
-  let failTransport: (() => void) | undefined;
+  let active: ActiveAttempt | undefined;
   let activity: "active" | "away" | undefined;
   let actorIds: string[] = [];
   let views: RealtimeView[] = [];
@@ -100,9 +100,9 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
     if (state !== "connected") return;
     if (!presence && value.type !== "viewing") return;
     try {
-      socket?.send?.(JSON.stringify(value));
+      active?.socket.send?.(JSON.stringify(value));
     } catch {
-      failTransport?.();
+      active?.end();
     }
   }
   function sendViews() {
@@ -133,9 +133,7 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
     transition("disconnect");
     const previous = lifetime;
     lifetime = undefined;
-    socket = undefined;
-    failTransport = undefined;
-    checkLiveness = undefined;
+    active = undefined;
     close(previous);
   }
   return {
@@ -144,7 +142,7 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
      * may have stopped: on wake, when the page shows again, or when the network returns.
      */
     checkLiveness() {
-      checkLiveness?.();
+      active?.checkLiveness();
     },
     setPresenceActivity(value: z.input<typeof presenceActivityInput>) {
       const next = presenceActivityInput.parse(value).activity;
@@ -155,7 +153,7 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
     watchPresence(value: { actorIds: string[]; refresh?: boolean }) {
       const input = presenceWatchInput.parse(value);
       const next = [...new Set(input.actorIds)].sort();
-      if (!input.refresh && JSON.stringify(actorIds) === JSON.stringify(next)) return;
+      if (!input.refresh && sameActorIds(actorIds, next)) return;
       actorIds = next;
       sendWatch(input.refresh);
     },
@@ -165,12 +163,12 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
      */
     setViewing(value: { views: RealtimeView[] }) {
       const next = viewingInput.parse(value).views;
-      if (JSON.stringify(views) === JSON.stringify(next)) return;
+      if (sameViews(views, next)) return;
       views = next;
       sendViews();
     },
     disconnect() {
-      const wasActive = state !== "disconnected" || lifetime !== undefined;
+      const wasActive = lifetime !== undefined;
       stop();
       if (wasActive) emit({ type: "status", status: "disconnected" });
     },
@@ -179,8 +177,8 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
       stop(lifetime !== undefined);
       const session = Scope.makeUnsafe();
       lifetime = session;
-      const currentSession = () => lifetime === session && session.state._tag !== "Closed";
-      let backoff = runSync(Schedule.toStep(reconnectBackoff));
+      const currentSession = () => lifetime === session;
+      let backoff: Effect.Success<typeof makeBackoff> | undefined;
       let cursor: string | undefined;
       function open() {
         if (!currentSession() || !transition("connect")) return;
@@ -188,7 +186,6 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
         let timeout: Fiber.Fiber<void> | undefined;
         let silence: Fiber.Fiber<void> | undefined;
         let heardAt = 0;
-        let awaitingPresenceHeartbeat = presence;
         let incompatible = false;
         const live = () => currentSession() && scope.state._tag !== "Closed";
         emit({ type: "status", status: "connecting" });
@@ -202,11 +199,10 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
         function end(forbidden = false) {
           if (!live()) return;
           if (!transition(forbidden ? "forbidden" : "lost")) return;
-          socket = undefined;
-          failTransport = undefined;
-          checkLiveness = undefined;
+          active = undefined;
           close(scope);
           if (!forbidden && currentSession()) {
+            backoff ??= runSync(makeBackoff);
             const [, duration] = runSync(backoff(runSync(Clock.currentTimeMillis), undefined));
             const delay = Duration.toMillis(duration) * (0.5 + random() * 0.5);
             const wait = schedule
@@ -219,7 +215,6 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
           }
           emit({ type: "status", status: forbidden ? "forbidden" : "disconnected" });
         }
-        /** Ends a silent socket as lost; the retry resyncs. */
         function watchSilence() {
           if (!live() || state !== "connected") return;
           const left = heardAt + realtimeSilenceMs - runSync(Clock.currentTimeMillis);
@@ -230,13 +225,12 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
               watchSilence();
             });
         }
-        let current: RealtimeTransport | undefined;
         // A transport may deliver during acquisition, or synchronously inside a listener.
         // Finish the current cursor commit before processing the next frame.
         const frames: string[] = [];
         let draining = false;
         function drain() {
-          if (!current || draining) return;
+          if (active?.end !== end || draining) return;
           draining = true;
           try {
             for (const text of frames) deliver(text);
@@ -256,7 +250,7 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
             if (!live() || state !== "connected") return;
           }
           // The server opens the presence lease after ready. Keep backing off if that fails.
-          if (!presence) backoff = runSync(Schedule.toStep(reconnectBackoff));
+          if (!presence) backoff = undefined;
           watchSilence();
           emit(event);
           if (!live()) return;
@@ -281,7 +275,6 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
           try {
             frame = JSON.parse(text);
           } catch {
-            /* Ignore malformed wire data. */
             return;
           }
           const result = realtimeMessage.safeParse(frame);
@@ -304,11 +297,10 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
           }
           heardAt = runSync(Clock.currentTimeMillis);
           if (event.type === "heartbeat") {
-            if (state === "connected" && awaitingPresenceHeartbeat) {
-              awaitingPresenceHeartbeat = false;
-              backoff = runSync(Schedule.toStep(reconnectBackoff));
+            if (state === "connected") {
+              backoff = undefined;
+              if (event.cursor) cursor = event.cursor;
             }
-            if (state === "connected" && event.cursor) cursor = event.cursor;
             watchSilence();
             return;
           }
@@ -327,12 +319,11 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
           }
           emit(event);
           if (!live()) return;
-          // Taken only once the event reached the listener, which then holds what came before.
           if (event.type !== "presence" && event.cursor) cursor = event.cursor;
           watchSilence();
         }
         try {
-          current = runSync(
+          const socket = runSync(
             Effect.acquireRelease(
               Effect.sync(() => openTransport(url, { message, end, isCurrent: live })),
               (transport) =>
@@ -342,9 +333,7 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
             ).pipe(Scope.provide(scope)),
           );
           if (!live()) return;
-          socket = current;
-          failTransport = () => end();
-          checkLiveness = watchSilence;
+          active = { socket, end, checkLiveness: watchSilence };
         } catch {
           end();
           return;

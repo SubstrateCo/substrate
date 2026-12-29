@@ -2,20 +2,15 @@ import { randomUUID } from "node:crypto";
 
 export class DraftCheckTimeout extends Error {}
 
-/** No reply, stale replies, and renderer failure must never authorize an install. */
+const failureMessage = "Renderer could not prepare drafts for the update.";
+
 export function createInstallPreparation(options: {
   send: (request: { id: string }) => void;
   timeoutMs?: number;
 }) {
-  let pending:
-    | {
-        id: string;
-        resolve: () => void;
-        reject: (error: Error) => void;
-      }
-    | undefined;
+  let pending: (ReturnType<typeof Promise.withResolvers<void>> & { id: string }) | undefined;
   function cancel() {
-    pending?.reject(new Error("Renderer could not prepare drafts for the update."));
+    pending?.reject(new Error(failureMessage));
   }
   return {
     cancel,
@@ -26,12 +21,11 @@ export function createInstallPreparation(options: {
     },
     async prepare() {
       if (pending) throw new Error("Update preparation is already pending.");
-      const result = Promise.withResolvers<void>();
       const id = randomUUID();
-      pending = { id, resolve: () => result.resolve(), reject: result.reject };
+      const result = { id, ...Promise.withResolvers<void>() };
+      pending = result;
       const timer = setTimeout(
-        () =>
-          result.reject(new DraftCheckTimeout("Renderer could not prepare drafts for the update.")),
+        () => result.reject(new DraftCheckTimeout(failureMessage)),
         options.timeoutMs ?? 30_000,
       );
       try {

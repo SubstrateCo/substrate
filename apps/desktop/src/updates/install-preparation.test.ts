@@ -1,4 +1,4 @@
-import { createInstallPreparation } from "./install-preparation.ts";
+import { createInstallPreparation, DraftCheckTimeout } from "./install-preparation.ts";
 import { expect, test } from "bun:test";
 import { setImmediate } from "node:timers/promises";
 
@@ -21,8 +21,9 @@ test("renderer refusal and loss reject preparation", async () => {
 
 test("an unanswered preparation request fails closed", async () => {
   const preparation = createInstallPreparation({ send: () => {}, timeoutMs: 1 });
-  const error = await preparation.prepare().catch((error: Error) => error.message);
-  expect(error).toBe("Renderer could not prepare drafts for the update.");
+  const error = await preparation.prepare().catch((error: Error) => error);
+  expect(error).toBeInstanceOf(DraftCheckTimeout);
+  expect(error).toHaveProperty("message", "Renderer could not prepare drafts for the update.");
 });
 
 test.each([true, false])(

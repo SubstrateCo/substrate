@@ -6,6 +6,7 @@ import {
 } from "@substrate/contracts/tables/input";
 
 import { ValidationError } from "../../../errors";
+import { equalCellValues } from "../changes";
 import { defineObject, resolveObjectFields, type FieldBinding, type ObjectField } from "../index";
 import { primaryColumn, rowTitle } from "./titles";
 
@@ -70,7 +71,7 @@ export function resolveDynamicDefinition(input: {
                   );
                 }
               },
-              equals: (before, after) => JSON.stringify(before) === JSON.stringify(after),
+              equals: equalCellValues,
             },
             binding: input.binding(column),
             reference: input.references?.get(column.id),

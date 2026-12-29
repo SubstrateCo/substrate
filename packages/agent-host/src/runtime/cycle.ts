@@ -1,5 +1,5 @@
 import type { RuntimeWork } from "./work.ts";
-import { Deferred, Effect } from "effect";
+import { Effect, Latch } from "effect";
 
 /** One active cycle and at most one follow-up, even when many hints arrive during a run. */
 export function createRuntimeCycle<E>(
@@ -9,28 +9,22 @@ export function createRuntimeCycle<E>(
   failure: string,
 ) {
   let pending = false;
-  let running: Deferred.Deferred<void> | undefined;
+  const idle = Latch.makeUnsafe(true);
   const drain = Effect.gen(function* () {
     while (active() && pending) {
       pending = false;
       yield* work.run(task, failure);
     }
-  });
+  }).pipe(Effect.ensuring(Effect.sync(() => idle.openUnsafe())));
   return {
     wake() {
       if (!active()) return;
       pending = true;
-      if (running) return;
       // A port can synchronously wake us before fork returns its fiber.
-      const done = Deferred.makeUnsafe<void>();
-      running = done;
-      const finish = () => {
-        running = undefined;
-        Deferred.doneUnsafe(done, Effect.void);
-      };
-      if (!work.fork(drain.pipe(Effect.ensuring(Effect.sync(finish))), failure)) finish();
+      if (!idle.closeUnsafe()) return;
+      if (!work.fork(drain, failure)) idle.openUnsafe();
     },
-    busy: () => running !== undefined,
-    idle: Effect.suspend(() => (running ? Deferred.await(running) : Effect.void)),
+    busy: () => !idle.isOpen(),
+    idle: idle.await,
   };
 }

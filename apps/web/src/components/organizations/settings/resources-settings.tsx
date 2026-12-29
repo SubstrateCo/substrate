@@ -8,7 +8,7 @@ import {
 } from "@substrate/contracts/organizations/resources";
 import { recordTypes } from "@substrate/contracts/records";
 
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { hashKey, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { RowData } from "@tanstack/react-table";
 
 import { useRef, useState, type ReactNode, type RefObject } from "react";
@@ -83,8 +83,7 @@ function ManagedList<T extends RowData>({
   query,
   matches,
   searchPlaceholder,
-  extraFilterKey = "",
-  filteredExtra = false,
+  extraFilters = {},
   filters,
   fallbackRef,
   columns,
@@ -107,8 +106,7 @@ function ManagedList<T extends RowData>({
   query: UseQueryResult<T[]>;
   matches: (row: T, term: string) => boolean;
   searchPlaceholder?: string;
-  extraFilterKey?: string;
-  filteredExtra?: boolean;
+  extraFilters?: FilterValue<string>;
   filters?: ReactNode;
   fallbackRef: RefObject<HTMLDivElement | null>;
   columns: AppColumnDef<T>[];
@@ -132,7 +130,7 @@ function ManagedList<T extends RowData>({
   const resource = resourceState(query);
   const term = search.trim().toLowerCase();
   const rows = resource.data?.filter((row) => matches(row, term));
-  const filtered = Boolean(term) || filteredExtra;
+  const filtered = Boolean(term) || Object.values(extraFilters).some(Boolean);
   return (
     <PageSection>
       <p className="shrink-0 text-sm text-muted-foreground">{description}</p>
@@ -171,7 +169,7 @@ function ManagedList<T extends RowData>({
         >
           {() => (
             <AppTable
-              key={`${search}:${extraFilterKey}`}
+              key={hashKey([search, extraFilters])}
               name={tableName}
               columns={columns}
               data={rows ?? []}
@@ -285,8 +283,7 @@ function ManagedResources({ organizationId }: { organizationId: string }) {
         (!filters.status?.values.length ||
           filters.status.values.includes(row.archived ? "archived" : "active"))
       }
-      extraFilterKey={JSON.stringify(filters)}
-      filteredExtra={Boolean(filters.type || filters.status)}
+      extraFilters={filters}
       filters={
         <FilterBar fields={resourceFilterFields} value={filters} onValueChange={setFilters} />
       }

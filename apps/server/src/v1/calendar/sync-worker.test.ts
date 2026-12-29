@@ -164,6 +164,23 @@ test("a failure to save a provider failure ends the sync batch", async () => {
   ]);
 });
 
+test("a publication outage after saving a provider failure lets the batch continue", async () => {
+  const { run, log } = fixture({
+    queue: ["expired", "next"],
+    fetch: (claim) =>
+      claim === "expired"
+        ? Effect.fail(new CalendarCursorExpired("provider_gone", "Expired."))
+        : Effect.succeed(synced),
+    fail: () => Effect.fail(new CalendarSyncPublicationError({ cause: new Error("token=secret") })),
+  });
+  await run();
+  expect(log.committed).toEqual(["next"]);
+  expect(log.failures).toEqual([
+    "Calendar sync failed: provider_gone.",
+    "Calendar sync failure was saved but changes could not be published; delivery will be retried.",
+  ]);
+});
+
 test("interrupting a provider read neither commits nor records a provider failure", async () => {
   const entered = Promise.withResolvers<void>();
   const controller = new AbortController();

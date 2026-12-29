@@ -1,5 +1,8 @@
+import { hashKey } from "@tanstack/react-query";
+
 import { useDebouncedValue } from "./use-debounced-value";
 
+type Scope = string | readonly (string | boolean | undefined)[];
 type Settled = { query: string; scope: string };
 
 export function debouncedSearch(settled: Settled, query: string, scope: string) {
@@ -9,8 +12,9 @@ export function debouncedSearch(settled: Settled, query: string, scope: string) 
   };
 }
 
-export function useSearchDebounce(query: string, scope: string) {
+export function useSearchDebounce(query: string, scope: Scope) {
+  const scopeKey = hashKey([scope]);
   const settledQuery = useDebouncedValue(query, 200);
-  const settledScope = useDebouncedValue(scope, 200);
-  return debouncedSearch({ query: settledQuery, scope: settledScope }, query, scope);
+  const settledScope = useDebouncedValue(scopeKey, 200);
+  return debouncedSearch({ query: settledQuery, scope: settledScope }, query, scopeKey);
 }

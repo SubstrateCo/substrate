@@ -1,14 +1,6 @@
 import type { DatabaseExecutor } from "../../../../core/executor";
-import {
-  pairKey,
-  readablePairsQuery,
-  type ReadPair,
-} from "../../../../core/permissions/readable-pairs";
-import {
-  conversationPairKey,
-  visibleConversationPairsQuery,
-  type ConversationPair,
-} from "../access";
+import { readablePairsQuery, type ReadPair } from "../../../../core/permissions/readable-pairs";
+import { visibleConversationPairsQuery, type ConversationPair } from "../access";
 import { objectBindingLive } from "../object-binding-live";
 import { agentObjectBindings } from "../object-bindings.schema";
 import { agentSubscriptions } from "../subscriptions.schema";
@@ -27,22 +19,17 @@ export async function matchVisibility(
       visibleConversations: new Set<string>(),
       current: matches,
     };
-  const records = new Map<string, ReadPair>();
-  const conversations = new Map<string, ConversationPair>();
+  const records: ReadPair[] = [];
+  const conversations: ConversationPair[] = [];
   for (const { subscription, events } of matches) {
     const { agentActorEntityId: actorEntityId, ownerUserId } = subscription;
     for (const event of events) {
-      if (event.entityId !== undefined) {
-        const pair = { actorEntityId, entityId: event.entityId };
-        records.set(pairKey(pair), pair);
-      } else {
-        const pair = { actorEntityId, ownerUserId, conversationId: event.conversationId };
-        conversations.set(conversationPairKey(pair), pair);
-      }
+      if (event.entityId !== undefined) records.push({ actorEntityId, entityId: event.entityId });
+      else conversations.push({ actorEntityId, ownerUserId, conversationId: event.conversationId });
     }
   }
-  const readable = readablePairsQuery(db, organizationId, [...records.values()]);
-  const visible = visibleConversationPairsQuery(db, organizationId, [...conversations.values()]);
+  const readable = readablePairsQuery(db, organizationId, records);
+  const visible = visibleConversationPairsQuery(db, organizationId, conversations);
   const currentMatches = db.select({ key: sql<string>`m.key` }).from(
     sql`jsonb_to_recordset(${JSON.stringify(
       matches.map(({ subscription, events }, index) => ({

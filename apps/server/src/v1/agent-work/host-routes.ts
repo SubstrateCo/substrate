@@ -72,12 +72,8 @@ export function createHostRoutes(service: AgentWorkService, ep: Endpoints) {
     )
     .post(
       "/host/items",
-      ...ep.deviceWrite("json", hostSubmitItemInput, (s, input) =>
-        s.device.host.submitEpoch({
-          sessionId: input.sessionId,
-          fromEpoch: input.fromEpoch,
-          body: input.body,
-        }),
+      ...ep.deviceWrite("json", hostSubmitItemInput, (s, { sessionId, fromEpoch, body }) =>
+        s.device.host.submitEpoch({ sessionId, fromEpoch, body }),
       ),
     );
 }
