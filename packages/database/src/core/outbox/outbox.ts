@@ -28,12 +28,13 @@ export async function recordOutbox(
 
 export const outboxClaimLimit = 100;
 
-export async function claimOutbox(
-  db: DatabaseExecutor,
-  limit = outboxClaimLimit,
-): Promise<OutboxBatch[]> {
+export async function claimOutbox(db: DatabaseExecutor, limit = outboxClaimLimit) {
   // Spent and expired batches are never claimed; pruneOutbox deletes them.
-  const rows = await db.execute<{ id: string; changes: RealtimeChange[] }>(sql`
+  const rows = await db.execute<{
+    id: string;
+    changes: RealtimeChange[];
+    retryMs: number | null;
+  }>(sql`
     WITH due AS (
       SELECT ${realtimeOutbox.id} AS id FROM ${realtimeOutbox}
       WHERE ${realtimeOutbox.nextAttemptAt} <= now()
@@ -46,7 +47,11 @@ export async function claimOutbox(
     SET attempts = ${realtimeOutbox.attempts} + 1,
       next_attempt_at = now() + least(300, 5 * power(2, ${realtimeOutbox.attempts})) * interval '1 second'
     FROM due WHERE ${realtimeOutbox.id} = due.id
-    RETURNING ${realtimeOutbox.id} AS id, ${realtimeOutbox.changes} AS changes
+    RETURNING ${realtimeOutbox.id} AS id, ${realtimeOutbox.changes} AS changes,
+      CASE WHEN ${realtimeOutbox.attempts} < ${outboxMaxAttempts}
+        AND ${realtimeOutbox.nextAttemptAt} <= ${realtimeOutbox.createdAt} + ${outboxMaxAge}::interval
+        THEN (extract(epoch FROM ${realtimeOutbox.nextAttemptAt} - now()) * 1000)::int
+      END AS "retryMs"
   `);
   return [...rows];
 }

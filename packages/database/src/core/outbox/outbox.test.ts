@@ -44,8 +44,10 @@ test("the relay claims a batch only after the server's own publish had time, and
   expect(await claimOutbox(f.db)).toEqual([]);
   await makeDue();
   const claims = await Promise.all([claimOutbox(f.db), claimOutbox(f.db)]);
-  expect(claims.flat()).toEqual([{ id: outbox!.id, changes: outbox!.changes }]);
+  expect(claims.flat()).toEqual([{ ...outbox!, retryMs: 5_000 }]);
   expect(await claimOutbox(f.db)).toEqual([]);
+  await makeDue();
+  expect(await claimOutbox(f.db)).toEqual([{ ...outbox!, retryMs: 10_000 }]);
   await finishOutbox(f.db, [outbox!.id]);
   expect(await rows()).toEqual([]);
 });
@@ -92,7 +94,7 @@ test("a batch that keeps failing is dropped after its last attempt", async () =>
     .set({ attempts: outboxMaxAttempts - 1 })
     .where(eq(realtimeOutbox.id, outbox!.id));
   await makeDue();
-  expect(await claimOutbox(f.db)).toHaveLength(1);
+  expect(await claimOutbox(f.db)).toEqual([{ ...outbox!, retryMs: null }]);
   await makeDue();
   expect(await claimOutbox(f.db)).toEqual([]);
   expect(await pruneOutbox(f.db)).toBe(1);

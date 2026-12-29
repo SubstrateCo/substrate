@@ -101,13 +101,25 @@ async function ringContext(db: DatabaseExecutor, ring: Ring, preloaded?: Preload
   return { call, members, active };
 }
 
-async function reconcileRing(db: DatabaseExecutor, ring: Ring, context?: PreloadedRingContext) {
-  if (ring.state !== "pending") return ring;
+async function ringResolution(db: DatabaseExecutor, ring: Ring, context?: PreloadedRingContext) {
   const active =
     ring.expiresAt.getTime() > Date.now() ? (await ringContext(db, ring, context)).active : false;
-  let state: "expired" | "cancelled" | undefined;
-  if (ring.expiresAt.getTime() <= Date.now()) state = "expired";
-  else if (!active) state = "cancelled";
+  if (ring.expiresAt.getTime() <= Date.now()) return "expired" as const;
+  if (!active) return "cancelled" as const;
+}
+
+export async function needsRingReconciliation(db: DatabaseExecutor, context: RingContext) {
+  const rings = await db
+    .select()
+    .from(meetingRings)
+    .where(and(eq(meetingRings.callId, context.call.id), eq(meetingRings.state, "pending")));
+  for (const ring of rings) if (await ringResolution(db, ring, context)) return true;
+  return false;
+}
+
+async function reconcileRing(db: DatabaseExecutor, ring: Ring, context?: PreloadedRingContext) {
+  if (ring.state !== "pending") return ring;
+  const state = await ringResolution(db, ring, context);
   if (!state) return ring;
   const [updated] = await db
     .update(meetingRings)

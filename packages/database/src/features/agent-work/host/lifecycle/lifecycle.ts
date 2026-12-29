@@ -531,7 +531,7 @@ const recoverHeldTurnEffect = Effect.fn("AgentWork.recoverHeldTurn")(function* (
   const { turn, session } = yield* step(() =>
     requireHeldTurnWithSession(db, identity, turnId, input.attempt, now),
   );
-  const decision = yield* recoverTurnEffect(db, turn, input, identity.deviceId, now);
+  const decision = yield* recoverTurnEffect(db, turn, session, input, identity.deviceId, now);
   yield* hintTurnSettled(db, turn, session);
   return decision;
 });

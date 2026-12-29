@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import { Effect } from "effect";
 
 const hint = { audience: realtimeKeys.organization("org"), domain: "tasks" as const };
-const batch = (id: string) => ({ id, changes: [{ ...hint, id: `event-${id}` }] });
+const batch = (id: string) => ({ id, changes: [{ ...hint, id: `event-${id}` }], retryMs: 5_000 });
 
 async function relay(queue: ReturnType<typeof batch>[], failSends = 0) {
   const clock = await effectClock();
@@ -45,12 +45,84 @@ test("the relay drains a backlog larger than one claim in one run", async () => 
   ]);
 });
 
-test("a failed publish stops the run and leaves the batch for its next attempt", async () => {
+test("a failed publish leaves only the failed batch for its next attempt", async () => {
   const queue = [batch("a"), batch("b")];
   await using s = await relay(queue, 1);
   const { worker, finished, clock } = s;
   await clock.run(worker.idle);
-  expect(finished).toEqual([]);
+  expect(finished).toEqual(["b"]);
+});
+
+test("a slow publish does not hold up the rest of a lease or start another claim early", async () => {
+  await using clock = await effectClock();
+  const slow = Promise.withResolvers<void>();
+  const started: string[] = [];
+  const finished: string[] = [];
+  let claims = 0;
+  const worker = await clock.run(
+    createOutboxRelay(
+      {
+        claim: async () => (++claims === 1 ? [batch("a"), batch("b")] : []),
+        send: async (message) => {
+          started.push(JSON.parse(message)[0].id);
+          if (started.length === 1) await slow.promise;
+        },
+        finish: (id) => finished.push(id),
+        reportFailure: () => {},
+      },
+      { claimLimit: 2 },
+    ),
+  );
+  try {
+    await clock.settle();
+    expect(started).toEqual(["event-a", "event-b"]);
+    expect(finished).toEqual(["b"]);
+    expect(claims).toBe(1);
+  } finally {
+    slow.resolve();
+    await clock.run(worker.idle);
+  }
+  expect(finished).toEqual(["b", "a"]);
+});
+
+test("relay resumes capped work and keeps failed lease deadlines across earlier wakes", async () => {
+  let idle = Effect.void;
+  await using clock = await effectClock(0, () => idle);
+  const claims: number[] = [];
+  const finished: string[] = [];
+  const relay = await clock.run(
+    createOutboxRelay(
+      {
+        claim: async () => {
+          claims.push(clock.now());
+          switch (clock.now()) {
+            case 0:
+              return [batch("a"), batch("b")];
+            case 1_000:
+              return [batch("c"), { ...batch("d"), retryMs: 20_000 }];
+            case 6_000:
+              return [batch("c")];
+            case 21_000:
+              return [batch("d")];
+            default:
+              return [];
+          }
+        },
+        send: async () => {
+          if (clock.now() === 1_000) throw new Error("offline");
+        },
+        finish: (id) => finished.push(id),
+        reportFailure: () => {},
+      },
+      { claimLimit: 2, maxRounds: 1 },
+    ),
+  );
+  idle = relay.idle;
+  await clock.advance(2_000);
+  clock.runSync(relay.retry);
+  await clock.advance(19_000);
+  expect(claims).toEqual([0, 1_000, 6_000, 13_000, 21_000]);
+  expect(finished).toEqual(["a", "b", "c", "d"]);
 });
 
 test("an idle relay claims at start and then every five minutes, and a publish failure wakes it when the batch is due", async () => {

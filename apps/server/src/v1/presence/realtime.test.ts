@@ -267,7 +267,7 @@ test("a stale publication refreshes all watched privacy at the five-minute bound
     expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
     expect({ queries: queries.length, mutations: s.mutations - before }).toEqual({
       queries: 2,
-      mutations: 2,
+      mutations: 1,
     });
   } finally {
     setSystemTime();
@@ -402,6 +402,19 @@ test("presence revocation clears cached partner state without requiring an actor
     state: "active",
   });
   expect(s.events).toHaveLength(count);
+});
+
+test("hidden watches skip store reads and recover current state when sharing resumes", async () => {
+  const s = await fixture();
+  await writePresencePreferences(f.db, s.outsider, { partnerSharing: false });
+  const before = s.mutations;
+  await s.manager.message("alice", { type: "presence.watch", actorIds: [f.outsider] });
+  expect(s.events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
+  expect(s.mutations).toBe(before);
+  s.setState("away");
+  await writePresencePreferences(f.db, s.outsider, { partnerSharing: true });
+  await s.manager.preferencesChanged("outsider");
+  expect(s.events.at(-1)).toMatchObject({ entries: [[f.outsider, "away"]] });
 });
 
 test("presence partnerSharing false reveals neither active nor away and preference hints are owner-only", async () => {

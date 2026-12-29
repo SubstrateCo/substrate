@@ -6,6 +6,7 @@ import { entities } from "../../core/entities/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { subscriptionFixture } from "../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../testing/database/database";
+import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
 import { bindObjectFields } from "../agent-work/subscriptions/object-bindings";
@@ -117,6 +118,53 @@ async function purchaseRequests() {
     selection,
   };
 }
+
+test("configured creates and transitions use bounded catalog and selection work per batch", async () => {
+  const p = await purchaseRequests();
+  const recorded = recordQueries();
+  const repo = tablesRepository(new RepositoryContext(recorded.db, p.ctx.scope));
+  const measure = async (mutations: Parameters<typeof p.write>[0]) => {
+    recorded.queries.length = 0;
+    const { rows } = await repo.mutate({
+      tableId: p.table.entityId,
+      expectedSchemaVersion: 1,
+      requestId: crypto.randomUUID(),
+      mutations,
+    });
+    const statements = recorded.queries.filter((query) =>
+      /"object_variant_(catalogs|records)"|"table_columns"/.test(query),
+    ).length;
+    return { rows, statements };
+  };
+  const batch = async (size: number) => {
+    const created = await measure(
+      Array.from({ length: size }, () => ({ action: "create" as const, values: {} })),
+    );
+    expect(created.rows).toHaveLength(size);
+    const changed = await measure(
+      created.rows.map(({ entityId }) => ({
+        action: "update" as const,
+        rowId: entityId,
+        expectedVersion: 1,
+        set: {},
+        clear: [],
+        variant: { stateId: p.canceled, expectedRevision: 1, expectedVersion: 1 },
+      })),
+    );
+    expect(changed.rows).toHaveLength(size);
+    for (const row of changed.rows) {
+      expect(row.version).toBe(2);
+      expect(await p.selection(row.entityId)).toMatchObject({ stateId: p.canceled, version: 2 });
+    }
+    return { create: created.statements, transition: changed.statements };
+  };
+  const one = await batch(1);
+  const eight = await batch(8);
+  console.log("TABLE_VARIANT_WORK", { one, eight });
+  expect(eight.create).toBeLessThanOrEqual(one.create);
+  expect(eight.transition).toBeLessThanOrEqual(one.transition);
+  expect(eight.transition).toBeLessThanOrEqual(5);
+});
 
 test("Purchase Request defaults pass through mutateRows before row validation and title creation", async () => {
   const p = await purchaseRequests();

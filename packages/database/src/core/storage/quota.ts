@@ -1,9 +1,9 @@
 import { STORAGE_BYTES_PER_MEMBER, type StorageUsage } from "@substrate/contracts/files/input";
 
-import { StorageQuotaExceededError } from "../../errors";
+import { ConflictError, StorageQuotaExceededError } from "../../errors";
 import type { DatabaseExecutor } from "../executor";
 import { member } from "../organizations/schema";
-import { organizationStorage } from "./schema";
+import { fileUploads, organizationStorage, storedFiles } from "./schema";
 import { sql } from "drizzle-orm";
 
 /**
@@ -38,17 +38,34 @@ export async function storageUsage(
 }
 
 /**
- * Rejects a new file early, before its bytes move. `pendingBytes` are the caller's own unfinished
- * uploads. `chargeStorage` is the exact check; this one only saves a doomed transfer.
+ * Read pending and charged bytes together so a concurrent completion cannot count twice.
+ * The uploader limit spans organizations; pending bytes apply only to this organization.
  */
-export async function requireStorage(
+export async function requireUploadCapacity(
   db: DatabaseExecutor,
   organizationId: string,
+  uploader: string,
   bytes: number,
-  pendingBytes = 0,
 ) {
+  const [row] = await db.execute<{ tickets: number; total: string; quota: string }>(sql`
+    select count(*)::int as tickets, ${quota(organizationId)} as quota,
+      ${used(organizationId)} + coalesce(sum(size) filter (where organization_id = ${organizationId}), 0) as total
+    from (
+      select ${fileUploads.size}, ${fileUploads.organizationId} from ${fileUploads}
+      where ${fileUploads.uploadedBy} = ${uploader} and ${fileUploads.purpose} = 'file'
+        and ${fileUploads.expiresAt} > statement_timestamp() and ${fileUploads.deletedAt} is null
+        and not exists (select 1 from ${storedFiles} where ${storedFiles.id} = ${fileUploads.id})
+      limit 20
+    ) pending`);
+  if (row!.tickets >= 20)
+    throw new ConflictError("Too many uploads are in progress. Finish them or try again later.");
+  if (Number(row!.total) + bytes > Number(row!.quota))
+    throw new StorageQuotaExceededError(Number(row!.quota));
+}
+
+export async function requireStorage(db: DatabaseExecutor, organizationId: string, bytes: number) {
   const usage = (await storageUsage(db, organizationId))!;
-  if (usage.usedBytes + pendingBytes + bytes > usage.quotaBytes)
+  if (usage.usedBytes + bytes > usage.quotaBytes)
     throw new StorageQuotaExceededError(usage.quotaBytes);
 }
 
@@ -58,18 +75,18 @@ export async function requireStorage(
  * second waits for the first's row write, then checks the sum again. No explicit lock is taken.
  */
 export async function chargeStorage(tx: DatabaseExecutor, organizationId: string, bytes: number) {
-  const limit = quota(organizationId);
-  const charged = await tx.execute(sql`
-    insert into ${organizationStorage} (organization_id, used_bytes)
-    select ${organizationId}::text, ${bytes}::bigint where ${bytes}::bigint <= ${limit}
-    on conflict (organization_id) do update
-      set used_bytes = ${organizationStorage.usedBytes} + excluded.used_bytes
-      where ${organizationStorage.usedBytes} + excluded.used_bytes <= ${limit}
-    returning 1`);
-  if (!charged.length) {
-    const usage = await storageUsage(tx, organizationId);
-    throw new StorageQuotaExceededError(usage!.quotaBytes);
-  }
+  const [row] = await tx.execute<{ quota: string; charged: boolean }>(sql`
+    with capacity as materialized (select ${quota(organizationId)} as quota),
+    charge as (
+      insert into ${organizationStorage} (organization_id, used_bytes)
+      select ${organizationId}::text, ${bytes}::bigint from capacity where ${bytes}::bigint <= quota
+      on conflict (organization_id) do update
+        set used_bytes = ${organizationStorage.usedBytes} + excluded.used_bytes
+        where ${organizationStorage.usedBytes} + excluded.used_bytes <= (select quota from capacity)
+      returning 1
+    )
+    select quota, exists(select 1 from charge) as charged from capacity`);
+  if (!row!.charged) throw new StorageQuotaExceededError(Number(row!.quota));
 }
 
 /** Returns deleted files' bytes, in one statement for any number of organizations. */

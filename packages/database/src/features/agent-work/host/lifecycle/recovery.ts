@@ -13,8 +13,7 @@ import { chargeUsageEffect } from "../../admission/goal-budget";
 import { trackTurnFinished } from "../../analytics";
 import { inStates } from "../../machine-sql";
 import { setItemStatusEffect } from "../../queue/items";
-import { setSessionStatus } from "../../queue/sessions";
-import { agentSessions } from "../../queue/sessions.schema";
+import { setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { step, runWorkflow, failWork, type WorkFailure } from "../../workflow";
@@ -55,7 +54,7 @@ export const requeueTurnEffect = Effect.fn("AgentWork.requeueTurn")(function* (
       .returning({ id: agentTurns.id }),
   );
   if (!cancelled.length) {
-    if (reason === "invalidated") return false;
+    if (reason === "invalidated" || reason === "lease_lost") return false;
     return yield* failWork(new ConflictError("This device no longer runs this turn."));
   }
   yield* step(() =>
@@ -97,34 +96,25 @@ export function requeueTurn(...args: Parameters<typeof requeueTurnEffect>) {
   return runWorkflow(requeueTurnEffect(...args));
 }
 
-async function isMemoryReview(db: DatabaseExecutor, turn: TurnRow) {
-  const [session] = await db
-    .select({ kind: agentSessions.kind })
-    .from(agentSessions)
-    .where(eq(agentSessions.id, turn.sessionId));
-  return session?.kind === "memory";
-}
-
 export const endLostTurnEffect = Effect.fn("AgentWork.endLostTurn")(function* (
   db: DatabaseExecutor,
   turn: TurnRow,
+  session: SessionRow,
   interruption: TurnInterruption,
   now: Date,
-): Effect.fn.Return<RecoveryDecision, WorkFailure> {
-  if (yield* step(() => isMemoryReview(db, turn))) {
-    yield* finishTurnEffect(
+): Effect.fn.Return<boolean, WorkFailure> {
+  if (session.kind === "memory") {
+    const ended = yield* finishTurnEffect(
       db,
       turn,
       { status: "failed", error: "Memory review host stopped.", interruption },
       null,
       now,
+      { session },
     );
-    return { action: "interrupted" };
+    return !!ended;
   }
-  if (neverStarted(turn)) {
-    yield* requeueTurnEffect(db, turn, now, now, "lease_lost");
-    return { action: "requeued" };
-  }
+  if (neverStarted(turn)) return yield* requeueTurnEffect(db, turn, now, now, "lease_lost");
   const stopped = turn.status === "stopping" && turn.interruption === "stop";
   const action = stopped ? "cancelled" : "interrupted";
   const input: FinishTurnInput = {
@@ -133,33 +123,33 @@ export const endLostTurnEffect = Effect.fn("AgentWork.endLostTurn")(function* (
   };
   const note = interruptionNote(input.interruption ?? null);
   if (action === "interrupted" && note && !turn.handoff) input.resume = note;
-  const result = yield* finishTurnEffect(db, turn, input, null, now);
-  if (result?.status === "needs_attention")
-    return { action: "needs_attention", reason: "uncertain_input" };
-  return { action };
+  return !!(yield* finishTurnEffect(db, turn, input, null, now, { session }));
 });
 
 export const recoverTurnEffect = Effect.fn("AgentWork.recoverTurn")(function* (
   db: DatabaseExecutor,
   turn: TurnRow,
+  session: SessionRow | null,
   evidence: { unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
   deviceId: string,
   now: Date,
 ): Effect.fn.Return<RecoveryDecision, WorkFailure> {
-  if (yield* step(() => isMemoryReview(db, turn))) {
+  const stale = () => failWork(new ConflictError("This device no longer runs this turn."));
+  if (session?.kind === "memory") {
     const ended = yield* finishTurnEffect(
       db,
       turn,
       { status: "failed", error: "Memory review interrupted.", interruption: "app" },
       deviceId,
       now,
+      { session },
     );
     return ended?.status === "needs_attention"
       ? { action: "needs_attention", reason: "failed" }
       : { action: "interrupted" };
   }
   if (neverStarted(turn)) {
-    yield* requeueTurnEffect(db, turn, now, now, "lease_lost");
+    if (!(yield* requeueTurnEffect(db, turn, now, now, "lease_lost"))) return yield* stale();
     return { action: "requeued" };
   }
   if (turn.status === "stopping" || turn.handoff) {
@@ -168,7 +158,7 @@ export const recoverTurnEffect = Effect.fn("AgentWork.recoverTurn")(function* (
     const input: FinishTurnInput = { status: action };
     const note = interruptionNote(turn.interruption);
     if (action === "interrupted" && note && !turn.handoff) input.resume = note;
-    const result = yield* finishTurnEffect(db, turn, input, deviceId, now);
+    const result = yield* finishTurnEffect(db, turn, input, deviceId, now, { session });
     if (result?.status === "needs_attention")
       return { action: "needs_attention", reason: "uncertain_input" };
     return { action };
@@ -192,7 +182,6 @@ export const recoverTurnEffect = Effect.fn("AgentWork.recoverTurn")(function* (
   else if (evidence.unfinishedTool && !evidence.unfinishedToolReplayable)
     reason = "unfinished_tool";
   else if (unconfirmed.length) reason = "uncertain_input";
-  const stale = () => failWork(new ConflictError("This device no longer runs this turn."));
   if (reason) {
     const changed = yield* step(() =>
       db

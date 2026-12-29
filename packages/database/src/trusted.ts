@@ -119,6 +119,7 @@ export {
   sweepMeetingState,
   meetingCleanupWork,
   claimMeetingCleanup,
+  claimRetiredMeetingCleanup,
   finishMeetingCleanup,
   meetingTurnCleanupWork,
   finishMeetingTurnCleanup,

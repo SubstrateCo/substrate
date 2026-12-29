@@ -40,10 +40,17 @@ const runtime = host<App, Action, null, { bounded: boolean; resumed: boolean }>(
     await app.f.settle();
     return null;
   },
-  observe: (app) => ({
-    bounded: app.attempts === app.expected,
-    resumed: !app.recovered || app.f.turns().at(-1)?.context.attempt === 2,
-  }),
+  observe(app) {
+    const turns = app.f.turns();
+    return {
+      bounded: app.attempts === app.expected,
+      resumed: app.recovered
+        ? turns.length === 2 &&
+          turns[1]!.context.turnId === turns[0]!.context.turnId &&
+          turns[1]!.context.attempt === 2
+        : turns.length === 1,
+    };
+  },
   close: ({ f }) => f.close(),
 });
 
