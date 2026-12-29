@@ -8,8 +8,7 @@ import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { DiscussionPreview } from "@/components/messaging/messages/discussion-preview";
-import { PanelAddAction } from "@/components/records/panel/panel-section";
-import { PanelSection } from "@/components/records/panel/panel-section";
+import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
 import { useRecordPanel } from "@/components/records/panel/record-panel-context";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -47,18 +46,6 @@ export function RecordDiscussion({
     ...discussionPreviewOptions(organizationId, conversationId, threadId),
     enabled: visible,
   });
-  const lookingUp = lookup.isPending;
-  const start = () =>
-    discussion.mutate(entityId, {
-      onSuccess: ({ conversationId, threadId }) => {
-        if (conversationId)
-          void navigate(messageLink(organizationId, conversationId, threadId ?? undefined));
-      },
-    });
-  const canOpen = !!conversationId || !archived;
-  const target = conversationId
-    ? messageLink(organizationId, conversationId, threadId ?? undefined)
-    : undefined;
   if (lookup.data?.unavailable)
     return (
       <PanelSection id="discussion" aria-label="Discussion" title="Discussion">
@@ -69,19 +56,36 @@ export function RecordDiscussion({
         />
       </PanelSection>
     );
+  const disabled = discussion.isPending || lookup.isPending;
+  const error = lookup.error ?? messages.error;
+  const start = () =>
+    discussion.mutate(entityId, {
+      onSuccess: ({ conversationId, threadId }) => {
+        if (conversationId)
+          void navigate(messageLink(organizationId, conversationId, threadId ?? undefined));
+      },
+    });
+  const target = conversationId
+    ? messageLink(organizationId, conversationId, threadId ?? undefined)
+    : undefined;
+  const canOpen = !!target || !archived;
+  const actionLabel = target ? "Open discussion" : "Start discussion";
+  const followAction = canOpen && (
+    <RecordFollowAction organizationId={organizationId} entityId={entityId} visible={visible} />
+  );
   return (
     <>
       {canOpen &&
         panel?.type === "task" &&
         panel.discussionBar &&
         createPortal(
-          <ActionTooltip label={conversationId ? "Open discussion" : "Start discussion"}>
+          <ActionTooltip label={actionLabel}>
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={conversationId ? "Open discussion" : "Start discussion"}
-              disabled={discussion.isPending || lookingUp}
-              onClick={() => (conversationId ? void navigate(target!) : start())}
+              aria-label={actionLabel}
+              disabled={disabled}
+              onClick={target ? () => void navigate(target) : start}
             >
               <MessageCircle aria-hidden="true" />
             </Button>
@@ -92,14 +96,14 @@ export function RecordDiscussion({
         conversationId={conversationId}
         threadId={threadId}
         messages={resourceState(messages).data ?? []}
-        loading={lookingUp || (!!conversationId && messages.isPending)}
-        error={lookup.error ?? messages.error}
+        loading={lookup.isPending || (!!conversationId && messages.isPending)}
+        error={error}
         onRetry={() => void (lookup.error ? lookup.refetch() : messages.refetch())}
         add={
           canOpen &&
-          (conversationId ? (
+          (target ? (
             <Button asChild variant="ghost" size="xs">
-              <Link {...target!}>
+              <Link {...target}>
                 <MessageCircle aria-hidden="true" />
                 {threadId ? "Open original thread" : "Start discussion"}
               </Link>
@@ -109,26 +113,18 @@ export function RecordDiscussion({
               role="link"
               label="Start discussion"
               icon={<MessageCircle aria-hidden="true" />}
-              disabled={discussion.isPending || lookingUp}
+              disabled={disabled}
               onClick={start}
             />
           ))
         }
-        tools={
-          canOpen && (
-            <RecordFollowAction
-              organizationId={organizationId}
-              entityId={entityId}
-              visible={visible}
-            />
-          )
-        }
+        tools={followAction}
         conversationLink={
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {conversationId ? (
+            {target ? (
               <div className="-ml-2 flex w-fit shrink-0">
                 <Button asChild variant="link" size="xs">
-                  <Link {...target!}>
+                  <Link {...target}>
                     {threadId ? "View original thread" : "View full conversation"}
                     <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
                   </Link>
@@ -137,13 +133,7 @@ export function RecordDiscussion({
             ) : (
               !archived && (
                 <div className="-mx-2 flex w-fit shrink-0">
-                  <Button
-                    role="link"
-                    variant="link"
-                    size="xs"
-                    disabled={discussion.isPending || lookingUp}
-                    onClick={start}
-                  >
+                  <Button role="link" variant="link" size="xs" disabled={disabled} onClick={start}>
                     <MessageCircle aria-hidden="true" />
                     <span className="underline">View full conversation</span>
                     <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
@@ -151,7 +141,7 @@ export function RecordDiscussion({
                 </div>
               )
             )}
-            {conversationId && !threadId && !lookup.error && !messages.error && (
+            {conversationId && !threadId && !error && (
               <ConversationLinks
                 conversationId={conversationId}
                 onMessage={(messageId) =>
@@ -159,13 +149,7 @@ export function RecordDiscussion({
                 }
               />
             )}
-            {canOpen && (
-              <RecordFollowAction
-                organizationId={organizationId}
-                entityId={entityId}
-                visible={visible}
-              />
-            )}
+            {followAction}
           </div>
         }
       />

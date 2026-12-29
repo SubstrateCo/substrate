@@ -1,8 +1,5 @@
-import type { AgentAvatarCode } from "@substrate/contracts/agents";
-import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
-import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
-import { recordTypes, type ActorType, type EntityType } from "@substrate/contracts/records";
+import { recordTypes } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -11,6 +8,7 @@ import { useId, useState, type ReactNode } from "react";
 
 import { discussionConversationName } from "./conversation-name";
 import { outsideDiscussion } from "./outside-discussion";
+import type { getRelatedContext } from "@/api/context/links";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -29,38 +27,31 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import { actorIdentity } from "@/lib/actors/identity";
 import { messageLink, type MessageSource, type RecordLink } from "@/lib/navigation/record-links";
-import { listPhase, resourceState, type ListPhase } from "@/lib/resource-state";
+import { listPhase, resourceState } from "@/lib/resource-state";
 import { recordDiscussionOptions, relatedContextOptions } from "@/queries/context/links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { cn } from "cn";
 import { MessageCircle, MessageSquareReply, MessagesSquare } from "lucide-react";
 
-type Discussion = {
-  messageId: string;
-  purpose: MessageReferencePurpose | "discussion";
+type RelatedMessage = NonNullable<
+  Awaited<ReturnType<typeof getRelatedContext>>["messages"]
+>["items"][number];
+
+type Discussion = RelatedMessage & {
   link: RecordLink;
-  conversationId: string;
-  conversationName: string | null;
   conversationKind?: ConversationKind;
-  /** The type of the record whose own discussion holds the message. */
-  discussionType?: EntityType | null;
   private?: boolean;
-  authorName: string | null;
-  authorImage?: string | null;
-  authorAvatar?: AgentAvatarCode | null;
-  authorProvider?: ExternalProvider | null;
-  authorType?: ActorType;
-  createdAt: string;
-  body: string;
-  deletedAt?: string | null;
-  replyCount?: number;
 };
+
+function discussionKey(item: RelatedMessage) {
+  return `${item.messageId}:${item.purpose}`;
+}
 
 export function WorkDiscussions({
   entityId,
   label = "Related discussions",
   emptyTitle = "No linked discussions",
-  variant,
+  variant = "inspector",
   actions,
   visible = true,
   sourceType,
@@ -99,7 +90,11 @@ export function WorkDiscussions({
   });
   const directory = shownRows.length ? conversations.data : undefined;
   const byId = directory && new Map(directory.map((entry) => [entry.id, entry]));
-  const items: Discussion[] = shownRows.map((item) => {
+  const seen = new Set<string>();
+  const items: Discussion[] = shownRows.flatMap((item) => {
+    const key = discussionKey(item);
+    if (seen.has(key)) return [];
+    seen.add(key);
     const conversation = byId?.get(item.conversationId);
     return {
       ...item,
@@ -113,17 +108,10 @@ export function WorkDiscussions({
       ),
     };
   });
-  const seen = new Set<string>();
-  const uniqueRows = items.filter((item) => {
-    const key = `${item.messageId}:${item.purpose}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
   // References resolve in their message's context, as in the conversation itself.
-  const contextOf = useGroupedMessageContexts(uniqueRows, visible);
+  const contextOf = useGroupedMessageContexts(items, visible);
   const phase = listPhase({
-    items: uniqueRows,
+    items,
     loading: related.isPending || (omitOwnDiscussion && ownDiscussion.isPending),
     error: related.error ?? (omitOwnDiscussion ? ownDiscussion.error : null),
   });
@@ -131,42 +119,48 @@ export function WorkDiscussions({
     if (related.error) void related.refetch();
     if (omitOwnDiscussion && ownDiscussion.error) void ownDiscussion.refetch();
   };
-  if (variant === "page")
-    return (
-      <section aria-label={label} className="flex flex-1 flex-col gap-3">
-        <DiscussionsBody
-          variant="page"
-          phase={phase}
-          contextOf={contextOf}
-          onRetry={onRetry}
-          empty={
-            <ContentNotice
-              icon={MessagesSquare}
-              title="No discussions yet"
-              description="Messages linked to this record appear here when you can read them."
-            />
-          }
-        />
-      </section>
-    );
+  const page = variant === "page";
   const waiting = phase.status === "empty" || phase.status === "loading";
   // Do not hold space for a section that may stay empty.
-  if (waiting && omitOwnDiscussion) return null;
-  let body: ReactNode;
-  if (phase.status === "loading")
-    body = <LoadingState label="Loading discussions" variant="inline" />;
-  else if (phase.status === "empty") body = <ContentNotice variant="inline" title={emptyTitle} />;
-  else
-    body = (
-      <div className="grid gap-2">
-        <DiscussionsBody
-          variant="inspector"
-          phase={phase}
-          contextOf={contextOf}
-          onRetry={onRetry}
-          empty={null}
-        />
-      </div>
+  if (!page && waiting && omitOwnDiscussion) return null;
+  const body = (
+    <ListBody
+      phase={phase}
+      loading={
+        page ? <DiscussionLoading /> : <LoadingState label="Loading discussions" variant="inline" />
+      }
+      error={<ErrorState variant="compact" title="Couldn’t load discussions" onRetry={onRetry} />}
+      empty={
+        page ? (
+          <ContentNotice
+            icon={MessagesSquare}
+            title="No discussions yet"
+            description="Messages linked to this record appear here when you can read them."
+          />
+        ) : (
+          <ContentNotice variant="inline" title={emptyTitle} />
+        )
+      }
+    >
+      {(rows) => (
+        <ul className={listClassName[variant]}>
+          {rows.map((item) => (
+            <DiscussionItem
+              key={discussionKey(item)}
+              variant={variant}
+              item={item}
+              context={contextOf(item)}
+            />
+          ))}
+        </ul>
+      )}
+    </ListBody>
+  );
+  if (page)
+    return (
+      <section aria-label={label} className="flex flex-1 flex-col gap-3">
+        {body}
+      </section>
     );
   return (
     <PanelSection
@@ -178,7 +172,7 @@ export function WorkDiscussions({
       count={"items" in phase ? phase.items.length : undefined}
       actions={!waiting && actions}
     >
-      {body}
+      {waiting ? body : <div className="grid gap-2">{body}</div>}
     </PanelSection>
   );
 }
@@ -194,52 +188,14 @@ const listClassName: Record<ListVariant, string> = {
   page: "divide-y overflow-hidden rounded-xl border bg-card *:data-[slot=item]:rounded-none *:data-[slot=item]:not-last:border-b-border",
 };
 
-function DiscussionsBody({
-  variant,
-  phase,
-  contextOf,
-  onRetry,
-  empty,
-}: {
-  variant: ListVariant;
-  phase: ListPhase<Discussion>;
-  contextOf: (item: Discussion) => MessageContextState | undefined;
-  onRetry: () => void;
-  empty: ReactNode;
-}) {
-  return (
-    <ListBody
-      phase={phase}
-      loading={<DiscussionLoading variant={variant} />}
-      error={<ErrorState variant="compact" title="Couldn’t load discussions" onRetry={onRetry} />}
-      empty={empty}
-    >
-      {(rows) =>
-        rows.length > 0 && (
-          <ul className={listClassName[variant]}>
-            {rows.map((item) => (
-              <DiscussionItem
-                key={`${item.messageId}:${item.purpose}`}
-                variant={variant}
-                item={item}
-                context={contextOf(item)}
-              />
-            ))}
-          </ul>
-        )
-      }
-    </ListBody>
-  );
-}
-
-function DiscussionLoading({ variant }: { variant: ListVariant }) {
+function DiscussionLoading() {
   const showLoading = useDelayedLoading(true);
   return (
     <div role="status" className={cn(!showLoading && "invisible")}>
       <span className="sr-only">Loading discussions</span>
-      <ul aria-hidden="true" className={listClassName[variant]}>
-        <DiscussionItemSkeleton variant={variant} />
-        <DiscussionItemSkeleton variant={variant} />
+      <ul aria-hidden="true" className={listClassName.page}>
+        <DiscussionItemSkeleton />
+        <DiscussionItemSkeleton />
       </ul>
     </div>
   );
@@ -273,7 +229,7 @@ function DiscussionItem({
   }[item.purpose];
   const author = actorIdentity({
     type: item.authorType,
-    name: item.authorName ?? "Unknown author",
+    name: item.authorName,
     image: item.authorImage,
     avatar: item.authorAvatar,
     provider: item.authorProvider,
@@ -365,10 +321,10 @@ function DiscussionItemLayout({
   );
 }
 
-function DiscussionItemSkeleton({ variant }: { variant: ListVariant }) {
+function DiscussionItemSkeleton() {
   return (
     <DiscussionItemLayout
-      variant={variant}
+      variant="page"
       avatar={<SkeletonText width="1.5rem" className="mt-0.5 h-6 shrink-0 rounded-full" />}
       meta={<SkeletonText width="9rem" />}
       content={
