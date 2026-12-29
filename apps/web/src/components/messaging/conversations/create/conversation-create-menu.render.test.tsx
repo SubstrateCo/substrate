@@ -9,6 +9,7 @@ afterEach(cleanup);
 test("choosing a target menu entry closes the parent's loading scope and can reopen", async () => {
   const changes: boolean[] = [];
   const choices: string[] = [];
+  const focusOnCreate: (Element | null)[] = [];
   const view = render(
     <Providers>
       <DirectMessageCreateMenu
@@ -16,19 +17,25 @@ test("choosing a target menu entry closes the parent's loading scope and can reo
         people={[]}
         agents={[]}
         onOpenChange={(open) => changes.push(open)}
-        onCreate={(kind) => choices.push(kind)}
+        onCreate={(kind) => {
+          focusOnCreate.push(document.activeElement);
+          choices.push(kind);
+        }}
         onMessagePerson={() => {}}
         onMessageAgent={() => {}}
       />
     </Providers>,
   );
-  fireEvent.click(view.getByRole("button", { name: "New message" }));
+  const trigger = view.getByRole("button", { name: "New message" });
+  fireEvent.click(trigger);
   fireEvent.click(await view.findByText("New direct message"));
   await waitFor(() => expect(choices).toEqual(["dm"]));
   expect(changes).toEqual([true, false]);
 
-  fireEvent.click(view.getByRole("button", { name: "New message" }));
+  fireEvent.click(trigger);
   fireEvent.click(await view.findByText("New group message"));
   await waitFor(() => expect(choices).toEqual(["dm", "group"]));
   expect(changes).toEqual([true, false, true, false]);
+  expect(focusOnCreate[0]).toBe(trigger);
+  expect(focusOnCreate[1]).toBe(trigger);
 });

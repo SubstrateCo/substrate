@@ -26,6 +26,35 @@ import { useRemoveMember } from "@/queries/messaging/messages/mutations";
 import { invalidateAddedMembers } from "@/queries/messaging/mutations";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
+function addMembersError(error: unknown) {
+  if (!(error instanceof AddMembersError)) return "We couldn’t load people to add. Try again.";
+  const reason = actionErrorMessage(
+    error.cause instanceof Error ? error.cause : new Error(),
+    "We couldn’t add everyone. Review the remaining people and try again.",
+  );
+  return error.completed.length ? `${error.completed.length} added. ${reason}` : reason;
+}
+
+function useAvailableMembers(organizationId: string, userId: string, conversation: Conversation) {
+  const canAddPeople = conversation.canManage;
+  const canAddAgents = canManageOwnAgents(conversation);
+  const own = useOwnAgentTargets(userId, organizationId, canAddAgents);
+  const current = useConversationMembers(organizationId, conversation) ?? conversation.members;
+  const workspacePeople = useQuery({
+    ...workspacePeopleQueryOptions(organizationId),
+    enabled: canAddPeople,
+  });
+  const memberAgents = new Set(
+    conversation.members.flatMap((m) => (m.type === "agent" && m.agentId ? [m.agentId] : [])),
+  );
+  const members = new Set(humanMembers(current).map((m) => m.userId));
+  return {
+    agents: canAddAgents ? own.targets.filter((agent) => !memberAgents.has(agent.id)) : [],
+    people: canAddPeople ? (workspacePeople.data ?? []).filter((p) => !members.has(p.id)) : [],
+    error: (canAddPeople ? workspacePeople.error : null) ?? (canAddAgents ? own.error : null),
+  };
+}
+
 export function AddMembersDialog({
   conversation,
   onClose,
@@ -37,24 +66,9 @@ export function AddMembersDialog({
 }) {
   const { organizationId, userId } = useWorkspaceScope();
   const canAddPeople = conversation.canManage;
-  const canAddAgents = canManageOwnAgents(conversation);
-  const own = useOwnAgentTargets(userId, organizationId, canAddAgents);
-  const memberAgents = new Set(
-    conversation.members.flatMap((m) => (m.type === "agent" && m.agentId ? [m.agentId] : [])),
-  );
-  const agents = (canAddAgents ? own.targets : []).filter((agent) => !memberAgents.has(agent.id));
-  const current = useConversationMembers(organizationId, conversation) ?? conversation.members;
-  const members = new Set(humanMembers(current).map((m) => m.userId));
-  const workspacePeople = useQuery({
-    ...workspacePeopleQueryOptions(organizationId),
-    enabled: canAddPeople,
-  });
-  const people = (canAddPeople ? (workspacePeople.data ?? []) : []).filter(
-    (p) => !members.has(p.id),
-  );
+  const available = useAvailableMembers(organizationId, userId, conversation);
   const add = useAddMembers(organizationId, conversation.id);
-  const error =
-    add.error ?? (canAddPeople ? workspacePeople.error : null) ?? (canAddAgents ? own.error : null);
+  const error = add.error ?? available.error;
   const name = conversationTextLabel(conversation);
   const channel = conversation.kind === "channel";
   const unfinishedRecipient = useUnfinishedRecipient("add-member-people");
@@ -100,14 +114,7 @@ export function AddMembersDialog({
       disabled={!recipients.length && !unfinishedRecipient.pendingText.trim()}
       status={recipients.length ? `${recipients.length} chosen` : null}
       error={error}
-      errorDescription={
-        error instanceof AddMembersError
-          ? `${error.completed.length ? `${error.completed.length} added. ` : ""}${actionErrorMessage(
-              error.cause instanceof Error ? error.cause : new Error(),
-              "We couldn’t add everyone. Review the remaining people and try again.",
-            )}`
-          : "We couldn’t load people to add. Try again."
-      }
+      errorDescription={addMembersError(error)}
       onClose={onClose}
       onRestoreFocus={onRestoreFocus}
       onSubmit={() => {
@@ -124,8 +131,8 @@ export function AddMembersDialog({
               canAddPeople ? undefined : "Choose an agent from the list, or clear your search."
             }
             agentsOnly={!canAddPeople}
-            people={people}
-            agents={agents}
+            people={available.people}
+            agents={available.agents}
             allowEmail={partnerEmails}
             disabled={add.isPending}
           />

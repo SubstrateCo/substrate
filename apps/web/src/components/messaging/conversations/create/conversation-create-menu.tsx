@@ -52,18 +52,13 @@ export function DirectMessageCreateMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const search = query.trim().toLowerCase();
   const matches = matchPeople(people, search, []);
-  const agentMatches = agents.filter(
-    (agent) => !search || agent.name.toLowerCase().includes(search),
-  );
+  const agentMatches = agents.filter((agent) => agent.name.toLowerCase().includes(search));
   const groups = Object.groupBy(agentMatches, (agent) => agent.kind);
-  const names = new Map<string, number>();
-  for (const person of people) {
-    const key = person.name.toLowerCase();
-    names.set(key, (names.get(key) ?? 0) + 1);
-  }
-  const showEmail = (person: PickerPerson) =>
-    (names.get(person.name.toLowerCase()) ?? 0) > 1 ||
-    (!!search && !person.name.toLowerCase().includes(search));
+  const names = Map.groupBy(people, (person) => person.name.toLowerCase());
+  const showEmail = (person: PickerPerson) => {
+    const name = person.name.toLowerCase();
+    return (names.get(name)?.length ?? 0) > 1 || !name.includes(search);
+  };
   let emptyText = search ? "No one here matches." : "No one else is in this workspace yet.";
   if (loading) emptyText = "Loading people…";
   const changeOpen = (next: boolean) => {
@@ -98,16 +93,13 @@ export function DirectMessageCreateMenu({
         onCloseAutoFocus={(event) => {
           const choice = chosen.current;
           chosen.current = null;
-          if (choice?.kind === "channel") {
-            event.preventDefault();
-            trigger.current?.focus();
-            onNewChannel?.();
-          } else if (choice?.kind === "create") {
-            event.preventDefault();
-            trigger.current?.focus();
-            onCreate(choice.conversation);
-          } else if (choice?.kind === "person") onMessagePerson(choice.person);
-          else if (choice?.kind === "agent") onMessageAgent(choice.agent);
+          if (!choice) return;
+          if (choice.kind === "person") return onMessagePerson(choice.person);
+          if (choice.kind === "agent") return onMessageAgent(choice.agent);
+          event.preventDefault();
+          trigger.current?.focus();
+          if (choice.kind === "channel") onNewChannel?.();
+          else onCreate(choice.conversation);
         }}
       >
         <div

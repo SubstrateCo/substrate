@@ -40,7 +40,18 @@ import { useSidebarSectionActions } from "@/queries/messaging/sidebar";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
 const copy = {
-  channel: { title: "New channel", description: undefined },
+  channel: {
+    title: "New channel",
+    description: undefined,
+    saveLabel: "Create channel",
+    nameField: { label: "Channel name", placeholder: "For example: product-updates" },
+  },
+  section: {
+    title: "New section",
+    description: "Only you see your sections.",
+    saveLabel: "Create section",
+    nameField: { label: "Section name", placeholder: "For example: Clients, Launch, Research" },
+  },
   dm: {
     title: "New direct message",
     description: "Message one person. Only the two of you can read it.",
@@ -49,7 +60,11 @@ const copy = {
     title: "New agent DM",
     description: "A private conversation between you and one of your agents.",
   },
-  group: { title: "New group message", description: "A private conversation with several people." },
+  group: {
+    title: "New group message",
+    description: "A private conversation with several people.",
+    nameField: { label: "Group name (optional)", placeholder: "For example: Launch team" },
+  },
 };
 const sectionFormSchema = createConversationFormSchema("channel").extend({
   name: createSidebarSectionInput.shape.name,
@@ -121,10 +136,8 @@ export function CreateConversationDialog({
       else submit.mutate(value);
     },
   });
-  const text = copy[kind];
-  let description = text.description;
-  if (targetSection) description = `Add a channel to ${targetSection.name}.`;
-  if (section) description = "Only you see your sections.";
+  const mode = section ? "section" : kind;
+  const text = copy[mode];
   const chosen = useSelector(form.store, (state) => state.values.recipients.length);
   const placement = move.variables;
   if (targetSection && submit.isError && placement) {
@@ -147,24 +160,13 @@ export function CreateConversationDialog({
     );
   }
   const status = section ? null : recipientStatus(kind, chosen);
-  let nameLabel = "Group name (optional)";
-  let namePlaceholder = "For example: Launch team";
-  if (kind === "channel") {
-    nameLabel = "Channel name";
-    namePlaceholder = "For example: product-updates";
-  }
-  if (section) {
-    nameLabel = "Section name";
-    namePlaceholder = "For example: Clients, Launch, Research";
-  }
-  const nameField = !direct && (
+  const nameField = "nameField" in text && (
     <form.Field name="name">
       {(field) => (
         <FormTextField
           field={field}
           id="conversation-name"
-          label={nameLabel}
-          placeholder={namePlaceholder}
+          {...text.nameField}
           maxLength={80}
           disabled={pending}
           required={kind === "channel"}
@@ -172,12 +174,11 @@ export function CreateConversationDialog({
       )}
     </form.Field>
   );
-  const submitLabel = kind === "channel" ? "Create channel" : "Start conversation";
   return (
     <FormDialog
-      title={section ? "New section" : text.title}
-      description={description}
-      saveLabel={section ? "Create section" : submitLabel}
+      title={text.title}
+      saveLabel={"saveLabel" in text ? text.saveLabel : "Start conversation"}
+      description={targetSection ? `Add a channel to ${targetSection.name}.` : text.description}
       pending={pending}
       disabled={!!status && !unfinishedRecipient.pendingText.trim()}
       status={status}
@@ -198,7 +199,7 @@ export function CreateConversationDialog({
         <Field>
           <FieldLabel htmlFor="message-create-kind">Create</FieldLabel>
           <Select
-            value={section ? "section" : "channel"}
+            value={mode}
             disabled={pending}
             onValueChange={(value) => setSection(value === "section")}
           >
@@ -230,7 +231,7 @@ export function CreateConversationDialog({
         </form.Field>
       )}
       {kind === "group" && nameField}
-      {kind === "channel" && !section && (
+      {mode === "channel" && (
         <form.Field name="isPrivate">
           {(field) => (
             <Field orientation="horizontal">

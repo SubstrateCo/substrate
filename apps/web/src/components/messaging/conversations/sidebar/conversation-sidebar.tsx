@@ -70,7 +70,12 @@ import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import { Archive, ArrowLeft, Globe, Pencil, Plus, Trash2 } from "lucide-react";
 
-const emptyLabels = { channel: "No active channels", dm: "No conversations yet" };
+const emptyLabels = { channel: "No active channels", dm: "No conversations yet", partner: null };
+const emptyViews = {
+  "Archived channels": "No archived channels",
+  Recent: "No recent conversations",
+  Unread: "No unread conversations",
+};
 
 /** The person's own sections, and what they do with them. */
 export type SidebarOrganizer = {
@@ -151,49 +156,21 @@ export function ConversationSidebar({
   const baseTitle = mobile ? "Chat" : "Messages";
   const rowContext = { ...links, mobile };
   const { organizationId, userId } = useWorkspaceScope();
+  const showActions = showList && !archived;
   const { view, setView, ref } = useMobileChatPosition(
     `${userId}:${organizationId}`,
-    mobile && showList && !archived,
+    mobile && showActions,
     loading,
   );
   const history = usePreference(preferences.recentConversations({ userId, organizationId }));
-  const filter = mobile && !archived ? view : "All";
-  let results: Conversation[] = [];
-  if (filter === "Recent") results = recentConversations(conversations, history);
-  if (filter === "Unread") results = conversations.filter((item) => item.unreadCount);
-
+  const activeView = mobile ? view : "All";
+  const filter = archived ? "Archived channels" : activeView;
+  let flatItems = conversations;
+  if (filter === "Recent") flatItems = recentConversations(conversations, history);
+  if (filter === "Unread") flatItems = conversations.filter((item) => item.unreadCount);
   const groups = sidebarGroups(conversations, links.organizer.sections);
-  const grouped = !archived && filter === "All";
-  const flatItems = archived ? conversations : results;
+  const grouped = filter === "All";
   const emptyFlat = !grouped && !loading && !flatItems.length;
-  let emptyTitle = "No unread conversations";
-  if (archived) emptyTitle = "No archived channels";
-  else if (filter === "Recent") emptyTitle = "No recent conversations";
-
-  const flatContent = !grouped && (
-    <>
-      {archived && loading && <LoadingRow />}
-      {flatItems.map((conversation) => (
-        <ConversationSidebarItem
-          key={conversation.id}
-          conversation={conversation}
-          filed={
-            !archived &&
-            links.organizer.sections.some((section) => section.id === conversation.sidebarSectionId)
-          }
-          sectionLabel={archived ? "Archived channels" : filter}
-          {...rowLinks(rowContext, conversation)}
-        />
-      ))}
-      {emptyFlat && (
-        <ContentNotice
-          variant="compact"
-          title={emptyTitle}
-          description={archived ? "Channels you archive will appear here." : undefined}
-        />
-      )}
-    </>
-  );
 
   const groupActions = ({ section, builtIn }: SidebarGroup) => {
     if (section)
@@ -210,36 +187,28 @@ export function ConversationSidebar({
     return null;
   };
 
-  let contentBody: ReactNode = flatContent;
-  if (archived)
-    contentBody = (
-      <section aria-label="Archived channels">
-        <div className="mt-1 flex flex-col gap-0.5">{flatContent}</div>
-      </section>
-    );
-  else if (grouped)
-    contentBody = (
-      <>
-        {invitations}
-        {groups.map((group) => (
-          <ConversationSection
-            key={group.key}
-            group={group}
-            loading={loading && conversations.length === 0}
-            actions={groupActions(group)}
-            {...rowContext}
-          />
-        ))}
-      </>
-    );
-
   const sidebarContent = (
     <PageSidebarContent
       ref={archived ? undefined : ref}
       onKeyDown={moveBetweenConversations}
       variant={emptyFlat ? "empty" : "list"}
     >
-      {contentBody}
+      {grouped ? (
+        <>
+          {invitations}
+          {groups.map((group) => (
+            <ConversationSection
+              key={group.key}
+              group={group}
+              loading={loading && conversations.length === 0}
+              actions={groupActions(group)}
+              {...rowContext}
+            />
+          ))}
+        </>
+      ) : (
+        <FlatConversations filter={filter} items={flatItems} loading={loading} {...rowContext} />
+      )}
     </PageSidebarContent>
   );
 
@@ -259,8 +228,7 @@ export function ConversationSidebar({
               )
             }
             actions={
-              showList &&
-              !archived && (
+              showActions && (
                 <>
                   {mobile ? (
                     renderSectionActions("dm")
@@ -288,7 +256,7 @@ export function ConversationSidebar({
             }
           />
         </ControlTarget>
-        {mobile && showList && !archived && (
+        {mobile && showActions && (
           <div role="group" aria-label="Chat views" className="grid grid-cols-3 gap-1 px-3 py-1">
             {(["All", "Unread", "Recent"] as const).map((name) => (
               <Button
@@ -341,6 +309,49 @@ export function ConversationSidebar({
           ))}
       </PageSidebar>
     </SidebarCalls>
+  );
+}
+
+function FlatConversations({
+  filter,
+  items,
+  loading,
+  ...links
+}: ConversationRows & {
+  filter: keyof typeof emptyViews;
+  items: Conversation[];
+  loading: boolean;
+}) {
+  const archived = filter === "Archived channels";
+  const rows = (
+    <>
+      {archived && loading && <LoadingRow />}
+      {items.map((conversation) => (
+        <ConversationSidebarItem
+          key={conversation.id}
+          conversation={conversation}
+          filed={
+            !archived &&
+            links.organizer.sections.some((section) => section.id === conversation.sidebarSectionId)
+          }
+          sectionLabel={filter}
+          {...rowLinks(links, conversation)}
+        />
+      ))}
+      {!loading && !items.length && (
+        <ContentNotice
+          variant="compact"
+          title={emptyViews[filter]}
+          description={archived ? "Channels you archive will appear here." : undefined}
+        />
+      )}
+    </>
+  );
+  if (!archived) return rows;
+  return (
+    <section aria-label={filter}>
+      <div className="mt-1 flex flex-col gap-0.5">{rows}</div>
+    </section>
   );
 }
 
@@ -405,9 +416,7 @@ function ConversationSection({
   );
   const pinned = collapsed ? items.find((c) => c.id === links.selectedId) : undefined;
   const listed = pinned ? items.filter((c) => c !== pinned) : items;
-  let empty: string | null = "Drag conversations here";
-  if (builtIn === "channel" || builtIn === "dm") empty = emptyLabels[builtIn];
-  else if (builtIn) empty = null;
+  const empty = builtIn ? emptyLabels[builtIn] : "Drag conversations here";
 
   return (
     <SectionDropZone
@@ -630,35 +639,8 @@ function ConversationSidebarIcon({
         size={mobile ? "lg" : "xs"}
       />
     );
-  const partnerOrg =
-    conversation.kind === "channel" && conversation.partner
-      ? conversation.organizations.find((o) => !o.own)
-      : undefined;
-  let fallback: ReactNode;
-  if (conversation.kind === "channel" && conversation.partner && !conversation.private)
-    fallback = (
-      <ActionTooltip label="Channel shared with another organization">
-        <span role="img" aria-label="Partner channel" tabIndex={0} className="shrink-0">
-          <Globe aria-hidden="true" className="size-4" />
-        </span>
-      </ActionTooltip>
-    );
-  else if (conversation.kind === "channel" && conversation.private)
-    fallback = (
-      <ActionTooltip label="Private channel">
-        <span role="img" aria-label="Private channel" tabIndex={0} className="shrink-0">
-          <ConversationKindIcon kind="channel" private className="size-4" />
-        </span>
-      </ActionTooltip>
-    );
-  else
-    fallback = (
-      <ConversationKindIcon
-        kind={conversation.kind}
-        private={conversation.private}
-        className="size-4 shrink-0"
-      />
-    );
+  const partner = conversation.kind === "channel" && conversation.partner;
+  const partnerOrg = partner ? conversation.organizations.find((o) => !o.own) : undefined;
   return (
     <span
       className={cn(
@@ -677,10 +659,37 @@ function ConversationSidebarIcon({
           alt={`${partnerOrg?.name} logo`}
           layout="fill"
           fit="contain"
-          fallback={fallback}
+          fallback={
+            <SidebarKindIcon
+              kind={conversation.kind}
+              private={conversation.private}
+              partner={partner}
+            />
+          }
         />
       </span>
     </span>
+  );
+}
+
+function SidebarKindIcon({
+  kind,
+  private: locked,
+  partner,
+}: Pick<Conversation, "kind" | "private" | "partner">) {
+  const icon = <ConversationKindIcon kind={kind} private={locked} className="size-4 shrink-0" />;
+  if (kind !== "channel" || (!locked && !partner)) return icon;
+  return (
+    <ActionTooltip label={locked ? "Private channel" : "Channel shared with another organization"}>
+      <span
+        role="img"
+        aria-label={locked ? "Private channel" : "Partner channel"}
+        tabIndex={0}
+        className="shrink-0"
+      >
+        {locked ? icon : <Globe aria-hidden="true" className="size-4" />}
+      </span>
+    </ActionTooltip>
   );
 }
 

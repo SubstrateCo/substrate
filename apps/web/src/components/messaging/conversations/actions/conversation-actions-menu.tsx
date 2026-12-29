@@ -54,9 +54,6 @@ export function ConversationActionsMenu({
   leading?: ReactNode;
 }) {
   const { Item, Separator } = dropdownMenuKit;
-  const management = onSharing || onLeave || onTransfer;
-  const actions = management || onDelete || onArchive;
-  const own = notifications || actions;
   const items = [
     { onSelect: onSharing, icon: Globe, label: "Share with organization" },
     { onSelect: onLeave, icon: LogOut, label: leaveLabel },
@@ -68,6 +65,8 @@ export function ConversationActionsMenu({
     },
     { onSelect: onDelete, icon: Trash2, label: deleteLabel, destructive: true },
   ];
+  const actions = items.some((item) => item.onSelect);
+  const own = notifications || actions;
   if (!leading && !own) return null;
   return (
     <DropdownMenu onOpenChange={(open) => open && onIntent?.()}>
@@ -86,7 +85,7 @@ export function ConversationActionsMenu({
         {items.map(({ onSelect, icon: Icon, label, destructive }) =>
           onSelect ? (
             <Fragment key={label}>
-              {destructive && management && <Separator />}
+              {destructive && (onSharing || onLeave || onTransfer) && <Separator />}
               <Item variant={destructive ? "destructive" : "default"} onSelect={onSelect}>
                 <Icon />
                 {label}

@@ -79,6 +79,8 @@ export function ThreadPane({
 }) {
   const { organizationId } = useWorkspaceScope();
   const readOnly = !root || !!root.deletedAt || !!root.settledAt;
+  const canReply = canPost && !readOnly;
+  const highlightedMessageId = targetMessage?.threadId ? targetMessage.id : undefined;
   const {
     messages: replies,
     rows,
@@ -90,22 +92,33 @@ export function ThreadPane({
     organizationId,
     conversationId,
     threadId,
-    aroundMessageId: targetMessage?.threadId ? targetMessage.id : undefined,
+    aroundMessageId: highlightedMessageId,
     markEmptyAsRead: true,
   });
   const replyRows = rows.filter((message) => message.id !== threadId);
   const [replyId, setReplyId] = useState<string>();
-  const target =
-    replyId && [root, ...replyRows].find((row) => row?.id === replyId && !row.deletedAt);
-
   const rootIds = root && !root.deletedAt ? [root.id] : [];
-  const reuseContext = rootIds.length > 0 && contextMessageIds.includes(rootIds[0]!);
+  const reuseContext = rootIds.some((id) => contextMessageIds.includes(id));
   const rootContext = useMessageContexts({
     conversationId,
     messageIds: reuseContext ? contextMessageIds : rootIds,
     refetchOnMount: !reuseContext,
   }).forMessage(root?.id);
 
+  if (resource.status === "error" || resource.status === "unavailable")
+    return (
+      <PaneState
+        label="Thread unavailable"
+        error={replies.error}
+        onRetry={resource.status === "unavailable" ? undefined : () => replies.refetch()}
+      />
+    );
+
+  const target = replyId
+    ? [root, ...replyRows].find((row) => row?.id === replyId && !row.deletedAt)
+    : undefined;
+  const messageIds = new Set(rows.map((message) => message.id));
+  if (root) messageIds.add(root.id);
   const rootMessage = root && (
     <>
       <div className="border-b pb-2">
@@ -123,78 +136,66 @@ export function ThreadPane({
   );
 
   return (
-    <ReplyTarget value={canPost && !readOnly ? setReplyId : null}>
-      <AgentWorkMessages
-        messageIds={new Set([...rows.map((message) => message.id), ...(root ? [root.id] : [])])}
-        threadId={threadId}
-      >
-        {resource.status === "error" || resource.status === "unavailable" ? (
-          <PaneState
-            label="Thread unavailable"
-            error={replies.error}
-            onRetry={resource.status === "unavailable" ? undefined : () => replies.refetch()}
-          />
-        ) : (
-          <PageBody
-            variant="pane"
-            footer={
-              canPost &&
-              !readOnly && (
-                <>
-                  {target && (
-                    <div className="flex items-center gap-2 px-4 text-sm">
-                      <span className="truncate">
-                        Replying to {target.authorName}: {target.body}
-                      </span>
-                      <IconAction label="Cancel direct reply" onClick={() => setReplyId(undefined)}>
-                        <X aria-hidden="true" />
-                      </IconAction>
-                    </div>
-                  )}
-                  <Composer
-                    conversationId={conversationId}
-                    threadId={threadId}
-                    label="Reply in thread"
-                    replyToMessageId={target ? target.id : undefined}
-                    onReplySent={(id) =>
-                      setReplyId((current) => (current === id ? undefined : current))
-                    }
-                  />
-                </>
-              )
-            }
-          >
-            {!resource.data ? (
-              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
-                <div className="shrink-0">
-                  <QuickReactionProvider>{rootMessage}</QuickReactionProvider>
-                </div>
-                <MessageLoading label="Loading replies" />
+    <ReplyTarget value={canReply ? setReplyId : null}>
+      <AgentWorkMessages messageIds={messageIds} threadId={threadId}>
+        <PageBody
+          variant="pane"
+          footer={
+            canReply && (
+              <>
+                {target && (
+                  <div className="flex items-center gap-2 px-4 text-sm">
+                    <span className="truncate">
+                      Replying to {target.authorName}: {target.body}
+                    </span>
+                    <IconAction label="Cancel direct reply" onClick={() => setReplyId(undefined)}>
+                      <X aria-hidden="true" />
+                    </IconAction>
+                  </div>
+                )}
+                <Composer
+                  conversationId={conversationId}
+                  threadId={threadId}
+                  label="Reply in thread"
+                  replyToMessageId={target?.id}
+                  onReplySent={(id) =>
+                    setReplyId((current) => (current === id ? undefined : current))
+                  }
+                />
+              </>
+            )
+          }
+        >
+          {!resource.data ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
+              <div className="shrink-0">
+                <QuickReactionProvider>{rootMessage}</QuickReactionProvider>
               </div>
-            ) : (
-              <MessageList
-                messages={replyRows}
-                linkedMessageId={targetMessage?.id}
-                highlightedMessageId={targetMessage?.threadId ? targetMessage.id : undefined}
-                conversationId={conversationId}
-                history={history}
-                jumpLabel="Latest replies"
-                canPost={canPost}
-                canMoveThreads={canMoveThreads}
-                readOnly={readOnly}
-                previousDate={root?.createdAt}
-                onLatestVisibleChange={onLatestVisibleChange}
-                header={
-                  <>
-                    {rootMessage}
-                    {empty && <ContentNotice icon={MessagesSquare} title="No replies yet" />}
-                  </>
-                }
-                itemsLabel="replies"
-              />
-            )}
-          </PageBody>
-        )}
+              <MessageLoading label="Loading replies" />
+            </div>
+          ) : (
+            <MessageList
+              messages={replyRows}
+              linkedMessageId={targetMessage?.id}
+              highlightedMessageId={highlightedMessageId}
+              conversationId={conversationId}
+              history={history}
+              jumpLabel="Latest replies"
+              canPost={canPost}
+              canMoveThreads={canMoveThreads}
+              readOnly={readOnly}
+              previousDate={root?.createdAt}
+              onLatestVisibleChange={onLatestVisibleChange}
+              header={
+                <>
+                  {rootMessage}
+                  {empty && <ContentNotice icon={MessagesSquare} title="No replies yet" />}
+                </>
+              }
+              itemsLabel="replies"
+            />
+          )}
+        </PageBody>
       </AgentWorkMessages>
     </ReplyTarget>
   );

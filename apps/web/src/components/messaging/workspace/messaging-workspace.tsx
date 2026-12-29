@@ -42,13 +42,64 @@ import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
 import { Globe, MessageCircle, Plus, Unlink } from "lucide-react";
 
+function useConversationSelection(
+  conversationId: string | undefined,
+  isMobile: boolean,
+  sidebarOpen: boolean,
+) {
+  const { organizationId, userId } = useWorkspaceScope();
+  const [listState, setListState] = useState<RecordArchiveView>("active");
+  const conversations = useQuery(conversationsQueryOptions(organizationId, undefined, listState));
+  const resource = resourceState(conversations);
+  const visibleConversations = resource.data ?? [];
+  const listed = !conversationId || conversations.data?.some((item) => item.id === conversationId);
+  const selection = useQuery({
+    ...conversationsQueryOptions(organizationId, conversationId),
+    enabled: !!conversationId && conversations.isSuccess && !listed,
+  });
+  const unread = useQuery(unreadCountsOptions(organizationId));
+  const lastConversationId = usePreference(
+    preferences.lastConversation({ userId, organizationId }),
+  );
+  const sidebarConversations = withUnreadCounts(
+    visibleConversations.filter(
+      (c) => (listState === "archived" || c.joined) && c.kind !== "discussion",
+    ),
+    unread.error ? undefined : unread.data,
+  ).filter((c) => shownInSidebar(c, conversationId));
+  const sidebarIds = sidebarConversations.map((c) => c.id);
+  const sidebarSelectedId =
+    conversationId && sidebarIds.includes(conversationId) ? conversationId : undefined;
+  useEffect(() => {
+    if (!sidebarSelectedId || (isMobile && sidebarOpen)) return;
+    preferences.lastConversation({ userId, organizationId }).write(sidebarSelectedId);
+    const history = preferences.recentConversations({ userId, organizationId });
+    history.write(visitConversation(history.read(), sidebarSelectedId));
+  }, [isMobile, organizationId, sidebarOpen, sidebarSelectedId, userId]);
+
+  let selected;
+  if (conversationId)
+    selected = (listed ? visibleConversations : selection.data)?.find(
+      (c) => c.id === conversationId,
+    );
+  else if (!isMobile) {
+    const restoredId = lastViewed(lastConversationId, sidebarIds);
+    selected = sidebarConversations.find((c) => c.id === restoredId);
+  }
+  return {
+    conversations,
+    listState,
+    setListState,
+    selected,
+    sidebarConversations,
+    state: resource.status,
+    loading: conversations.isPending || (!listed && selection.isPending),
+  };
+}
+
 export function MessagingWorkspace({
   conversationId,
-  messageId,
-  messageView,
-  turnId,
-  source,
-  sheet,
+  ...paneProps
 }: {
   conversationId?: string;
   messageId?: string;
@@ -59,19 +110,6 @@ export function MessagingWorkspace({
 }) {
   const { organizationId, userId } = useWorkspaceScope();
   const { openSearch } = useWorkspaceSearch();
-  const [listState, setListState] = useState<RecordArchiveView>("active");
-  const conversations = useQuery(conversationsQueryOptions(organizationId, undefined, listState));
-  const listed =
-    !conversationId || !!conversations.data?.some((item) => item.id === conversationId);
-  const selection = useQuery({
-    ...conversationsQueryOptions(organizationId, conversationId),
-    enabled: !!conversationId && conversations.isSuccess && !listed,
-  });
-  const selecting = !listed && (conversations.isPending || selection.isPending);
-  const unread = useQuery(unreadCountsOptions(organizationId));
-  const lastConversationId = usePreference(
-    preferences.lastConversation({ userId, organizationId }),
-  );
   const isMobile = !useMinWidth("md");
   const [messageMenuOpen, setMessageMenuOpen] = useState(false);
   const {
@@ -99,32 +137,8 @@ export function MessagingWorkspace({
     directMessage.mutate(input, { onSuccess: ({ id }) => open(id) });
   };
 
-  const resource = resourceState(conversations);
-  const visibleConversations = resource.data ?? [];
-  const sidebarConversations = withUnreadCounts(
-    visibleConversations.filter(
-      (c) => (listState === "archived" || c.joined) && c.kind !== "discussion",
-    ),
-    unread.error ? undefined : unread.data,
-  ).filter((c) => shownInSidebar(c, conversationId));
-  const sidebarIds = sidebarConversations.map((c) => c.id);
-  const restored = isMobile
-    ? undefined
-    : sidebarConversations.find((c) => c.id === lastViewed(lastConversationId, sidebarIds));
-  const selected = conversationId
-    ? (listed ? visibleConversations : (selection.data ?? [])).find((c) => c.id === conversationId)
-    : restored;
-
-  const sidebarSelectedId =
-    conversationId && sidebarIds.includes(conversationId) ? conversationId : undefined;
-  useEffect(() => {
-    if (!sidebarSelectedId || (isMobile && sidebarOpen)) return;
-    preferences.lastConversation({ userId, organizationId }).write(sidebarSelectedId);
-    const history = preferences.recentConversations({ userId, organizationId });
-    history.write(visitConversation(history.read(), sidebarSelectedId));
-  }, [isMobile, organizationId, sidebarOpen, sidebarSelectedId, userId]);
-
-  const loading = conversations.isPending || selecting;
+  const { conversations, listState, setListState, selected, sidebarConversations, state, loading } =
+    useConversationSelection(conversationId, isMobile, sidebarOpen);
   const {
     value: creating,
     open: openCreate,
@@ -135,7 +149,6 @@ export function MessagingWorkspace({
     section?: SidebarSection;
     allowSection?: boolean;
   }>(focusConversationSidebar);
-  const state = resource.status;
   const sidebar = useSidebarOrganizer(organizationId, async (removedId) => {
     if (removedId === selected?.id)
       await navigate({ to: "/messages", search: { workspaceId: organizationId } });
@@ -161,23 +174,13 @@ export function MessagingWorkspace({
       />
     );
   else if (selected) {
-    const pane = (
-      <ConversationPane
-        key={selected.id}
-        conversation={selected}
-        messageId={messageId}
-        messageView={messageView}
-        turnId={turnId}
-        source={source}
-        sheet={sheet}
-      />
-    );
+    const pane = <ConversationPane key={selected.id} conversation={selected} {...paneProps} />;
     const apps = selected.subject ? recordTypes[selected.subject.entityType].apps : [];
     content = apps.reduce<ReactNode>(
       (node, app) => <AppAvailability app={app}>{node}</AppAvailability>,
       pane,
     );
-  } else if (conversationId && !selecting)
+  } else if (conversationId && !loading)
     content = (
       <ContentNotice
         icon={Unlink}
@@ -266,9 +269,7 @@ export function MessagingWorkspace({
       </PageLayout>
       {creating && (
         <CreateConversationDialog
-          kind={creating.kind}
-          section={creating.section}
-          allowSection={creating.allowSection}
+          {...creating}
           onClose={close}
           onRestoreFocus={restoreFocus}
           onCreated={(id) => {

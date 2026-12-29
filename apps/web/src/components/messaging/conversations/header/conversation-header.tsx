@@ -1,3 +1,4 @@
+import { isDirectConversation } from "@substrate/contracts/messaging/input";
 import { personFilter } from "@substrate/contracts/people/picker";
 
 import { useQuery } from "@tanstack/react-query";
@@ -276,7 +277,7 @@ export function ConversationHeader({
   actions?: ReactNode;
 }) {
   const wide = useMinWidth("md");
-  const dm = visibility?.kind === "dm" || visibility?.kind === "agent_dm";
+  const dm = visibility && isDirectConversation(visibility.kind);
   const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
   const presence = useActorPresence(actorId ? [actorId] : [], "foreground");
   return (

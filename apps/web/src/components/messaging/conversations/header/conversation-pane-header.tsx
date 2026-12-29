@@ -1,3 +1,4 @@
+import { isDirectConversation } from "@substrate/contracts/messaging/input";
 import { canManageOwnAgents, canRemoveMember } from "@substrate/contracts/messaging/permissions";
 
 import { useNavigate } from "@tanstack/react-router";
@@ -108,13 +109,13 @@ export function ConversationPaneHeader({
     );
   } else {
     const count = channel?.count ?? members.length;
-    const direct = kind === "dm" || kind === "agent_dm";
+    const people = { channel, members, organizations, memberRemoval, onInvite };
     const agent = ownedConversationAgent(conversation, userId);
     const closePanel = (open: boolean) => !open && setPanel(undefined);
     // Below md, secondary people controls move into the More menu so the name has room.
     const menuItems = (
       <>
-        {!wide && count > 0 && !direct && (
+        {!wide && count > 0 && !isDirectConversation(kind) && (
           <DropdownMenuItem onSelect={() => setPanel("members")}>
             <Users />
             Members{" "}
@@ -139,11 +140,7 @@ export function ConversationPaneHeader({
           title={title}
           viewerId={userId}
           visibility={conversation}
-          channel={channel}
-          members={members}
-          organizations={organizations}
-          memberRemoval={memberRemoval}
-          onInvite={onInvite}
+          {...people}
           actions={
             <>
               {conversation.joined && ["channel", "dm", "group"].includes(kind) && (
@@ -175,15 +172,7 @@ export function ConversationPaneHeader({
           }
         />
         {source && <ConversationSource source={source} />}
-        <ConversationPeopleSheets
-          channel={channel}
-          members={members}
-          organizations={organizations}
-          memberRemoval={memberRemoval}
-          onInvite={onInvite}
-          panel={panel}
-          onOpenChange={closePanel}
-        />
+        <ConversationPeopleSheets {...people} panel={panel} onOpenChange={closePanel} />
         <ConversationLinksSheet
           conversationId={conversation.id}
           onMessage={onMessage}

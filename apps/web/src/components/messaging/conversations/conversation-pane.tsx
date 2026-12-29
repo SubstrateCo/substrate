@@ -66,6 +66,43 @@ export function ConversationPane(props: ConversationPaneProps) {
   );
 }
 
+function useConversationStream(
+  organizationId: string,
+  conversationId: string,
+  messageId: string | undefined,
+  turnId: string | undefined,
+  rootId: string | undefined,
+) {
+  const opening = useOpeningUnread(
+    organizationId,
+    conversationId,
+    messageId && !turnId ? rootId : undefined,
+  );
+  const openingPosition = usePreference(preferences.conversationOpening);
+  const aroundMessageId =
+    rootId ??
+    (!messageId && openingPosition === "unread" ? (opening.messageId ?? undefined) : undefined);
+  const readReady = opening.ready && (!messageId || rootId !== undefined);
+  const stream = useMessageStream({ organizationId, conversationId, aroundMessageId, readReady });
+  return {
+    ...stream,
+    position: {
+      firstUnreadMessageId: opening.messageId,
+      unreadReplies: opening.unreadReplies,
+      positionReady: readReady && !stream.messages.isPlaceholderData,
+      openingPosition,
+    },
+  };
+}
+
+function emptyTitle(conversation: Conversation, title: string) {
+  const { subject, kind } = conversation;
+  if (subject) return `${recordTypes[subject.entityType].label} discussion`;
+  if (kind === "channel")
+    return `Welcome to ${conversationLabel({ kind, private: conversation.private, name: title })}`;
+  return `Your conversation with ${title}`;
+}
+
 function ConversationView({
   conversation,
   messageId,
@@ -82,8 +119,6 @@ function ConversationView({
   const { organizationId, userId } = useWorkspaceScope();
   const navigate = useNavigate();
   const dismiss = usePanelReturn();
-  const { join } = useConversationManagement(organizationId);
-  const { subject } = conversation;
 
   const navigateConversation = (target: { messageId?: string; turnId?: string }) => {
     if (onNavigate) return onNavigate(target);
@@ -108,29 +143,20 @@ function ConversationView({
   const highlightedMessageId =
     messageView === "auto" || target.data?.message.threadId ? messageId : undefined;
 
-  const opening = useOpeningUnread(
-    organizationId,
-    conversation.id,
-    messageId && !turnId ? target.data?.root.id : undefined,
-  );
-  const openingPosition = usePreference(preferences.conversationOpening);
-  const aroundMessageId =
-    target.data?.root.id ??
-    (!messageId && openingPosition === "unread" ? (opening.messageId ?? undefined) : undefined);
-  const readReady = opening.ready && (!messageId || !!target.data);
   const {
     messages,
     rows: timeline,
     resource,
     history,
     onLatestVisibleChange,
-  } = useMessageStream({
+    position,
+  } = useConversationStream(
     organizationId,
-    conversationId: conversation.id,
-    aroundMessageId,
-    readReady,
-  });
-  const positionReady = readReady && !messages.isPlaceholderData;
+    conversation.id,
+    messageId,
+    turnId,
+    target.data?.root.id,
+  );
   const unavailable = resource.status === "unavailable";
   const blocked = unavailable || resource.status === "error";
   const title = unavailable ? "Conversation unavailable" : conversationName(conversation);
@@ -153,11 +179,6 @@ function ConversationView({
       />
     );
   }
-
-  let emptyTitle = `Your conversation with ${title}`;
-  if (subject) emptyTitle = `${recordTypes[subject.entityType].label} discussion`;
-  else if (conversation.kind === "channel")
-    emptyTitle = `Welcome to ${conversationLabel({ kind: "channel", private: conversation.private, name: title })}`;
 
   let messageContent: ReactNode;
   if (blocked)
@@ -185,11 +206,8 @@ function ConversationView({
     messageContent = (
       <MessageList
         key={conversation.id}
-        firstUnreadMessageId={opening.messageId}
-        unreadReplies={opening.unreadReplies}
-        positionReady={positionReady}
+        {...position}
         onLatestVisibleChange={onLatestVisibleChange}
-        openingPosition={openingPosition}
         messages={timeline}
         linkedMessageId={messageId}
         highlightedMessageId={highlightedMessageId}
@@ -197,7 +215,7 @@ function ConversationView({
         header={
           timeline.length === 0 && (
             <div className="px-4 wrap-anywhere">
-              <ContentNotice title={emptyTitle} />
+              <ContentNotice title={emptyTitle(conversation, title)} />
             </div>
           )
         }
@@ -209,49 +227,7 @@ function ConversationView({
       />
     );
 
-  const composer = (
-    <>
-      {!subject && canJoin(conversation) && (
-        <div className="mx-3 mb-1">
-          <InlineNotice
-            icon={Hash}
-            error={
-              join.error && actionErrorMessage(join.error, "Couldn't join this channel. Try again.")
-            }
-            action={
-              <PendingButton
-                size="sm"
-                pending={join.isPending}
-                onClick={() => join.mutate(conversation.id)}
-              >
-                Join channel
-              </PendingButton>
-            }
-          >
-            You’re not in this channel. Join it, or post a message, to add it to your sidebar.
-          </InlineNotice>
-        </div>
-      )}
-      {conversation.canPost ? (
-        <Composer
-          conversationId={conversation.id}
-          label={
-            conversation.kind === "agent_dm"
-              ? `Start a new topic with ${conversationTextLabel(conversation)}`
-              : `Message ${conversationTextLabel(conversation)}`
-          }
-        />
-      ) : (
-        <p className="px-4 py-3 text-sm text-muted-foreground">
-          {conversation.archived
-            ? "Archived. Existing calls and agent work can finish. New activity is disabled."
-            : "Can view this discussion. Comment access is required to send messages."}
-        </p>
-      )}
-    </>
-  );
-
-  const view = subject ? "discussion" : "open";
+  const view = conversation.subject ? "discussion" : "open";
   return (
     <ConversationAgentWork
       conversation={conversation}
@@ -263,7 +239,11 @@ function ConversationView({
       >
         <PageLayout key={blocked ? "blocked" : view} id="conversation" aria-label="Conversation">
           <PageContent role="region" aria-label={title}>
-            <PageBody variant="pane" header={paneHeader} footer={blocked ? undefined : composer}>
+            <PageBody
+              variant="pane"
+              header={paneHeader}
+              footer={blocked ? undefined : <ConversationFooter conversation={conversation} />}
+            >
               <div
                 className={cn(
                   "contents",
@@ -296,5 +276,48 @@ function ConversationView({
         </PageLayout>
       </AgentWorkMessages>
     </ConversationAgentWork>
+  );
+}
+
+function ConversationFooter({ conversation }: { conversation: Conversation }) {
+  const { organizationId } = useWorkspaceScope();
+  const { join } = useConversationManagement(organizationId);
+  const prompt = conversation.kind === "agent_dm" ? "Start a new topic with" : "Message";
+  return (
+    <>
+      {!conversation.subject && canJoin(conversation) && (
+        <div className="mx-3 mb-1">
+          <InlineNotice
+            icon={Hash}
+            error={
+              join.error && actionErrorMessage(join.error, "Couldn't join this channel. Try again.")
+            }
+            action={
+              <PendingButton
+                size="sm"
+                pending={join.isPending}
+                onClick={() => join.mutate(conversation.id)}
+              >
+                Join channel
+              </PendingButton>
+            }
+          >
+            You’re not in this channel. Join it, or post a message, to add it to your sidebar.
+          </InlineNotice>
+        </div>
+      )}
+      {conversation.canPost ? (
+        <Composer
+          conversationId={conversation.id}
+          label={`${prompt} ${conversationTextLabel(conversation)}`}
+        />
+      ) : (
+        <p className="px-4 py-3 text-sm text-muted-foreground">
+          {conversation.archived
+            ? "Archived. Existing calls and agent work can finish. New activity is disabled."
+            : "Can view this discussion. Comment access is required to send messages."}
+        </p>
+      )}
+    </>
   );
 }
