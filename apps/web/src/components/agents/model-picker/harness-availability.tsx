@@ -1,18 +1,16 @@
 import type { HarnessInspection, HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import { useQuery } from "@tanstack/react-query";
-
 import type { ReactNode } from "react";
 
 import type { StartUpdate } from "../install/harness-updater";
+import { useHarnessStatus } from "../runtime/use-harness-status";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel, harnessSetupState } from "@/lib/agents/harness/harness-meta";
 import type { ModelCatalogState } from "@/lib/agents/harness/model-catalog-state";
-import { harnessBridge } from "@/lib/desktop/bridges";
-import { harnessStatusQueryOptions, useHarnessRecheck } from "@/queries/agents/harness/status";
+import { useHarnessRecheck } from "@/queries/agents/harness/status";
 import { ArrowUpRight, CircleAlert, Laptop, RefreshCw } from "lucide-react";
 
 type Described = {
@@ -91,15 +89,12 @@ export function HarnessAvailability({
   compact?: boolean;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = !!harnessBridge();
-  const status = useQuery({
-    ...harnessStatusQueryOptions(userId, organizationId),
-    enabled: desktop,
-  });
+  const { desktop, status, inspection } = useHarnessStatus(userId, organizationId);
   const recheck = useHarnessRecheck(userId, organizationId);
-  const entry = status.data?.find((item) => item.harness === harness);
+  const entry = inspection(harness);
   const label = harnessLabel(harness);
-  const checking = desktop && !entry && !status.isError && !recheck.isError;
+  const failed = status.isError || recheck.isError;
+  const checking = desktop && !entry && !failed;
   const refreshing = checking || status.isFetching || recheck.isPending;
 
   let described: Described;
@@ -109,12 +104,11 @@ export function HarnessAvailability({
       text: `Set up ${label} on the desktop where this agent runs.`,
     };
   else if (checking) described = { tone: "bg-muted-foreground", text: `Checking ${label}` };
-  else if (status.isError || recheck.isError || !entry)
+  else if (failed || !entry)
     described = { tone: "bg-destructive", text: "Couldn’t check availability." };
   else described = describeSetup(label, entry, "check again");
 
-  const versionOnly =
-    compact && entry?.available && !entry.update && !status.isError && !recheck.isError;
+  const versionOnly = compact && entry?.available && !entry.update && !failed;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
       {!versionOnly &&

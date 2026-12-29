@@ -56,6 +56,7 @@ export function AgentRunSettings({
   const proactiveEnabled =
     pending && "proactiveEnabled" in pending ? pending.proactiveEnabled : settings.proactiveEnabled;
   const saving = triggers.isPending || save.isPending;
+  const deviceDisabled = saving || home.isPending;
   const homeDevice = settings.homeDevice;
   const devices = useQuery(agentDevicesOptions(userId));
   const [selected, setSelected] = useState<string>();
@@ -80,7 +81,7 @@ export function AgentRunSettings({
             <DesktopPicker
               devices={devices}
               value={selected ?? homeDevice?.id}
-              disabled={saving || home.isPending}
+              disabled={deviceDisabled}
               onChange={(id) => {
                 home.reset();
                 setSelected(id);
@@ -133,7 +134,7 @@ export function AgentRunSettings({
                   ? pending.oneTaskAtATime
                   : homeDevice.oneTaskAtATime
               }
-              disabled={saving || home.isPending}
+              disabled={deviceDisabled}
               onCheckedChange={(oneTaskAtATime) =>
                 triggers.mutate({ agentId: agent.id, deviceId: homeDevice.id, oneTaskAtATime })
               }
@@ -147,7 +148,7 @@ export function AgentRunSettings({
                   ? pending.backgroundPaused
                   : homeDevice.backgroundPaused
               }
-              disabled={saving || home.isPending}
+              disabled={deviceDisabled}
               onCheckedChange={(backgroundPaused) =>
                 triggers.mutate({ agentId: agent.id, deviceId: homeDevice.id, backgroundPaused })
               }
@@ -197,7 +198,7 @@ export function AgentWorkingFolder({
   const state = resourceState(configuration);
   const path = state.data?.workspace ?? null;
   const reading = !state.data;
-  const busy = chooseWorkspace.isPending || clearWorkspace.isPending;
+  const disabled = reading || chooseWorkspace.isPending || clearWorkspace.isPending;
 
   let detail = path ?? "Its own folder in Substrate.";
   if (!local)
@@ -221,7 +222,7 @@ export function AgentWorkingFolder({
                     size="sm"
                     variant="ghost"
                     pending={clearWorkspace.isPending}
-                    disabled={busy || reading}
+                    disabled={disabled}
                     onClick={() => {
                       chooseWorkspace.reset();
                       clearWorkspace.mutate();
@@ -234,7 +235,7 @@ export function AgentWorkingFolder({
                   size="sm"
                   variant="outline"
                   pending={chooseWorkspace.isPending}
-                  disabled={busy || reading}
+                  disabled={disabled}
                   onClick={() => {
                     clearWorkspace.reset();
                     chooseWorkspace.mutate();

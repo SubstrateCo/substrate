@@ -4,6 +4,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
+import { useHarnessStatus } from "./use-harness-status";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessOptions } from "@/lib/agents/harness/harness-meta";
 import {
@@ -11,20 +12,12 @@ import {
   harnessReadiness,
   type HarnessReadiness,
 } from "@/lib/agents/harness/harness-readiness";
-import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
-import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
 
 /** Whether each harness can run here. Only installed harnesses probe their catalog for sign-in. */
 export function useHarnessReadiness(agentId?: string, local = true) {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = local && !!harnessBridge();
-  const status = useQuery({
-    ...harnessStatusQueryOptions(userId, organizationId),
-    enabled: desktop,
-  });
-  const inspection = (harness: HarnessKind) =>
-    status.data?.find((entry) => entry.harness === harness);
+  const { desktop, status, inspection } = useHarnessStatus(userId, organizationId, local);
   const catalogs = useQueries({
     queries: harnessOptions.map((option) => ({
       ...harnessModelsQueryOptions(userId, organizationId, option.value, agentId),
@@ -43,9 +36,7 @@ export function useHarnessReadiness(agentId?: string, local = true) {
       }),
     ]),
   ) as Record<HarnessKind, HarnessReadiness>;
-  return {
-    readiness,
-  };
+  return { readiness, desktop };
 }
 
 /** Tracks harness readiness, the chosen runtime/model pair, and its local model catalog. */
@@ -57,8 +48,7 @@ export function useRuntimeSelection({
   lockedHarness?: HarnessKind;
 } = {}) {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = local && !!harnessBridge();
-  const { readiness } = useHarnessReadiness(undefined, local);
+  const { readiness, desktop } = useHarnessReadiness(undefined, local);
   const [picked, setPicked] = useState<{ harness: HarnessKind; model?: string }>();
   const harness = lockedHarness ?? picked?.harness ?? defaultHarness(readiness);
   const model = picked?.harness === harness ? picked?.model : undefined;

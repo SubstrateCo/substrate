@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
+import { useHarnessStatus } from "../runtime/use-harness-status";
 import { PickerSignIn } from "../sign-in/harness-account";
 import { ModelCatalogStatus } from "./harness-availability";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -20,9 +21,7 @@ import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { modelCatalogState } from "@/lib/agents/harness/model-catalog-state";
 import { customModelAllowed, withSavedModel } from "@/lib/agents/harness/model-choices";
 import { pinCatalogs, type PinnedCatalogs } from "@/lib/agents/harness/pinned-catalogs";
-import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
-import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
 import { cn } from "cn";
 import { Check, RefreshCw } from "lucide-react";
 
@@ -53,11 +52,7 @@ export function ModelList(props: {
   const { userId, organizationId } = useWorkspaceScope();
   const [search, setSearch] = useState("");
   const query = search.trim();
-  const desktop = props.local && !!harnessBridge();
-  const status = useQuery({
-    ...harnessStatusQueryOptions(userId, organizationId),
-    enabled: desktop,
-  });
+  const { desktop, inspection } = useHarnessStatus(userId, organizationId, props.local);
   const catalog = useQuery({
     ...harnessModelsQueryOptions(userId, organizationId, harness, props.agentId),
     enabled: desktop,
@@ -83,6 +78,7 @@ export function ModelList(props: {
   const { choices } = withSavedModel(shown?.models ?? [], model);
   const nativeDefault = choices.find((choice) => choice.isDefault);
   const defaultValue = memory ? "same" : "default";
+  const defaultLabel = memory ? sameModelLabel : defaultModelLabel;
   const name = harnessLabel(harness);
   const manualHint =
     harness === "opencode" ? "Enter a model ID (provider/model)" : "Enter a model ID";
@@ -121,13 +117,13 @@ export function ModelList(props: {
                 <CommandGroup>
                   {showDefault && (
                     <CommandItem
-                      aria-label={memory ? sameModelLabel : defaultModelLabel}
+                      aria-label={defaultLabel}
                       value={defaultValue}
                       onSelect={() => props.onSelect(undefined)}
                     >
                       {selectionMark(!model)}
                       <span className="grid min-w-0 gap-0.5">
-                        <span>{memory ? sameModelLabel : defaultModelLabel}</span>
+                        <span>{defaultLabel}</span>
                         {!memory && (
                           <span className="truncate text-xs text-muted-foreground">
                             {nativeDefault
@@ -181,7 +177,7 @@ export function ModelList(props: {
         <ModelCatalogStatus
           state={state}
           label={name}
-          inspection={status.data?.find((entry) => entry.harness === harness)}
+          inspection={inspection(harness)}
           onRetry={() => manual.mutate()}
         />
         {desktop && (

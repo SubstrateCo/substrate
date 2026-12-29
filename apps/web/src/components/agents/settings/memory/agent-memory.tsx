@@ -22,11 +22,11 @@ import { homedAgentsOptions, localWorkEnabled } from "@/queries/agent-work/bridg
 import { memoryOptions, useMemoryActions } from "@/queries/agent-work/bridge/memory";
 import { Brain, Pencil, Trash2 } from "lucide-react";
 
-const scopeMeta: Record<MemoryEntry["scope"]["kind"], { title: string }> = {
-  profile: { title: "Profile" },
-  notes: { title: "Notes" },
-  subscription: { title: "Memory" },
-  routine: { title: "Memory" },
+const scopeTitles: Record<MemoryEntry["scope"]["kind"], string> = {
+  profile: "Profile",
+  notes: "Notes",
+  subscription: "Memory",
+  routine: "Memory",
 };
 
 type MemoryDialog = { kind: "edit" | "delete"; entry: MemoryEntry };
@@ -87,8 +87,8 @@ export function AgentMemory(props: {
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const homed = useQuery(homedAgentsOptions(userId, organizationId));
-  const available =
-    localWorkEnabled(userId) && !!homed.data?.some((agent) => agent.userAgentId === props.agentId);
+  const local = localWorkEnabled(userId);
+  const available = local && !!homed.data?.some((agent) => agent.userAgentId === props.agentId);
   const memory = useQuery({
     ...memoryOptions(userId, organizationId, props.agentId),
     enabled: available,
@@ -106,13 +106,13 @@ export function AgentMemory(props: {
   const loaded = available && !!memory.data;
   const error = homed.error ?? (available ? memory.error : null);
   const scoped = memoryInScope(entries, props.scope);
-  const checking = localWorkEnabled(userId) && homed.isPending;
+  const checking = local && homed.isPending;
   const loading = (checking || (available && memory.isPending)) && !loaded;
-  const meta = scopeMeta[props.scope.kind];
+  const title = scopeTitles[props.scope.kind];
 
   return (
     <div ref={region} tabIndex={-1} className="outline-none">
-      <SettingsSection title={meta.title}>
+      <SettingsSection title={title}>
         <DesktopResourceBoundary
           available={available || checking || !!homed.error}
           unavailableTitle={
@@ -147,7 +147,7 @@ export function AgentMemory(props: {
               title={props.scope.kind === "notes" ? "No notes yet" : "No memory yet"}
             />
           ) : (
-            <ul aria-label={meta.title} className="min-w-0 divide-y">
+            <ul aria-label={title} className="min-w-0 divide-y">
               {scoped.map((entry) => (
                 <Item key={entry.id} asChild alignment="start">
                   <li className="group/row">

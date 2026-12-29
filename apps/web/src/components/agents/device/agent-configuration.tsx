@@ -217,16 +217,16 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
   const [query, setQuery] = useState("");
   const scanned = configuration.data?.skills;
   const isStartup = (skill: HarnessSkill) => startupSkillIds.includes(skill.id);
-  const allSkills = scanned ? scanned.filter((skill) => !isStartup(skill)) : [];
+  const allSkills = scanned?.filter((skill) => !isStartup(skill)) ?? [];
   const fallbackManaged = available ? [] : startupSkills;
-  const managedSkills = scanned ? scanned.filter(isStartup) : fallbackManaged;
-  const skills = allSkills.filter(
-    (skill) => !packages.data?.skills.some((item) => item.name === skill.id),
-  );
+  const managedSkills = scanned?.filter(isStartup) ?? fallbackManaged;
+  const catalogNames = new Set(packages.data?.skills.map((skill) => skill.name));
+  const skills = allSkills.filter((skill) => !catalogNames.has(skill.id));
   const shown = skills.filter((skill) =>
     matchesSearch(query, openingName(skill), skill.description),
   );
   const fetching = configuration.isFetching;
+  const disabled = !available || fetching;
   const searching = Boolean(query.trim());
 
   const dialogProps = (mutation: typeof save | typeof reset | typeof remove) => ({
@@ -289,7 +289,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                         <IconAction
                           label="Read the agent’s files again"
                           type="button"
-                          disabled={!available || fetching}
+                          disabled={disabled}
                           onClick={() => void configuration.refetch()}
                         >
                           <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
@@ -298,7 +298,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={!available || fetching}
+                          disabled={disabled}
                           onClick={() => open({ kind: "editSkill" })}
                         >
                           <Plus /> New skill
@@ -306,7 +306,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                       </>
                     }
                   >
-                    {(skills.length > 5 || !!query.trim()) && (
+                    {(skills.length > 5 || searching) && (
                       <PageToolbar
                         search={{
                           label: "Search custom skills",

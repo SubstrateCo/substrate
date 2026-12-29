@@ -5,18 +5,17 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import { CommandDialog, OutputLog } from "../command-output";
+import { useHarnessStatus } from "../runtime/use-harness-status";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
-import { harnessBridge } from "@/lib/desktop/bridges";
 import {
   harnessInstallQueryOptions,
   useHarnessInstallMutations,
 } from "@/queries/agents/harness/install";
-import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
 import { toast } from "sonner";
 
 export type StartUpdate = (harness: HarnessKind) => void;
@@ -33,14 +32,10 @@ export function HarnessUpdater({
   children: (update: StartUpdate | undefined) => ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = !!harnessBridge();
+  const { desktop, inspection } = useHarnessStatus(userId, organizationId);
   const client = useQueryClient();
   const { start, cancel, refreshHarnesses } = useHarnessInstallMutations(userId, organizationId);
   const [active, setActive] = useState<ActiveUpdate>();
-  const status = useQuery({
-    ...harnessStatusQueryOptions(userId, organizationId),
-    enabled: desktop,
-  });
   const progressOptions = harnessInstallQueryOptions(userId, organizationId, active?.jobId, () =>
     client.getQueryData(progressOptions.queryKey),
   );
@@ -93,8 +88,8 @@ export function HarnessUpdater({
 
   const error = start.error ?? cancel.error ?? progress.error;
   const errorDescription = `We couldn’t update ${label}. Try again.`;
-  const inspection = status.data?.find((entry) => entry.harness === active?.harness);
-  const command = inspection?.update?.command;
+  const entry = inspection(active?.harness);
+  const command = entry?.update?.command;
   const state = job?.status ?? "starting";
   const stopping = cancel.isPending || (start.isPending && active?.attempt.signal.aborted);
 
@@ -150,9 +145,9 @@ export function HarnessUpdater({
                 Substrate can’t update {label} on this desktop.
               </p>
             )}
-            {inspection?.docsUrl && (
+            {entry?.docsUrl && (
               <p className="text-sm">
-                <TextLink href={inspection.docsUrl}>{label} setup guide</TextLink>
+                <TextLink href={entry.docsUrl}>{label} setup guide</TextLink>
               </p>
             )}
           </ConfirmDialog>

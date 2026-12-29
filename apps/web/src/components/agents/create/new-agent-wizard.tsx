@@ -96,13 +96,13 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
     },
   });
 
-  const ready = canAssign && !!harness && canUseHarness(readiness[harness]);
+  const canAdvance = canAssign && (step !== 0 || (!!harness && canUseHarness(readiness[harness])));
   const current = steps[step]!;
   const label = harness ? harnessLabel(harness) : "";
   const modelName = withSavedModel(models, model).saved?.name ?? defaultModelLabel;
 
   const advance = () => {
-    if (!canAssign || (step === 0 && !ready)) return;
+    if (!canAdvance) return;
     if (step === 0) {
       setDeviceId(target.id);
       if (harness) selectHarness(harness);
@@ -227,7 +227,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
         type="submit"
         pending={pending}
         onPointerDown={keepFocusOnPointerDown}
-        disabled={!canAssign || (step === 0 && !ready)}
+        disabled={!canAdvance}
       >
         {current.next}
       </PendingButton>

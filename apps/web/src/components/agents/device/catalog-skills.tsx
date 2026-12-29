@@ -65,10 +65,12 @@ export function CatalogSkills(props: {
     props.controller,
   );
   const [query, setQuery] = useState("");
-  const debounced = useDebouncedValue(query.trim(), 400);
+  const term = query.trim();
+  const debounced = useDebouncedValue(term, 400);
+  const discovering = props.view === "discover";
   const search = useQuery({
     ...skillSearchOptions(userId, debounced),
-    enabled: props.view === "discover",
+    enabled: discovering,
   });
   const [selected, setSelected] = useState<{ source: string; name?: string } | null>(null);
   const preview = useQuery({
@@ -79,7 +81,7 @@ export function CatalogSkills(props: {
       selected?.source ?? "",
       props.controller,
     ),
-    enabled: props.view === "discover" && !!selected && !!props.controller,
+    enabled: discovering && !!selected && !!props.controller,
   });
   const removal = useStateDialog<string>();
   const installed = props.packages.data?.skills ?? [];
@@ -224,12 +226,12 @@ export function CatalogSkills(props: {
           )}
         </DesktopResourceBoundary>
       )}
-      {props.view === "discover" && (
+      {discovering && (
         <SkillCatalogBrowser
           query={query}
           onQuery={setQuery}
           results={search.data?.skills ?? []}
-          searching={query.trim().length >= 2 && (query.trim() !== debounced || search.isFetching)}
+          searching={term.length >= 2 && (term !== debounced || search.isFetching)}
           searchError={searchError}
           selected={selected}
           onSelect={setSelected}

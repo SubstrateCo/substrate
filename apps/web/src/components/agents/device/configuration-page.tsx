@@ -42,15 +42,13 @@ export function DesktopResourceBoundary(props: {
   if (props.error) {
     return <ErrorState variant={variant} title={props.errorTitle} onRetry={props.onRetry} />;
   }
-  if (props.loading) {
-    if (props.loadingView) return props.loadingView;
-    return variant === "inline" ? (
-      <ContentNotice variant="inline" title={props.loadingLabel ?? "Loading…"} />
-    ) : (
-      <LoadingState label={props.loadingLabel ?? "Loading"} />
-    );
-  }
-  return props.children ?? null;
+  if (!props.loading) return props.children ?? null;
+  if (props.loadingView) return props.loadingView;
+  return variant === "inline" ? (
+    <ContentNotice variant="inline" title={props.loadingLabel ?? "Loading…"} />
+  ) : (
+    <LoadingState label={props.loadingLabel ?? "Loading"} />
+  );
 }
 
 export function BuiltInGroup(props: {

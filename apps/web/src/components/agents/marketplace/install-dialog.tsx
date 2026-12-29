@@ -158,23 +158,19 @@ export function MarketplaceInstallDialog({
           const provider = managedCatalogEntries.find((entry) =>
             marketplaceEndpointMatches(requirement, entry.url),
           );
-          const options = [
-            ...connections.views
-              .filter((candidate) => marketplaceConnectionMatches(requirement, candidate))
-              .map((candidate) => ({
-                value: connectionOptionValue(candidate),
-                label: `${candidate.name} · ${connectionTierLabels[candidate.tier]}`,
-              })),
-            ...(requirement.localOption
-              ? [
-                  {
-                    value: "local",
-                    label: `${requirement.localOption.name} · Keyless · This desktop`,
-                  },
-                ]
-              : []),
-            ...(requirement.optional ? [{ value: "skip", label: "Skip for now" }] : []),
-          ];
+          const options = connections.views
+            .filter((candidate) => marketplaceConnectionMatches(requirement, candidate))
+            .map((candidate) => ({
+              value: connectionOptionValue(candidate),
+              label: `${candidate.name} · ${connectionTierLabels[candidate.tier]}`,
+            }));
+          if (requirement.localOption) {
+            options.push({
+              value: "local",
+              label: `${requirement.localOption.name} · Keyless · This desktop`,
+            });
+          }
+          if (requirement.optional) options.push({ value: "skip", label: "Skip for now" });
           return (
             <LabeledField
               key={requirement.id}
