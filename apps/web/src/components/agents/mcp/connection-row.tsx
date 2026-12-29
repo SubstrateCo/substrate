@@ -98,7 +98,7 @@ export function ManagedConnectionRow({
               aria-label={`Tools for ${connection.name}`}
               onClick={openSetup}
             >
-              {connection.tools.length ? "Tools" : "Choose tools"}
+              Configure tools
             </Button>
           )
         )
