@@ -1,6 +1,6 @@
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
-import { organization } from "../organizations/schema";
+import { member, organization } from "../organizations/schema";
 import {
   claimDeletion,
   deletionSchedule,
@@ -11,6 +11,7 @@ import {
 } from "./deletion";
 import { organizationBilling } from "./schema";
 import { describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const hour = 60 * 60_000;
 const day = 24 * hour;
@@ -162,5 +163,12 @@ describe("persisted deletion scheduling", () => {
       emails: ["alice@example.com"],
     });
     expect(await organizationOwners(f.db, "missing")).toBeNull();
+  });
+
+  test("deletion notices include multi-role owners and exclude similar role names", async () => {
+    await f.db.update(member).set({ role: "admin, owner ,member" }).where(eq(member.id, "alice-a"));
+    await f.db.update(member).set({ role: "admin,co-owner" }).where(eq(member.id, "bob-a"));
+
+    expect((await organizationOwners(f.db, f.orgA))?.emails).toEqual(["alice@example.com"]);
   });
 });
