@@ -61,7 +61,8 @@ for (const failedStage of [0, 1, 2, "invalid-json", "success"] as const) {
       }),
     );
     const response = await app.request("/");
-    expect(response.status).toBe(failedStage === "success" ? 200 : 502);
+    const failureStatus = failedStage === 2 ? 400 : 502;
+    expect(response.status).toBe(failedStage === "success" ? 200 : failureStatus);
     for (const [key, value] of Object.entries(oauthCallbackHeaders))
       expect(response.headers.get(key)).toBe(value);
     expect(await response.text()).not.toContain("<script>");
