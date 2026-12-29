@@ -4,12 +4,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { rowStateVariants } from "@/components/layout/row-state";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
-import { Archive, Columns3, ListTodo, Plus } from "lucide-react";
-
-export const taskViews = [
-  { value: "list", label: "List", icon: ListTodo },
-  { value: "board", label: "Board", icon: Columns3 },
-] as const;
+import { Archive, ListTodo, Plus } from "lucide-react";
 
 export function EmptyTaskList({
   archivedCount,

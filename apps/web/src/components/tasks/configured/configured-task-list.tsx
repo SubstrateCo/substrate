@@ -23,10 +23,10 @@ import {
   TaskPriorityCue,
   type TaskItemProps,
 } from "../list/task-list-item";
-import { EmptyTaskList, taskViews } from "../list/task-list-layout";
+import { EmptyTaskList } from "../list/task-list-layout";
 import { TaskListToolbar } from "../list/task-list-toolbar";
 import { TaskStatusSection } from "../list/task-status-section";
-import { useTaskViewOptions } from "../list/task-view-options";
+import { taskViews, useTaskViewOptions } from "../list/task-view-options";
 import type { TaskDisplayFields } from "../task-fields";
 import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail, Task } from "../types";

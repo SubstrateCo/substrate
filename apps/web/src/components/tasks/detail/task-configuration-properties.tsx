@@ -167,7 +167,8 @@ export function TaskCustomField({
   const { draft, conflict, cancel, edit } = useScalarDraft(value);
   if (!readable) return null;
   const save = (next: ScalarValue | null) => {
-    if (!extensions || !canEdit || pending || conflict || next === (value ?? null)) return;
+    const editable = canEdit && !pending && !conflict;
+    if (!extensions || !editable || next === (value ?? null)) return;
     onChange({
       extensions: {
         expectedSchemaVersion: extensions.schemaVersion,

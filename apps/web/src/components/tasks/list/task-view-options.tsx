@@ -9,7 +9,12 @@ import type { TaskFilters, TaskView } from "./task-filters";
 import { ViewOptionControl } from "@/components/filters";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
-import { Columns3, Rows3 } from "lucide-react";
+import { Columns3, ListTodo, Rows3 } from "lucide-react";
+
+export const taskViews = [
+  { value: "list", label: "List", icon: ListTodo },
+  { value: "board", label: "Board", icon: Columns3 },
+] as const;
 
 const groupingOptions = [
   { value: "state", label: "Status" },

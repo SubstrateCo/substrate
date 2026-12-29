@@ -23,11 +23,11 @@ import {
   type TaskView,
 } from "./task-filters";
 import { TaskListItem, TaskListRowPreview, type TaskRowsProps } from "./task-list-item";
-import { EmptyTaskList, TaskGroupHeaderLayout, taskViews } from "./task-list-layout";
+import { EmptyTaskList, TaskGroupHeaderLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { taskStatusGroups } from "./task-status-groups";
 import { TaskStatusSection } from "./task-status-section";
-import { useTaskViewOptions, type TaskGrouping } from "./task-view-options";
+import { taskViews, useTaskViewOptions, type TaskGrouping } from "./task-view-options";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
