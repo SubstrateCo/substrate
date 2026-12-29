@@ -108,53 +108,44 @@ export function UsageOverview({
   );
   const multiDevice = orgDevices.length > 0;
   const selectedDevices = useMemo(
-    () => (multiDevice ? selectUsageDevices(orgDevices, filters.device) : []),
-    [filters.device, multiDevice, orgDevices],
+    () => selectUsageDevices(orgDevices, filters.device),
+    [filters.device, orgDevices],
   );
   const deviceNames = useMemo(
     () => new Map(orgDevices.map((device) => [device.deviceId, device.name])),
     [orgDevices],
   );
 
+  const singleEnabled =
+    !multiDevice && localWorkEnabled(userId, organizationId, deviceId, initialAgentId);
   const singleQuery = useQuery({
     ...usageOptions(userId, organizationId, days, deviceId),
-    enabled: !multiDevice && localWorkEnabled(userId, organizationId, deviceId, initialAgentId),
+    enabled: singleEnabled,
   });
-  const multiQueries = useQueries({
-    queries: selectedDevices.map((device) => ({
-      ...usageOptions(userId, organizationId, days, device.deviceId),
-      enabled: multiDevice && localWorkEnabled(userId, organizationId, device.deviceId),
-    })),
-  });
+  const queries = selectedDevices.map((device) => ({
+    ...usageOptions(userId, organizationId, days, device.deviceId),
+    enabled: localWorkEnabled(userId, organizationId, device.deviceId),
+  }));
+  const multiQueries = useQueries({ queries });
 
   const deviceReports: Array<{ deviceId: string; report: NonNullable<typeof singleQuery.data> }> =
     [];
-  for (let index = 0; index < selectedDevices.length; index++) {
-    const data = multiQueries[index]?.data;
-    if (data) deviceReports.push({ deviceId: selectedDevices[index]!.deviceId, report: data });
+  const offlineDevices: UsageDeviceOption[] = [];
+  const failedQueries: { device: UsageDeviceOption; query: (typeof multiQueries)[number] }[] = [];
+  let multiPending = false;
+  for (const [index, device] of selectedDevices.entries()) {
+    const query = multiQueries[index]!;
+    if (!queries[index]!.enabled) offlineDevices.push(device);
+    else if (query.isPending) multiPending = true;
+    if (query.data) deviceReports.push({ deviceId: device.deviceId, report: query.data });
+    else if (query.isError) failedQueries.push({ device, query });
   }
-
-  const reachableDevices = selectedDevices.filter((device) =>
-    localWorkEnabled(userId, organizationId, device.deviceId),
-  );
-  const offlineDevices = selectedDevices.filter(
-    (device) => !localWorkEnabled(userId, organizationId, device.deviceId),
-  );
-  const failedQueries = selectedDevices
-    .map((device, index) => ({ device, query: multiQueries[index] }))
-    .filter(({ query }) => Boolean(query?.isError && !query.data));
-  const multiPending = multiQueries.some(
-    (query, index) =>
-      localWorkEnabled(userId, organizationId, selectedDevices[index]!.deviceId) &&
-      query.isPending &&
-      !query.data,
-  );
 
   let report: DeviceUsageReport | undefined;
   if (!multiDevice) report = singleQuery.data;
   else if (deviceReports.length > 0) report = mergeDeviceUsageReports(deviceReports);
 
-  const effectiveGroupBy: UsageGroupBy = multiDevice && orgDevices.length > 1 ? groupBy : "model";
+  const effectiveGroupBy = orgDevices.length > 1 ? groupBy : "model";
   const activeColors = effectiveGroupBy === "device" ? (deviceColors ?? modelColors) : modelColors;
   const summary = report
     ? summarizeUsage(report, filters, activeColors, {
@@ -177,7 +168,7 @@ export function UsageOverview({
     if (formatShortDate(first) === formatShortDate(last)) period = formatShortDate(last);
   }
 
-  if (!multiDevice && !localWorkEnabled(userId, organizationId, deviceId, initialAgentId))
+  if (!multiDevice && !singleEnabled)
     return (
       <ContentNotice
         icon={Laptop}
@@ -191,7 +182,7 @@ export function UsageOverview({
       void singleQuery.refetch();
       return;
     }
-    for (const { query } of failedQueries) void query?.refetch();
+    for (const { query } of failedQueries) void query.refetch();
   };
 
   let results: ReactNode;
@@ -203,7 +194,7 @@ export function UsageOverview({
         description="Include at least one device to see usage history."
       />
     );
-  else if (multiDevice && reachableDevices.length === 0)
+  else if (multiDevice && offlineDevices.length === selectedDevices.length)
     results = (
       <ContentNotice
         icon={Laptop}

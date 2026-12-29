@@ -1,11 +1,6 @@
 import type { AgentStatusView } from "@substrate/contracts/agent-work";
 import type { AgentConfiguration } from "@substrate/contracts/agents";
-import {
-  harnessKinds,
-  type HarnessKind,
-  type QuotaMeter,
-  type QuotaPool,
-} from "@substrate/contracts/harness-runtime";
+import type { HarnessKind, QuotaMeter, QuotaPool } from "@substrate/contracts/harness-runtime";
 
 import { useMemo, useState } from "react";
 
@@ -26,7 +21,12 @@ import {
   type LimitsStatus,
   type LocalLimits,
 } from "./usage-limits-data";
-import type { UsageDeviceOption, UsageFilters } from "./usage-summary";
+import {
+  deviceField,
+  harnessField,
+  type UsageDeviceOption,
+  type UsageFilters,
+} from "./usage-summary";
 import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -59,7 +59,6 @@ import {
   ChevronRight,
   Gauge,
   Laptop,
-  Layers,
   LayoutGrid,
   RefreshCw,
   RotateCcw,
@@ -572,41 +571,8 @@ export function UsageLimits({
   const showToolbar = multiDevice || hasFilters;
 
   const filterFields: OptionFilterField<"device" | "harness">[] = [];
-  if (devices.length > 0) {
-    filterFields.push({
-      id: "device",
-      label: "Device",
-      icon: Laptop,
-      kind: "option",
-      multiple: true,
-      pluralLabel: "devices",
-      operators: ["is", "is not"],
-      options: devices.map((device) => ({
-        value: device.deviceId,
-        label: device.name,
-        detail: device.online ? "Online" : "Offline",
-        icon: device.online ? (
-          <Laptop aria-hidden="true" className="size-3.5" />
-        ) : (
-          <WifiOff aria-hidden="true" className="size-3.5" />
-        ),
-      })),
-    });
-  }
-  filterFields.push({
-    id: "harness",
-    label: "Harness",
-    icon: Layers,
-    kind: "option",
-    multiple: true,
-    pluralLabel: "harnesses",
-    operators: ["is", "is not"],
-    options: harnessKinds.map((harness) => ({
-      value: harness,
-      label: harnessLabel(harness),
-      icon: <HarnessIcon harness={harness} compact />,
-    })),
-  });
+  if (devices.length > 0) filterFields.push(deviceField(devices));
+  filterFields.push(harnessField);
   const activeFields = filterFields.filter((field) => filters[field.id]?.values.length);
 
   const updateFilters = (next: LimitsFilters) => {

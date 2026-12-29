@@ -8,6 +8,7 @@ import { UsageLimits, type LimitsSource } from "./usage-limits";
 import { UsageOverview } from "./usage-overview";
 import type { UsageDays, UsageFilters, UsageGroupBy, UsageMode } from "./usage-summary";
 import { useUsageLimits } from "./use-usage-limits";
+import { withClause } from "@/components/filters/filter-value";
 import { PageBody, PageTabBar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
@@ -116,13 +117,7 @@ export function UsagePage({
             {...limits}
             deviceFilter={filters.device}
             onDeviceFilterChange={(device) =>
-              setFilters((current) => {
-                if (!device?.values.length) {
-                  const { device: _removed, ...rest } = current;
-                  return rest;
-                }
-                return { ...current, device };
-              })
+              setFilters((current) => withClause(current, "device", device))
             }
           />
         </PageBody>

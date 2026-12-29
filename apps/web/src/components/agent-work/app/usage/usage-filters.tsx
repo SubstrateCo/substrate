@@ -1,15 +1,16 @@
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 import { harnessKinds } from "@substrate/contracts/harness-runtime";
 
-import type {
-  DeviceUsageReport,
-  UsageDays,
-  UsageDeviceOption,
-  UsageFilters as UsageFilterValue,
-  UsageGroupBy,
-  UsageMode,
+import {
+  deviceField,
+  harnessField,
+  type DeviceUsageReport,
+  type UsageDays,
+  type UsageDeviceOption,
+  type UsageFilters as UsageFilterValue,
+  type UsageGroupBy,
+  type UsageMode,
 } from "./usage-summary";
-import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
 import { FilterPicker } from "@/components/filters/filter-picker";
@@ -19,16 +20,13 @@ import { PageToolbar } from "@/components/layout/page-layout";
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import {
   Bot,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronDown,
-  Laptop,
   Layers,
   LayoutGrid,
-  WifiOff,
   X,
 } from "lucide-react";
 
@@ -134,19 +132,9 @@ export function UsageFilters({
       ],
     },
     {
-      id: "harness",
-      label: "Harness",
-      icon: Layers,
-      kind: "option",
-      multiple: true,
-      pluralLabel: "harnesses",
-      operators: ["is", "is not"],
+      ...harnessField,
       options: [
-        ...harnessKinds.map((harness) => ({
-          value: harness,
-          label: harnessLabel(harness),
-          icon: <HarnessIcon harness={harness} compact />,
-        })),
+        ...harnessField.options,
         ...[...new Set(report?.rows.map((row) => row.harness ?? "") ?? [])]
           .values()
           .filter((harness) => !harnessKinds.some((known) => known === harness))
@@ -163,33 +151,7 @@ export function UsageFilters({
     ...new Set(report?.rows.map((row) => row.deviceId).filter((id): id is string => Boolean(id))),
   ].filter((id) => !devices.some((device) => device.deviceId === id));
   if (devices.length > 0 || extraDeviceIds.length > 0 || filters.device?.values.length) {
-    fields.push({
-      id: "device",
-      label: "Device",
-      icon: Laptop,
-      kind: "option",
-      multiple: true,
-      pluralLabel: "devices",
-      operators: ["is", "is not"],
-      options: [
-        ...devices.map((device) => ({
-          value: device.deviceId,
-          label: device.name,
-          detail: device.online ? "Online" : "Offline",
-          icon: device.online ? (
-            <Laptop aria-hidden="true" className="size-3.5" />
-          ) : (
-            <WifiOff aria-hidden="true" className="size-3.5" />
-          ),
-        })),
-        ...extraDeviceIds.map((id) => ({
-          value: id,
-          label: "Former device",
-          detail: id,
-          icon: <Laptop aria-hidden="true" className="size-3.5" />,
-        })),
-      ],
-    });
+    fields.push(deviceField(devices, extraDeviceIds));
   }
 
   const active = fields.filter((field) => filters[field.id]?.values.length);

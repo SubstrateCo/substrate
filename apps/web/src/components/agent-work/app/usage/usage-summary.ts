@@ -1,6 +1,13 @@
 import type { UsageReport, UsageRow } from "@substrate/contracts/agent-work/desktop";
+import { harnessKinds } from "@substrate/contracts/harness-runtime";
 
+import { createElement } from "react";
+
+import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
 import type { FilterValue } from "@/components/filters";
+import type { OptionFilterField } from "@/components/filters/types";
+import { harnessLabel } from "@/lib/agents/harness/harness-meta";
+import { Laptop, Layers, WifiOff } from "lucide-react";
 
 export type UsageFilters = FilterValue<"agent" | "harness" | "device">;
 export type UsageMode = "costUsd" | "tokens" | "turns";
@@ -24,6 +31,51 @@ export type UsageTotals = {
   };
 export type ModelUsage = UsageTotals & { id: string; model: string; color: string };
 export type UsageBucket = { bucket: number; models: Map<string, UsageTotals> };
+
+export const harnessField: OptionFilterField<"harness"> = {
+  id: "harness",
+  label: "Harness",
+  icon: Layers,
+  kind: "option",
+  multiple: true,
+  pluralLabel: "harnesses",
+  operators: ["is", "is not"],
+  options: harnessKinds.map((harness) => ({
+    value: harness,
+    label: harnessLabel(harness),
+    icon: createElement(HarnessIcon, { harness, compact: true }),
+  })),
+};
+
+export function deviceField(
+  devices: UsageDeviceOption[],
+  formerIds: string[] = [],
+): OptionFilterField<"device"> {
+  const iconProps = { "aria-hidden": true, className: "size-3.5" };
+  return {
+    id: "device",
+    label: "Device",
+    icon: Laptop,
+    kind: "option",
+    multiple: true,
+    pluralLabel: "devices",
+    operators: ["is", "is not"],
+    options: [
+      ...devices.map((device) => ({
+        value: device.deviceId,
+        label: device.name,
+        detail: device.online ? "Online" : "Offline",
+        icon: createElement(device.online ? Laptop : WifiOff, iconProps),
+      })),
+      ...formerIds.map((id) => ({
+        value: id,
+        label: "Former device",
+        detail: id,
+        icon: createElement(Laptop, iconProps),
+      })),
+    ],
+  };
+}
 
 export function selectUsageDevices<T extends Pick<UsageDeviceOption, "deviceId">>(
   devices: ReadonlyArray<T>,
