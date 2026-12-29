@@ -15,6 +15,27 @@ const placement = (title: string, placed: ReturnType<typeof layoutDay>) => {
   return { top: item.top, height: item.height, column: item.column, columns: item.columns };
 };
 
+test("layout reads each timestamp once and includes instants only on their local day", () => {
+  let reads = 0;
+  const events = Array.from({ length: 25 }, (_, hour) => {
+    const instant = at(hour);
+    return {
+      ...calendarEvent({ entityId: `${hour}`, startsAt: instant, endsAt: instant }),
+      get startsAt() {
+        reads++;
+        return instant;
+      },
+      get endsAt() {
+        reads++;
+        return instant;
+      },
+    };
+  });
+  const placed = layoutDay(events, day);
+  expect(placed.map(({ top }) => top)).toEqual(Array.from({ length: 24 }, (_, hour) => hour * 60));
+  expect(reads).toBeLessThanOrEqual(events.length * 2);
+});
+
 test("overlapping events share the width and a later free column is reused", () => {
   const placed = layoutDay(
     [

@@ -1,6 +1,6 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 
-import { addDays, eventOnDay, eventSpan, startOfDay } from "./days";
+import { addDays, eventSpan, spanOnDay, startOfDay } from "./days";
 
 export const dayMinutes = 24 * 60;
 export const minimumBlockMinutes = 20;
@@ -20,8 +20,9 @@ export function layoutDay(events: readonly CalendarEventSummary[], day: Date): P
   const dayEnd = addDays(dayStart, 1);
   const blocks = events
     .flatMap((event) => {
-      if (event.allDay || !eventOnDay(event, day)) return [];
+      if (event.allDay) return [];
       const { start, end } = eventSpan(event);
+      if (!spanOnDay(start, end, dayStart, dayEnd)) return [];
       const from = start <= dayStart ? 0 : clockMinutes(start);
       const until = end >= dayEnd ? dayMinutes : clockMinutes(end);
       const top = Math.min(from, dayMinutes - minimumBlockMinutes);

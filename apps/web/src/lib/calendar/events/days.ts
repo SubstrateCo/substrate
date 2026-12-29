@@ -83,7 +83,10 @@ export const eventEnded = (event: CalendarEventTimes, now: Date | number) =>
 export function eventOnDay(event: CalendarEventTimes, day: Date) {
   const { start, end } = eventSpan(event);
   const dayStart = startOfDay(day);
-  const dayEnd = addDays(dayStart, 1);
+  return spanOnDay(start, end, dayStart, addDays(dayStart, 1));
+}
+
+export function spanOnDay(start: Date, end: Date, dayStart: Date, dayEnd: Date) {
   if (start.getTime() === end.getTime()) return start >= dayStart && start < dayEnd;
   return start < dayEnd && end > dayStart;
 }
