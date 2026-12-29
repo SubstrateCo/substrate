@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { endedSubscriptionStatuses } from "@substrate/contracts/billing";
 import {
   billingByStripeCustomer,
@@ -96,14 +98,14 @@ export function createStripeBillingWork(deps: {
     if (!row) return false;
     const ignoredId = row.subscriptionStatus === null ? row.stripeSubscriptionId : null;
     let everPaid = row.everPaid;
-    let written: string | null = null;
+    let written: Parameters<typeof storeStripeSubscription>[1] | null = null;
     for (let read = 0; read < convergeReads; read++) {
       const current = currentSubscription(await stripe.subscriptions(customerId), ignoredId);
       everPaid ||= await stripe.hasPaidInvoice(customerId);
       const subscription = current && subscriptionFacts(current);
-      const facts = JSON.stringify([subscription, everPaid]);
-      if (facts === written) return true;
-      await publish(await storeStripeSubscription(db, { customerId, subscription, everPaid }));
+      const facts = { customerId, subscription, everPaid };
+      if (isDeepStrictEqual(facts, written)) return true;
+      await publish(await storeStripeSubscription(db, facts));
       written = facts;
     }
     throw new Error("Stripe kept changing while billing was synced.");
