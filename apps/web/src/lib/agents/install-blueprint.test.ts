@@ -100,6 +100,26 @@ test("a retry keeps a skill that is already on disk", async () => {
   );
 });
 
+test("a blueprint checks installed skill IDs in one pass and installs missing skills in order", async () => {
+  const onDisk = [...Array.from({ length: 30 }, (_, i) => `custom-${i}`), "owner-brief"];
+  const { local, mcp, saved } = desktop({ onDisk });
+  const scanned = await local.scan();
+  let reads = 0;
+  for (const skill of scanned.skills) {
+    const id = skill.id;
+    Object.defineProperty(skill, "id", {
+      get() {
+        reads++;
+        return id;
+      },
+    });
+  }
+  local.scan = async () => scanned;
+  await setUpBlueprint(chief, agentId, local, mcp);
+  expect(saved).toEqual(chief.skills.slice(1).map(marketplaceSkill));
+  expect(reads).toBeLessThanOrEqual(onDisk.length);
+});
+
 test("a blueprint can combine Substrate and external GitHub skills", async () => {
   const { local, mcp, saved } = desktop();
   await setUpBlueprint(

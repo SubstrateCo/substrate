@@ -152,11 +152,10 @@ export function createPushNotifications(
     remaining: Map<string, TrackedPush>,
   ) {
     // A click or a swipe during the request must not bring the notification back.
-    const current = await visible();
+    const byTag = Map.groupBy(await visible(), ({ notification }) => notification.tag);
     for (const { notification, members, updatedAt, url } of before) {
-      const live = current.find(
+      const live = byTag.get(notification.tag)?.find(
         (item) =>
-          item.notification.tag === notification.tag &&
           item.updatedAt === updatedAt &&
           item.members.length === members.length &&
           item.members.every(({ id }, index) => members[index]?.id === id),

@@ -123,8 +123,13 @@ export async function setUpBlueprint(
     }
   }
   const { skills } = await local.scan();
+  const missing = new Set(includedSkills.map((skill) => skill.name));
+  for (const entry of skills) {
+    missing.delete(entry.id);
+    if (!missing.size) break;
+  }
   for (const skill of includedSkills) {
-    if (skills.some((entry) => entry.id === skill.name)) continue;
+    if (!missing.has(skill.name)) continue;
     await local.installSkill(skill);
   }
   for (const assign of assignments) await assign();

@@ -109,6 +109,30 @@ test("sync keeps alerts on failure and never resurrects a dismissed group", asyn
   expect(f.visible.size).toBe(0);
 });
 
+test("sync closes read alerts without repeatedly scanning unrelated tags", async () => {
+  const f = harness();
+  const show = f.create();
+  const alerts = Array.from({ length: 32 }, (_, i) => payload(`room-${i}`));
+  for (const alert of alerts) {
+    await show(alert);
+    f.tick(10_000);
+  }
+  let reads = 0;
+  for (const [tag, entry] of f.visible) {
+    Object.defineProperty(entry, "tag", {
+      get() {
+        reads++;
+        return tag;
+      },
+    });
+  }
+  const unread = alerts.filter((_, i) => i % 2 === 0);
+  await show.sync(async () => unread);
+  expect([...f.visible.keys()]).toEqual(unread.map(({ tag }) => tag));
+  expect(f.shown).toHaveLength(alerts.length);
+  expect(reads).toBeLessThanOrEqual(3 * alerts.length);
+});
+
 test("agent resolution and repeated deliveries do not remove or double count unread messages", async () => {
   const f = harness();
   const first = payload("a");
