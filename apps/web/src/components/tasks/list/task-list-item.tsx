@@ -1,5 +1,4 @@
 import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
-import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
 
 import { memo } from "react";
 
@@ -7,6 +6,7 @@ import { configuredTask, quickCompletion } from "../configured/task-runtime";
 import { TaskStateMenu } from "../configured/task-state-menu";
 import { taskTitle } from "../display-names";
 import { CompactTaskLabels } from "../labels/task-labels";
+import type { useTaskLabels } from "../labels/use-task-labels";
 import {
   taskPriorityLabels,
   taskPriorityOrder,
@@ -41,7 +41,7 @@ import { cn } from "cn";
 import { Ban, Check, CornerDownRight } from "lucide-react";
 
 type TaskCues = {
-  labels?: readonly ProjectLabel[];
+  labelsForTask?: ReturnType<typeof useTaskLabels>;
   assignee?: ProjectDetail["actors"][number];
   parentTitle?: string;
   blocked?: boolean;
@@ -183,9 +183,9 @@ export const TaskListItem = memo(function TaskListItem({
   onStateChange,
   dragDisabled,
   statusPending,
-  labels = [],
+  labelsForTask,
 }: TaskItemProps) {
-  const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
+  const selectedLabels = labelsForTask?.(task.labelIds);
   const completion = display.status && onStateChange && quickCompletion(task);
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id: task.entityId,
@@ -241,7 +241,7 @@ export const TaskListItem = memo(function TaskListItem({
           selected={selected}
           blocked={blocked}
         />
-        {!!selectedLabels.length && (
+        {!!selectedLabels?.length && (
           <span className="w-1/3 max-w-64 min-w-20 shrink-0">
             <CompactTaskLabels labels={selectedLabels} />
           </span>

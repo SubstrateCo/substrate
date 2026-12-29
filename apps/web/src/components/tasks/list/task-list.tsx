@@ -8,6 +8,7 @@ import { TaskBoard } from "../board/task-board";
 import { ConfiguredTaskList } from "../configured/configured-task-list";
 import { configuredTask } from "../configured/task-runtime";
 import { TaskStatusDrag } from "../drag/task-status-drag";
+import { useTaskLabels } from "../labels/use-task-labels";
 import { blockedTaskIds } from "../links/task-relations";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { ProjectDetail } from "../types";
@@ -166,8 +167,9 @@ function NativeTaskList({
   const filtered = hasActiveFilters(filters);
   const blocked = blockedTaskIds(detail.links, detail.tasks);
   const tasks = filterTasks(liveTasks, filters, blocked);
+  const labelsForTask = useTaskLabels(detail.project.taskLabels);
   const cues: TaskRowsProps["cues"] = (task) => ({
-    labels: detail.project.taskLabels,
+    labelsForTask,
     assignee: task.assigneeActorEntityId ? actorsById.get(task.assigneeActorEntityId) : undefined,
     parentTitle: task.parentTaskEntityId ? parentTitles.get(task.parentTaskEntityId) : undefined,
     blocked: blocked.has(task.entityId),

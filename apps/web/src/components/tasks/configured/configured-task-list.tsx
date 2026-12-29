@@ -7,6 +7,7 @@ import { taskSwimlanes, type TaskLane } from "../board/task-swimlanes";
 import { taskTitle } from "../display-names";
 import { TaskPointerSensor } from "../drag/task-pointer-sensor";
 import { TaskCreateForm } from "../editor/task-form";
+import { useTaskLabels } from "../labels/use-task-labels";
 import { blockedTaskIds } from "../links/task-relations";
 import {
   defaultTaskFilters,
@@ -116,14 +117,20 @@ export function ConfiguredTaskList({
     );
     if (values.length) configuredFilters[field] = { ...selected, values };
   }
-  const tasks = filterTasks(liveTasks, filters, blocked).filter(
-    (task) =>
-      (!configuredFilters.type?.values.length ||
-        configuredFilters.type.values.includes(taskVariant(task)?.id ?? "")) &&
-      (!configuredFilters.state?.values.length ||
-        configuredFilters.state.values.includes(taskState(task)?.id ?? "")),
-  );
-  const active = tasks.find((task) => task.entityId === activeId);
+  const filtered = hasActiveFilters(filters);
+  let tasks =
+    filtered || filters.sort !== "default" ? filterTasks(liveTasks, filters, blocked) : liveTasks;
+  const types = configuredFilters.type && new Set(configuredFilters.type.values);
+  const states = configuredFilters.state && new Set(configuredFilters.state.values);
+  if (types || states) {
+    tasks = tasks.filter(
+      (task) =>
+        (!types || types.has(taskVariant(task)?.id ?? "")) &&
+        (!states || states.has(taskState(task)?.id ?? "")),
+    );
+  }
+  const active =
+    activeId === undefined ? undefined : tasks.find((task) => task.entityId === activeId);
   const changeState = (id: string, stateId: string) => {
     if (!display.status) return;
     const task = tasks.find((candidate) => candidate.entityId === id);
@@ -187,6 +194,7 @@ export function ConfiguredTaskList({
         })),
     });
   const board = view === "board";
+  const labelsForTask = useTaskLabels(board ? undefined : detail.project.taskLabels);
   const actorsById = new Map<string, ProjectDetail["actors"][number]>();
   if (display.assignee && tasks.some((task) => task.assigneeActorEntityId)) {
     for (const actor of detail.actors) {
@@ -216,7 +224,7 @@ export function ConfiguredTaskList({
           parentTitle={
             task.parentTaskEntityId ? parentTitles.get(task.parentTaskEntityId) : undefined
           }
-          labels={detail.project.taskLabels}
+          labelsForTask={labelsForTask}
           blocked={blocked.has(task.entityId)}
           selected={selectedId === task.entityId}
           onSelect={onSelect}
@@ -241,7 +249,8 @@ export function ConfiguredTaskList({
   };
   const groupItems = (lane: Task[]) => {
     let groups: TaskLane[];
-    if (groupBy === "state") groups = configuredTaskGroups(configuration, lane);
+    if (groupBy === "state")
+      groups = lane === liveTasks ? stateGroups : configuredTaskGroups(configuration, lane);
     else if (groupBy === "type") groups = taskTypeGroups(configuration, lane);
     else groups = taskSwimlanes(lane, groupBy, [], detail.actors);
     return groups.map((group) => (
@@ -286,7 +295,7 @@ export function ConfiguredTaskList({
             onChange={setFilters}
             assignees={taskAssignees(detail.actors, liveTasks)}
             labels={detail.project.taskLabels}
-            filtered={hasActiveFilters(filters) || Object.keys(configuredFilters).length > 0}
+            filtered={filtered || !!types || !!states}
             shown={tasks.length}
             total={liveTasks.length}
             configurationFilters={{

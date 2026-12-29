@@ -68,6 +68,31 @@ test("a stale workflow cannot supply names or actions while the task remains vis
   ).toBe(completed.id);
 });
 
+test.each([12, 36])("grouping resolves state once per task across %i states", (size) => {
+  const { configuration, task, lifecycle, initial } = fixture();
+  lifecycle.states = Array.from({ length: size }, (_, i) => ({ ...initial, id: String(i) }));
+  let reads = 0;
+  const tasks = lifecycle.states.map((state) => ({
+    ...task,
+    entityId: state.id,
+    variants: {
+      ...task.variants!,
+      selection: {
+        ...task.variants!.selection!,
+        get stateId() {
+          reads++;
+          return state.id;
+        },
+      },
+    },
+  }));
+  const groups = configuredTaskGroups(configuration, tasks);
+  expect(groups.map((group) => group.tasks.map((item) => item.entityId))).toEqual(
+    tasks.map((item) => [item.entityId]),
+  );
+  expect(reads).toBeLessThanOrEqual(size);
+});
+
 test("type groups retain tasks whose variant is absent from the current catalog", () => {
   const { configuration, task } = fixture();
   const other = { ...task, entityId: "other", variants: undefined };

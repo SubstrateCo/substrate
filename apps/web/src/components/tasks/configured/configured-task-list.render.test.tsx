@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { taskDisplayFields } from "../task-fields";
 import type { ProjectDetail, Task } from "../types";
 import { appProviders } from "@/components/test-support";
+import { countArrayReads } from "@/test-support/array-reads";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
@@ -80,18 +81,7 @@ async function renderList(titles: string[], prepare?: (detail: ProjectDetail) =>
 test.each([12, 36])(
   "configured rows resolve parents and actors with linear reads (%i)",
   async (size) => {
-    let reads = 0;
-    function counted<T>(rows: T[]) {
-      rows.forEach((row, index) => {
-        Object.defineProperty(rows, index, {
-          get() {
-            reads++;
-            return row;
-          },
-        });
-      });
-      return rows;
-    }
+    let reads: () => number;
     const titles = Array.from({ length: size }, (_, i) => `Task ${i}`);
     const parent = titles[size - 1]!;
     const { view, Providers } = await renderList(titles, (detail) => {
@@ -99,28 +89,82 @@ test.each([12, 36])(
         task.parentTaskEntityId = parent;
         task.assigneeActorEntityId = "actor-" + parent;
       }
-      detail.tasks = counted(detail.tasks);
-      detail.actors = counted(
-        titles.map((title) => ({
-          entityId: "actor-" + title,
-          name: `Owner of ${title}`,
-          type: "human" as const,
-          avatar: null,
-          assignable: true,
-          email: null,
-        })),
-      );
+      detail.actors = titles.map((title) => ({
+        entityId: "actor-" + title,
+        name: `Owner of ${title}`,
+        type: "human" as const,
+        avatar: null,
+        assignable: true,
+        email: null,
+      }));
+      reads = countArrayReads(detail.tasks, detail.actors);
     });
     try {
       expect(view.getAllByText(parent)).toHaveLength(size);
       expect(view.getAllByLabelText(`Assigned to Owner of ${parent}`)).toHaveLength(size - 1);
-      expect(reads).toBeLessThanOrEqual(8 * size);
+      expect(reads!()).toBeLessThanOrEqual(8 * size);
     } finally {
       view.unmount();
       Providers.client.clear();
     }
   },
 );
+
+test("task rows resolve visible labels in project order without scanning the catalog per row", async () => {
+  const titles = Array.from({ length: 12 }, (_, i) => `Task ${i}`);
+  const labels = titles.map((name, i) => ({
+    id: String(i),
+    name: `Label ${name}`,
+    color: "#ef4444",
+  }));
+  const reads = countArrayReads(labels);
+  const { view, Providers } = await renderList(titles, (detail) => {
+    detail.project.taskLabels = labels;
+    for (const task of detail.tasks) task.labelIds = ["11", "missing", "0", "11"];
+  });
+  try {
+    expect(
+      view
+        .getAllByTitle(/^Label Task/)
+        .filter((element) => !element.closest('[aria-hidden="true"]'))
+        .map((element) => element.title),
+    ).toEqual(titles.flatMap(() => ["Label Task 0", "Label Task 11"]));
+    expect(reads()).toBeLessThanOrEqual(4 * titles.length);
+  } finally {
+    view.unmount();
+    Providers.client.clear();
+  }
+});
+
+test("closed status menus only check the quick completion action", async () => {
+  let reads = 0;
+  const titles = Array.from({ length: 12 }, (_, i) => `Task ${i}`);
+  const { view, Providers } = await renderList(titles, (detail) => {
+    for (const task of detail.tasks) {
+      const available = task.variants!.availableStateIds;
+      task.variants = {
+        ...task.variants!,
+        get availableStateIds() {
+          reads++;
+          return available;
+        },
+      };
+    }
+  });
+  try {
+    expect(view.getAllByRole("button", { name: /^Complete Task/ })).toHaveLength(titles.length);
+    const closedReads = reads;
+    fireEvent.pointerDown(view.getByRole("button", { name: /^Change status of Task 0:/ }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect((await view.findAllByRole("menuitemradio")).length).toBeGreaterThan(1);
+    expect(closedReads).toBeLessThanOrEqual(titles.length);
+  } finally {
+    view.unmount();
+    Providers.client.clear();
+  }
+});
 
 test.each(["list", "board"])(
   "pending configured task updates disable every unavailable status control (%s)",

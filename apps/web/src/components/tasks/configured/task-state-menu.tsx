@@ -21,7 +21,6 @@ export function TaskStateMenu({
   disabled: boolean;
 }) {
   const state = taskState(task);
-  const states = taskLifecycle(task)?.states ?? [];
   if (!onChange)
     return (
       <span className="flex size-6 shrink-0 items-center justify-center" title={state?.name}>
@@ -50,19 +49,23 @@ export function TaskStateMenu({
             if (!disabled && taskStateWrite(task, id)) onChange(task.entityId, id);
           }}
         >
-          {states
-            .filter((candidate) => !candidate.retired || candidate.id === state?.id)
-            .map((candidate) => (
-              <DropdownMenuRadioItem
-                key={candidate.id}
-                value={candidate.id}
-                disabled={candidate.id !== state?.id && !taskStateWrite(task, candidate.id)}
-              >
-                {candidate.name}
-              </DropdownMenuRadioItem>
-            ))}
+          <TaskStateOptions task={task} currentId={state?.id} />
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+function TaskStateOptions({ task, currentId }: { task: Task; currentId?: string }) {
+  return taskLifecycle(task)
+    ?.states.filter((candidate) => !candidate.retired || candidate.id === currentId)
+    .map((candidate) => (
+      <DropdownMenuRadioItem
+        key={candidate.id}
+        value={candidate.id}
+        disabled={candidate.id !== currentId && !taskStateWrite(task, candidate.id)}
+      >
+        {candidate.name}
+      </DropdownMenuRadioItem>
+    ));
 }

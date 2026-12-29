@@ -202,10 +202,10 @@ const TaskBoardCard = memo(function TaskBoardCard({
   onStatusChange,
   dragDisabled,
   statusPending,
-  labels = [],
+  labelsForTask,
 }: TaskItemProps) {
   const open = () => onSelect(task.entityId);
-  const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
+  const selectedLabels = labelsForTask?.(task.labelIds);
   const id = useId();
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id,
@@ -239,7 +239,7 @@ const TaskBoardCard = memo(function TaskBoardCard({
         )}
         {display.status && blocked && <TaskBlockedCue />}
         <span className="min-w-0 flex-1">
-          {!!selectedLabels.length && <CompactTaskLabels labels={selectedLabels} onOpen={open} />}
+          {!!selectedLabels?.length && <CompactTaskLabels labels={selectedLabels} onOpen={open} />}
         </span>
         {display.assignee && task.assigneeActorEntityId && (
           <span className="relative z-10 flex shrink-0">

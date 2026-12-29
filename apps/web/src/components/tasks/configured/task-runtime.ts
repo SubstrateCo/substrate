@@ -38,9 +38,8 @@ export function taskLifecycle(task: Task) {
 
 export function taskState(task: Task) {
   const lifecycle = taskLifecycle(task);
-  return lifecycle?.states.find(
-    (state) => state.id === (task.variants?.selection?.stateId ?? lifecycle.initialStateId),
-  );
+  const id = task.variants?.selection?.stateId ?? lifecycle?.initialStateId;
+  return lifecycle?.states.find((state) => state.id === id);
 }
 
 export function taskStateWrite(task: Task, stateId: string): VariantWrite | undefined {
@@ -121,9 +120,19 @@ export function requiredTaskFieldIds(
 }
 
 export function configuredTaskGroups(configuration: ProjectTaskConfiguration, tasks: Task[]) {
+  const byState = new Map<string, Task[]>();
+  for (const lifecycle of configuration.catalog.lifecycles) {
+    for (const state of lifecycle.states) byState.set(state.id, []);
+  }
+  const ungrouped: Task[] = [];
+  for (const task of tasks) {
+    const state = taskState(task);
+    const group = state && byState.get(state.id);
+    (group ?? ungrouped).push(task);
+  }
   const groups = configuration.catalog.lifecycles.flatMap((lifecycle) =>
     lifecycle.states
-      .filter((state) => !state.retired || tasks.some((task) => taskState(task)?.id === state.id))
+      .filter((state) => !state.retired || byState.get(state.id)!.length)
       .map((state) => ({
         id: state.id,
         name:
@@ -132,10 +141,9 @@ export function configuredTaskGroups(configuration: ProjectTaskConfiguration, ta
             : state.name,
         state,
         lifecycle,
-        tasks: tasks.filter((task) => taskState(task)?.id === state.id),
+        tasks: byState.get(state.id)!,
       })),
   );
-  const ungrouped = tasks.filter((task) => !groups.some((group) => group.tasks.includes(task)));
   if (ungrouped.length)
     groups.push({
       id: "unconfigured",
