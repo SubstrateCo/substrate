@@ -19,6 +19,7 @@ export function useDesktopUpdateCommand(bridge: DesktopUpdatesAPI) {
   const pending = useIsMutating({ mutationKey: updateCommandKey, exact: true }) > 0;
   const command = useMutation({
     mutationKey: updateCommandKey,
+    networkMode: "always",
     meta: { errorMessage: "We couldn’t finish the update. Try again." },
     mutationFn: (kind: DesktopUpdateCommand): Promise<DesktopUpdateStatus | void> => {
       if (kind === "install") {
