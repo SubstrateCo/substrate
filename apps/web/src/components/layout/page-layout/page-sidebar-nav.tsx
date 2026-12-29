@@ -28,7 +28,7 @@ export function PageSidebarNav({
     <nav aria-label={label} className="space-y-5">
       {list.groups ? (
         list.groups.map((group) => (
-          <div key={group.label} className="flex flex-col gap-0.5">
+          <div key={group.items[0]?.key ?? group.label} className="flex flex-col gap-0.5">
             <PageSidebarGroupTitle>
               <span className="truncate">{group.label}</span>
             </PageSidebarGroupTitle>

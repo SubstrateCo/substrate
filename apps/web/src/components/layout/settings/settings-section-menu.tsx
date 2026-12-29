@@ -32,8 +32,8 @@ export function SettingsSectionMenu({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            {groups.map((group, index) => (
-              <Fragment key={group.label ?? index}>
+            {groups.map((group) => (
+              <Fragment key={group.items[0]?.key ?? group.label}>
                 {group.label && <DropdownMenuLabel>{group.label}</DropdownMenuLabel>}
                 {group.items.map(({ key, label, icon: Icon, link, current: selected }) => (
                   <DropdownMenuItem key={key} asChild>
