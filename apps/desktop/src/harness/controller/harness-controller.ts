@@ -45,6 +45,7 @@ import type {
 import type { PreviewCapture } from "@substrate/contracts/interfaces";
 import { workspaceDirectory } from "@substrate/harness-runtime/paths";
 
+import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
 import {
   DesktopSessionAuthority,
   HarnessAccessDenied,
@@ -122,6 +123,7 @@ async function runScoped<A>(scope: Scope.Scope, task: Effect.Effect<A, Error>) {
 const skillUpdateCheckIntervalMs = 60_000;
 
 export function createHarnessController(options: {
+  diagnostic?: DiagnosticLog;
   installationId?: string;
   backend: string;
   capturePreview?: PreviewCapture;
@@ -159,7 +161,7 @@ export function createHarnessController(options: {
   const configured = new Set<string>();
   const configurationErrors = new Map<string, HarnessErrorCode>();
   let maintenance: Fiber.Fiber<unknown> | undefined;
-  let scans = createSkillScans();
+  let scans = createSkillScans(options.diagnostic);
   const localToolHandler = options.localToolHandler;
   let rechecking: Promise<void> | undefined;
   authority.onChange((reason) => {
@@ -192,7 +194,7 @@ export function createHarnessController(options: {
     identity = undefined;
     configured.clear();
     configurationErrors.clear();
-    scans = createSkillScans();
+    scans = createSkillScans(options.diagnostic);
     Effect.runFork(Scope.close(previous, Exit.void));
   }
 
@@ -471,9 +473,9 @@ export function createHarnessController(options: {
         }).pipe(
           Effect.catch((error) => {
             if (error.cause instanceof HarnessAccessDenied) return Effect.fail(error);
-            console.warn("Harness workspace configuration unavailable.", {
-              organizationId,
-              error: error.cause,
+            options.diagnostic?.("harness.configuration.failed", {
+              operation: "settings",
+              code: Cause.isTimeoutError(error.cause) ? "timeout" : "unavailable",
             });
             return Effect.succeed(undefined);
           }),
@@ -557,9 +559,9 @@ export function createHarnessController(options: {
           (error instanceof HarnessWorkerError && error.code === "worker-stopped")
         )
           return yield* result.failure;
-        console.warn("Harness workspace configuration failed.", {
-          organizationId: configuration.organizationId,
-          error,
+        options.diagnostic?.("harness.configuration.failed", {
+          operation: "configure",
+          code: error instanceof HarnessWorkerError ? error.code : "harness-error",
         });
         configurationFailure = result.failure;
         if (error instanceof HarnessWorkerError)
@@ -672,14 +674,31 @@ export function createHarnessController(options: {
           agentId: agent.id,
           harness: agent.harness,
           scheduled: true,
-        }).pipe(Effect.ignore);
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              if (error.code !== "harness-busy")
+                options.diagnostic?.("harness.maintenance.failed", {
+                  operation: "update",
+                  code: error.code,
+                });
+            }),
+          ),
+        );
       }
     },
     (task, target) =>
       task.pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
-            if (error.cause instanceof HarnessAccessDenied && target === worker) disconnect();
+            if (target !== worker) return;
+            const denied = error.cause instanceof HarnessAccessDenied;
+            const failure = Cause.isTimeoutError(error.cause) ? "timeout" : "unavailable";
+            options.diagnostic?.("harness.maintenance.failed", {
+              operation: "authorization",
+              code: denied ? "denied" : failure,
+            });
+            if (denied) disconnect();
           }),
         ),
       ),

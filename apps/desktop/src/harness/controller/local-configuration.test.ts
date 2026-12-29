@@ -1,6 +1,7 @@
 import type { HarnessMcpServer, SkillPackages } from "@substrate/contracts/harness-runtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
+import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
 import { homedAgents } from "./local-configuration.ts";
 import { catalogAgent, fixture } from "./test-support.ts";
 import { describe, expect, jest, test } from "bun:test";
@@ -280,6 +281,35 @@ describe("desktop harness local configuration", () => {
       await advanceTimersAsync(60_000, 1_000);
       expect(scans).toBe(2);
       expect(f.calls.filter((call) => call.method === "updateSkillPackages")).toHaveLength(1);
+    } finally {
+      f.controller.disconnect();
+      jest.useRealTimers();
+    }
+  });
+
+  test("maintenance reports a failed scan without private details and recovers next tick", async () => {
+    jest.useFakeTimers();
+    const events: Parameters<DiagnosticLog>[] = [];
+    let scans = 0;
+    const f = fixture(undefined, [], {
+      agents: [agent],
+      diagnostic: (...entry) => events.push(entry),
+      skillPackages: () => {
+        if (++scans === 1) throw new Error("private workspace path and token");
+        return {
+          skills: [],
+          updates: { frequency: "manual", lastAttemptAt: null, lastSuccessAt: null, error: null },
+        };
+      },
+    });
+    try {
+      await f.controller.run("synchronize");
+      await advanceTimersAsync(120_000, 1_000);
+      expect(events).toEqual([
+        ["harness.maintenance.failed", { operation: "scan", code: "unreadable" }],
+      ]);
+      expect(scans).toBe(2);
+      expect(f.calls.filter(({ method }) => method === "updateSkillPackages")).toHaveLength(1);
     } finally {
       f.controller.disconnect();
       jest.useRealTimers();

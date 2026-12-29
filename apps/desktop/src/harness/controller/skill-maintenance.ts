@@ -2,6 +2,7 @@ import type { HarnessCatalog } from "@substrate/contracts/agents";
 import { skillPackagesSchema, type SkillPackages } from "@substrate/contracts/harness-runtime";
 import { nextSkillUpdateAt } from "@substrate/harness-runtime/skill-updates";
 
+import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
 import type { HarnessWorker } from "../worker/protocol.ts";
 import { homedAgents } from "./local-configuration.ts";
 import { Effect } from "effect";
@@ -9,7 +10,7 @@ import { Effect } from "effect";
 // External edits are visible within an hour. All agents share the same sweep.
 const backstopMs = 60 * 60_000;
 
-export function createSkillScans() {
+export function createSkillScans(diagnostic?: DiagnosticLog) {
   const nextScan = new Map<string, number>();
   let revision = 0;
   let sweep = 0;
@@ -45,7 +46,14 @@ export function createSkillScans() {
             }),
           ),
         catch: () => "unreadable" as const,
-      }).pipe(Effect.catch(() => Effect.succeed(undefined)));
+      }).pipe(
+        Effect.catch((code) =>
+          Effect.sync(() => {
+            diagnostic?.("harness.maintenance.failed", { operation: "scan", code });
+            return undefined;
+          }),
+        ),
+      );
       if (!active()) break;
       if (started !== revision) continue;
       if (!packages || remember(agent.id, packages, started)) {

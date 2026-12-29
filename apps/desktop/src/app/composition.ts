@@ -103,6 +103,7 @@ export function composeDesktop(options: {
   const harness = createHarnessController({
     ...options,
     authority,
+    diagnostic: createDiagnosticLog(join(options.cacheDirectory, "harness-controller.log")),
     onAuthChange: (change) => options.emit(authChangeChannel, change),
     onStatusChange: (change) => options.emit(statusChangeChannel, change),
     onSkillsChange: (change) => options.emit(skillsChangeChannel, change),

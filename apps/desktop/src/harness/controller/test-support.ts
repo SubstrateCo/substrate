@@ -12,6 +12,7 @@ import type {
 import { harnessConfigurationSchema } from "@substrate/contracts/harness-runtime";
 import type { HarnessChange, HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
 
+import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
 import { DesktopSessionAuthority } from "../../session/desktop-session-authority.ts";
 import { HarnessWorkerError } from "../worker/protocol.ts";
 import { createHarnessController } from "./harness-controller.ts";
@@ -73,6 +74,7 @@ export function fixture(
     pickedWorkspace?: string | null;
     pickWorkspace?: () => Promise<string | null>;
     skillPackages?: () => SkillPackages | Promise<SkillPackages>;
+    diagnostic?: DiagnosticLog;
   } = {},
 ) {
   let session = {
@@ -161,6 +163,7 @@ export function fixture(
   const workspaces = new Map<string, string>();
   const controller = createHarnessController({
     ...connection,
+    diagnostic: options.diagnostic,
     authority,
     onResult: () => {},
     onAuthChange: (change) => authChanges.push(change),
