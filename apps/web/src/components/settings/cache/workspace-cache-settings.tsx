@@ -27,6 +27,7 @@ import { HardDrive, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 type CacheScope = "messaging" | "projects" | "all";
+const storageKey = "local-cache-storage";
 const scopeLabels: Record<CacheScope, string> = {
   messaging: "messaging cache",
   projects: "projects cache",
@@ -61,7 +62,7 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
   const [refreshState, setRefreshState] = useState<"idle" | "pending" | "error">("idle");
   const available = workspaceCacheAvailable();
   const stats = useQuery({
-    queryKey: [...queryKeys.organization(organizationId), "local-cache-storage"],
+    queryKey: [...queryKeys.organization(organizationId), storageKey],
     queryFn: () => workspaceCacheStats(organizationId),
     enabled: available,
     networkMode: "always",
@@ -223,6 +224,7 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
 }
 
 function DownloadedMediaSettings() {
+  const client = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const available = workspaceCacheAvailable();
   const recovery = useMutation({
@@ -230,6 +232,11 @@ function DownloadedMediaSettings() {
       errorMessage: "Couldn’t start recovery. Use Clear Device Cache and Reload in the View menu.",
     },
     mutationFn: recoverDeviceCache,
+    // Native recovery can clear records before a window declines the reload.
+    onSettled: () =>
+      client.invalidateQueries({
+        predicate: ({ queryKey }) => queryKey[0] === "organizations" && queryKey[2] === storageKey,
+      }),
     networkMode: "always",
     retry: false,
   });

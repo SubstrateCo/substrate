@@ -7,14 +7,21 @@ import { expect, mock, test } from "bun:test";
 const attempts: { organizationId: string; domain?: string; mutations: number }[] = [];
 let mediaAttempts = 0;
 let desktop = true;
+let recovered = false;
 await mock.module("@/queries/workspace-cache", () => ({
-  recoverDeviceCache: async () => {},
+  recoverDeviceCache: async () => {
+    recovered = true;
+  },
   clearDownloadedMedia: async () => {
     mediaAttempts += 1;
     if (mediaAttempts === 1) throw new Error("Cache busy");
   },
   workspaceCacheAvailable: () => desktop,
-  workspaceCacheStats: async () => ({ messaging: 2048, projects: 1024, available: true }),
+  workspaceCacheStats: async () => ({
+    messaging: recovered ? 0 : 2048,
+    projects: recovered ? 0 : 1024,
+    available: true,
+  }),
   refreshWorkspaceCache: async (client: QueryClient, organizationId: string, domain?: string) => {
     attempts.push({ organizationId, domain, mutations: client.isMutating() });
     if (!onlineManager.isOnline()) throw new Error("Connect to refresh saved data.");
@@ -23,6 +30,24 @@ await mock.module("@/queries/workspace-cache", () => ({
 }));
 
 const { WorkspaceCacheSettings } = await import("./workspace-cache-settings");
+
+test("device recovery refreshes storage sizes if the user declines reload after clearing", async () => {
+  const client = new QueryClient();
+  const ui = render(
+    <QueryClientProvider client={client}>
+      <WorkspaceCacheSettings organizationId="workspace-a" />
+    </QueryClientProvider>,
+  );
+  try {
+    await ui.findByText("3 KB cached");
+    fireEvent.click(ui.getByRole("button", { name: "Reset and reload" }));
+    await waitFor(() => expect(ui.queryByText("0 B cached")).not.toBeNull());
+  } finally {
+    recovered = false;
+    ui.unmount();
+    client.clear();
+  }
+});
 
 test("without a desktop bridge users can still repair in-memory messaging data", async () => {
   desktop = false;
