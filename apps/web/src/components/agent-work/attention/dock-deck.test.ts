@@ -5,6 +5,7 @@ import {
   openDockDeck,
   reconcileDockDeck,
   selectDeckEntry,
+  visitedDockEntries,
 } from "./dock-deck";
 import type { DockEntry } from "./dock-entries";
 import { request } from "@/lib/agent-work/test-support";
@@ -55,6 +56,20 @@ test("switching agents remembers each page and only mounts decisions the user vi
   const returned = openDockDeck({ ...other, agentId: "atlas" }, dockDeckGroups(entries));
   expect(returned.pages.atlas).toBe(atlasSecond.id);
   expect(returned.visited).toEqual([atlasFirst.id, atlasSecond.id, scout.id]);
+});
+
+test("the dock keeps visited forms in inbox order without rescanning visit history", () => {
+  const inbox = Array.from({ length: 60 }, (_, i) => decision(`${i}`, "atlas", "Atlas"));
+  const expected = inbox.filter((_, i) => i % 3 === 0);
+  let reads = 0;
+  const visited = new Proxy(["resolved", ...expected.map((entry) => entry.id).reverse()], {
+    get(target, key) {
+      if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+      return Reflect.get(target, key);
+    },
+  });
+  expect(visitedDockEntries({ ...emptyDockDeck, visited }, inbox)).toEqual(expected);
+  expect(reads).toBeLessThanOrEqual(visited.length);
 });
 
 test("remote resolution removes the old form without advancing to another approval", () => {

@@ -22,6 +22,12 @@ export type DeckTurn = { id: string; sequence: number; direction: -1 | 1 };
 
 export const emptyDockDeck: DockDeckState = { agentId: null, pages: {}, visited: [] };
 
+export function visitedDockEntries(deck: DockDeckState, entries: readonly DockEntry[]) {
+  if (!deck.visited.length || !entries.length) return [];
+  const visited = new Set(deck.visited);
+  return entries.filter((entry) => visited.has(entry.id));
+}
+
 export function dockDeckGroups(entries: readonly DockEntry[]): AgentDecisionDeck[] {
   const groups = new Map<string, AgentDecisionDeck>();
   for (const entry of entries) {

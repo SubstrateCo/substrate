@@ -17,6 +17,7 @@ import {
   openDockDeck,
   reconcileDockDeck,
   selectDeckEntry,
+  visitedDockEntries,
   type DeckTurn,
 } from "./dock-deck";
 import { dockEntries, type DockEntry } from "./dock-entries";
@@ -166,7 +167,7 @@ export function WorkspaceAttentionDock({
       name: catalog.data?.agents.find((agent) => agent.id === deck.agentId)?.name ?? "Agent",
       entries: [],
     });
-  const visited = entries.filter((entry) => deck.visited.includes(entry.id));
+  const visited = visitedDockEntries(deck, entries);
   // Question forms own their drafts. Keep them mounted across closes until resolution.
   const keepDrafts = visited.some(
     (entry) => entry.kind === "request" && entry.group === "Questions",
