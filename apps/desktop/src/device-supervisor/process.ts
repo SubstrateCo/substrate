@@ -1,5 +1,6 @@
 import type { PreviewCapture } from "@substrate/contracts/interfaces";
 
+import { runLegacyImport } from "./legacy.ts";
 import { createPreviewBridge } from "./preview-bridge.ts";
 import { privateDirectory } from "./private-storage.ts";
 import type { DeviceOwner, LocalRuntime, SupervisorPorts } from "./supervisor.ts";
@@ -24,7 +25,11 @@ export function createDeviceProcess(
   directory: (owner: DeviceOwner) => string,
   discover: (owner: DeviceOwner) => Promise<LocalRuntime | null>,
 ): Pick<SupervisorPorts, "start" | "service"> & {
-  command(owner: DeviceOwner, args: string[]): Promise<string>;
+  command(
+    owner: DeviceOwner,
+    args: string[],
+    decrypt?: (ciphertext: Buffer) => string,
+  ): Promise<string>;
 } {
   const root = fileURLToPath(new URL("../../../../", import.meta.url));
   const executable = options.packaged
@@ -37,8 +42,14 @@ export function createDeviceProcess(
   const prefix = options.packaged
     ? []
     : [join(root, "apps", "agent-device", "src", "cli", "main.ts")];
-  const command = async (owner: DeviceOwner, args: string[]) => {
-    const { stdout } = await run(executable, [...prefix, ...args, "--data-dir", directory(owner)], {
+  const command = async (
+    owner: DeviceOwner,
+    args: string[],
+    decrypt?: (ciphertext: Buffer) => string,
+  ) => {
+    const argv = [...prefix, ...args, "--data-dir", directory(owner)];
+    if (decrypt) return runLegacyImport(executable, argv, decrypt);
+    const { stdout } = await run(executable, argv, {
       windowsHide: true,
       timeout: 30_000,
       maxBuffer: 1024 * 1024,
