@@ -1,6 +1,6 @@
 import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
 
@@ -64,19 +64,31 @@ export function useCalendarConnection(organizationId: string, outcome?: GoogleLi
       send({ type: "observed", result: reconnectResult("connected", query.data.accounts) });
   }, [query.data, query.isError, state.phase, send]);
 
-  const start = async () => {
-    const opening = send({ type: "start" });
-    try {
-      await startGoogleLink("calendar");
-      send({ type: "opened", attempt: opening.attempt });
-    } catch {
-      send({ type: "open_failed", attempt: opening.attempt });
-    }
-  };
+  const startLink = useMutation({
+    mutationFn: async (_attempt: number) => {
+      try {
+        await startGoogleLink("calendar");
+      } catch {
+        throw new Error("Google linking could not be started.");
+      }
+    },
+    retry: false,
+    networkMode: "always",
+    gcTime: 0,
+    onSuccess: (_, attempt) => {
+      send({ type: "opened", attempt });
+    },
+    onError: (_, attempt) => {
+      send({ type: "open_failed", attempt });
+    },
+  });
   return {
     query,
     state,
-    start: () => void start(),
+    start: () => {
+      const opening = send({ type: "start" });
+      startLink.mutate(opening.attempt);
+    },
     cancel: () => {
       send({ type: "cancel" });
     },

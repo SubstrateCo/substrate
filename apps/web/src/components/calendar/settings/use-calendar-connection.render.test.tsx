@@ -1,14 +1,14 @@
 import "@/components/test-support";
 import type { CalendarSettingsView, CalendarView } from "@substrate/contracts/calendar";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { calendarAccount, calendarView } from "@/lib/calendar/test-support";
 import { calendarSettingsOptions } from "@/queries/calendar/options";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
-let open: () => Promise<void>;
+let open: () => Promise<void | { ticket: string; url: string }>;
 await mock.module("@/lib/integrations/google-link", () => ({
   startGoogleLink: () => open(),
 }));
@@ -35,7 +35,10 @@ function settings(syncStatus: CalendarView["syncStatus"]): CalendarSettingsView 
 
 function setup(outcome?: "connected") {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    defaultOptions: {
+      queries: { retry: false, staleTime: Infinity },
+      mutations: { retry: 2 },
+    },
   });
   client.setQueryData(calendarSettingsOptions("org").queryKey, settings("active"));
   const hook = renderHook(() => useCalendarConnection("org", outcome), {
@@ -45,6 +48,7 @@ function setup(outcome?: "connected") {
   });
   return {
     ...hook,
+    client,
     close: () => {
       hook.unmount();
       client.clear();
@@ -92,6 +96,62 @@ test("cancel ignores a late browser result and an open failure can be retried", 
     open = () => Promise.resolve();
     await act(async () => hook.result.current.start());
     expect(hook.result.current.state.phase).toBe("browser");
+  } finally {
+    hook.close();
+  }
+});
+
+test("a superseded opening cannot change the latest attempt", async () => {
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  open = () => first.promise;
+  const hook = setup();
+  try {
+    await act(async () => hook.result.current.start());
+    open = () => second.promise;
+    await act(async () => hook.result.current.start());
+    await act(async () => first.reject(new Error("Old browser failure")));
+    expect(hook.result.current.state.phase).toBe("opening");
+    await act(async () => second.resolve());
+    expect(hook.result.current.state.phase).toBe("browser");
+  } finally {
+    hook.close();
+  }
+});
+
+test("offline initiation fails once without replaying when connectivity returns", async () => {
+  const initiate = mock(() => Promise.reject(new Error("Offline")));
+  open = initiate;
+  onlineManager.setOnline(false);
+  const hook = setup();
+  try {
+    await act(async () => hook.result.current.start());
+    expect(hook.result.current.state.phase).toBe("failed");
+    expect(initiate).toHaveBeenCalledTimes(1);
+    await act(async () => onlineManager.setOnline(true));
+    expect(initiate).toHaveBeenCalledTimes(1);
+  } finally {
+    onlineManager.setOnline(true);
+    hook.close();
+  }
+});
+
+test("link credentials and provider errors stay out of the mutation cache", async () => {
+  open = () => Promise.resolve({ ticket: "private-ticket", url: "private-url" });
+  const hook = setup();
+  try {
+    await act(async () => hook.result.current.start());
+    expect(hook.result.current.state.phase).toBe("browser");
+    const success = hook.client.getMutationCache().getAll().at(-1);
+    expect(success?.state.status).toBe("success");
+    expect(success?.state.data).toBeUndefined();
+    open = () => Promise.reject(new Error("private-provider-error"));
+    await act(async () => hook.result.current.start());
+    expect(hook.result.current.state.phase).toBe("failed");
+    const failure = hook.client.getMutationCache().getAll().at(-1);
+    expect(failure?.state.status).toBe("error");
+    expect(failure?.state.error?.message).toBe("Google linking could not be started.");
+    expect(failure?.state.failureReason?.message).toBe("Google linking could not be started.");
   } finally {
     hook.close();
   }
