@@ -399,6 +399,8 @@ test("standalone management does not require an agent and never offers assignmen
   const search = view.getByRole("searchbox", { name: "Search connections" });
   fireEvent.change(search, { target: { value: "missing" } });
   expect(view.queryByText("Personal tools")).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Clear search" }));
+  expect(view.getByText("Personal tools")).toBeDefined();
   fireEvent.change(search, { target: { value: "personal.example" } });
   expect(view.getByText("Personal tools")).toBeDefined();
   expect(view.queryByRole("button", { name: /Attach|Detach/ })).toBeNull();

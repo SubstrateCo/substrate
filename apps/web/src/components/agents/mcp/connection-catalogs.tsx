@@ -53,7 +53,7 @@ export function ConnectionsManager() {
     <Tabs
       key={`${userId}:${organizationId}`}
       defaultValue="personal"
-      variant={wide ? "default" : "line"}
+      variant="line"
       layout="fill"
       contentLayout="column"
       grow={false}
@@ -63,13 +63,11 @@ export function ConnectionsManager() {
           <PageHeader
             leading={<PageMobileBackButton label="Back to agents" />}
             title="Connections"
-            actions={
-              wide ? scopes : <div ref={setMobileActions} className="flex items-center gap-2" />
-            }
-            bordered={wide}
+            actions={!wide && <div ref={setMobileActions} className="flex items-center gap-2" />}
+            bordered={false}
           />
         }
-        navigation={!wide && <PageTabBar>{scopes}</PageTabBar>}
+        navigation={<PageTabBar>{scopes}</PageTabBar>}
       >
         <TabsContent value="workspace">
           <ManagedMcpConnections tier="workspace" mobileActions={mobileActions} />

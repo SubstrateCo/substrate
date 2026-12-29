@@ -122,7 +122,7 @@ export function McpConnections({ mobileActions }: { mobileActions: HTMLDivElemen
   };
 
   return (
-    <div ref={container} tabIndex={-1}>
+    <div ref={container} tabIndex={-1} className="flex flex-1 flex-col">
       <DesktopResourceBoundary
         available={available}
         unavailableTitle="Open the desktop app"
