@@ -6,6 +6,7 @@ import {
 import { calendarSyncClaim, commitCalendarSync } from "@substrate/database/calendar";
 import { account, calendars } from "@substrate/database/schema";
 
+import { fixtureDate } from "./variation.ts";
 import { day, type World } from "./world.ts";
 import { eq } from "drizzle-orm";
 
@@ -22,13 +23,7 @@ export const enable = (world: World, ...apps: OptionalApp[]) =>
     ...apps,
   ]);
 
-/** A local wall-clock time on a day relative to today. */
-function at(offset: number, hour: number, minute = 0) {
-  const value = new Date();
-  value.setDate(value.getDate() + offset);
-  value.setHours(hour, minute, 0, 0);
-  return value.toISOString();
-}
+const at = fixtureDate;
 
 const attendee = (
   email: string,

@@ -255,6 +255,30 @@ describe("desktop harness authority", () => {
       code: "harness-unavailable",
     });
   });
+  test("quota reads use the verified organization and return only allowances and display accounts", async () => {
+    const quota = {
+      accounts: [{ label: "Plan", email: "owner@example.com", active: true }],
+      pools: [{ poolId: "shared", meters: [{ meterId: "weekly", usedPercent: 35 }] }],
+    };
+    const f = fixture(undefined, [], { quota });
+    await f.controller.run("synchronize");
+    expect(await f.controller.run("readQuota", { harness: "codex" })).toEqual(quota);
+    expect(f.calls.at(-1)).toEqual({
+      method: "readQuota",
+      value: { harness: "codex", organizationId: "org-1" },
+    });
+    await rejects(f.controller.run("readQuota", { harness: "codex", agentId: "agent-1" }), {
+      code: "harness-unavailable",
+    });
+    await rejects(f.controller.run("readQuota", { harness: "codex", organizationId: "org-2" }), {
+      code: "harness-unavailable",
+    });
+  });
+  test("quota reads preserve an unavailable snapshot", async () => {
+    const f = fixture();
+    await f.controller.run("synchronize");
+    expect(await f.controller.run("readQuota", { harness: "claude" })).toBeNull();
+  });
   test("derives account directory and catalog from verified main requests", async () => {
     const f = fixture();
     expect(await f.controller.run("synchronize")).toEqual({

@@ -1,12 +1,25 @@
 import type { AgentStatusView } from "@substrate/contracts/agent-work";
 import type { AgentConfiguration } from "@substrate/contracts/agents";
-import type { HarnessKind, QuotaMeter } from "@substrate/contracts/harness-runtime";
+import type {
+  AgentQuotaView,
+  HarnessAuthAccount,
+  HarnessKind,
+  QuotaMeter,
+} from "@substrate/contracts/harness-runtime";
+
+export type LimitsStatus = Pick<AgentStatusView, "device" | "quota"> & { local?: boolean };
+
+export interface LocalLimits {
+  accounts?: HarnessAuthAccount[];
+  quota: AgentQuotaView | null;
+}
 
 export interface LimitsGroup {
   harness: HarnessKind;
+  local?: LocalLimits;
   reports: {
     key: string;
-    status: AgentStatusView | undefined;
+    status: LimitsStatus | undefined;
   }[];
 }
 
@@ -14,28 +27,40 @@ export interface LimitsGroup {
 export function limitsGroups(
   agents: Pick<AgentConfiguration, "id" | "harness">[],
   statuses: AgentStatusView[],
+  localAgents?: ReadonlySet<string>,
+  localLimits?: ReadonlyMap<HarnessKind, LocalLimits>,
 ): LimitsGroup[] {
   const byAgent = new Map(statuses.map((status) => [status.userAgentId, status]));
   const groups = new Map<HarnessKind, LimitsGroup>();
   for (const agent of agents) {
-    const status = byAgent.get(agent.id);
-    const harness = status?.harness ?? agent.harness;
+    const server = byAgent.get(agent.id);
+    const harness = server?.harness ?? agent.harness;
+    const local = localAgents?.has(agent.id) ? localLimits?.get(harness) : undefined;
+    const quota = local?.quota;
+    const status: LimitsStatus | undefined = quota ? { local: true, device: null, quota } : server;
     let group = groups.get(harness);
     if (!group) {
       group = { harness, reports: [] };
       groups.set(harness, group);
     }
-    const key = status?.device?.id ?? (status?.quota ? agent.id : "unassigned");
+    if (local) group.local = local;
+    const key = quota
+      ? "local"
+      : (status?.device?.id ?? (status?.quota?.pools.length ? agent.id : "unassigned"));
     const current = group.reports.find((report) => report.key === key);
     if (!current) {
       group.reports.push({ key, status });
     } else if (
-      status?.quota &&
-      (!current.status?.quota ||
+      status?.quota?.pools.length &&
+      (!current.status?.quota?.pools.length ||
         Date.parse(status.quota.receivedAt) > Date.parse(current.status.quota.receivedAt))
     ) {
       current.status = status;
     }
+  }
+  for (const group of groups.values()) {
+    if (group.reports.length > 1)
+      group.reports = group.reports.filter((report) => report.key !== "unassigned");
   }
   return [...groups.values()];
 }
@@ -67,10 +92,18 @@ export function limitsResetLabel(resetsAt: string | undefined, now: number): str
 
 export function limitsMeterWarning(meter: QuotaMeter, exhausted: boolean): string | null {
   if (exhausted || meter.status === "exceeded") return "Limit reached";
-  if (
-    meter.status === "warning" ||
-    (!meter.status && meter.usedPercent !== undefined && meter.usedPercent >= 90)
-  )
-    return "Near limit";
+  const remaining = limitsRemainingPercent(meter);
+  if (remaining === 0) return "Limit reached";
+  if (meter.status === "warning" || (remaining !== null && remaining <= 10)) return "Near limit";
   return null;
+}
+
+export function limitsMeterTone(
+  meter: QuotaMeter,
+  exhausted: boolean,
+): "primary" | "warning" | "destructive" {
+  const remaining = limitsRemainingPercent(meter);
+  if (exhausted || meter.status === "exceeded" || (remaining !== null && remaining <= 5))
+    return "destructive";
+  return limitsMeterWarning(meter, exhausted) ? "warning" : "primary";
 }

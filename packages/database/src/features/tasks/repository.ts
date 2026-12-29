@@ -37,6 +37,7 @@ import { taskLifecycle } from "./lifecycle/lifecycle";
 import { addTaskLink, linksOfTask, removeTaskLink } from "./links";
 import { taskObject, taskProjection, taskScalars } from "./object";
 import { assignedTasks } from "./queries/attention";
+import { queryTaskLocation } from "./queries/location";
 import { queryTasks } from "./queries/queries";
 import { taskHeader, taskHeaderOn, type TaskRow } from "./record";
 import { workspaceTasks } from "./tasks.schema";
@@ -391,11 +392,6 @@ export async function updateTaskFields(
 }
 
 export function taskRepository(context: RepositoryContext) {
-  const tasks = workspaceTasks(context.scope.organizationId);
-  const { db, scope } = context;
-  const taskWhere = (id: string) =>
-    and(eq(tasks.organizationId, scope.organizationId), eq(tasks.entityId, id));
-
   async function requireTask<Level extends PermissionLevel = "view">(
     entityId: string,
     // SAFETY: Level defaults to "view", so the omitted argument is "view".
@@ -410,15 +406,7 @@ export function taskRepository(context: RepositoryContext) {
     ...taskLifecycle(context),
     assigned: () => assignedTasks(context),
     get: requireTask,
-    /** A task link needs only its current project, not the task's description or archive state. */
-    async getLocation(entityId: string) {
-      const [row] = await db
-        .select({ projectEntityId: tasks.projectEntityId })
-        .from(tasks)
-        .where(and(taskWhere(entityId), context.readable(tasks.entityId, "view", "task")));
-      if (!row) return context.deny(entityId, "view", { type: "task" });
-      return row;
-    },
+    getLocation: (entityId: string) => queryTaskLocation(context, entityId),
     /** A readable task with its archive state, for writes that check it in their own order. */
     async getWithArchiveState(entityId: string) {
       const { task, archived, archivedAt } = await readTask(context, entityId, "view");

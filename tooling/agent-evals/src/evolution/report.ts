@@ -5,6 +5,7 @@ import {
   grade,
   mean,
   percent,
+  usageMarkdown,
   type GradedRun,
 } from "../report.ts";
 import type { RunRecord, Snapshot } from "../runner.ts";
@@ -217,6 +218,7 @@ export function evolutionMarkdown(label: string, runs: EvolutionRun[], earlier?:
     lines.push(
       `| ${run.scenario} | ${run.model} | ${run.index} | ${run.overall} | ${names.map((name) => percent(run.scores[name], 0)).join(" | ")} | ${percent(checkRate(otherChecks(run.checks)), 0)} |`,
     );
+  lines.push("", ...usageMarkdown(runs), "");
   const unstable = unstableChecks(runs);
   if (unstable.length) {
     lines.push(

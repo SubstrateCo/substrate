@@ -1,7 +1,7 @@
 import {
   billingAccess,
+  openSubscriptionStatuses,
   type BillingAccess,
-  type SubscriptionStatus,
 } from "@substrate/contracts/billing";
 
 import type { DatabaseExecutor } from "../executor";
@@ -18,9 +18,6 @@ const minute = 60_000;
 export const lockNoticeDelayMs = 60 * minute;
 /** The final warning goes out this long before deletion, and no purge comes sooner after it. */
 export const finalWarningLeadMs = 2 * 24 * 60 * minute;
-
-/** Statuses that keep a workspace open (`billingAccess`). Such a row has no deletion schedule. */
-const openStatuses: SubscriptionStatus[] = ["active", "past_due"];
 
 const deletionColumns = {
   ...billingFactColumns,
@@ -92,7 +89,7 @@ export async function deletionSchedule(db: DatabaseExecutor, now: Date, horizonM
         eq(organizationBilling.complimentary, false),
         or(
           isNull(organizationBilling.subscriptionStatus),
-          notInArray(organizationBilling.subscriptionStatus, openStatuses),
+          notInArray(organizationBilling.subscriptionStatus, openSubscriptionStatuses),
         ),
         lte(organizationBilling.trialEndsAt, plus(now, horizonMs)),
       ),

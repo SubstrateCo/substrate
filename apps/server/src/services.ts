@@ -35,6 +35,7 @@ import type { PostWake } from "./v1/external-assistants/wake/challenge";
 import type { SendWake } from "./v1/external-assistants/wake/sender";
 import { createExternalWebhookService } from "./v1/external-assistants/webhook-service";
 import { createAttachmentService } from "./v1/files/attachments";
+import { createFileDeletionService } from "./v1/files/deletion";
 import type { ImageCodec } from "./v1/files/images/codec";
 import { createLibraryService } from "./v1/files/library-service";
 import { createPictureService } from "./v1/files/pictures/service";
@@ -84,6 +85,7 @@ export function createServices(deps: {
   stripe?: { client: StripeBilling; work: StripeBillingWorkService };
 }) {
   const repository = createStorageRepository(deps.db);
+  const deletion = createFileDeletionService({ storage: deps.storage, repository });
   const externalAssistantOAuth = createExternalAssistantOAuthService({
     ...deps,
     gateway: deps.externalOAuth,
@@ -96,6 +98,7 @@ export function createServices(deps: {
     publish: deps.publish,
     storage: deps.storage,
     candidates: repository,
+    deletion,
     sfu: deps.meetingSfu,
     ice: deps.meetingIce,
     releaseExternalAccounts: createBillingAccountRelease(deps.db, stripeWork),
@@ -115,7 +118,7 @@ export function createServices(deps: {
       googleLink: deps.googleLink,
       desktopScheme: deps.desktop.desktopScheme,
     }),
-    files: createFileService({ repository, storage: deps.storage, images: deps.images }),
+    files: createFileService({ repository, storage: deps.storage, images: deps.images, deletion }),
     library: createLibraryService(deps),
     pictures: createPictureService({
       storage: deps.storage,

@@ -11,6 +11,11 @@ import { textPreview } from "./text-preview";
 export function createLibraryService(deps: { storage: ObjectStorage; images: ImageCodec }) {
   const reader = storageFileReader(deps.storage, deps.images);
   return {
+    attachToRecord: (scope: WorkspaceScope, recordId: string, fileRecordId: string) =>
+      scope.repositories.transaction(async (repos) => {
+        const file = await repos.library.content(fileRecordId);
+        return repos.files.addResolvedFile(recordId, file.id, true);
+      }),
     content: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {
         const file = await scope.repositories.library.content(recordId);
