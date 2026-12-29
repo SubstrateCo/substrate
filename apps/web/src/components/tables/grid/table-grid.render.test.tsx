@@ -4,6 +4,7 @@ import type { TableColumn } from "@substrate/contracts/tables/input";
 import type { DataRow, TableActor } from "../types";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, spyOn, test } from "bun:test";
+import { toast } from "sonner";
 
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
@@ -46,6 +47,39 @@ function mount(column: TableColumn, rows: DataRow[], actors: TableActor[] = []) 
   );
   return { ui, client, save };
 }
+
+test("a failed checkbox save allows retry while another row is still saving", async () => {
+  const rows = ["first", "second"].map((entityId) => ({
+    entityId,
+    tableEntityId: "table",
+    title: entityId,
+    version: 1,
+    values: { done: false },
+  }));
+  const { ui, client, save } = mount({ id: "done", name: "Done", type: "checkbox" }, rows);
+  const pending = Promise.withResolvers<void>();
+  const error = spyOn(toast, "error").mockReturnValue(1);
+  try {
+    save
+      .mockImplementationOnce(() => pending.promise)
+      .mockImplementationOnce(() => {
+        throw new Error("Private detail");
+      });
+    const [first, second] = ui.getAllByRole("checkbox", { name: "Done" });
+    fireEvent.click(first!);
+    fireEvent.click(second!);
+    expect(error).toHaveBeenCalledWith("Your change couldn’t be saved. Try again.");
+    expect(first!.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(second!);
+    expect(save).toHaveBeenCalledTimes(3);
+    await act(async () => pending.resolve());
+    expect(first!.hasAttribute("disabled")).toBe(false);
+  } finally {
+    error.mockRestore();
+    ui.unmount();
+    client.clear();
+  }
+});
 
 test("record cells show the first tag and count while naming all references", () => {
   const column: TableColumn = {

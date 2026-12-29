@@ -8,9 +8,9 @@ import { InlineCellEditor, type SaveCell } from "./cell-editor";
 import { actorNames, cellText } from "./cell-value";
 import { RecordTags } from "./record-cell";
 import { RowActionMenu } from "./row-action-menu";
+import { runGridAction } from "./run-grid-action";
 import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/data-table";
 import type { AppColumnMeta } from "@/components/data-table/table";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { RowAction } from "@/components/layout/actions/row-actions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,7 +18,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { Heading1, PanelRightOpen, Table2, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 
 type GridEditing = {
   columns: ReadonlyMap<string, TableColumn>;
@@ -162,30 +161,24 @@ export function TableGrid({
     (row: DataRow, column: TableColumn, checked: boolean) => {
       const key = `${row.entityId}:${column.id}`;
       setPendingCheckboxes((prev) => new Set(prev).add(key));
-      void (async () => {
-        try {
-          await onSave({
+      void runGridAction(
+        () =>
+          onSave({
             rowId: row.entityId,
             expectedVersion: row.version,
             expectedSchemaVersion: schemaVersion,
             columnId: column.id,
             value: checked,
-          });
-        } catch (err) {
-          toast.error(
-            err instanceof Error
-              ? actionErrorMessage(err, "Your change couldn’t be saved. Try again.")
-              : "Your change couldn’t be saved. Try again.",
-          );
-        } finally {
+          }),
+        "Your change couldn’t be saved. Try again.",
+        () =>
           setPendingCheckboxes((prev) => {
             if (!prev.has(key)) return prev;
             const next = new Set(prev);
             next.delete(key);
             return next;
-          });
-        }
-      })();
+          }),
+      );
     },
     [onSave, schemaVersion],
   );

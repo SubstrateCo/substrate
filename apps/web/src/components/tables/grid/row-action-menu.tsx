@@ -2,11 +2,10 @@ import { useState } from "react";
 
 import type { NamedAction } from "../named-behavior";
 import type { DataRow } from "../types";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { runGridAction } from "./run-grid-action";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Zap } from "lucide-react";
-import { toast } from "sonner";
 
 export function RowActionMenu({
   row,
@@ -28,19 +27,11 @@ export function RowActionMenu({
             disabled={pending}
             onSelect={() => {
               setPending(true);
-              void (async () => {
-                try {
-                  await onApply(row, action.id);
-                } catch (error) {
-                  toast.error(
-                    error instanceof Error
-                      ? actionErrorMessage(error, "The action could not be applied.")
-                      : "The action could not be applied.",
-                  );
-                } finally {
-                  setPending(false);
-                }
-              })();
+              void runGridAction(
+                () => onApply(row, action.id),
+                "The action could not be applied.",
+                () => setPending(false),
+              );
             }}
           >
             <Zap aria-hidden="true" />
