@@ -267,11 +267,11 @@ test("the next sweep is due when a lease counts as expired or a desktop leaves i
     .update(agentTurns)
     .set({ leaseExpiresAt: leaseEnd })
     .where(eq(agentTurns.id, x.claimed.turn.id));
-  expect(await nextAgentSweepAt(f.db, later)).toEqual(new Date(leaseEnd.getTime() + leaseGraceMs));
+  const lease = new Date(leaseEnd.getTime() + leaseGraceMs);
+  expect(await nextAgentSweepAt(f.db, later)).toEqual({ lease, devices: null, next: lease });
   const seen = new Date(Date.now() - 30_000);
   await f.db.update(desktopDevices).set({ lastSeenAt: seen });
-  expect(await nextAgentSweepAt(f.db, new Date())).toEqual(new Date(seen.getTime() + 90_000));
-  expect(await nextAgentSweepAt(f.db, new Date(seen.getTime() + 90_000))).toEqual(
-    new Date(leaseEnd.getTime() + leaseGraceMs),
-  );
+  const devices = new Date(seen.getTime() + 90_000);
+  expect(await nextAgentSweepAt(f.db, new Date())).toEqual({ lease, devices, next: devices });
+  expect(await nextAgentSweepAt(f.db, devices)).toEqual({ lease, devices: null, next: lease });
 });
