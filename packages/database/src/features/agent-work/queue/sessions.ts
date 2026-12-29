@@ -3,7 +3,7 @@ import { folderKeys, sessionMachine, type AgentSessionKind } from "@substrate/co
 
 import type { DatabaseExecutor } from "../../../core/executor";
 import { inStates } from "../machine-sql";
-import { failWork, runWorkflow, step } from "../workflow";
+import { failWork, workflow, step } from "../workflow";
 import { agentSessions } from "./sessions.schema";
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
@@ -82,9 +82,7 @@ export const ensureSessionEffect = Effect.fn("ensureSessionEffect")(function* (
   return row;
 });
 
-export function ensureSession(...args: Parameters<typeof ensureSessionEffect>) {
-  return runWorkflow(ensureSessionEffect(...args));
-}
+export const ensureSession = workflow(ensureSessionEffect);
 
 const setSessionStatusEffect = Effect.fn("setSessionStatusEffect")(function* (
   db: DatabaseExecutor,
@@ -102,6 +100,4 @@ const setSessionStatusEffect = Effect.fn("setSessionStatusEffect")(function* (
   );
 });
 
-export function setSessionStatus(...args: Parameters<typeof setSessionStatusEffect>) {
-  return runWorkflow(setSessionStatusEffect(...args));
-}
+export const setSessionStatus = workflow(setSessionStatusEffect);

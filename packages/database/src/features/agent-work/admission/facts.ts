@@ -23,6 +23,7 @@ import type {
 } from "./admission";
 import { delegationOrigin } from "./collaboration";
 import { mentionedAgents, type RoutedMessage } from "./messages/addressing";
+import { authorizeRecordWork } from "./owner-work";
 import { and, asc, eq, exists, inArray, isNull, ne, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { DateTime, Effect } from "effect";
@@ -190,7 +191,6 @@ export const recordInputsEffect = Effect.fn("recordInputsEffect")(function* (
   trigger: RecordTrigger,
 ): Effect.fn.Return<Extract<AdmissionInput, { type: "record" }>[], WorkFailure> {
   const { changedBy, responsible: agent } = trigger;
-  const byOwner = changedBy.kind === "human" && changedBy.userId === agent.ownerUserId;
   let delegation: MessageFacts["delegation"] = null;
   if (
     changedBy.kind === "agent" &&
@@ -208,7 +208,7 @@ export const recordInputsEffect = Effect.fn("recordInputsEffect")(function* (
       ),
     );
   }
-  const authorized = byOwner || delegation?.ownerUserId === agent.ownerUserId;
+  const authorized = authorizeRecordWork(trigger, agent, delegation).type === "allow";
   let conversationId = authorized ? yield* ownerDirectMessageEffect(db, agent) : null;
   if (authorized && !conversationId && trigger.entity.type === "task") {
     const dm = yield* step(() =>

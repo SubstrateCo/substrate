@@ -17,7 +17,6 @@ type RequestOpened = Extract<HarnessEventBody, { type: "request.opened" }>;
 interface OpenRequest {
   serverId: string | null;
   nativeRequestId: string;
-  turnId: string;
   live: LiveTurn;
   timer: () => void;
   settled: boolean;
@@ -43,17 +42,27 @@ export function createRequestBridge(
 
   const close = (id: string, status: Parameters<typeof context.server.closeRequest>[2]) =>
     runtimeCall(() => context.server.closeRequest(context.organizationId, id, status));
-  const closeBestEffort = (id: string, status: Parameters<typeof context.server.closeRequest>[2]) =>
-    close(id, status).pipe(
-      Effect.catch(() => Effect.sync(() => context.log("Could not close an agent request."))),
-    );
+  const closeBestEffort = Effect.fnUntraced(function* (
+    id: string,
+    status: Parameters<typeof context.server.closeRequest>[2],
+  ) {
+    const closed = yield* Effect.isSuccess(close(id, status));
+    if (!closed) context.log("Could not close an agent request.");
+    return closed;
+  });
 
-  function stillWaits(turnId: string) {
-    return [...open.values()].some((entry) => entry.turnId === turnId);
-  }
+  const resolved = Effect.fnUntraced(function* (live: LiveTurn, requestId: string, note?: string) {
+    const events: NewTurnEvent[] = [];
+    if (note) events.push({ kind: "note", data: { text: note } });
+    events.push({ kind: "request_resolved", data: { requestId } });
+    yield* append(live, events);
+    if (![...open.values()].some((entry) => entry.live.turnId === live.turnId))
+      turns.report(live, "running");
+    context.progressed({ turnId: live.turnId });
+  });
 
   function remove(request: OpenRequest) {
-    open.delete(key(request.turnId, request.nativeRequestId));
+    open.delete(key(request.live.turnId, request.nativeRequestId));
     request.timer();
   }
 
@@ -72,14 +81,7 @@ export function createRequestBridge(
         request.serverId,
         delivered || status === "expired" ? status : "orphaned",
       );
-    yield* append(request.live, [
-      {
-        kind: "request_resolved",
-        data: { requestId: request.serverId ?? request.nativeRequestId },
-      },
-    ]);
-    if (!stillWaits(request.turnId)) turns.report(request.live, "running");
-    context.progressed({ turnId: request.turnId });
+    yield* resolved(request.live, request.serverId ?? request.nativeRequestId);
   });
 
   return {
@@ -113,7 +115,6 @@ export function createRequestBridge(
       const request: OpenRequest = {
         serverId: null,
         nativeRequestId: event.requestId,
-        turnId: live.turnId,
         live,
         timer: () => {},
         settled: false,
@@ -140,8 +141,9 @@ export function createRequestBridge(
       if (live.conversationId) input.conversationId = live.conversationId;
       if (live.threadId) input.threadId = live.threadId;
       const result = yield* Effect.result(runtimeCall(() => context.server.openRequest(input)));
+      const pending = open.get(entry) === request;
       if (Result.isFailure(result)) {
-        if (open.get(entry) === request) {
+        if (pending) {
           remove(request);
           yield* live.native.respond(event.requestId, denyResponse(payload)).pipe(Effect.ignore);
         }
@@ -155,10 +157,8 @@ export function createRequestBridge(
         return;
       }
       const opened = result.success;
-      if (open.get(entry) !== request || !turns.isLive(live)) {
-        if (open.get(entry) === request) {
-          remove(request);
-        }
+      if (!pending || !turns.isLive(live)) {
+        if (pending) remove(request);
         if (!request.settled) yield* closeBestEffort(opened.id, "cancelled");
         return;
       }
@@ -197,19 +197,14 @@ export function createRequestBridge(
       remove(request);
       if (!request.serverId) return;
       yield* closeBestEffort(request.serverId, "cancelled");
-      yield* append(live, [
-        { kind: "note", data: { text: "The agent withdrew its request." } },
-        { kind: "request_resolved", data: { requestId: request.serverId } },
-      ]);
-      if (!stillWaits(request.turnId)) turns.report(live, "running");
-      context.progressed({ turnId: request.turnId });
+      yield* resolved(live, request.serverId, "The agent withdrew its request.");
     }),
     closeTurn: Effect.fnUntraced(function* (
       turnId: string,
       status: "cancelled" | "orphaned" = "cancelled",
     ) {
       for (const request of open.values()) {
-        if (request.turnId !== turnId) continue;
+        if (request.live.turnId !== turnId) continue;
         remove(request);
         if (!request.serverId) continue;
         yield* closeBestEffort(request.serverId, status);
@@ -233,11 +228,7 @@ export function createRequestBridge(
       for (const event of events) {
         if (event.kind !== "request" || resolved.has(event.data.requestId)) continue;
         if (event.data.kind !== "permission" && event.data.kind !== "question") continue;
-        const closed = yield* Effect.isSuccess(close(event.data.requestId, "orphaned"));
-        if (!closed) {
-          context.log("Could not close an agent request.");
-          continue;
-        }
+        if (!(yield* closeBestEffort(event.data.requestId, "orphaned"))) continue;
         yield* append({ turnId: turn.turnId, attempt: event.attempt }, [
           { kind: "request_resolved", data: { requestId: event.data.requestId } },
         ]);
