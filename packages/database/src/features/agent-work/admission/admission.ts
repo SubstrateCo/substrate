@@ -33,7 +33,7 @@ import { agentTurns } from "../turns/turns.schema";
 import { workflow, step, type WorkFailure } from "../workflow";
 import { messageInputsEffect, recordInputsEffect, requestPlace } from "./facts";
 import { afterAdmitTriggerEffect, beforeEnqueueTriggerEffect } from "./hooks";
-import { decideOwnerWork, type OwnerWorkDenial } from "./owner-work";
+import { authorizeRecordWork, decideOwnerWork, type OwnerWorkDenial } from "./owner-work";
 import { wakeSessionKey } from "./wake-kind";
 import { and, eq } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
@@ -358,15 +358,11 @@ function decideRecord(
   trigger: RecordTrigger,
   facts: Extract<AdmissionInput, { type: "record" }>["facts"],
 ): AdmissionDecision {
-  const { changedBy, entity } = trigger;
+  const { entity } = trigger;
   // Work assigned while a harness agent is off waits until it can claim a turn.
-  const owner = decideOwnerWork({ type: "record", changedBy }, { ...facts.agent, active: true });
-  const delegated =
-    owner.type === "deny" &&
-    owner.reason === "agent_author" &&
-    entity.type === "task" &&
-    facts.delegation?.ownerUserId === facts.agent.ownerUserId;
-  if (owner.type === "deny" && !delegated) return owner;
+  const authorization = authorizeRecordWork(trigger, facts.agent, facts.delegation);
+  if (authorization.type === "deny") return authorization;
+  const { delegated } = authorization;
   if (!facts.place) return { type: "deny", reason: "invalid_session" };
   const record: RecordType = recordTypes[entity.type];
   const role = record.responsible?.label.toLowerCase() ?? "responsible actor";
