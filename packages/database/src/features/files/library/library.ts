@@ -101,16 +101,37 @@ export function libraryRepository(ctx: RepositoryContext) {
     const input = listLibrary.parse(raw);
     if (input.parentFolderId)
       await ctx.requireAccess(input.parentFolderId, "view", { type: "file_folder" });
-    const parentId = sql<
-      string | null
-    >`coalesce(${fileFolders.parentFolderEntityId}, ${libraryFiles.parentFolderEntityId})`;
+    const inLocation = (table: typeof fileFolders | typeof libraryFiles) => {
+      let parent;
+      if (!input.query) {
+        if (input.parentFolderId === null) parent = isNull(table.parentFolderEntityId);
+        else if (input.parentFolderId)
+          parent = eq(table.parentFolderEntityId, input.parentFolderId);
+      }
+      return and(eq(table.organizationId, org), parent);
+    };
+    const entries = db
+      .select({
+        entityId: fileFolders.entityId,
+        parentFolderEntityId: fileFolders.parentFolderEntityId,
+        storedFileId: sql<string | null>`NULL::uuid`.as("stored_file_id"),
+      })
+      .from(fileFolders)
+      .where(inLocation(fileFolders))
+      .unionAll(
+        db
+          .select({
+            entityId: libraryFiles.entityId,
+            parentFolderEntityId: libraryFiles.parentFolderEntityId,
+            storedFileId: libraryFiles.storedFileId,
+          })
+          .from(libraryFiles)
+          .where(inLocation(libraryFiles)),
+      )
+      .as("library_entries");
+    const parentId = sql<string | null>`${entries.parentFolderEntityId}`;
     let location;
-    if (input.parentFolderId === null && !input.query)
-      location = and(
-        isNull(fileFolders.parentFolderEntityId),
-        isNull(libraryFiles.parentFolderEntityId),
-      );
-    else if (input.parentFolderId && input.query)
+    if (input.parentFolderId && input.query)
       location = sql`${entities.entityId} IN (
         WITH RECURSIVE folders AS (
           SELECT entity_id FROM ${fileFolders}
@@ -124,16 +145,6 @@ export function libraryRepository(ctx: RepositoryContext) {
         UNION ALL
         SELECT entity_id FROM ${libraryFiles} WHERE organization_id = ${org}
           AND parent_folder_entity_id IN (SELECT entity_id FROM folders)
-      )`;
-    else if (input.parentFolderId)
-      location = sql`${entities.entityId} IN (
-        SELECT ${fileFolders.entityId} FROM ${fileFolders}
-        WHERE ${fileFolders.organizationId} = ${org}
-          AND ${fileFolders.parentFolderEntityId} = ${input.parentFolderId}
-        UNION ALL
-        SELECT ${libraryFiles.entityId} FROM ${libraryFiles}
-        WHERE ${libraryFiles.organizationId} = ${org}
-          AND ${libraryFiles.parentFolderEntityId} = ${input.parentFolderId}
       )`;
     const container = alias(entities, "library_container");
     const grant = alias(entityGrants, "library_grant");
@@ -154,8 +165,21 @@ export function libraryRepository(ctx: RepositoryContext) {
     let viewFilter;
     if (input.view === "mine") viewFilter = eq(grant.level, "owner");
     else if (input.view === "shared") viewFilter = ne(grant.level, "owner");
-    // LATERAL + LIMIT 1 keeps Postgres driving from entities_library_idx instead of flipping to
-    // entity_grants -> entities (which would scan non-library children of shared containers).
+    // Point reads keep unrelated entities out of the scan, even when a full entity scan would
+    // look cheaper to the planner. Keep the alias used by the file object's header projection.
+    const header = db
+      .select()
+      .from(entities)
+      .where(
+        and(
+          eq(entities.organizationId, org),
+          eq(entities.entityId, entries.entityId),
+          inArray(entities.entityType, types),
+          isNull(entities.deletedAt),
+        ),
+      )
+      .limit(1)
+      .as("entities");
     const access = db
       .select({ level: grant.level, rootArchivedAt: container.archivedAt })
       .from(container)
@@ -183,22 +207,12 @@ export function libraryRepository(ctx: RepositoryContext) {
         createdAt: entities.createdAt,
         updatedAt: entities.updatedAt,
       })
-      .from(entities)
+      .from(entries)
+      .innerJoinLateral(header, sql`true`)
       .innerJoinLateral(access, sql`true`)
-      .leftJoin(
-        fileFolders,
-        and(eq(fileFolders.organizationId, org), eq(fileFolders.entityId, entities.entityId)),
-      )
-      .leftJoin(
-        libraryFiles,
-        and(eq(libraryFiles.organizationId, org), eq(libraryFiles.entityId, entities.entityId)),
-      )
-      .leftJoin(storedFiles, eq(storedFiles.id, libraryFiles.storedFileId))
+      .leftJoin(storedFiles, eq(storedFiles.id, entries.storedFileId))
       .where(
         and(
-          eq(entities.organizationId, org),
-          inArray(entities.entityType, types),
-          isNull(entities.deletedAt),
           activeScopeActorCondition(scope),
           input.kind
             ? eq(entities.entityType, input.kind === "folder" ? "file_folder" : "file")
