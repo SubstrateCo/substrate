@@ -18,6 +18,7 @@ import {
   reconcileDockDeck,
   selectDeckEntry,
   visitedDockEntries,
+  type AgentDecisionDeck as DeckGroup,
   type DeckTurn,
 } from "./dock-deck";
 import { dockEntries, type DockEntry } from "./dock-entries";
@@ -38,7 +39,7 @@ import {
 } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { formatZonedDateTime } from "@/lib/format/date";
-import { resourceState } from "@/lib/resource-state";
+import { resourceState, type ResourceStatus } from "@/lib/resource-state";
 import { useApproveRoutine } from "@/queries/agent-work/mutations";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
@@ -110,6 +111,63 @@ function DecisionBody({ entry }: { entry: DockEntry }) {
   return <AttentionEntryBody entry={entry} />;
 }
 
+function useDockDeck(entries: DockEntry[], disabled: boolean) {
+  const groups = dockDeckGroups(entries);
+  const [open, setOpen] = useState(false);
+  const [deck, setDeck] = useState(emptyDockDeck);
+  const [turn, setTurn] = useState<DeckTurn | null>(null);
+  const selectedId = deck.agentId ? deck.pages[deck.agentId] : null;
+  const panel = useRef<HTMLDivElement>(null);
+  if (!disabled) {
+    const reconciled = reconcileDockDeck(deck, entries);
+    if (reconciled !== deck) setDeck(reconciled);
+    if (!entries.length && open) setOpen(false);
+  }
+  const receipt = open && !!deck.agentId && !selectedId;
+  useEffect(() => {
+    if (receipt) panel.current?.focus({ preventScroll: true });
+  }, [receipt]);
+  const chooseAgent = (group?: DeckGroup) => {
+    if (group && !group.entries.length) return;
+    setDeck((current) => openDockDeck(current, group ? [group] : groups));
+    setTurn(null);
+  };
+  const changeOpen = (next: boolean) => {
+    if (next) chooseAgent();
+    setOpen(next);
+  };
+  const chooseEntry = (entry: DockEntry, direction: -1 | 1) => {
+    setDeck((current) => selectDeckEntry(current, entry));
+    setTurn((current) => ({ id: entry.id, sequence: (current?.sequence ?? 0) + 1, direction }));
+  };
+  const visited = visitedDockEntries(deck, entries);
+  // Question forms own their drafts. Keep them mounted across closes until resolution.
+  const keepDrafts = visited.some(
+    (entry) => entry.kind === "request" && entry.group === "Questions",
+  );
+  return {
+    open,
+    changeOpen,
+    panel,
+    keepDrafts,
+    groups,
+    decisions: {
+      state: deck,
+      visited,
+      turn,
+      disabled,
+      onSelectAgent: chooseAgent,
+      onSelectEntry: chooseEntry,
+    },
+  };
+}
+
+function dockAnnouncement(status: ResourceStatus, count: number) {
+  if (status === "error" || status === "stale") return "Couldn’t refresh Needs you";
+  if (!count) return status === "loading" ? "" : "Nothing needs you";
+  return `${count} agent ${count === 1 ? "decision needs" : "decisions need"} you`;
+}
+
 export function WorkspaceAttentionDock({
   userId,
   organizationId,
@@ -122,85 +180,38 @@ export function WorkspaceAttentionDock({
   const catalog = useQuery(agentCatalogQueryOptions(userId));
   const state = resourceState(query);
   const entries = dockEntries(state.data);
-  const groups = dockDeckGroups(entries);
-  const [open, setOpen] = useState(false);
-  const [deck, setDeck] = useState(emptyDockDeck);
-  const [turn, setTurn] = useState<DeckTurn | null>(null);
-  const selectedId = deck.agentId ? deck.pages[deck.agentId] : null;
+  const count = entries.length;
+  const { open, changeOpen, panel, keepDrafts, groups, decisions } = useDockDeck(
+    entries,
+    !!query.error,
+  );
   const bottom = useWorkspaceDockBottom();
   const wide = useMinWidth("md");
-  const panel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const count = entries.length;
-  if (!query.error) {
-    const reconciled = reconcileDockDeck(deck, entries);
-    if (reconciled !== deck) setDeck(reconciled);
-    if (!count && open) setOpen(false);
-  }
-  const receipt = open && !!deck.agentId && !selectedId;
-  useEffect(() => {
-    if (receipt) panel.current?.focus({ preventScroll: true });
-  }, [receipt]);
-  const changeOpen = (next: boolean) => {
-    if (next) {
-      setDeck((current) => openDockDeck(current, groups));
-      setTurn(null);
-    }
-    setOpen(next);
-  };
-  const chooseAgent = (id: string) => {
-    const group = groups.find((item) => item.id === id);
-    const entry = group?.entries.find((item) => item.id === deck.pages[id]) ?? group?.entries[0];
-    if (!entry) return;
-    setDeck((current) => selectDeckEntry(current, entry));
-    setTurn(null);
-  };
-  const chooseEntry = (entry: DockEntry, direction: -1 | 1) => {
-    setDeck((current) => selectDeckEntry(current, entry));
-    setTurn((current) => ({ id: entry.id, sequence: (current?.sequence ?? 0) + 1, direction }));
-  };
+  if (state.status === "unavailable" || isAccessFailure(catalog.error)) return null;
+  const agentFor = (id: string) => catalog.data?.agents.find((agent) => agent.id === id);
   const rail = [...groups];
-  if (deck.agentId && !groups.some((group) => group.id === deck.agentId))
-    rail.push({
-      id: deck.agentId,
-      name: catalog.data?.agents.find((agent) => agent.id === deck.agentId)?.name ?? "Agent",
-      entries: [],
-    });
-  const visited = visitedDockEntries(deck, entries);
-  // Question forms own their drafts. Keep them mounted across closes until resolution.
-  const keepDrafts = visited.some(
-    (entry) => entry.kind === "request" && entry.group === "Questions",
-  );
+  const { agentId } = decisions.state;
+  if (agentId && !groups.some((group) => group.id === agentId))
+    rail.push({ id: agentId, name: agentFor(agentId)?.name ?? "Agent", entries: [] });
   const style: CSSProperties & { "--attention-dock-bottom": string } = {
     "--attention-dock-bottom": `${bottom}px`,
   };
-  let announcement = query.isPending ? "" : "Nothing needs you";
-  if (count)
-    announcement = `${count} agent ${count === 1 ? "decision needs" : "decisions need"} you`;
-  if (query.error) announcement = "Couldn’t refresh Needs you";
-  if (state.status === "unavailable" || isAccessFailure(catalog.error)) return null;
-  let notice = null;
-  if (state.status === "error")
-    notice = (
-      <div className="p-4">
-        <ErrorState
-          variant="compact"
-          title="Couldn’t load decisions"
-          onRetry={() => void query.refetch()}
-        />
-      </div>
-    );
-  else if (query.error)
-    notice = (
-      <div className="p-4">
-        <StaleNotice title="Decisions may be out of date." onRetry={() => void query.refetch()} />
-      </div>
-    );
+  const retry = () => void query.refetch();
+  const notice = query.error && (
+    <div className="p-4">
+      {state.status === "error" ? (
+        <ErrorState variant="compact" title="Couldn’t load decisions" onRetry={retry} />
+      ) : (
+        <StaleNotice title="Decisions may be out of date." onRetry={retry} />
+      )}
+    </div>
+  );
   return (
     <WorkspaceScopeContext value={{ userId, organizationId }}>
       <span role="status" className="sr-only">
-        {announcement}
+        {dockAnnouncement(state.status, count)}
       </span>
       {(count > 0 || query.error) && (
         <div
@@ -270,8 +281,7 @@ export function WorkspaceAttentionDock({
               <div
                 className={cn(
                   "flex max-h-(--radix-popover-content-available-height) min-h-0 w-120 max-w-full min-w-0 flex-col",
-                  count > 0 && "h-116",
-                  count > 0 && "max-md:h-(--phone-dialog-height,100dvh)",
+                  count > 0 && "h-116 max-md:h-(--phone-dialog-height,100dvh)",
                 )}
               >
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
@@ -287,17 +297,10 @@ export function WorkspaceAttentionDock({
                   </IconAction>
                 </div>
                 <AgentDecisionDeck
+                  {...decisions}
                   groups={rail}
-                  state={deck}
-                  visited={visited}
-                  turn={turn}
-                  disabled={!!query.error}
                   notice={notice}
-                  avatarFor={(id) =>
-                    catalog.data?.agents.find((agent) => agent.id === id)?.avatar ?? null
-                  }
-                  onSelectAgent={chooseAgent}
-                  onSelectEntry={chooseEntry}
+                  avatarFor={(id) => agentFor(id)?.avatar ?? null}
                   renderDecision={(entry) => <DecisionBody entry={entry} />}
                 />
               </div>

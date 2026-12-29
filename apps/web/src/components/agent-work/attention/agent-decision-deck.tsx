@@ -3,7 +3,7 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import {
-  adjacentDecision,
+  decisionPage,
   DecisionActionTarget,
   useAgentRailMotion,
   useDecisionFade,
@@ -50,17 +50,14 @@ export function AgentDecisionDeck({
   disabled: boolean;
   notice: ReactNode;
   avatarFor: (id: string) => AgentAvatarCode | null;
-  onSelectAgent: (id: string) => void;
+  onSelectAgent: (group: DeckGroup) => void;
   onSelectEntry: (entry: DockEntry, direction: -1 | 1) => void;
   renderDecision: (entry: DockEntry) => ReactNode;
 }) {
   const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
   const group = groups.find((item) => item.id === state.agentId);
   const selectedId = group ? state.pages[group.id] : undefined;
-  const selected = group?.entries.find((entry) => entry.id === selectedId);
-  const previous = adjacentDecision(group, selectedId, -1);
-  const next = adjacentDecision(group, selectedId, 1);
-  const position = group?.entries.findIndex((entry) => entry.id === selectedId) ?? -1;
+  const { selected, previous, next, position } = decisionPage(group, selectedId);
   const scroll = useRef<HTMLDivElement>(null);
   const rail = useAgentRailMotion(groups.map((agent) => agent.id));
   const receipt = useDecisionFade(!selected && !!group);
@@ -88,7 +85,7 @@ export function AgentDecisionDeck({
                   size="icon-touch"
                   aria-label={`${agent.name}, ${agent.entries.length} pending ${agent.entries.length === 1 ? "decision" : "decisions"}`}
                   aria-pressed={agent.id === state.agentId}
-                  onClick={() => onSelectAgent(agent.id)}
+                  onClick={() => onSelectAgent(agent)}
                 >
                   <ActorAvatar
                     actor={{ kind: "agent", name: agent.name, avatar: avatarFor(agent.id) }}

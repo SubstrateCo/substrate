@@ -114,6 +114,15 @@ function TranscriptFocus({ target }: { target: RefObject<HTMLElement | null> }) 
   return null;
 }
 
+function transcriptAccess(work: UseQueryResult<AgentWorkTurnView>, agentId?: string) {
+  const turn = agentId === undefined || work.data?.userAgentId === agentId ? work.data : undefined;
+  if (turn?.placeVisible === false)
+    return { turn, unavailable: "You no longer have access to the source of this work." };
+  if (isAccessFailure(work.error) || (work.isSuccess && !turn))
+    return { turn, unavailable: "This work is no longer available." };
+  return { turn, unavailable: undefined };
+}
+
 function TurnTranscript({
   standalone = false,
   work,
@@ -132,17 +141,12 @@ function TurnTranscript({
   onClose: () => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const turn = agentId === undefined || work.data?.userAgentId === agentId ? work.data : undefined;
-  const unavailable =
-    isAccessFailure(work.error) || (work.isSuccess && !turn)
-      ? "This work is no longer available."
-      : undefined;
+  const { turn, unavailable } = transcriptAccess(work, agentId);
   const live = !!turn && liveTurnStatuses.includes(turn.status);
-  const hidden = turn?.placeVisible === false;
   const local = useLocalTranscript(userId, organizationId, turn);
   const events = useQuery({
     ...turnEventsOptions(userId, organizationId, turn?.id),
-    enabled: !hidden && !unavailable && local === true,
+    enabled: !unavailable && local === true,
   });
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
@@ -183,9 +187,7 @@ function TurnTranscript({
       />
       <TranscriptBody
         body={transcriptBody({
-          unavailable: hidden
-            ? "You no longer have access to the source of this work."
-            : unavailable,
+          unavailable,
           device,
           turn: { loading: work.isPending, loaded: !!turn, finishedAt: turn?.finishedAt },
           local,

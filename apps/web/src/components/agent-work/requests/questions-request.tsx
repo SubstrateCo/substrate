@@ -37,6 +37,33 @@ function shortcutOption(event: KeyboardEvent<HTMLDivElement>, question: Question
   return Number.isInteger(index) && index >= 0 ? question.options[index] : undefined;
 }
 
+function QuestionProgress({
+  question,
+  step,
+  count,
+}: {
+  question: Question;
+  step: number;
+  count: number;
+}) {
+  const { header, optional } = question;
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      {(header || optional) && (
+        <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
+          {header && <span className="font-medium">{header}</span>}
+          {optional && (header ? " · Optional" : "Optional")}
+        </span>
+      )}
+      {count > 1 && (
+        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+          Question {step + 1} of {count}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function QuestionsRequest({
   payload,
   pending,
@@ -120,20 +147,7 @@ export function QuestionsRequest({
       }}
     >
       <div className="grid min-w-0 grid-cols-1 gap-1">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          {(question.header || question.optional) && (
-            <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
-              {question.header && <span className="font-medium">{question.header}</span>}
-              {question.header && question.optional && " · "}
-              {question.optional && "Optional"}
-            </span>
-          )}
-          {payload.questions.length > 1 && (
-            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-              Question {step + 1} of {payload.questions.length}
-            </span>
-          )}
-        </div>
+        <QuestionProgress question={question} step={step} count={payload.questions.length} />
         <div
           ref={promptRef}
           id={`${id}-question`}

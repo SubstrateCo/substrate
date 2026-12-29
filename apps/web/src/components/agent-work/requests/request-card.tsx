@@ -6,7 +6,7 @@ import { ApiError } from "@substrate/contracts/http-result";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { DecisionActions } from "../attention/decision-actions";
 import { ActionError } from "../work-ui";
@@ -74,9 +74,8 @@ const failures: Record<RequestAction["kind"], string> = {
 function useProposalTarget(
   organizationId: string,
   request: AgentRequestView,
-  enabled: boolean,
 ): ProposalTarget | null {
-  const action = enabled ? request.proposal?.action : undefined;
+  const action = request.proposal?.action;
   const ids = action ? proposalRecordIds(action) : [];
   const batches = Array.from({ length: Math.ceil(ids.length / labelBatch) }, (_, index) =>
     ids.slice(index * labelBatch, (index + 1) * labelBatch),
@@ -234,6 +233,160 @@ function ProviderTag({ request }: { request: AgentRequestView }) {
   return <ActorKindTag actor={actorIdentity({ type: "agent", name, provider })} size="sm" />;
 }
 
+function RequestError({ attempt }: { attempt: ReturnType<typeof useRequestAction> }) {
+  if (!attempt.isError) return null;
+  const error =
+    attempt.error instanceof ApiError && attempt.error.code === "CONFLICT"
+      ? "Already answered on another device."
+      : actionErrorMessage(attempt.error, failures[attempt.variables.kind]);
+  return (
+    <DecisionActions>
+      <ActionError message={error} />
+    </DecisionActions>
+  );
+}
+
+function ProposalContext({ request }: { request: AgentRequestView }) {
+  const context = request.proposal?.context;
+  if (!context) return null;
+  return (
+    <div className="grid gap-1 text-xs text-muted-foreground">
+      <p className="wrap-anywhere">
+        Why now: {context.whyNow}
+        {request.place.access === "visible" && ` · ${request.place.conversationName}`}
+      </p>
+      {context.evidence && <p className="wrap-anywhere">Source message: “{context.evidence}”</p>}
+      <p>
+        Approval applies once
+        {context.records > 0 && ` · ${context.records} record${context.records === 1 ? "" : "s"}`}
+        {context.messages > 0 &&
+          ` · ${context.messages} message${context.messages === 1 ? "" : "s"}`}
+        {context.turnTokens !== null &&
+          ` · Turn usage: ${context.turnTokens.toLocaleString()} tokens`}
+      </p>
+    </div>
+  );
+}
+
+function proposalAccess(target: ProposalTarget | null) {
+  if (!target) return "unavailable";
+  if (proposalTargetDeleted(target)) return "deleted";
+  if (proposalTargetHidden(target)) return "hidden";
+  return proposalTargetLoading(target) ? "loading" : "visible";
+}
+
+function ProposalRequest({
+  request,
+  attempt,
+}: {
+  request: AgentRequestView;
+  attempt: ReturnType<typeof useRequestAction>;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const target = useProposalTarget(organizationId, request);
+  const access = proposalAccess(target);
+  const deleted = access === "deleted";
+  const pending = attempt.isPending ? attempt.variables.kind : undefined;
+  const requestId = request.id;
+  return (
+    <>
+      {target ? (
+        <ProposalPreview target={target} />
+      ) : (
+        <p className="text-xs text-muted-foreground">The proposed action is unavailable.</p>
+      )}
+      {access === "visible" && <ProposalContext request={request} />}
+      {deleted && <p className="text-xs text-muted-foreground">{proposalDeletedNotice}</p>}
+      {access === "hidden" && (
+        <p className="text-xs text-muted-foreground">
+          You can’t open everything this changes, so you can’t approve it.
+        </p>
+      )}
+      <RequestError attempt={attempt} />
+      <DecisionActions>
+        <div className="flex flex-wrap gap-2">
+          {!deleted && (
+            <PendingButton
+              type="button"
+              size="sm"
+              touchTarget="coarse"
+              disabled={attempt.isPending || access !== "visible"}
+              pending={pending === "approve"}
+              onClick={() =>
+                attempt.mutate({
+                  kind: "approve",
+                  requestId,
+                  action: request.proposal?.action ?? null,
+                })
+              }
+            >
+              {target?.type === "delete_records" ? "Delete all" : "Approve"}
+            </PendingButton>
+          )}
+          <PendingButton
+            type="button"
+            size="sm"
+            touchTarget="coarse"
+            variant="outline"
+            disabled={attempt.isPending}
+            pending={pending === "decline"}
+            onClick={() => attempt.mutate({ kind: "decline", requestId })}
+          >
+            {deleted ? "Dismiss" : "Decline"}
+          </PendingButton>
+        </div>
+      </DecisionActions>
+    </>
+  );
+}
+
+function RequestBody({ request }: { request: AgentRequestView }) {
+  const { userId, organizationId } = useWorkspaceScope();
+  const attempt = useRequestAction(userId, organizationId);
+  const { payload, id: requestId } = request;
+  if (!payload)
+    return (
+      <p className="text-xs text-muted-foreground">
+        {request.agent.name} needs you in {hiddenConversation.toLowerCase()}.
+      </p>
+    );
+  if (payload.type === "proposal") return <ProposalRequest request={request} attempt={attempt} />;
+  const pending = attempt.isPending ? attempt.variables : undefined;
+  const response = pending?.kind === "respond" ? pending.response : undefined;
+  return (
+    <>
+      {payload.type === "approval" ? (
+        <ApprovalRequest
+          payload={payload}
+          pendingOptionId={response?.type === "approval" ? response.optionId : undefined}
+          onRespond={(optionId) =>
+            attempt.mutate({
+              kind: "respond",
+              requestId,
+              response: { type: "approval", optionId },
+            })
+          }
+        />
+      ) : (
+        <QuestionsRequest
+          key={requestId}
+          payload={payload}
+          pending={attempt.isPending}
+          onSubmit={(next) => attempt.mutate({ kind: "respond", requestId, response: next })}
+        />
+      )}
+      <RequestError attempt={attempt} />
+    </>
+  );
+}
+
+function openRequestTitle({ payload, agent, turnId }: AgentRequestView) {
+  if (!payload) return hiddenRequestTitle;
+  if (payload.type === "proposal") return `${agent.name} proposes`;
+  if (payload.type === "questions" && turnId === null) return `${agent.name} has a question`;
+  return payload.title;
+}
+
 export function RequestCard({
   request,
   inline = false,
@@ -241,17 +394,13 @@ export function RequestCard({
   request: AgentRequestView;
   inline?: boolean;
 }) {
-  const { userId, organizationId } = useWorkspaceScope();
-  const attempt = useRequestAction(userId, organizationId);
-  const deadline = requestDeadline(request);
-  const now = useExpiryTime(isOpenRequest(request) && request.expiresAt ? [request.expiresAt] : []);
-  const expired = isOpenRequest(request) && deadline !== null && now >= deadline;
-  const open = isOpenRequest(request) && !expired;
-  const target = useProposalTarget(organizationId, request, open);
-  const deleted = !!target && proposalTargetDeleted(target);
+  const { organizationId } = useWorkspaceScope();
   const [mountedAt] = useState(Date.now);
-  const arriving = Math.abs(mountedAt - new Date(request.createdAt).getTime()) < 10_000;
-  if (!open)
+  const open = isOpenRequest(request);
+  const deadline = requestDeadline(request);
+  const now = useExpiryTime(open && request.expiresAt ? [request.expiresAt] : []);
+  const expired = open && deadline !== null && now >= deadline;
+  if (!open || expired)
     return (
       <Fold state="closed">
         <RequestResult
@@ -260,140 +409,11 @@ export function RequestCard({
         />
       </Fold>
     );
-  const pending = attempt.isPending ? attempt.variables : undefined;
-  let error: string | undefined;
-  if (attempt.isError)
-    error =
-      attempt.error instanceof ApiError && attempt.error.code === "CONFLICT"
-        ? "Already answered on another device."
-        : actionErrorMessage(attempt.error, failures[attempt.variables.kind]);
-  const requestId = request.id;
-  const context = request.proposal?.context;
   const { payload } = request;
-  const busy = attempt.isPending;
-  const errorNode = error && (
-    <DecisionActions>
-      <ActionError message={error} />
-    </DecisionActions>
-  );
-  let title = hiddenRequestTitle;
+  const title = openRequestTitle(request);
   const meta = payload && deadline ? <Deadline deadline={deadline} /> : undefined;
-  let body: ReactNode;
-  if (!payload)
-    body = (
-      <p className="text-xs text-muted-foreground">
-        {request.agent.name} needs you in {hiddenConversation.toLowerCase()}.
-      </p>
-    );
-  else if (payload.type === "proposal") {
-    title = `${request.agent.name} proposes`;
-    const blocked =
-      deleted ||
-      !request.proposal ||
-      !target ||
-      proposalTargetLoading(target) ||
-      proposalTargetHidden(target);
-    body = (
-      <>
-        {request.proposal && target ? (
-          <ProposalPreview target={target} />
-        ) : (
-          <p className="text-xs text-muted-foreground">The proposed action is unavailable.</p>
-        )}
-        {context && !blocked && (
-          <div className="grid gap-1 text-xs text-muted-foreground">
-            <p className="wrap-anywhere">
-              Why now: {context.whyNow}
-              {request.place.access === "visible" && ` · ${request.place.conversationName}`}
-            </p>
-            {context.evidence && (
-              <p className="wrap-anywhere">Source message: “{context.evidence}”</p>
-            )}
-            <p>
-              Approval applies once
-              {context.records > 0 &&
-                ` · ${context.records} record${context.records === 1 ? "" : "s"}`}
-              {context.messages > 0 &&
-                ` · ${context.messages} message${context.messages === 1 ? "" : "s"}`}
-              {context.turnTokens !== null &&
-                ` · Turn usage: ${context.turnTokens.toLocaleString()} tokens`}
-            </p>
-          </div>
-        )}
-        {deleted && <p className="text-xs text-muted-foreground">{proposalDeletedNotice}</p>}
-        {!deleted && target && proposalTargetHidden(target) && (
-          <p className="text-xs text-muted-foreground">
-            You can’t open everything this changes, so you can’t approve it.
-          </p>
-        )}
-        {errorNode}
-        <DecisionActions>
-          <div className="flex flex-wrap gap-2">
-            {!deleted && (
-              <PendingButton
-                type="button"
-                size="sm"
-                touchTarget="coarse"
-                disabled={busy || blocked}
-                pending={pending?.kind === "approve"}
-                onClick={() =>
-                  attempt.mutate({
-                    kind: "approve",
-                    requestId,
-                    action: request.proposal?.action ?? null,
-                  })
-                }
-              >
-                {target?.type === "delete_records" ? "Delete all" : "Approve"}
-              </PendingButton>
-            )}
-            <PendingButton
-              type="button"
-              size="sm"
-              touchTarget="coarse"
-              variant="outline"
-              disabled={busy}
-              pending={pending?.kind === "decline"}
-              onClick={() => attempt.mutate({ kind: "decline", requestId })}
-            >
-              {deleted ? "Dismiss" : "Decline"}
-            </PendingButton>
-          </div>
-        </DecisionActions>
-      </>
-    );
-  } else {
-    title =
-      payload.type === "questions" && request.turnId === null
-        ? `${request.agent.name} has a question`
-        : payload.title;
-    const response = pending?.kind === "respond" ? pending.response : undefined;
-    body = (
-      <>
-        {payload.type === "approval" ? (
-          <ApprovalRequest
-            payload={payload}
-            pendingOptionId={response?.type === "approval" ? response.optionId : undefined}
-            onRespond={(optionId) =>
-              attempt.mutate({
-                kind: "respond",
-                requestId,
-                response: { type: "approval", optionId },
-              })
-            }
-          />
-        ) : (
-          <QuestionsRequest
-            key={request.id}
-            payload={payload}
-            pending={busy}
-            onSubmit={(next) => attempt.mutate({ kind: "respond", requestId, response: next })}
-          />
-        )}
-        {errorNode}
-      </>
-    );
-  }
+  const arriving = Math.abs(mountedAt - new Date(request.createdAt).getTime()) < 10_000;
+  const body = <RequestBody request={request} />;
   return (
     <Fold state="open">
       {inline ? (

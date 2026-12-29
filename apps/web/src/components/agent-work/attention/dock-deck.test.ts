@@ -1,5 +1,5 @@
 import {
-  adjacentDecision,
+  decisionPage,
   dockDeckGroups,
   emptyDockDeck,
   openDockDeck,
@@ -44,10 +44,13 @@ test("the rail groups by agent identity and keeps each agent's decision order", 
 
 test("flipping stays within the agent and stops at either end", () => {
   const [atlas] = dockDeckGroups(entries);
-  expect(adjacentDecision(atlas, atlasFirst.id, 1)?.id).toBe(atlasSecond.id);
-  expect(adjacentDecision(atlas, atlasSecond.id, -1)?.id).toBe(atlasFirst.id);
-  expect(adjacentDecision(atlas, atlasFirst.id, -1)).toBeUndefined();
-  expect(adjacentDecision(atlas, atlasSecond.id, 1)).toBeUndefined();
+  const first = decisionPage(atlas, atlasFirst.id);
+  const second = decisionPage(atlas, atlasSecond.id);
+  expect(first.next).toBe(atlasSecond);
+  expect(second.previous).toBe(atlasFirst);
+  expect(first.previous).toBeUndefined();
+  expect(second.next).toBeUndefined();
+  expect(decisionPage(atlas, null).next).toBeUndefined();
 });
 
 test("switching agents remembers each page and only mounts decisions the user visited", () => {

@@ -121,35 +121,43 @@ function taskRows(fields: TaskChanges, assignee: ProposalRecord | null): Propert
   ];
 }
 
-export function ProposalPreview({ target }: { target: ProposalTarget }) {
+function AgentPreview({ target }: { target: Extract<ProposalTarget, { type: "agent" }> }) {
+  const { review, name, instructions } = target;
+  const before = review.kind === "update" ? review : undefined;
+  return (
+    <PropertyRows
+      rows={[
+        ["Action", before ? "Update agent" : "Create agent"],
+        [
+          "Name",
+          name !== undefined && name !== before?.name ? (
+            <AgentChange before={before?.name} after={name} />
+          ) : (
+            before?.name
+          ),
+        ],
+        instructions !== undefined &&
+          instructions !== before?.instructions && [
+            "Instructions",
+            <AgentChange key="i" before={before?.instructions} after={instructions} />,
+          ],
+        review.kind === "create" && ["Desktop", review.deviceName],
+        review.kind === "create" && ["Runtime", `${review.harness} · Default model`],
+        review.kind === "create" && ["Proactive", "Off"],
+      ]}
+    />
+  );
+}
+
+function MessagePreview({
+  target,
+}: {
+  target: Extract<
+    ProposalTarget,
+    { type: "remove_message_attachments" | "reply" | "move_messages" }
+  >;
+}) {
   switch (target.type) {
-    case "agent": {
-      const { review, name, instructions } = target;
-      const before = review.kind === "update" ? review : undefined;
-      return (
-        <PropertyRows
-          rows={[
-            ["Action", before ? "Update agent" : "Create agent"],
-            [
-              "Name",
-              name !== undefined && name !== before?.name ? (
-                <AgentChange before={before?.name} after={name} />
-              ) : (
-                before?.name
-              ),
-            ],
-            instructions !== undefined &&
-              instructions !== before?.instructions && [
-                "Instructions",
-                <AgentChange key="i" before={before?.instructions} after={instructions} />,
-              ],
-            review.kind === "create" && ["Desktop", review.deviceName],
-            review.kind === "create" && ["Runtime", `${review.harness} · Default model`],
-            review.kind === "create" && ["Proactive", "Off"],
-          ]}
-        />
-      );
-    }
     case "remove_message_attachments":
       return (
         <PropertyRows
@@ -219,55 +227,123 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
               "Messages",
               <div key="m" className="grid gap-1">
                 {target.messages.map((message, index) => (
-                  <RecordName key={index} record={message} kind="message" />
+                  <RecordName
+                    key={target.input.messageIds[index]}
+                    record={message}
+                    kind="message"
+                  />
                 ))}
               </div>,
             ],
           ]}
         />
       );
+  }
+}
+
+function batchRows(target: Extract<ProposalTarget, { entries: unknown[] }>) {
+  switch (target.type) {
     case "create_tasks":
-      return (
-        <div className="grid gap-4">
-          {target.entries.map((entry, index) => (
-            <PropertyRows
-              key={index}
-              rows={[
-                ["Action", entry.parentTask ? "Create a subtask" : "Create a task"],
-                ["Project", rec(entry.project, "project")],
-                entry.parentTask && ["Parent task", rec(entry.parentTask, "task")],
-                entry.sourceMessage && ["From message", rec(entry.sourceMessage, "message")],
-                ...taskRows(entry.input, entry.assignee),
-              ]}
-            />
-          ))}
-        </div>
-      );
-    case "update_tasks": {
-      return (
-        <div className="grid gap-4">
-          {target.entries.map((entry) => (
-            <PropertyRows
-              key={entry.input.recordId}
-              rows={[
-                ["Action", entry.parentChanged ? "Move a task" : "Change a task"],
-                ["Task", rec(entry.task, "task")],
-                ["Project", rec(entry.project, "project")],
-                entry.parentTask && ["Current parent task", rec(entry.parentTask, "task")],
-                entry.parentChanged && [
-                  "New parent task",
-                  entry.proposedParentTask
-                    ? rec(entry.proposedParentTask, "task")
-                    : "None (top level)",
-                ],
-                entry.destination && ["Move to", rec(entry.destination, "project")],
-                ...taskRows(entry.input.changes, entry.assignee),
-              ]}
-            />
-          ))}
-        </div>
-      );
-    }
+      return target.entries.map((entry, index) => (
+        <PropertyRows
+          key={index}
+          rows={[
+            ["Action", entry.parentTask ? "Create a subtask" : "Create a task"],
+            ["Project", rec(entry.project, "project")],
+            entry.parentTask && ["Parent task", rec(entry.parentTask, "task")],
+            entry.sourceMessage && ["From message", rec(entry.sourceMessage, "message")],
+            ...taskRows(entry.input, entry.assignee),
+          ]}
+        />
+      ));
+    case "update_tasks":
+      return target.entries.map((entry) => (
+        <PropertyRows
+          key={entry.input.recordId}
+          rows={[
+            ["Action", entry.parentChanged ? "Move a task" : "Change a task"],
+            ["Task", rec(entry.task, "task")],
+            ["Project", rec(entry.project, "project")],
+            entry.parentTask && ["Current parent task", rec(entry.parentTask, "task")],
+            entry.parentChanged && [
+              "New parent task",
+              entry.proposedParentTask ? rec(entry.proposedParentTask, "task") : "None (top level)",
+            ],
+            entry.destination && ["Move to", rec(entry.destination, "project")],
+            ...taskRows(entry.input.changes, entry.assignee),
+          ]}
+        />
+      ));
+    case "archive_records":
+      return target.entries.map((entry, index) => {
+        let action = target.input.archived ? "Archive a record" : "Restore a record";
+        if (entry.kind === "project")
+          action = target.input.archived
+            ? "Archive a project and make its tasks read-only"
+            : "Restore an archived project";
+        const kind = entry.kind ?? "record";
+        return (
+          <PropertyRows
+            key={target.input.recordIds[index]}
+            rows={[
+              ["Action", action],
+              [recordLabels[kind], rec(entry.record, kind)],
+            ]}
+          />
+        );
+      });
+    case "share_records":
+      return target.entries.map((entry) => (
+        <PropertyRows
+          key={`${entry.input.recordId}:${entry.input.actorId}`}
+          rows={[
+            ["Action", entry.input.level ? "Share a record" : "Remove access to a record"],
+            ["Record", rec(entry.record, "record")],
+            ["Person", rec(entry.person, "person")],
+            entry.input.level && ["Access", permissionLabels[entry.input.level]],
+          ]}
+        />
+      ));
+    case "attach_files":
+      return target.entries.map((entry) => (
+        <PropertyRows
+          key={`${entry.input.recordId}:${JSON.stringify(entry.input.file)}`}
+          rows={[
+            ["Action", "Attach a file"],
+            ["Record", rec(entry.record, "record")],
+            [
+              "From",
+              entry.source
+                ? rec(
+                    entry.source,
+                    entry.input.file.type === "message_attachment" ? "message" : "record",
+                  )
+                : "Private agent upload",
+            ],
+            entry.record.access === "visible" &&
+              (!entry.source || entry.source.access === "visible") && [
+                "File",
+                attachmentSelection(entry.input.file, entry.source),
+              ],
+            [
+              "Access",
+              "Everyone who can open the destination record can open this file. Source access is not required.",
+            ],
+          ]}
+        />
+      ));
+  }
+}
+
+export function ProposalPreview({ target }: { target: ProposalTarget }) {
+  if ("entries" in target) return <div className="grid gap-4">{batchRows(target)}</div>;
+  switch (target.type) {
+    case "agent":
+      return <AgentPreview target={target} />;
+    case "remove_message_attachments":
+    case "reply":
+    case "move_messages":
+      return <MessagePreview target={target} />;
     case "delete_records": {
       const noun =
         recordTypes[target.input.recordType][
@@ -290,77 +366,6 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
         />
       );
     }
-    case "archive_records": {
-      return (
-        <div className="grid gap-4">
-          {target.entries.map((entry, index) => {
-            let action = target.input.archived ? "Archive a record" : "Restore a record";
-            if (entry.kind === "project")
-              action = target.input.archived
-                ? "Archive a project and make its tasks read-only"
-                : "Restore an archived project";
-            const kind = entry.kind ?? "record";
-            return (
-              <PropertyRows
-                key={target.input.recordIds[index]}
-                rows={[
-                  ["Action", action],
-                  [recordLabels[kind], rec(entry.record, kind)],
-                ]}
-              />
-            );
-          })}
-        </div>
-      );
-    }
-    case "share_records":
-      return (
-        <div className="grid gap-4">
-          {target.entries.map((entry) => (
-            <PropertyRows
-              key={`${entry.input.recordId}:${entry.input.actorId}`}
-              rows={[
-                ["Action", entry.input.level ? "Share a record" : "Remove access to a record"],
-                ["Record", rec(entry.record, "record")],
-                ["Person", rec(entry.person, "person")],
-                entry.input.level && ["Access", permissionLabels[entry.input.level]],
-              ]}
-            />
-          ))}
-        </div>
-      );
-    case "attach_files":
-      return (
-        <div className="grid gap-4">
-          {target.entries.map((entry) => (
-            <PropertyRows
-              key={`${entry.input.recordId}:${JSON.stringify(entry.input.file)}`}
-              rows={[
-                ["Action", "Attach a file"],
-                ["Record", rec(entry.record, "record")],
-                [
-                  "From",
-                  entry.source
-                    ? rec(
-                        entry.source,
-                        entry.input.file.type === "message_attachment" ? "message" : "record",
-                      )
-                    : "Private agent upload",
-                ],
-                entry.record.access === "visible" &&
-                  (!entry.source || entry.source.access === "visible") && [
-                    "File",
-                    attachmentSelection(entry.input.file, entry.source),
-                  ],
-                [
-                  "Access",
-                  "Everyone who can open the destination record can open this file. Source access is not required.",
-                ],
-              ]}
-            />
-          ))}
-        </div>
-      );
     case "generic":
       return (
         <PropertyRows

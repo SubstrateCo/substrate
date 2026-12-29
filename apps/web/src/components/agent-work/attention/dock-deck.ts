@@ -78,13 +78,15 @@ export function reconcileDockDeck(
   return changed ? { ...state, pages, visited } : state;
 }
 
-export function adjacentDecision(
-  group: AgentDecisionDeck | undefined,
-  id: string | null | undefined,
-  direction: -1 | 1,
-) {
-  const index = group?.entries.findIndex((entry) => entry.id === id) ?? -1;
-  return index < 0 ? undefined : group?.entries[index + direction];
+export function decisionPage(group: AgentDecisionDeck | undefined, id: string | null | undefined) {
+  const entries = group?.entries ?? [];
+  const position = entries.findIndex((entry) => entry.id === id);
+  return {
+    position,
+    selected: entries[position],
+    previous: entries[position - 1],
+    next: position < 0 ? undefined : entries[position + 1],
+  };
 }
 
 export function useDecisionFade(active: boolean) {

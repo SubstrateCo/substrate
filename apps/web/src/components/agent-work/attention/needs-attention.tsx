@@ -37,16 +37,38 @@ const stoppedActions: ActionButton[] = [
   { action: "dismiss", label: "Dismiss", variant: "ghost" },
 ];
 
+type AttentionTurn = Pick<AgentWorkTurnView, "id" | "attentionReason"> & {
+  userAgentId?: string;
+  quotaFailure?: AgentWorkTurnView["quotaFailure"];
+  error?: string | null;
+};
+
+function attentionDetails(turn: AttentionTurn, agentName: string) {
+  if (turn.attentionReason === "memory_capacity") {
+    const capacity = memoryCapacityDetails(turn.error ?? "Memory is full.");
+    return {
+      capacity,
+      description: `${agentName}’s memory review paused. ${capacity.message} Free space on the home desktop to resume automatically, or retry.`,
+      actions: stoppedActions.filter(({ action }) => action === "retry"),
+    };
+  }
+  if (turn.quotaFailure)
+    return {
+      description: `${agentName} stopped because the provider’s usage limit was reached. Your work is kept. Retry when usage is available; a new session will not reset the limit.`,
+      actions: stoppedActions.filter(({ action }) => action !== "startFresh"),
+    };
+  return {
+    description: attentionReasonText(turn.attentionReason, agentName, turn.error ?? null),
+    actions: stoppedActions,
+  };
+}
+
 export function NeedsAttention({
   turn,
   agentName,
   uncertainItemIds = [],
 }: {
-  turn: Pick<AgentWorkTurnView, "id" | "attentionReason"> & {
-    userAgentId?: string;
-    quotaFailure?: AgentWorkTurnView["quotaFailure"];
-    error?: string | null;
-  };
+  turn: AttentionTurn;
   agentName: string;
   uncertainItemIds?: readonly string[];
 }) {
@@ -57,22 +79,9 @@ export function NeedsAttention({
     ? actionErrorMessage(attempt.error, failures[attempt.variables.kind])
     : undefined;
   const uncertain = turn.attentionReason === "uncertain_input" && uncertainItemIds.length > 0;
-  const error = turn.error ?? null;
-  const quota = turn.quotaFailure;
-  const capacity =
-    turn.attentionReason === "memory_capacity"
-      ? memoryCapacityDetails(error ?? "Memory is full.")
-      : null;
-  let description = attentionReasonText(turn.attentionReason, agentName, error);
-  if (quota)
-    description = `${agentName} stopped because the provider’s usage limit was reached. Your work is kept. Retry when usage is available; a new session will not reset the limit.`;
-  if (capacity)
-    description = `${agentName}’s memory review paused. ${capacity.message} Free space on the home desktop to resume automatically, or retry.`;
-  const buttons = uncertain
-    ? uncertainActions
-    : stoppedActions.filter((entry) =>
-        capacity ? entry.action === "retry" : !quota || entry.action !== "startFresh",
-      );
+  const { error, quotaFailure: quota } = turn;
+  const { capacity, description, actions } = attentionDetails(turn, agentName);
+  const buttons = uncertain ? uncertainActions : actions;
   return (
     <>
       {quota && turn.userAgentId && <QuotaLimit agentId={turn.userAgentId} failure={quota} />}

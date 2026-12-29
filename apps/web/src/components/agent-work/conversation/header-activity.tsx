@@ -29,8 +29,6 @@ export type HeaderAgentActivity = {
   queueLabel?: string;
 };
 
-type AgentGroup = { owner: HeaderAgentActivity["owner"]; agents: HeaderAgentActivity[] };
-
 function agentRow(agent: HeaderAgentActivity) {
   const content = agent.row ?? (
     <WorkspaceAgentActivity
@@ -62,14 +60,19 @@ function OwnedActivityList({
   );
 }
 
-function ActivityList({ groups }: { groups: Map<string, AgentGroup> }) {
+function ActivityList({ agents }: { agents: HeaderAgentActivity[] }) {
+  const groups = [
+    ...Map.groupBy(agents, (agent) =>
+      agent.owner ? `owner:${agent.owner.userId}` : `agent:${agent.id}`,
+    ),
+  ].map(([key, members]) => ({ key, owner: members[0]!.owner, agents: members }));
   const list = useLiveListMotion(
-    [...groups].flatMap(([key, { owner, agents }]) =>
+    groups.flatMap(({ key, owner, agents }) =>
       owner ? [key, `${key}:agents`] : agents.map((agent) => agent.id),
     ),
     {
       resize: true,
-      membership: [...groups.values()].flatMap(({ agents }) => agents.map((agent) => agent.id)),
+      membership: groups.flatMap(({ agents }) => agents.map((agent) => agent.id)),
     },
   );
   return (
@@ -78,7 +81,7 @@ function ActivityList({ groups }: { groups: Map<string, AgentGroup> }) {
       tabIndex={-1}
       className="relative max-h-96 min-h-0 overflow-y-auto overscroll-contain p-1"
     >
-      {[...groups].flatMap(([key, { owner, agents }]) =>
+      {groups.flatMap(({ key, owner, agents }) =>
         owner
           ? [
               <PersonRow
@@ -99,26 +102,7 @@ export function AgentWorkHeader({ threadId }: { threadId: string | null }) {
   return useContext(AgentWorkHeaderContext)?.(threadId);
 }
 
-export function HeaderActivity({
-  agents: entries,
-  surface = "surface",
-  compact = false,
-}: {
-  compact?: boolean;
-  agents: readonly HeaderAgentActivity[];
-  surface?: "surface" | "rail";
-}) {
-  const [mode, setMode] = useState<"closed" | "hover" | "pinned">("closed");
-  const activity = useLivePresenceMotion();
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const hasEntries = entries.length > 0;
-  useEffect(() => {
-    if (hasEntries) return () => clearTimeout(closeTimer.current);
-  }, [hasEntries]);
-  if (!hasEntries) {
-    if (mode !== "closed") setMode("closed");
-    return null;
-  }
+function mergeActivity(entries: readonly HeaderAgentActivity[]) {
   const byAgent = new Map<string, HeaderAgentActivity>();
   for (const entry of entries) {
     const current = byAgent.get(entry.id);
@@ -140,14 +124,29 @@ export function HeaderActivity({
       runs: [...runs.values()],
     });
   }
-  const agents = [...byAgent.values()];
-  const groups = new Map<string, AgentGroup>();
-  for (const agent of agents) {
-    const key = agent.owner ? `owner:${agent.owner.userId}` : `agent:${agent.id}`;
-    const group = groups.get(key);
-    if (group) group.agents.push(agent);
-    else groups.set(key, { owner: agent.owner, agents: [agent] });
-  }
+  return [...byAgent.values()];
+}
+
+type ActivityProps = {
+  compact?: boolean;
+  agents: readonly HeaderAgentActivity[];
+  surface?: "surface" | "rail";
+};
+
+export function HeaderActivity(props: ActivityProps) {
+  const activity = useLivePresenceMotion();
+  return props.agents.length ? <ActivityPopover {...props} activity={activity} /> : null;
+}
+
+function ActivityPopover({
+  agents: entries,
+  surface = "surface",
+  compact = false,
+  activity,
+}: ActivityProps & { activity: ReturnType<typeof useLivePresenceMotion> }) {
+  const [mode, setMode] = useState<"closed" | "hover" | "pinned">("closed");
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
   const enter = () => {
     clearTimeout(closeTimer.current);
     setMode((current) => (current === "closed" ? "hover" : current));
@@ -158,30 +157,13 @@ export function HeaderActivity({
       setMode((current) => (current === "hover" ? "closed" : current));
     }, 150);
   };
+  const agents = mergeActivity(entries);
   const queued = agents.filter((agent) => agent.queued).length;
   const onlyQueued = queued === agents.length;
-  const singleQueued = onlyQueued && agents.length === 1 ? agents[0] : undefined;
   const working = agents.length - queued;
   const label = [working && `${working} working`, queued && `${queued} queued`]
     .filter(Boolean)
     .join(", ");
-  let caption: ReactNode;
-  if (compact) caption = agents.length > 1 && <span className="tabular-nums">{agents.length}</span>;
-  else if (singleQueued)
-    caption = (
-      <>
-        <span className="max-w-32 truncate text-sm">{singleQueued.name}</span>
-        <span className="text-xs text-muted-foreground">Queued</span>
-      </>
-    );
-  else
-    caption = (
-      <span className="whitespace-nowrap tabular-nums">
-        {onlyQueued
-          ? `${queued} queued`
-          : `${agents.length} ${agents.length === 1 ? "agent" : "agents"}`}
-      </span>
-    );
   let popoverAlign: "start" | "center" | "end" = "start";
   if (onlyQueued) popoverAlign = compact ? "end" : "center";
   return (
@@ -202,33 +184,12 @@ export function HeaderActivity({
           onPointerEnter={(event) => event.pointerType === "mouse" && enter()}
           onPointerLeave={(event) => event.pointerType === "mouse" && leave()}
         >
-          <span className="inline-flex items-center gap-2">
-            <span className="relative inline-flex">
-              {singleQueued ? (
-                <ActorAvatar
-                  actor={{ kind: "agent", name: singleQueued.name, avatar: singleQueued.avatar }}
-                  size="sm"
-                  mood="waiting"
-                />
-              ) : (
-                <ActorAvatarStack
-                  actors={(compact ? agents.slice(0, 1) : agents).map((agent) => ({
-                    key: agent.id,
-                    actor: { kind: "agent", name: agent.name, avatar: agent.avatar },
-                  }))}
-                  size="sm"
-                  surface={surface}
-                />
-              )}
-              {onlyQueued && (
-                <Clock3
-                  aria-hidden="true"
-                  className={`absolute -right-1 -bottom-0.5 size-3 rounded-full text-muted-foreground ${surface === "rail" ? "bg-rail" : "bg-surface"}`}
-                />
-              )}
-            </span>
-            {caption}
-          </span>
+          <ActivitySummary
+            agents={agents}
+            compact={compact}
+            surface={surface}
+            onlyQueued={onlyQueued}
+          />
           {!compact && <ChevronDown aria-hidden="true" data-icon="inline-end" />}
         </Button>
       </PopoverTrigger>
@@ -256,9 +217,64 @@ export function HeaderActivity({
             !onlyQueued && "w-96",
           )}
         >
-          <ActivityList groups={groups} />
+          <ActivityList agents={agents} />
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+function ActivitySummary({
+  agents,
+  compact,
+  surface,
+  onlyQueued,
+}: ActivityProps & { onlyQueued: boolean }) {
+  const singleQueued = onlyQueued && agents.length === 1 ? agents[0] : undefined;
+  let caption: ReactNode;
+  if (compact) caption = agents.length > 1 && <span className="tabular-nums">{agents.length}</span>;
+  else if (singleQueued)
+    caption = (
+      <>
+        <span className="max-w-32 truncate text-sm">{singleQueued.name}</span>
+        <span className="text-xs text-muted-foreground">Queued</span>
+      </>
+    );
+  else
+    caption = (
+      <span className="whitespace-nowrap tabular-nums">
+        {onlyQueued
+          ? `${agents.length} queued`
+          : `${agents.length} ${agents.length === 1 ? "agent" : "agents"}`}
+      </span>
+    );
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className="relative inline-flex">
+        {singleQueued ? (
+          <ActorAvatar
+            actor={{ kind: "agent", name: singleQueued.name, avatar: singleQueued.avatar }}
+            size="sm"
+            mood="waiting"
+          />
+        ) : (
+          <ActorAvatarStack
+            actors={(compact ? agents.slice(0, 1) : agents).map((agent) => ({
+              key: agent.id,
+              actor: { kind: "agent", name: agent.name, avatar: agent.avatar },
+            }))}
+            size="sm"
+            surface={surface}
+          />
+        )}
+        {onlyQueued && (
+          <Clock3
+            aria-hidden="true"
+            className={`absolute -right-1 -bottom-0.5 size-3 rounded-full text-muted-foreground ${surface === "rail" ? "bg-rail" : "bg-surface"}`}
+          />
+        )}
+      </span>
+      {caption}
+    </span>
   );
 }

@@ -1,8 +1,4 @@
-import type {
-  AgentPresenceView,
-  AgentRequestView,
-  AgentStatusView,
-} from "@substrate/contracts/agent-work";
+import type { AgentPresenceView } from "@substrate/contracts/agent-work";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -49,6 +45,15 @@ import { useRealtimeLive } from "@/queries/realtime/health";
 import { Hash, MessageCircle, MessagesSquare } from "lucide-react";
 
 type MessageRenderer = Omit<AgentWorkRenderer, "forMessages">;
+
+function firstById<T>(rows: readonly T[], idFor: (row: T) => string | null) {
+  const first = new Map<string, T>();
+  for (const row of rows) {
+    const id = idFor(row);
+    if (id && !first.has(id)) first.set(id, row);
+  }
+  return first;
+}
 
 /**
  * Adds `forMessages`, which narrows the renderer to a message set. It lives outside the component
@@ -158,15 +163,8 @@ export function ConversationAgentWork({
   const statusData = statusQuery.data;
   // Values the renderer captures come after the last hook, so the compiler can memoise them.
   const conversations = conversationsQuery.data ?? [];
-  const members = conversation.members.flatMap((member) =>
-    member.type === "agent" && member.agentId
-      ? [{ agentId: member.agentId, name: member.name }]
-      : [],
-  );
   const statuses = hasHarnessAgent ? statusData : undefined;
-  const statusByAgent = new Map<string, AgentStatusView>();
-  for (const status of statuses ?? [])
-    if (!statusByAgent.has(status.userAgentId)) statusByAgent.set(status.userAgentId, status);
+  const statusByAgent = firstById(statuses ?? [], (status) => status.userAgentId);
   const turns = work?.turns ?? [];
   const requests = work?.requests ?? [];
   const items = work?.items ?? [];
@@ -176,11 +174,10 @@ export function ConversationAgentWork({
   const receiptAgent = (sessionId: string) => statusByAgent.get(sessions.get(sessionId) ?? "");
   const channel = conversation.kind === "channel";
   const limits = Map.groupBy(work?.executionLimits ?? [], (entry) => entry.anchorMessageId);
-  const openRequests = new Map<string, AgentRequestView>();
   const cards = assistantRequestPlacements(requests, conversation.id);
-  for (const request of requests)
-    if (request.turnId && isOpenRequest(request) && !openRequests.has(request.turnId))
-      openRequests.set(request.turnId, request);
+  const openRequests = firstById(requests, (request) =>
+    isOpenRequest(request) ? request.turnId : null,
+  );
   const openRequest = (turnId: string) => openRequests.get(turnId);
   const outputs = new Set(
     turns.flatMap((turn) =>
@@ -189,23 +186,23 @@ export function ConversationAgentWork({
   );
 
   const header = (threadId: string | null) => {
-    const dmAgent = conversation.kind === "agent_dm" && threadId === null ? members[0] : undefined;
-    if (!dmAgent) return null;
-    const agent = catalog?.agents.find((entry) => entry.id === dmAgent.agentId);
+    if (conversation.kind !== "agent_dm" || threadId !== null) return null;
+    const agentId = conversation.members.find(
+      (member) => member.type === "agent" && member.agentId,
+    )?.agentId;
+    if (!agentId) return null;
+    const agent = catalog?.agents.find((entry) => entry.id === agentId);
     if (agent?.kind === "external") return null;
-    const dmHeader = agentHeaderStatus(
-      statusByAgent.get(dmAgent.agentId),
-      conversation.id,
-      agent?.enabled,
-    );
+    const status = statusByAgent.get(agentId);
+    const dmHeader = agentHeaderStatus(status, conversation.id, agent?.enabled);
     // Working agents already appear in the workspace's top bar.
     if (dmHeader?.tone === "working" && !dmHeader.elsewhereConversationId) return null;
     return dmHeader ? (
       <AgentHeaderStatus
         status={dmHeader}
         conversations={conversations}
-        agentId={dmAgent.agentId}
-        quota={statusByAgent.get(dmAgent.agentId)?.quota}
+        agentId={agentId}
+        quota={status?.quota}
       />
     ) : null;
   };
