@@ -1,18 +1,13 @@
-import {
-  agentWorkChangeChannel,
-  type AgentWorkChange,
-} from "@substrate/contracts/agent-work/desktop";
-import * as agentWorkIPC from "@substrate/contracts/agent-work/ipc";
 import * as attentionIPC from "@substrate/contracts/desktop/attention-ipc";
 import * as compatibilityIPC from "@substrate/contracts/desktop/compatibility-ipc";
 import * as dictationIPC from "@substrate/contracts/desktop/dictation-ipc";
 import { exposeBridge } from "@substrate/contracts/desktop/ipc";
+import * as localDeviceIPC from "@substrate/contracts/desktop/local-device-ipc";
 import * as meetingAlertIPC from "@substrate/contracts/desktop/meeting-alert-ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
 import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
 import * as windowIPC from "@substrate/contracts/desktop/window-ipc";
 import * as cacheIPC from "@substrate/contracts/desktop/workspace-cache-ipc";
-import * as harnessIPC from "@substrate/contracts/harness/ipc";
 import {
   realtimeChannel,
   realtimeEventChannel,
@@ -86,16 +81,9 @@ if (isTrustedFrame()) {
       }),
   };
   contextBridge.exposeInMainWorld("substrateUpdates", updates);
-  const api: harnessIPC.HarnessAPI = {
-    ...exposeBridge(harnessIPC.channel, harnessIPC.methods, invoke),
-    onStatusChange: (callback) => subscribe(harnessIPC.statusChangeChannel, callback),
-    onAuthChange: (callback) => subscribe(harnessIPC.authChangeChannel, callback),
-    onSkillsChange: (callback) => subscribe(harnessIPC.skillsChangeChannel, callback),
+  const localDevice: localDeviceIPC.LocalDeviceAPI = {
+    ...exposeBridge(localDeviceIPC.channel, localDeviceIPC.methods, invoke),
+    onStatusChange: (callback) => subscribe(localDeviceIPC.statusChannel, callback),
   };
-  contextBridge.exposeInMainWorld("substrateHarness", api);
-  contextBridge.exposeInMainWorld("substrateAgentWork", {
-    ...exposeBridge(agentWorkIPC.channel, agentWorkIPC.methods, invoke),
-    onChange: (callback: (change: AgentWorkChange) => void) =>
-      subscribe(agentWorkChangeChannel, callback),
-  });
+  contextBridge.exposeInMainWorld("substrateLocalDevice", localDevice);
 }

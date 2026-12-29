@@ -14,6 +14,8 @@
 - Internal agent MCP calls require the live turn, matching attempt and leased home installation. External MCP uses OAuth or API keys.
 - Scope work and control hints to the owner. Conversation readers get safe presence only. Send invalidation hints without private content.
 
+- Agent-work device and host routes (`/agent-work/device/*`, `/agent-work/host/*`) require a verified `sda_` device bearer credential, its matching installation, and current runtime epoch; browser cookies never authorize host execution.
+
 ## Tests
 
 - Use API fixtures in `integration` for HTTP parsing, responses, origin checks and isolation. Test policy and error mapping locally. Test transactions in the database package.

@@ -1,6 +1,5 @@
 import { resolvePublicConfig } from "../src/transport/protocols/public-config.ts";
 import { resolveReleaseRepository } from "../src/updates/release-repository.ts";
-import { bundleHarnessWorker, stageHarnessProductionAssets } from "./harness-worker.ts";
 import { bundlePreload } from "./preload.js";
 import { cp, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -49,8 +48,6 @@ const cacheWorker = await Bun.build({
 });
 if (!cacheWorker.success)
   throw new AggregateError(cacheWorker.logs, "Desktop workspace cache worker build failed.");
-await bundleHarnessWorker(`${desktop}/dist`);
-const harnessDependencies = await stageHarnessProductionAssets(`${desktop}/dist`);
 const { name, version, description, author } = manifest;
 await Promise.all([
   cp(
@@ -75,7 +72,6 @@ await Promise.all([
       author,
       type: "module",
       main: "main.js",
-      dependencies: harnessDependencies,
     }),
   ),
 ]);

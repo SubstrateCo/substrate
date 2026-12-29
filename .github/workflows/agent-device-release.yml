@@ -1,0 +1,148 @@
+name: Agent Device release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Standalone Agent Device version (for example 0.1.0)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-device-release
+  cancel-in-progress: false
+
+jobs:
+  binary:
+    name: Binary (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            os: macos-15
+          - target: darwin-x64
+            os: macos-15-intel
+          - target: win32-x64
+            os: windows-latest
+          - target: linux-x64
+            os: ubuntu-latest
+          - target: linux-arm64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Check release version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/compile-agent-device
+        id: device
+        with:
+          target: ${{ matrix.target }}
+          smoke: "true"
+      - name: Sign and notarize macOS binary
+        if: runner.os == 'macOS'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BINARY: ${{ steps.device.outputs.binary-path }}
+        run: |
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then echo "::error::Missing $name for macOS signing and notarization."; exit 1; fi
+          done
+          keychain="$RUNNER_TEMP/agent-device.keychain-db"
+          certificate="$RUNNER_TEMP/agent-device.p12"
+          keychain_password=$(openssl rand -hex 32)
+          echo "::add-mask::$keychain_password"
+          trap 'security delete-keychain "$keychain"; rm -f "$certificate"' EXIT
+          printf '%s' "$CSC_LINK" | base64 --decode > "$certificate"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$certificate" -P "$CSC_KEY_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain"
+          identity=$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -n 1)
+          test -n "$identity"
+          codesign --force --timestamp --options runtime --entitlements apps/desktop/assets/entitlements.mac.plist --keychain "$keychain" --sign "$identity" "$BINARY"
+          codesign --verify --strict --verbose=2 "$BINARY"
+          ditto -c -k --keepParent "$BINARY" "$RUNNER_TEMP/agent-device-notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/agent-device-notarize.zip" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+      - name: Sign Windows binary
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+          BINARY: ${{ steps.device.outputs.binary-path }}
+        run: |
+          if (-not $env:CSC_LINK) {
+            Write-Warning 'WINDOWS_CSC_LINK is not set. The standalone binary is unsigned.'
+            exit 0
+          }
+          $certificatePath = Join-Path $env:RUNNER_TEMP 'agent-device.p12'
+          try {
+            [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:CSC_LINK))
+            $signTool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter signtool.exe |
+              Where-Object FullName -Match '\\x64\\' | Sort-Object FullName | Select-Object -Last 1
+            if (-not $signTool) { throw 'Windows signing tool is unavailable.' }
+            & $signTool.FullName sign /f $certificatePath /p $env:CSC_KEY_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $env:BINARY
+            if ($LASTEXITCODE -ne 0) { throw 'Windows signing failed.' }
+            & $signTool.FullName verify /pa $env:BINARY
+            if ($LASTEXITCODE -ne 0) { throw 'Windows signature verification failed.' }
+          } finally { Remove-Item -LiteralPath $certificatePath -Force -ErrorAction SilentlyContinue }
+      - name: Stage release binary
+        env:
+          BINARY: ${{ steps.device.outputs.binary-path }}
+        run: |
+          mkdir -p artifacts
+          suffix=""
+          if [ "${{ matrix.target }}" = "win32-x64" ]; then suffix=".exe"; fi
+          cp "$BINARY" "artifacts/substrate-device-${{ matrix.target }}$suffix"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agent-device-${{ matrix.target }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  publish:
+    needs: binary
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: agent-device-*
+          merge-multiple: true
+          path: artifacts
+      - name: Check all targets and generate checksums
+        working-directory: artifacts
+        run: |
+          for target in darwin-arm64 darwin-x64 win32-x64.exe linux-x64 linux-arm64; do
+            test -s "substrate-device-$target"
+          done
+          sha256sum substrate-device-* > SHA256SUMS.txt
+      - name: Publish standalone binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          gh release create "agent-device-v$VERSION" artifacts/* --repo "$GITHUB_REPOSITORY" \
+            --target "$SOURCE_SHA" --title "Substrate Agent Device $VERSION" \
+            --notes "Standalone Agent Device binaries. Verify downloads against SHA256SUMS.txt."

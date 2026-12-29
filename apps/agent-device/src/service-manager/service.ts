@@ -1,3 +1,4 @@
+import { stopLocalService } from "./local-shutdown.ts";
 import {
   launchdTemplate,
   systemdTemplate,
@@ -53,6 +54,8 @@ export async function manageService(
         })
       ).stdout;
     if (action === "uninstall") {
+      await run("schtasks.exe", ["/Change", "/TN", name, "/DISABLE"], { windowsHide: true });
+      await stopLocalService(config);
       await run("schtasks.exe", ["/End", "/TN", name], { windowsHide: true }).catch(
         () => undefined,
       );

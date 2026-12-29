@@ -16,6 +16,7 @@ export const identitySchema = z.object({
 export type Identity = z.infer<typeof identitySchema>;
 export const pairedStateSchema = z.object({
   platformOrigin: z.url(),
+  clientOrigins: z.array(z.url()).optional(),
   userId: z.string().min(1),
   credentials: deviceCredentialOutput,
 });

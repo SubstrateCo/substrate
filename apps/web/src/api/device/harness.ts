@@ -1,7 +1,6 @@
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
 import { requireDevice } from "./runtime";
-import { harnessBridge, withHarnessSession } from "@/lib/desktop/bridges";
 
 type DeviceHarness = Pick<
   HarnessAPI,
@@ -23,17 +22,7 @@ export async function readDeviceHarnessStatus(
   deviceId?: string,
 ) {
   const target = requireDevice(organizationId, deviceId);
-  if (target.kind === "device")
-    return target.connection.client.harnessStatus({ organizationId, refresh });
-  const bridge = harnessBridge();
-  if (!bridge) throw new Error("Open Substrate on your device to check harnesses.");
-  const result = await bridge.status(refresh ? { refresh: true } : undefined);
-  if (result.connected && result.organizationId === organizationId) return result.harnesses ?? [];
-  return withHarnessSession(
-    organizationId,
-    async (current) =>
-      (await current.status(refresh ? { refresh: true } : undefined)).harnesses ?? [],
-  );
+  return target.connection.client.harnessStatus({ organizationId, refresh });
 }
 
 export function withDeviceHarness<T>(
@@ -43,7 +32,6 @@ export function withDeviceHarness<T>(
   agentId?: string,
 ): Promise<T> {
   const target = requireDevice(organizationId, deviceId, agentId);
-  if (target.kind === "legacy") return withHarnessSession(organizationId, fn);
   const client = target.connection.client;
   return fn({
     listModels: (input) => client.harnessModels({ organizationId, ...input }),
@@ -74,11 +62,7 @@ export async function readDeviceInstall(
   deviceId?: string,
 ) {
   const target = requireDevice(organizationId, deviceId);
-  if (target.kind === "device")
-    return target.connection.client.harnessInstallRead({ organizationId, ...input });
-  const bridge = harnessBridge();
-  if (!bridge) throw new Error("Open Substrate on your desktop to update harnesses.");
-  return bridge.readInstall(input);
+  return target.connection.client.harnessInstallRead({ organizationId, ...input });
 }
 
 export async function readDeviceSignIn(
@@ -87,9 +71,5 @@ export async function readDeviceSignIn(
   deviceId?: string,
 ) {
   const target = requireDevice(organizationId, deviceId);
-  if (target.kind === "device")
-    return target.connection.client.harnessSignInRead({ organizationId, ...input });
-  const bridge = harnessBridge();
-  if (!bridge) throw new Error("Open Substrate on your desktop to sign in.");
-  return bridge.readSignIn(input);
+  return target.connection.client.harnessSignInRead({ organizationId, ...input });
 }

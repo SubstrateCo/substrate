@@ -2,13 +2,6 @@ import type { TurnEventView } from "@substrate/contracts/agent-work";
 import type { DeviceRun } from "@substrate/contracts/device-api";
 
 import { requireDevice, resolveDevice } from "./runtime";
-import { agentWorkBridge } from "@/lib/desktop/bridges";
-
-function localBridge() {
-  const bridge = agentWorkBridge();
-  if (!bridge) throw new Error("Open the device that runs this agent.");
-  return bridge;
-}
 
 export function deviceWorkAvailable(organizationId: string, deviceId?: string, agentId?: string) {
   return resolveDevice(organizationId, deviceId, agentId).kind !== "unavailable";
@@ -20,16 +13,12 @@ export const readDeviceUsage = (
   deviceId?: string,
 ) => {
   const target = requireDevice(organizationId, deviceId);
-  return target.kind === "device"
-    ? target.connection.client.usage({ organizationId, days })
-    : localBridge().usage({ organizationId, days });
+  return target.connection.client.usage({ organizationId, days });
 };
 
 export const readHomedAgents = (organizationId: string, deviceId?: string) => {
   const target = requireDevice(organizationId, deviceId);
-  return target.kind === "device"
-    ? target.connection.client.homedAgents({ organizationId })
-    : localBridge().homedAgents();
+  return target.connection.client.homedAgents({ organizationId });
 };
 
 export async function readDeviceRuns(
@@ -39,7 +28,6 @@ export async function readDeviceRuns(
   deviceId?: string,
 ): Promise<DeviceRun[]> {
   const target = requireDevice(organizationId, deviceId, agentId);
-  if (target.kind === "legacy") return localBridge().turnRuns(turnId);
   if (!agentId) throw new Error("The transcript must identify its agent.");
   const entries: DeviceRun[] = [];
   let cursor: string | undefined;
@@ -60,8 +48,7 @@ export async function readDeviceTranscript(
   cached: TurnEventView[] = [],
 ): Promise<TurnEventView[]> {
   const target = requireDevice(organizationId, deviceId, agentId);
-  if (target.kind !== "device" || !agentId)
-    throw new Error("The transcript must identify its execution device and agent.");
+  if (!agentId) throw new Error("The transcript must identify its execution device and agent.");
   let entries = cached;
   // Device v1 transcript cursors are event sequences, as on the native bridge.
   let cursor: string | undefined = cached.length ? String(cached.at(-1)!.seq) : undefined;
@@ -84,9 +71,7 @@ export async function readDeviceTranscript(
 
 export const readDeviceMemory = (organizationId: string, agentId: string, deviceId?: string) => {
   const target = requireDevice(organizationId, deviceId, agentId);
-  return target.kind === "device"
-    ? target.connection.client.memoryRead({ organizationId, agentId })
-    : localBridge().memory.list(agentId);
+  return target.connection.client.memoryRead({ organizationId, agentId });
 };
 export const updateDeviceMemory = async (
   organizationId: string,
@@ -96,9 +81,7 @@ export const updateDeviceMemory = async (
   deviceId?: string,
 ) => {
   const target = requireDevice(organizationId, deviceId, agentId);
-  if (target.kind === "device")
-    await target.connection.client.memoryUpdate({ organizationId, agentId, id, text });
-  else await localBridge().memory.update(id, text);
+  await target.connection.client.memoryUpdate({ organizationId, agentId, id, text });
 };
 export const deleteDeviceMemory = async (
   organizationId: string,
@@ -107,7 +90,5 @@ export const deleteDeviceMemory = async (
   deviceId?: string,
 ) => {
   const target = requireDevice(organizationId, deviceId, agentId);
-  if (target.kind === "device")
-    await target.connection.client.memoryDelete({ organizationId, agentId, id });
-  else await localBridge().memory.remove(id);
+  await target.connection.client.memoryDelete({ organizationId, agentId, id });
 };

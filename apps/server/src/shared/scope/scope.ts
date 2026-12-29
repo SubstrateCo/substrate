@@ -73,11 +73,6 @@ export function createScopes(deps: ScopeDependencies) {
       installationId,
     };
   }
-  function requireInstallation(scope: IdentityScope, expected: string | undefined) {
-    if (!scope.installationId || scope.installationId !== expected)
-      throw new ServiceError("FORBIDDEN", "Invalid desktop installation.");
-    return scope.installationId;
-  }
   /** `identity` has just required the session's verified email, so the owner is not read again. */
   function user(scope: IdentityScope): UserScope {
     const owner = deps.repositories.forVerifiedOwner({
@@ -129,7 +124,7 @@ export function createScopes(deps: ScopeDependencies) {
   }
   async function machine(headers: Headers, input: ScopeInput) {
     const token = deviceBearerToken(headers);
-    if (!token) return null;
+    if (!token) throw new ServiceError("UNAUTHENTICATED", "A device credential is required.");
     if (!deps.repositories.authenticateDevice)
       throw new ServiceError("UNAUTHENTICATED", "Invalid device credential.");
     const principal = await deps.repositories.authenticateDevice(token);
@@ -153,7 +148,9 @@ export function createScopes(deps: ScopeDependencies) {
     return createMiddleware<ScopeEnv<S>, string, ValidatedScopeInput>(async (c, next) => {
       const input = target ? c.req.valid(target) : {};
       const result = await serviceResult(async () => {
-        const session = securitySession(c.get("session") ?? (await readSession(c.req.raw.headers)));
+        const session = deviceBearerToken(c.req.raw.headers)
+          ? null
+          : securitySession(c.get("session") ?? (await readSession(c.req.raw.headers)));
         await admitUser(c, session);
         if (input.expectedUserId && session && input.expectedUserId !== session.user.id)
           throw new ServiceError("FORBIDDEN", "The signed-in account changed.");
@@ -186,14 +183,17 @@ export function createScopes(deps: ScopeDependencies) {
      * Rejects a request without a verified session from its headers alone, before a large body is
      * parsed. A scope that needs body input runs after validation and reuses this session.
      */
-    authenticated: (allowDevice = false) =>
+    authenticated: (authentication: "session" | "device" = "session") =>
       createMiddleware<ScopeEnv<unknown>>(async (c, next) => {
         const result = await serviceResult(async () => {
-          if (allowDevice && deviceBearerToken(c.req.raw.headers)) {
+          if (authentication === "device") {
+            const token = deviceBearerToken(c.req.raw.headers);
+            if (!token)
+              throw new ServiceError("UNAUTHENTICATED", "A device credential is required.");
             const authenticate = deps.repositories.authenticateDevice;
             if (!authenticate)
               throw new ServiceError("UNAUTHENTICATED", "Invalid device credential.");
-            const device = await authenticate(deviceBearerToken(c.req.raw.headers)!);
+            const device = await authenticate(token);
             await userLimit(deps.rateLimiter, c, device.userId);
             return null;
           }
@@ -217,7 +217,7 @@ export function createScopes(deps: ScopeDependencies) {
     identity: () => middleware(async (headers, _input, session) => identity(headers, session)),
     user: () => middleware(async (headers, _input, session) => user(identity(headers, session))),
     installation: (target: keyof ValidationTargets) =>
-      middleware(async (headers, input, session): Promise<InstallationScope> => {
+      middleware(async (headers, input): Promise<InstallationScope> => {
         const token = deviceBearerToken(headers);
         if (token) {
           if (!deps.repositories.authenticateDevice)
@@ -235,14 +235,7 @@ export function createScopes(deps: ScopeDependencies) {
           };
           return { ...scope, devices: deps.repositories.forOwnerDevices(scope) };
         }
-        const scope = identity(headers, session);
-        const installationId = requireInstallation(scope, input.installationId);
-        const devices = deps.repositories.forOwnerDevices({
-          userId: scope.userId,
-          installationId,
-          organizationId: scope.organizationId,
-        });
-        return { ...scope, installationId, devices };
+        throw new ServiceError("UNAUTHENTICATED", "A device credential is required.");
       }, target),
     /** The active workspace. A workspace locked for billing answers `BILLING_REQUIRED`. */
     workspace: (target?: keyof ValidationTargets) => workspace("active", target),
@@ -254,35 +247,19 @@ export function createScopes(deps: ScopeDependencies) {
     /** A workspace the request names, active or not, for the desktop host's agent calls. */
     member: (target: keyof ValidationTargets) => workspace("member", target),
     device: (target: keyof ValidationTargets) =>
-      middleware(async (headers, input, session): Promise<DeviceScope> => {
+      middleware(async (headers, input): Promise<DeviceScope> => {
         const principal = await machine(headers, input);
-        if (principal) {
-          const device = await deps.repositories.forDeviceSession(principal);
-          setSecurityIdentity({
-            userId: principal.userId,
-            organizationId: principal.organizationId,
-          });
-          return { ...principal, device };
-        }
-        const scope = identity(headers, session);
-        const organizationId = namedOrganization(input);
-        const installationId = requireInstallation(scope, input.installationId);
-        const device = await deps.repositories.forDeviceSession({
-          userId: scope.userId,
-          organizationId,
-          installationId,
-        });
+        const device = await deps.repositories.forDeviceSession(principal);
         setSecurityIdentity({
-          userId: scope.userId,
-          sessionId: scope.session.session.id,
-          organizationId,
+          userId: principal.userId,
+          organizationId: principal.organizationId,
         });
-        return { ...scope, organizationId, installationId, device };
+        return { ...principal, device };
       }, target),
     machineMember: (target: keyof ValidationTargets) =>
-      middleware(async (headers, input, session): Promise<MachineWorkspaceScope> => {
+      middleware(async (headers, input): Promise<MachineWorkspaceScope> => {
         const principal = await machine(headers, input);
-        if (!principal) return workspace(headers, session, input.organizationId, true);
+
         await deps.repositories.forDeviceSession(principal);
         const repositories = await deps.repositories.forSession({
           userId: principal.userId,

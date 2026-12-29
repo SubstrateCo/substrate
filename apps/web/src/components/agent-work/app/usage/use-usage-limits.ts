@@ -7,19 +7,21 @@ import { useEffect, useEffectEvent } from "react";
 
 import type { LimitsSource } from "./usage-limits";
 import { limitsGroups, type LocalLimits } from "./usage-limits-data";
+import { withDeviceHarness } from "@/api/device/harness";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { harnessBridge, withHarnessSession } from "@/lib/desktop/bridges";
 import { homedAgentsOptions } from "@/queries/agent-work/bridge/local";
+import { useHarnessTarget } from "@/queries/device/harness";
 import { queryKeys } from "@/queries/keys";
 
 export function useUsageLimits(agents: AgentConfiguration[], server: LimitsSource, open: boolean) {
   const { userId, organizationId } = useWorkspaceScope();
+  const target = useHarnessTarget(organizationId);
   const refreshServer = useEffectEvent(server.onRefresh);
   useEffect(() => {
     if (open) refreshServer();
   }, [open]);
-  const options = homedAgentsOptions(userId, organizationId);
-  const enabled = open && !!harnessBridge() && !!options.enabled;
+  const options = homedAgentsOptions(userId, organizationId, target.deviceId);
+  const enabled = open && target.available && !!options.enabled;
   const home = useQuery({ ...options, enabled });
   const local = new Set<string>();
   const statuses = server.statuses.data;
@@ -36,16 +38,20 @@ export function useUsageLimits(agents: AgentConfiguration[], server: LimitsSourc
   const harnesses = [...providers];
   const reads = useQueries({
     queries: harnesses.map((harness) => ({
-      queryKey: queryKeys.harnessQuota(userId, organizationId, harness),
+      queryKey: queryKeys.harnessQuota(userId, organizationId, harness, target.deviceId),
       staleTime: Infinity,
       gcTime: 0,
       retry: false,
       refetchOnMount: "always" as const,
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        const result = await withHarnessSession(organizationId, (bridge) => {
-          signal.throwIfAborted();
-          return bridge.readQuota({ harness });
-        });
+        const result = await withDeviceHarness(
+          organizationId,
+          (bridge) => {
+            signal.throwIfAborted();
+            return bridge.readQuota({ harness });
+          },
+          target.deviceId,
+        );
         signal.throwIfAborted();
         return {
           accounts: result?.accounts,

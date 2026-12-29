@@ -1,3 +1,4 @@
+import type { LocalDeviceStatus } from "@substrate/contracts/desktop/local-device-ipc";
 import type { ManagedDeviceView } from "@substrate/contracts/device-api";
 import {
   DeviceClientError,
@@ -6,7 +7,6 @@ import {
 } from "@substrate/device-client";
 
 import { mintDeviceConnectGrant } from "../devices/requests";
-import { harnessBridge, agentWorkBridge } from "@/lib/desktop/bridges";
 
 export type DeviceConnectionScope = Pick<
   DeviceConnection["target"],
@@ -54,6 +54,7 @@ interface DeviceRuntime {
   devices: readonly ManagedDeviceView[];
   homes: ReadonlyMap<string, string>;
   localDeviceId?: string;
+  localDevice?: LocalDeviceStatus;
   selected: ReadonlyMap<string, string>;
 }
 let runtime: DeviceRuntime = {
@@ -102,13 +103,25 @@ export function syncManagedDevices(userId: string, devices: readonly ManagedDevi
   emit();
 }
 
-export function syncDeviceHomes(
-  userId: string,
-  homes: ReadonlyMap<string, string>,
-  localDeviceId?: string,
-) {
+export function syncLocalDeviceStatus(userId: string, status: LocalDeviceStatus) {
   if (runtime.userId !== userId) return;
-  runtime = { ...runtime, homes, localDeviceId };
+  const previous = runtime.localDevice;
+  if (
+    previous?.deviceId &&
+    (previous.deviceId !== status.deviceId ||
+      previous.bootstrapToken !== status.bootstrapToken ||
+      status.state !== "running")
+  )
+    deviceConnections
+      .get({ platformOrigin: platformOrigin(), userId, deviceId: previous.deviceId })
+      ?.close();
+  runtime = { ...runtime, localDevice: status, localDeviceId: status.deviceId ?? undefined };
+  emit();
+}
+
+export function syncDeviceHomes(userId: string, homes: ReadonlyMap<string, string>) {
+  if (runtime.userId !== userId) return;
+  runtime = { ...runtime, homes };
   emit();
 }
 
@@ -152,16 +165,15 @@ export function deviceKeyScope(
     platformOrigin(),
     userId,
     organizationId,
-    targetDeviceId(organizationId, deviceId, agentId) ?? "legacy-desktop",
+    targetDeviceId(organizationId, deviceId, agentId) ?? "unselected",
   ] as const;
 }
 
 export type DeviceSelection =
   | { kind: "device"; connection: DeviceConnection; device: ManagedDeviceView }
-  | { kind: "legacy" }
   | { kind: "unavailable"; message: string; device?: ManagedDeviceView };
 
-/** Explicit remote targets never resolve to the legacy local bridge, including when offline. */
+/** Every execution target uses the same authenticated Device API pipeline. */
 export function resolveDevice(
   organizationId: string,
   deviceId?: string,
@@ -169,15 +181,12 @@ export function resolveDevice(
 ): DeviceSelection {
   const id = targetDeviceId(organizationId, deviceId, agentId);
   const device = runtime.devices.find((entry) => entry.deviceId === id);
-  const localBridge = typeof window !== "undefined" && !!(harnessBridge() || agentWorkBridge());
   if (device?.revokedAt)
     return {
       kind: "unavailable",
       device,
       message: `${device.customName ?? device.reportedName} has been disconnected. Add it again in Settings to reconnect.`,
     };
-  if (localBridge && (!id || (id === runtime.localDeviceId && !device?.directEndpoints.length)))
-    return { kind: "legacy" };
   if (!id || !device)
     return {
       kind: "unavailable",
@@ -202,9 +211,15 @@ export function resolveDevice(
       device,
       message: `${name} does not have access to this workspace.`,
     };
-  const endpoint = device.directEndpoints.find(
-    (candidate) => candidate.kind !== "loopback" || id === runtime.localDeviceId,
-  )?.url;
+  const local =
+    runtime.localDevice?.deviceId === id && runtime.localDevice.state === "running"
+      ? runtime.localDevice
+      : undefined;
+  const endpoint =
+    local?.endpoint ??
+    device.directEndpoints.find(
+      (candidate) => candidate.kind !== "loopback" || id === runtime.localDeviceId,
+    )?.url;
   if (!endpoint)
     return {
       kind: "unavailable",
@@ -216,6 +231,7 @@ export function resolveDevice(
     userId: runtime.userId,
     deviceId: id,
     endpoint,
+    bootstrapToken: local?.bootstrapToken ?? undefined,
     organizationIds: device.organizationIds,
   });
   return { kind: "device", connection, device };

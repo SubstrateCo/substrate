@@ -41,7 +41,7 @@ export function desktopAPITransport({
   getCookie: () => string;
   authFetch: (path: string, options: AuthFetchOptions) => Promise<object | void>;
   fetchUpstream?: (url: string, init: RequestInit) => Promise<Response>;
-  installationId?: string;
+  installationId?: () => string | undefined;
   onIncompatible?: (policy: CompatibilityPolicy) => void;
   blocked?: () => CompatibilityPolicy | null;
   available?: () => boolean;
@@ -81,7 +81,8 @@ export function desktopAPITransport({
     headers.delete("if-modified-since");
     headers.delete(desktopInstallationHeader);
     headers.set("origin", desktopOrigin);
-    if (installationId) headers.set(desktopInstallationHeader, installationId);
+    const currentInstallation = installationId?.();
+    if (currentInstallation) headers.set(desktopInstallationHeader, currentInstallation);
     if (url.pathname.startsWith("/api/auth/")) {
       const path = url.pathname.slice("/api/auth".length);
       const accountUpdate =

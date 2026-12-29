@@ -29,11 +29,7 @@ import {
   localAgentConfiguration,
   localConfigurationOptions,
 } from "@/queries/agents/local-configuration";
-import {
-  skillPackageController,
-  skillPackagesOptions,
-  useSkillChangeSync,
-} from "@/queries/agents/skill-catalog";
+import { skillPackageController, skillPackagesOptions } from "@/queries/agents/skill-catalog";
 import { useDeviceRuntime } from "@/queries/device/hooks";
 import { Pencil, Plus, RefreshCw, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -209,7 +205,6 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
     restoreFocus,
   } = useStateDialog<ConfigurationDialog>(container);
   const configuration = useQuery(localConfigurationOptions(userId, local));
-  useSkillChangeSync(userId, organizationId);
   const controller = skillPackageController(agentId, harness, available);
   const packages = useQuery(
     skillPackagesOptions(userId, organizationId, agentId, harness, controller),

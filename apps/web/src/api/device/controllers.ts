@@ -7,7 +7,7 @@ import { getDeviceRuntime, resolveDevice } from "./runtime";
 import { setDeviceControllers } from "@/lib/desktop/agents/device-controllers";
 import type { LocalConfigurationController } from "@/lib/desktop/agents/local-configuration-controller";
 import type { McpConnectionsController } from "@/lib/desktop/agents/mcp-connections";
-import { harnessBridge } from "@/lib/desktop/bridges";
+import { localDeviceBridge } from "@/lib/desktop/bridges";
 
 const pendingChallenges = new WeakMap<
   DeviceConnection,
@@ -21,7 +21,6 @@ export function remoteLocalConfiguration(
   const runtime = getDeviceRuntime();
   const organizationId = runtime.organizationId;
   const selected = resolveDevice(organizationId, undefined, agentId);
-  if (selected.kind === "legacy") return undefined;
   if (selected.kind === "unavailable") return {};
   const client = selected.connection.client;
   return {
@@ -41,8 +40,9 @@ export function remoteLocalConfiguration(
         await client.clearWorkspace({ organizationId, agentId });
       },
       chooseWorkspace: async () => {
-        if (selected.device.deviceId === runtime.localDeviceId && harnessBridge()) {
-          await harnessBridge()!.chooseWorkspace({ agentId });
+        if (selected.device.deviceId === runtime.localDeviceId && localDeviceBridge()) {
+          const path = await localDeviceBridge()!.pickLocalFolder();
+          if (path) await client.setWorkspace({ organizationId, agentId, path });
           return;
         }
         throw new Error("Browse the folders on this device to choose a working folder.");
@@ -59,7 +59,6 @@ export function remoteMcpConnections(
   agentId?: string,
 ): { controller?: McpConnectionsController } | undefined {
   const selected = resolveDevice(organizationId, undefined, agentId);
-  if (selected.kind === "legacy") return undefined;
   if (selected.kind === "unavailable") return {};
   const client = selected.connection.client;
   let challenges = pendingChallenges.get(selected.connection);
@@ -101,9 +100,10 @@ export function remoteMcpConnections(
     test: (id) => client.mcpTest({ organizationId, id }),
     signIn: async (id) => {
       // Open in the gesture before awaiting the challenge so popup blockers do not strand sign-in.
-      const popup = window.open("about:blank", "_blank");
-      if (!popup) throw new Error("Allow this sign-in window, then try again.");
-      popup.opener = null;
+      const shell = localDeviceBridge();
+      const popup = shell ? null : window.open("about:blank", "_blank");
+      if (!shell && !popup) throw new Error("Allow this sign-in window, then try again.");
+      if (popup) popup.opener = null;
       try {
         const challenge = await client.mcpOAuthChallenge({ organizationId, id });
         const abort = new AbortController();
@@ -111,7 +111,8 @@ export function remoteMcpConnections(
         const url = new URL(challenge.authUrl);
         if (!["http:", "https:"].includes(url.protocol))
           throw new Error("The provider returned an invalid sign-in link.");
-        popup.location.href = url.href;
+        if (shell) await shell.openExternal(url.href);
+        else if (popup) popup.location.href = url.href;
         await waitForDeviceMcpSignIn(
           selected.connection,
           organizationId,
@@ -120,7 +121,7 @@ export function remoteMcpConnections(
           abort.signal,
         );
         activeChallenges.delete(id);
-        popup.close();
+        popup?.close();
       } catch (error) {
         const challenge = activeChallenges.get(id);
         activeChallenges.delete(id);
@@ -130,7 +131,7 @@ export function remoteMcpConnections(
             .mcpOAuthCancel({ organizationId, challengeId: challenge.challengeId })
             .catch(() => {});
         }
-        popup.close();
+        popup?.close();
         throw error;
       }
     },

@@ -1,10 +1,30 @@
 import type { DeviceEvent } from "@substrate/contracts/device-api";
 
-import { partialMatchKey, type QueryKey } from "@tanstack/react-query";
+import { partialMatchKey, type QueryKey, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { matchesDeviceQuery } from "./keys";
 import type { DeviceConnectionScope } from "@/api/device/runtime";
+
+/** An initial snapshot cannot swallow a newer device hint while its first read is in flight. */
+export function invalidateDeviceEventQueries(
+  client: QueryClient,
+  matches: (key: QueryKey) => boolean,
+) {
+  const initial = client
+    .getQueryCache()
+    .findAll({ predicate: ({ queryKey }) => matches(queryKey) })
+    .filter((query) => query.state.fetchStatus === "fetching" && query.state.data === undefined);
+  void client.invalidateQueries({ predicate: ({ queryKey }) => matches(queryKey) });
+  for (const query of initial) {
+    void query.promise
+      ?.catch(() => {})
+      .then(() => {
+        if (client.getQueryCache().get(query.queryHash) === query)
+          return client.invalidateQueries({ queryKey: query.queryKey, exact: true });
+      });
+  }
+}
 
 export function matchesDeviceEventQuery(
   queryKey: QueryKey,
@@ -36,6 +56,7 @@ export function matchesDeviceEventQuery(
     case "harness":
       return (
         matches(queryKeys.harnessStatus(userId, organizationId, deviceId)) ||
+        matches(queryKeys.harnessQuota(userId, organizationId, event.harness, deviceId)) ||
         matches(
           queryKeys
             .harnessModels(userId, organizationId, event.harness, undefined, deviceId)

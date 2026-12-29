@@ -1,3 +1,4 @@
+import { desktopOrigin } from "@substrate/contracts/desktop/links";
 import { deviceApiVersion, type DeviceDescriptor } from "@substrate/contracts/device-api";
 import { harnessKinds } from "@substrate/contracts/harness-runtime";
 import type { PreviewCapture } from "@substrate/contracts/interfaces";
@@ -25,6 +26,7 @@ import { childProcesses } from "../worker/transport.ts";
 import { compiledExecutable } from "./executable.ts";
 import { startAutonomousHost, type AutonomousHost } from "./host.ts";
 import { Effect, Layer, Schedule } from "effect";
+import { timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -224,8 +226,16 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
     sessions,
     events,
     hosts,
-    origins: [initial.platformOrigin],
+    origins: [initial.platformOrigin, desktopOrigin, ...(initial.clientOrigins ?? [])],
     handlers: createDeviceHandlers({ host, authority, harness, mcp, challenges }),
+    stopLocal: (token) => {
+      if (!bootstrapToken || Buffer.byteLength(token) !== Buffer.byteLength(bootstrapToken))
+        return false;
+      if (!timingSafeEqual(Buffer.from(token), Buffer.from(bootstrapToken))) return false;
+      // Let the acknowledgement leave the socket before closing API, host leases and storage.
+      setTimeout(() => shutdown.abort(), 0);
+      return true;
+    },
   });
   const server = yield* Effect.acquireRelease(
     Effect.try({
@@ -253,7 +263,18 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
   const manifest = join(options.dataDir, "runtime.json");
   yield* Effect.acquireRelease(
     io(() =>
-      atomicWrite(manifest, JSON.stringify({ url: url.origin, pid: process.pid, ...descriptor() })),
+      atomicWrite(
+        manifest,
+        JSON.stringify({
+          url: url.origin,
+          pid: process.pid,
+          installationId: identity.installationId,
+          platformOrigin: initial.platformOrigin,
+          userId: initial.userId,
+          bootstrapToken: bootstrapToken ?? null,
+          ...descriptor(),
+        }),
+      ),
     ),
     () => Effect.promise(() => rm(manifest, { force: true })),
   );

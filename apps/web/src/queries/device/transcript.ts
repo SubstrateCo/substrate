@@ -4,7 +4,6 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { useDeviceRuntime, useDeviceTarget } from "./hooks";
 import { transcriptDeviceRoute } from "@/lib/agent-work/transcript/device-routing";
-import { agentWorkBridge } from "@/lib/desktop/bridges";
 
 const noSubscribe = () => () => {};
 const noSnapshot = () => undefined;
@@ -30,8 +29,6 @@ export function useTranscriptDevice(organizationId: string, turn?: AgentWorkTurn
     executionDeviceId: turn?.executionDeviceId,
     devices: runtime.devices,
     connectionStatus: state?.status,
-    localDeviceId: runtime.localDeviceId,
-    legacyBridge: typeof window !== "undefined" && !!agentWorkBridge(),
   });
   const unreachable =
     turn?.executionDeviceId && target.kind === "unavailable" ? target.message : undefined;

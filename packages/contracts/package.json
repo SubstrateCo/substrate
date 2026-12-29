@@ -134,7 +134,9 @@
     "./timestamps": "./src/timestamps.ts",
     "./workspace": "./src/workspace.ts",
     "./filters": "./src/filters.ts",
-    "./formatting": "./src/formatting.ts"
+    "./formatting": "./src/formatting.ts",
+    "./desktop/local-device-ipc": "./src/desktop/local-device-ipc.ts",
+    "./device-api/devices": "./src/device-api/devices.ts"
   },
   "scripts": {
     "test": "bun test src",

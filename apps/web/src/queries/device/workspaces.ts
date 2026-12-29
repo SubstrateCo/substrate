@@ -18,7 +18,6 @@ export const deviceWorkspacesOptions = (
     retry: false,
     queryFn: ({ signal }) => {
       const target = requireDevice(organizationId, deviceId);
-      if (target.kind !== "device") throw new Error("Choose a folder in the desktop app.");
       return target.connection.client.browseWorkspaces({ organizationId, path }, signal);
     },
   });
@@ -28,7 +27,6 @@ export function useSetDeviceWorkspace(organizationId: string, deviceId: string, 
   return useMutation({
     mutationFn: async (path: string) => {
       const target = requireDevice(organizationId, deviceId);
-      if (target.kind !== "device") throw new Error("Choose a folder in the desktop app.");
       await target.connection.client.setWorkspace({ organizationId, agentId, path });
       await client.invalidateQueries({
         predicate: ({ queryKey }) =>

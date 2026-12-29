@@ -51,7 +51,7 @@ test("device A's SSE invalidation leaves device B, other workspaces, and platfor
 
 test("memory and local configuration use the agent's home device, and access removal recognizes every scoped family", () => {
   setDeviceIdentity("user", "org");
-  syncDeviceHomes("user", new Map([["agent", deviceB]]), deviceA);
+  syncDeviceHomes("user", new Map([["agent", deviceB]]));
   const scope = { platformOrigin: platformOrigin(), userId: "user", deviceId: deviceB };
   const keys = [
     queryKeys.agentWorkMemory("user", "org", "agent"),

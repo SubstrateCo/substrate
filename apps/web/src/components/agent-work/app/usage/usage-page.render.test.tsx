@@ -1,5 +1,10 @@
 import { queryOptions } from "@tanstack/react-query";
 
+import {
+  clearHarnessDeviceFixture,
+  deviceA,
+  installHarnessDeviceFixture,
+} from "@/api/device/test-support";
 import { appProviders } from "@/components/test-support";
 import { queryKeys } from "@/queries/keys";
 import { act, fireEvent, render } from "@testing-library/react";
@@ -85,7 +90,6 @@ const health = { ...(await import("@/queries/realtime/health")) };
 await mock.module("@/queries/realtime/health", () => ({ ...health, useRealtimeLive: () => false }));
 
 const { AgentsWorkspace } = await import("../agents-workspace-view");
-const { HarnessAuthUpdates } = await import("@/components/agents/sign-in/harness-auth-updates");
 const { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } =
   await import("@tanstack/react-router");
 test("usage route changes reset the range and restore the selected agent", async () => {
@@ -181,7 +185,6 @@ async function renderUsage(reload = false) {
     validateSearch: z.object({ usageTab: z.literal("limits").optional() }),
     component: () => (
       <Providers>
-        {reload && <HarnessAuthUpdates userId="owner" organizationId="org" />}
         <AgentsWorkspace section="usage" view="work" />
       </Providers>
     ),
@@ -193,7 +196,7 @@ async function renderUsage(reload = false) {
     }),
   });
   if (reload) {
-    client.setQueryData(queryKeys.harnessQuota("owner", "org", "antigravity"), {
+    client.setQueryData(queryKeys.harnessQuota("owner", "org", "antigravity", deviceA), {
       accounts: [{ label: "Previous" }],
       quota: {
         receivedAt: "2026-01-01T00:00:00.000Z",
@@ -237,13 +240,8 @@ test("opening Limits picks up a new report without local history and separates e
 test("Limits reads all local Antigravity pools once per open and refresh, then falls back to server", async () => {
   antigravity = true;
   const reads: string[] = [];
-  Object.defineProperty(window, "substrateAgentWork", {
-    configurable: true,
-    value: { homedAgents: async () => [{ userAgentId: "writer" }, { userAgentId: "research" }] },
-  });
-  Object.defineProperty(window, "substrateHarness", {
-    configurable: true,
-    value: {
+  const deviceClient = installHarnessDeviceFixture(
+    {
       synchronize: async () => ({ organizationId: "org" }),
       readQuota: async ({ harness }: { harness: string }) => {
         reads.push(harness);
@@ -260,7 +258,13 @@ test("Limits reads all local Antigravity pools once per open and refresh, then f
         };
       },
     },
-  });
+    "antigravity",
+    "owner",
+  );
+  deviceClient.homedAgents = async () => [
+    { userAgentId: "writer", liveTurnIds: [] },
+    { userAgentId: "research", liveTurnIds: [] },
+  ];
   const { view, client } = await renderUsage();
   try {
     await view.findByRole("tab", { name: "Limits" });
@@ -287,8 +291,7 @@ test("Limits reads all local Antigravity pools once per open and refresh, then f
   } finally {
     view.unmount();
     client.clear();
-    Reflect.deleteProperty(window, "substrateHarness");
-    Reflect.deleteProperty(window, "substrateAgentWork");
+    clearHarnessDeviceFixture();
     antigravity = false;
     usedPercent = 29;
   }
@@ -298,22 +301,11 @@ test("reloading Limits refreshes a cached account even without a local status or
   antigravity = true;
   reportAvailable = false;
   let account: string | null = "Current";
-  let authChanged: () => void = () => {};
   const pending = Promise.withResolvers<void>();
   const started = Promise.withResolvers<void>();
-  Object.defineProperty(window, "substrateAgentWork", {
-    configurable: true,
-    value: { homedAgents: async () => [{ userAgentId: "writer" }] },
-  });
-  Object.defineProperty(window, "substrateHarness", {
-    configurable: true,
-    value: {
+  const deviceClient = installHarnessDeviceFixture(
+    {
       synchronize: async () => ({ organizationId: "org" }),
-      onStatusChange: () => () => {},
-      onAuthChange: (notify: (event: { organizationId: string; harness: string }) => void) => {
-        authChanged = () => notify({ organizationId: "org", harness: "antigravity" });
-        return () => {};
-      },
       readQuota: async () => {
         const label = account;
         if (!label) throw new Error("Unavailable");
@@ -324,7 +316,10 @@ test("reloading Limits refreshes a cached account even without a local status or
         return { pools: [], accounts: [{ label }] };
       },
     },
-  });
+    "antigravity",
+    "owner",
+  );
+  deviceClient.homedAgents = async () => [{ userAgentId: "writer", liveTurnIds: [] }];
   const { view, client } = await renderUsage(true);
   try {
     expect(await view.findByText("Signed in: Current")).toBeTruthy();
@@ -339,7 +334,11 @@ test("reloading Limits refreshes a cached account even without a local status or
     await act(async () => fireEvent.click(view.getByRole("button", { name: "Refresh limits" })));
     await started.promise;
     account = "Switched";
-    await act(async () => authChanged());
+    await act(async () => {
+      await client.resetQueries({
+        queryKey: queryKeys.harnessQuota("owner", "org", "antigravity", deviceA),
+      });
+    });
     expect(await view.findByText("Signed in: Switched")).toBeTruthy();
     await act(async () => pending.resolve());
     expect(view.queryByText("Signed in: Late")).toBeNull();
@@ -352,8 +351,7 @@ test("reloading Limits refreshes a cached account even without a local status or
     pending.resolve();
     view.unmount();
     client.clear();
-    Reflect.deleteProperty(window, "substrateHarness");
-    Reflect.deleteProperty(window, "substrateAgentWork");
+    clearHarnessDeviceFixture();
     antigravity = false;
     reportAvailable = true;
   }

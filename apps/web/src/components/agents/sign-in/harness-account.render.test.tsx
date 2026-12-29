@@ -1,6 +1,7 @@
 import type { HarnessSignInState } from "@substrate/contracts/harness-runtime";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
+import { installHarnessDeviceFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
 import { appProviders } from "@/components/test-support";
 import { Button } from "@/components/ui/button";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
@@ -26,7 +27,7 @@ test("cancelling before native sign-in starts cancels the eventual login without
       cancelled.push(loginId);
     },
   };
-  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  installHarnessDeviceFixture(bridge);
   const { Providers, client } = await appProviders({
     scope: { organizationId: "org", userId: "user" },
   });
@@ -63,8 +64,9 @@ test("cancelling before native sign-in starts cancels the eventual login without
 });
 
 afterEach(() => {
+  clearHarnessDeviceFixture();
   cleanup();
-  Reflect.deleteProperty(window, "substrateHarness");
+  clearHarnessDeviceFixture();
 });
 
 function RuntimeStep() {
@@ -110,7 +112,7 @@ test("successful harness sign-in rechecks native readiness and clears the setup 
       };
     },
   };
-  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  installHarnessDeviceFixture(bridge);
   const { Providers, client } = await appProviders({
     scope: { organizationId: "org", userId: "user" },
   });

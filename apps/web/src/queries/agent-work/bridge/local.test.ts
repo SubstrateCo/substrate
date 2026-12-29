@@ -3,6 +3,8 @@ import { turnEventsPageSize, type UsageReport } from "@substrate/contracts/agent
 
 import { testQueryClient } from "../../test-support";
 import { loadTurnEvents, turnEventsOptions, usageOptions } from "./local";
+import { clearDeviceSession } from "@/api/device/runtime";
+import { installHarnessDeviceFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
 import { expect, test } from "bun:test";
 
 function event(seq: number): TurnEventView {
@@ -35,17 +37,11 @@ test("usage reads the local bridge for the selected organization and window, iso
   const client = testQueryClient();
   const requests: { organizationId: string; days: number }[] = [];
   const report: UsageReport = { buckets: [], rows: [] };
-  Object.defineProperty(globalThis, "window", {
-    configurable: true,
-    value: {
-      substrateAgentWork: {
-        usage: async (input: { organizationId: string; days: number }) => {
-          requests.push(input);
-          return report;
-        },
-      },
-    },
-  });
+  const device = installHarnessDeviceFixture({});
+  device.usage = async (input) => {
+    requests.push(input);
+    return report;
+  };
   try {
     const options = usageOptions("user", "org", 7);
     expect(await client.query(options)).toEqual(report);
@@ -55,9 +51,10 @@ test("usage reads the local bridge for the selected organization and window, iso
     expect(client.getQueryData(usageOptions("user", "org", 30).queryKey)).toBeUndefined();
     expect(usageOptions("", "org", 7).enabled).toBe(false);
     expect(usageOptions("user", "", 7).enabled).toBe(false);
-    Object.defineProperty(globalThis, "window", { configurable: true, value: {} });
+    clearDeviceSession();
     expect(usageOptions("user", "org", 7).enabled).toBe(false);
   } finally {
+    clearHarnessDeviceFixture();
     if (original) Object.defineProperty(globalThis, "window", original);
     else Reflect.deleteProperty(globalThis, "window");
   }
@@ -68,14 +65,13 @@ test("refreshing 10,000 transcript events reads only the cursor when idle and co
   const client = testQueryClient();
   const stored = sequence(10_000);
   const source = bridge(stored);
-  Object.defineProperty(globalThis, "window", {
-    configurable: true,
-    value: {
-      substrateAgentWork: { turnEvents: (_id: string, after: number) => source.read(after) },
-    },
+  const device = installHarnessDeviceFixture({});
+  device.transcripts = async ({ cursor }) => ({
+    entries: await source.read(Number(cursor ?? 0)),
+    nextCursor: null,
   });
   try {
-    const options = turnEventsOptions("user", "org", "turn");
+    const options = turnEventsOptions("user", "org", "turn", undefined, "agent");
     let reads = 0;
     const cached = stored.slice();
     cached.forEach((item, index) => {
@@ -100,6 +96,7 @@ test("refreshing 10,000 transcript events reads only the cursor when idle and co
     expect(updated.at(-1)?.seq).toBe(10_001);
     expect(updated[0]).toBe(stored[0]);
   } finally {
+    clearHarnessDeviceFixture();
     if (original) Object.defineProperty(globalThis, "window", original);
     else Reflect.deleteProperty(globalThis, "window");
   }

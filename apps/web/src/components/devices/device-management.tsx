@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { AddDevice } from "./add-device";
 import { DeviceRow } from "./device-row";
+import { LocalDeviceSettings } from "./local-device-settings";
 import { WorkspaceAccess } from "./workspace-access";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -93,6 +94,7 @@ export function DeviceManagement({
       }
     >
       <PageSection>
+        <LocalDeviceSettings userId={userId} />
         <SettingsSection
           title="Your devices"
           description="Choose where your agents work. Their transcripts, files, and credentials stay on that device."

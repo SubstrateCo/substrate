@@ -25,6 +25,6 @@
 
 ## Agent work
 
-- Fetch work and send commands over HTTP. Use `substrateAgentWork` for local data. Separate bridge and server query keys and refresh each from its own signals.
+- Fetch work and send commands over HTTP. Read transcripts, homed agents, memory, harnesses, and MCP connections through `DeviceConnectionManager` and the Device API (`substrateLocalDevice` supplies local daemon discovery only). Scope device query keys by platform, owner, organization, and execution device apart from server keys.
 - Restrict activity, transcripts, requests and controls to owners. Other conversation readers see only safe `presence`. Replace inaccessible names with placeholders.
 - Anchor work to outputs, then the newest accessible source message. Show unanchored work only in Agents. Notify only for Needs you.
