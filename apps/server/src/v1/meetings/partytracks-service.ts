@@ -426,6 +426,7 @@ export function createPartytracksService({
           .resolvePublications(context, input.tracks)
           .then(publish);
         if (
+          tracks.length !== input.tracks.length ||
           tracks.some(
             (track, index) =>
               track.sourceTrackId !== publications[index]?.id ||

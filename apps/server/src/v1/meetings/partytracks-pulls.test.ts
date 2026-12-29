@@ -1,5 +1,5 @@
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
-import { meetingFixture, publishNative, value } from "./test-support";
+import { meetingFixture, publishNative, subscribedCamera, value } from "./test-support";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -43,6 +43,20 @@ test("PartyTracks pulls fall back to an available simulcast layer unless the SDK
   expect(s.mediaRequests.at(-1)!.body).toEqual({
     tracks: [{ ...remote("video"), mid: "0", simulcast: chosen }],
   });
+});
+
+test("quality updates reject conflicting publications for one MID before contacting the provider", async () => {
+  const s = await fixture();
+  const { sdk, receiver, remote } = await subscribedCamera(s);
+  const before = s.mediaRequests.length;
+  const result = await sdk.quality(s.bob, s.b, receiver.sessionId, {
+    tracks: [
+      { ...remote("video"), mid: "0", simulcast: { preferredRid: "l" } },
+      { ...remote("audio"), mid: "0", simulcast: { preferredRid: "h" } },
+    ],
+  });
+  expect(result.success).toBe(false);
+  expect(s.mediaRequests).toHaveLength(before);
 });
 
 test("a stale publication in an SDK pull batch does not fail the other pulls", async () => {
