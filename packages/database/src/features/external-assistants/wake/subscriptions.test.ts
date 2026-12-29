@@ -8,14 +8,14 @@ import { recordQueries } from "../../../testing/queries";
 import { disconnectExternalOAuth } from "../identity/oauth-connection";
 import { assistantSettings } from "../identity/test-support";
 import { assistantDm, externalAssistant } from "../inbox/test-support";
-import { claimWakes, finishWake, loadWake } from "./deliveries";
+import { finishWake, loadWake } from "./deliveries";
 import {
   eventSubscriptionSlot,
   eventSubscriptionState,
   subscribeEvents,
   unsubscribeEvents,
 } from "./subscriptions";
-import { channelOf, wakesOf } from "./test-support";
+import { channelOf, claimWakes, wakesOf } from "./test-support";
 import { externalWakeChannels } from "./wake.schema";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
@@ -158,6 +158,27 @@ test("a renewal racing unsubscribe cannot recreate an unverified channel", async
   );
   expect(result).toMatchObject({ result: { refused: "stale" }, hints: [] });
   expect(await subscriptionsOf(id)).toEqual([]);
+});
+
+test("a preflight renewal cannot overwrite a replacement at the same URL", async () => {
+  const { id } = await dotsAssistant();
+  await subscribe(id);
+  const [first] = await subscriptionsOf(id);
+  await expire(first!.id);
+  await subscribe(id);
+  const result = await subscribeEvents(f.db, {
+    assistantId: id,
+    credential,
+    userId: "alice",
+    url: hook(1),
+    slot: { renewal: first!.id },
+    secretCiphertext: "stale",
+    expiresAt: inAnHour(),
+  });
+  expect(result).toMatchObject({ result: { refused: "stale" }, hints: [] });
+  const [current] = await subscriptionsOf(id);
+  expect(current!.id).not.toBe(first!.id);
+  expect(current!.secretCiphertext).toBe(`$ba$1$sealed-${hook(1)}`);
 });
 
 test("unsubscribe deletes the subscription and its waiting wakes, and again does nothing", async () => {
