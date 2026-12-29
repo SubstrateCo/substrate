@@ -28,3 +28,18 @@ test("Escape closes the current contact after its mounted popover closes", () =>
     listener.mockRestore();
   }
 });
+
+test("Escape returns focus from contact details to the opening record", () => {
+  const list = render(<a href="#ada">Ada</a>);
+  const link = list.getByRole("link", { name: "Ada" });
+  link.focus();
+  const view = render(
+    <ContactDetailPane label="Contact" onClose={() => view.unmount()}>
+      Ada
+    </ContactDetailPane>,
+  );
+  const pane = view.getByRole("dialog", { name: "Contact" });
+  expect(document.activeElement).toBe(pane);
+  fireEvent.keyDown(pane, { key: "Escape" });
+  expect(document.activeElement === link).toBe(true);
+});

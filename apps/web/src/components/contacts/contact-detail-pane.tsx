@@ -1,5 +1,6 @@
-import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, type ReactNode } from "react";
 
+import { launcherOf } from "@/components/feedback/dialogs/use-focus-return";
 import { usePageAsideDismiss } from "@/components/layout/page-layout/use-page-aside-dismiss";
 import {
   PageSheetContext,
@@ -22,9 +23,19 @@ export function ContactDetailPane({
   const workspace = useWorkspaceSheets();
   const pane = useRef<HTMLDivElement>(null);
   usePageAsideDismiss(onClose, !suspended, label, pane);
-  useEffect(() => {
-    if (suspended) return;
-    pane.current?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    const dialog = pane.current;
+    if (suspended || !dialog) return;
+    const opener = launcherOf(document.activeElement);
+    dialog.focus({ preventScroll: true });
+    return () => {
+      if (
+        dialog.contains(document.activeElement) &&
+        opener instanceof HTMLElement &&
+        opener.isConnected
+      )
+        opener.focus({ preventScroll: true });
+    };
   }, [suspended]);
   if (suspended) return null;
   return (
