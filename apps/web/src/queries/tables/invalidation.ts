@@ -1,6 +1,6 @@
 import type { QueryRows } from "@substrate/contracts/tables/input";
 
-import type { QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { realtimeHealth } from "../realtime/health";
@@ -42,24 +42,20 @@ export function invalidateRowWrite(
     })
     .map(({ queryKey }) => ({ queryKey, exact: true }));
   if (live && !countChanged && written) {
-    const hasLookups = client
-      .getQueryCache()
-      .findAll({
-        queryKey: queryKeys.tables(organizationId),
-      })
-      .some((query) => {
-        const row = tableRowCache.read(query);
-        const page = tableRowsCache.read(query);
-        return (
-          (row?.tableEntityId === tableId && !!row.lookupDependencies?.length) ||
-          (page?.lookupDependencies?.length &&
-            query.queryKey.at(-1) &&
-            // SAFETY: a rows page key ends with QueryRows.
-            (query.queryKey.at(-1) as QueryRows).tableId === tableId)
-        );
-      });
+    const tables = client.getQueryCache().findAll({ queryKey: queryKeys.tables(organizationId) });
+    const hasLookups = tables.some((query) => {
+      const row = tableRowCache.read(query);
+      const page = tableRowsCache.read(query);
+      return (
+        (row?.tableEntityId === tableId && !!row.lookupDependencies?.length) ||
+        (page?.lookupDependencies?.length &&
+          query.queryKey.at(-1) &&
+          // SAFETY: a rows page key ends with QueryRows.
+          (query.queryKey.at(-1) as QueryRows).tableId === tableId)
+      );
+    });
     if (!hasLookups) {
-      showWrittenRows(client, organizationId, written);
+      showWrittenRows(client, organizationId, written, tables);
       return invalidateTargets(client, names);
     }
   }
@@ -75,21 +71,25 @@ export function invalidateRowWrite(
   ]);
 }
 
-function showWrittenRows(client: QueryClient, organizationId: string, written: PageRow[]) {
+function showWrittenRows(
+  client: QueryClient,
+  organizationId: string,
+  written: PageRow[],
+  tables: Query[],
+) {
   const rows = new Map(written.map((row) => [row.entityId, row] as const));
-  for (const query of client
-    .getQueryCache()
-    .findAll({ queryKey: [...queryKeys.tables(organizationId), "rows"] })) {
+  for (const query of tables) {
     const page = tableRowsCache.read(query);
     if (!page?.rows.some((row) => (rows.get(row.entityId)?.version ?? row.version) > row.version))
       continue;
     // SAFETY: rows page keys end with their query input.
     const { columnIds } = query.queryKey.at(-1) as Pick<QueryRows, "columnIds">;
+    const visible = columnIds && new Set(columnIds);
     client.setQueryData(query.queryKey, {
       ...page,
       rows: page.rows.map((row) => {
         const next = rows.get(row.entityId);
-        return next && next.version > row.version ? projectRow(next, columnIds) : row;
+        return next && next.version > row.version ? projectRow(next, visible) : row;
       }),
     });
   }

@@ -228,6 +228,32 @@ test("live writes to lookup source rows refetch their derived values instead of 
   expect(client.getQueryData(key)?.lookupDependencies).toEqual(page(changed).lookupDependencies);
 });
 
+test("lookups sharing a source read each reference cell once, including locked targets", () => {
+  const schema: TableColumn[] = [
+    ...columns,
+    {
+      id: "date",
+      name: "Date",
+      type: "lookup",
+      referenceFieldId: reference,
+      targetFieldId: "date",
+    },
+  ];
+  let reads = 0;
+  const rows = Array.from({ length: 20 }, (_, index) => ({
+    values: {
+      get [reference]() {
+        reads++;
+        return values(index ? other : changed, null)[reference]!;
+      },
+    },
+  }));
+  const dependencies = lookupDependencies(schema, rows);
+  expect(dependencies[0]?.recordIds).toEqual([changed, other]);
+  expect(reads).toBe(rows.length);
+  expect(dependencies).toHaveLength(1);
+});
+
 test("lookup dependency tracking excludes retired lookups and lookups outside the projection", async () => {
   expect(lookupDependencies(columns, [{ values: values(changed) }], [reference])).toEqual([]);
   expect(

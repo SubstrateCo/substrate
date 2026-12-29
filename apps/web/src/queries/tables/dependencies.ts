@@ -15,13 +15,18 @@ export interface LookupTarget {
 
 export type WithLookupDependencies<T> = T & { lookupDependencies?: LookupDependency[] };
 
-export function lookupReferences(columns: TableColumn[], columnIds?: string[]) {
-  return columns.flatMap((column) => {
-    if (column.type !== "lookup" || column.retired || (columnIds && !columnIds.includes(column.id)))
-      return [];
-    const reference = columns.find((candidate) => candidate.id === column.referenceFieldId);
-    return reference?.type === "record" && !reference.retired ? [reference] : [];
-  });
+export function lookupReferences(columns: TableColumn[], visible?: ReadonlySet<string>) {
+  const sources = new Set<string>();
+  for (const column of columns) {
+    if (column.type !== "lookup" || column.retired || (visible && !visible.has(column.id)))
+      continue;
+    sources.add(column.referenceFieldId);
+  }
+  if (!sources.size) return [];
+  return columns.filter(
+    (column): column is Extract<TableColumn, { type: "record" }> =>
+      column.type === "record" && !column.retired && sources.has(column.id),
+  );
 }
 
 export function lookupDependencies(
@@ -29,7 +34,8 @@ export function lookupDependencies(
   rows: { values: RowCells }[],
   columnIds?: string[],
 ): LookupDependency[] {
-  return lookupDependenciesFromReferences(lookupReferences(columns, columnIds), rows);
+  const visible = columnIds && new Set(columnIds);
+  return lookupDependenciesFromReferences(lookupReferences(columns, visible), rows);
 }
 
 export function lookupDependenciesFromReferences(

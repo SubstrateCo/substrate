@@ -100,13 +100,22 @@ test("a live cell write updates cached rows without adding hidden cells to a pro
     limit: 20,
   }).queryKey;
   const before = { entityId: "row", tableEntityId: "table", title: "Old", version: 1, values: {} };
+  client.setQueryData(key, { rows: [before], nextCursor: null, schemaVersion: 1 });
+  const scans = spyOn(client.getQueryCache(), "getAll");
   try {
-    client.setQueryData(key, { rows: [before], nextCursor: null, schemaVersion: 1 });
+    let hiddenReads = 0;
+    const values = {
+      name: "New",
+      get notes() {
+        hiddenReads++;
+        return "Hidden";
+      },
+    };
     await invalidateRowWrite(client, "org", "table", {
       rowIds: ["row"],
       countChanged: false,
       live: true,
-      written: [{ ...before, title: "New", version: 2, values: { name: "New", notes: "Hidden" } }],
+      written: [{ ...before, title: "New", version: 2, values }],
     });
     expect(client.getQueryData(key)).toEqual({
       rows: [{ ...before, title: "New", version: 2, values: { name: "New" } }],
@@ -114,7 +123,10 @@ test("a live cell write updates cached rows without adding hidden cells to a pro
       schemaVersion: 1,
     });
     expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    expect(scans.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(hiddenReads).toBe(0);
   } finally {
+    scans.mockRestore();
     client.clear();
   }
 });

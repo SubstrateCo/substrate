@@ -98,9 +98,10 @@ export const tableRowsQueryOptions = (organizationId: string, input: QueryRows) 
         ...tableQueryOptions(organizationId, input.tableId),
         staleTime: Infinity,
       });
-      const references = lookupReferences(table.columns, input.columnIds);
-      const columnIds = input.columnIds
-        ? [...new Set([...input.columnIds, ...references.map((column) => column.id)])]
+      const visible = input.columnIds && new Set(input.columnIds);
+      const references = lookupReferences(table.columns, visible);
+      const columnIds = visible
+        ? [...visible, ...references.map(({ id }) => id).filter((id) => !visible.has(id))]
         : undefined;
       const page = await queryTableRows({
         data: { organizationId, ...input, columnIds },
@@ -109,9 +110,7 @@ export const tableRowsQueryOptions = (organizationId: string, input: QueryRows) 
       const result: WithLookupDependencies<typeof page> = {
         ...page,
         lookupDependencies: lookupDependenciesFromReferences(references, page.rows),
-        rows: input.columnIds
-          ? page.rows.map((row) => projectRow(row, input.columnIds))
-          : page.rows,
+        rows: visible ? page.rows.map((row) => projectRow(row, visible)) : page.rows,
       };
       return result;
     },
