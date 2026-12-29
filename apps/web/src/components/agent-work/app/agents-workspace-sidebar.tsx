@@ -39,6 +39,22 @@ const sectionLinks: [AgentSection, string, typeof Repeat][] = [
   ["connections", "Connections", Plug],
 ];
 
+export function FirstAgentNotice({ onCreate, mobile }: { onCreate: () => void; mobile?: boolean }) {
+  return (
+    <ContentNotice
+      icon={Bot}
+      title="Create your first agent"
+      description="Get help with your work. Create an agent, then connect it to a desktop to get started."
+      action={
+        <Button type="button" size={mobile ? "selection" : "default"} onClick={onCreate}>
+          <Plus aria-hidden="true" />
+          Create agent
+        </Button>
+      }
+    />
+  );
+}
+
 export function AgentsWorkspaceSidebar({
   agentId,
   assistantId,
@@ -116,19 +132,7 @@ export function AgentsWorkspaceSidebar({
         </nav>
       )}
       <PageSidebarContent variant={mobileEmpty ? "empty" : "list"}>
-        {mobileEmpty && (
-          <ContentNotice
-            icon={Bot}
-            title="Create your first agent"
-            description="Get help with your work. Create an agent, then connect it to a desktop to get started."
-            action={
-              <Button size="selection" onClick={onCreate}>
-                <Plus aria-hidden="true" />
-                Create agent
-              </Button>
-            }
-          />
-        )}
+        {mobileEmpty && <FirstAgentNotice mobile onCreate={onCreate} />}
         <nav aria-label="Agent views" className="hidden min-w-0 grid-cols-1 gap-0.5 md:grid">
           {sections(false)}
         </nav>

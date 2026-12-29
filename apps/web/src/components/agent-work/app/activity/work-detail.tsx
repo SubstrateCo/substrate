@@ -1,4 +1,5 @@
 import type {
+  AgentQueuedWorkView,
   AgentRequestView,
   AgentStatusView,
   AgentWorkItemView,
@@ -141,6 +142,26 @@ function waitNote(
   return undefined;
 }
 
+type SourceMessage = { messageId: string; conversationId: string };
+
+export function queuedSources(queue: AgentQueuedWorkView) {
+  const sourceMessages: SourceMessage[] = [];
+  const subscriptions = new Set<string>();
+  const reasons = new Set<string>();
+  for (const { sourceRef, source } of queue.items) {
+    if (!sourceRef) continue;
+    if (sourceRef.source === "owner_message") sourceMessages.push(sourceRef);
+    if (sourceRef.source === "subscription_event") subscriptions.add(sourceRef.subscriptionId);
+    if (!queue.wakeReasons && source !== "thread_context") reasons.add(wakeReason(sourceRef));
+  }
+  return {
+    sourceMessages,
+    matchedMessages: queue.matchedMessages,
+    subscriptionIds: [...subscriptions],
+    wakeReasons: queue.wakeReasons ?? [...reasons],
+  };
+}
+
 function WorkSources({
   organizationId,
   session,
@@ -152,11 +173,11 @@ function WorkSources({
   organizationId: string;
   session?: AgentWorkSessionView;
   turn?: AgentWorkTurnView;
-  sources: { messageId: string; conversationId: string }[];
+  sources: SourceMessage[];
   previews: Record<string, string>;
   subscriptionIds: string[];
 }) {
-  if (session?.placeVisible === false)
+  if ((turn && !turn.placeVisible) || session?.placeVisible === false)
     return <p className="text-sm text-muted-foreground">{hiddenConversation}</p>;
   const key = turn?.sessionKey ?? session?.key;
   const parsed = key && parseSessionKey(key);
@@ -280,42 +301,16 @@ export function WorkDetail({
   let desktopInfo: string | undefined;
   if (turn?.deviceName) desktopInfo = `Desktop: ${turn.deviceName}`;
   else if (status?.device) desktopInfo = `Home desktop: ${status.device.name}`;
-  const sources =
-    turn?.sourceMessages ??
-    queue?.items.flatMap((item) =>
-      item.sourceRef?.source === "owner_message"
-        ? [{ ...item.sourceRef, createdAt: item.createdAt }]
-        : [],
-    ) ??
-    [];
+  const work = entry.kind === "turn" ? entry.turn : queuedSources(entry.queue);
   const anchors =
     turn?.requestAnchors.flatMap((anchor) =>
       anchor.anchorMessageId && session?.origin
         ? [{ messageId: anchor.anchorMessageId, conversationId: session.origin.conversationId }]
         : [],
     ) ?? [];
-  const matched = turn?.matchedMessages ?? queue?.matchedMessages ?? [];
-  const links = [
-    ...new Map([...sources, ...anchors, ...matched].map((src) => [src.messageId, src])).values(),
-  ];
+  const messages = [...work.sourceMessages, ...anchors, ...(work.matchedMessages ?? [])];
+  const links = [...new Map(messages.map((message) => [message.messageId, message])).values()];
   const outputs = turn?.outputs.filter((output) => output.kind !== "request") ?? [];
-  const subscriptionIds = turn?.subscriptionIds ?? [
-    ...new Set(
-      queue?.items.flatMap((item) =>
-        item.sourceRef?.source === "subscription_event" ? [item.sourceRef.subscriptionId] : [],
-      ),
-    ),
-  ];
-  const reasons = turn?.wakeReasons ??
-    queue?.wakeReasons ?? [
-      ...new Set(
-        queue?.items.flatMap((item) =>
-          item.sourceRef && item.source !== "thread_context" ? [wakeReason(item.sourceRef)] : [],
-        ) ?? [],
-      ),
-    ];
-  let resultNote = turn?.finishedAt ? "No published results" : "No published results yet";
-  if (turn?.outcome === "silent") resultNote = "Checked · nothing to report";
   const note = queue ? waitNote(queue.waitReason, status?.device?.name) : undefined;
   const needsSettings =
     queue && ["no_desktop", "agent_off", "background_paused"].includes(queue.waitReason);
@@ -389,7 +384,11 @@ export function WorkDetail({
                   );
                 })
               ) : (
-                <p className="text-sm text-muted-foreground">{resultNote}</p>
+                <p className="text-sm text-muted-foreground">
+                  {turn.outcome === "silent"
+                    ? "Checked · nothing to report"
+                    : "No published results"}
+                </p>
               )}
             </RecordSection>
           )}
@@ -454,25 +453,21 @@ export function WorkDetail({
                 ))}
             </RecordSection>
           )}
-          {reasons.length > 0 && (
+          {work.wakeReasons.length > 0 && (
             <RecordSection title={queue ? "Why this work is queued" : "Why this work started"}>
-              <p className="text-sm">{reasons.join(" · ")}</p>
+              <p className="text-sm">{work.wakeReasons.join(" · ")}</p>
               {desktopInfo && <p className="text-sm text-muted-foreground">{desktopInfo}</p>}
             </RecordSection>
           )}
           <RecordSection title="From" count={links.length > 1 ? links.length : undefined}>
-            {turn && !turn.placeVisible ? (
-              <p className="text-sm text-muted-foreground">{hiddenConversation}</p>
-            ) : (
-              <WorkSources
-                organizationId={organizationId}
-                turn={turn}
-                session={session}
-                sources={links}
-                previews={sourcePreviews}
-                subscriptionIds={subscriptionIds}
-              />
-            )}
+            <WorkSources
+              organizationId={organizationId}
+              turn={turn}
+              session={session}
+              sources={links}
+              previews={sourcePreviews}
+              subscriptionIds={work.subscriptionIds ?? []}
+            />
           </RecordSection>
         </div>
       </PageSheetBody>

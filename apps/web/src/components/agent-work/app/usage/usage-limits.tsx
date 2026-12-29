@@ -40,6 +40,8 @@ function LimitsMeter({ meter, pool, now }: { meter: QuotaMeter; pool: QuotaPool;
   const warning = limitsMeterWarning(meter, pool.state === "exhausted");
   const tone = limitsMeterTone(meter, pool.state === "exhausted");
   const label = quotaMeterLabel(meter);
+  const value = quotaMeterValue(meter);
+  const display = remaining === null ? value : `${percentFormat.format(remaining)}% left`;
   const reset = limitsResetLabel(meter.resetsAt, now);
   const unavailable =
     (pool.state !== undefined && pool.state !== "available" && pool.state !== "exhausted") ||
@@ -53,9 +55,9 @@ function LimitsMeter({ meter, pool, now }: { meter: QuotaMeter; pool: QuotaPool;
           tone === "warning" && "text-warning-text",
           tone === "destructive" && "text-destructive",
         )}
-        title={quotaMeterValue(meter)}
+        title={value}
       >
-        {remaining === null ? quotaMeterValue(meter) : `${percentFormat.format(remaining)}% left`}
+        {display}
       </span>
       <div className="col-span-2 min-w-0 @xl:col-span-5">
         {remaining !== null ? (
@@ -63,7 +65,7 @@ function LimitsMeter({ meter, pool, now }: { meter: QuotaMeter; pool: QuotaPool;
             value={remaining}
             tone={tone}
             aria-label={`${label} remaining`}
-            aria-valuetext={`${percentFormat.format(remaining)}% left`}
+            aria-valuetext={display}
           />
         ) : (
           <span className="text-xs text-muted-foreground">Percentage unavailable</span>
@@ -137,24 +139,35 @@ function LimitsPool({
   );
 }
 
+function ReportTime({ status }: { status?: LimitsStatus }) {
+  if (!status?.quota?.pools.length) return null;
+  return (
+    <span>
+      {status.local ? "Checked" : "Reported"}{" "}
+      <Timestamp value={status.quota.receivedAt} format="datetime" />
+    </span>
+  );
+}
+
 function LimitsReport({
   group,
   status,
-  singleStatus,
   singlePool,
   now,
 }: {
   group: LimitsGroup;
   status: LimitsStatus | undefined;
-  singleStatus: LimitsStatus | undefined;
   singlePool: QuotaPool | undefined;
   now: number;
 }) {
+  const multiple = group.reports.length > 1;
+  const offline = status?.device && !status.device.online;
+  const quota = status?.quota;
   return (
     <div className="space-y-2 px-3">
-      {(group.reports.length > 1 || (status?.device && !status.device.online)) && (
+      {(multiple || offline) && (
         <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-muted-foreground">
-          {group.reports.length > 1 && (
+          {multiple && (
             <span className="inline-flex items-center gap-2">
               <Laptop aria-hidden="true" className="size-3" />
               {status?.local ? "This desktop" : status?.device?.name || "Desktop unavailable"}
@@ -164,22 +177,15 @@ function LimitsReport({
             </span>
           )}
           <span className="ml-auto">
-            {status?.device &&
-              !status.device.online &&
-              (status.quota ? "Desktop offline · " : "Desktop offline")}
-            {!singleStatus && !!status?.quota?.pools.length && (
-              <>
-                {status.local ? "Checked" : "Reported"}{" "}
-                <Timestamp value={status.quota.receivedAt} format="datetime" />
-              </>
-            )}
+            {offline && (quota ? "Desktop offline · " : "Desktop offline")}
+            {multiple && <ReportTime status={status} />}
           </span>
         </div>
       )}
-      {status?.quota?.pools.length ? (
+      {quota?.pools.length ? (
         <div className="space-y-4">
-          {status.quota.pools.map((pool) =>
-            separateCreditBalance(pool, status.quota!) ? (
+          {quota.pools.map((pool) =>
+            separateCreditBalance(pool, quota) ? (
               <div
                 key={pool.poolId}
                 className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
@@ -238,12 +244,7 @@ function LimitsGroupCard({
                     <UsageAccount accounts={group.local.accounts} />
                   )}
                   <span className="ml-auto inline-flex items-center gap-3 text-xs text-muted-foreground">
-                    {!!singleStatus?.quota?.pools.length && (
-                      <span>
-                        {singleStatus.local ? "Checked" : "Reported"}{" "}
-                        <Timestamp value={singleStatus.quota.receivedAt} format="datetime" />
-                      </span>
-                    )}
+                    <ReportTime status={singleStatus} />
                     <ChevronRight
                       aria-hidden="true"
                       className="size-4 group-aria-expanded/button:rotate-90"
@@ -292,7 +293,6 @@ function LimitsGroupCard({
                       key={key}
                       group={group}
                       status={status}
-                      singleStatus={singleStatus}
                       singlePool={singlePool}
                       now={now}
                     />
@@ -314,13 +314,9 @@ export function UsageLimits({
   refreshing,
   onRefresh,
 }: LimitsSource & { groups: LimitsGroup[] }) {
-  const local = groups.some((group) => group.local);
-  const now = useNow(Boolean(statuses.data) || local, 60_000);
-  if (
-    catalog === "error" ||
-    catalog === "unavailable" ||
-    (statuses.error && !statuses.data && !local)
-  )
+  const hasData = Boolean(statuses.data) || groups.some((group) => group.local);
+  const now = useNow(hasData, 60_000);
+  if (catalog === "error" || catalog === "unavailable" || (statuses.error && !hasData))
     return (
       <ErrorState
         title="Couldn’t load provider limits"
@@ -328,7 +324,7 @@ export function UsageLimits({
         onRetry={onRefresh}
       />
     );
-  if ((!statuses.data && !local) || catalog === "loading")
+  if (!hasData || catalog === "loading")
     return <LoadingState label="Loading provider limits" variant="table" />;
   if (!groups.length)
     return (

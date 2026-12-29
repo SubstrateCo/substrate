@@ -84,8 +84,9 @@ export function UsageOverview({
   const last = report?.buckets.at(-1);
   let period: string | undefined;
   if (first !== undefined && last !== undefined) {
-    period = `${formatShortDate(first)} – ${formatShortDate(last)}`;
-    if (formatShortDate(first) === formatShortDate(last)) period = formatShortDate(last);
+    const start = formatShortDate(first);
+    const end = formatShortDate(last);
+    period = start === end ? start : `${start} – ${end}`;
   }
 
   if (!localWorkEnabled(userId))

@@ -102,16 +102,13 @@ export function RoutinesOverview({
   const { userId, organizationId } = useWorkspaceScope();
   const [filters, setFilters] = useAgentsSearch();
   const search = filters.query ?? "";
-  const agentId = agents.find((agent) => agent.id === filters.agentFilter)?.id ?? "all";
+  const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
+  const agentId = agentsById.get(filters.agentFilter ?? "")?.id ?? "all";
   const dateRange: RoutineDateRange = filters.dateRange ?? "all";
   // The date range and routine ends need minutes; only a running turn's label counts seconds.
   const minute = useNow(true, 60_000);
   const realtimeLive = useRealtimeLive(organizationId);
-  const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
-  const selectedIds = agents
-    .filter((agent) => agentId === "all" || agent.id === agentId)
-    .map((agent) => agent.id)
-    .sort();
+  const selectedIds = agentId === "all" ? [...agentsById.keys()].sort() : [agentId];
   const activity = useInfiniteQuery(
     routineOverviewOptions(
       userId,
@@ -132,12 +129,10 @@ export function RoutinesOverview({
   const pages = activity.data?.pages ?? [];
   const pageIndex = Math.min(filters.page ?? 0, Math.max(pages.length - 1, 0));
   const page = pages.at(pageIndex);
-  const current = routineActivity(pages[0] ? [pages[0]] : [], requests).filter(
-    ({ entry }) => entry.group !== "History",
-  );
-  const history = routineActivity(page ? [page] : [], requests).filter(
-    ({ entry }) => entry.group === "History",
-  );
+  const first = routineActivity(pages.slice(0, 1), requests);
+  const past = pageIndex === 0 ? first : routineActivity(page ? [page] : [], requests);
+  const current = first.filter(({ entry }) => entry.group !== "History");
+  const history = past.filter(({ entry }) => entry.group === "History");
   const entries = [...current, ...history];
   const second = useNow(
     entries.some(
@@ -215,7 +210,8 @@ export function RoutinesOverview({
   const filterValue: FilterValue<"agent" | "date"> = {};
   if (agentId !== "all") filterValue.agent = { operator: "is", values: [agentId] };
   if (dateRange !== "all") filterValue.date = { operator: "is", values: [dateRange] };
-  const filtered = !!needle || agentId !== "all" || dateRange !== "all";
+  const hasFilters = agentId !== "all" || dateRange !== "all";
+  const filtered = !!needle || hasFilters;
   const nothingYet =
     !loading && !error && !filtered && routines.length === 0 && entries.length === 0;
   let emptyTitle = routines.length > 0 ? "No routine runs yet" : "No routines yet";
@@ -303,7 +299,7 @@ export function RoutinesOverview({
                     ),
                   ]}
                 />
-                {needle && agentId === "all" && dateRange === "all" && (
+                {needle && !hasFilters && (
                   <Button variant="ghost" size="sm" onClick={clearFilters}>
                     Clear filters
                   </Button>

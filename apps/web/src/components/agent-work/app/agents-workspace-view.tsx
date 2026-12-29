@@ -11,7 +11,7 @@ import {
   type AgentWorkspaceRoute,
   type AgentWorkspaceTarget,
 } from "./agent-workspace-page";
-import { AgentsWorkspaceSidebar } from "./agents-workspace-sidebar";
+import { AgentsWorkspaceSidebar, FirstAgentNotice } from "./agents-workspace-sidebar";
 import { NeedsYou } from "./needs-you/needs-you";
 import { RoutinesOverview } from "./routines-overview";
 import { AgentMarketplace } from "@/components/agents/marketplace/marketplace";
@@ -24,7 +24,6 @@ import { PaneState } from "@/components/feedback/states/pane-state";
 import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
-import { Button } from "@/components/ui/button";
 import { LazyAgentUsagePage } from "@/components/workspace/lazy-surfaces";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
@@ -35,7 +34,7 @@ import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useRealtimeLive } from "@/queries/realtime/health";
-import { Bot, Plus, Unlink } from "lucide-react";
+import { Unlink } from "lucide-react";
 
 export function AgentsWorkspace(
   props: AgentWorkspaceRoute & {
@@ -89,8 +88,10 @@ export function AgentsWorkspace(
     focusAfterRender(() => newAgentButton.current);
   };
   const assistantSelected = !!assistantId && !agentId;
-  const selectedSection =
-    agentId || assistantSelected ? undefined : (section ?? (attentionId ? "needs-you" : undefined));
+  const hasSelection = !!agentId || assistantSelected;
+  const selectedSection = hasSelection
+    ? undefined
+    : (section ?? (attentionId ? "needs-you" : undefined));
   let content: ReactNode;
   if (agentId && assistants.some((assistant) => assistant.id === agentId))
     content = <Navigate {...assistantLink(organizationId, agentId)} replace />;
@@ -149,17 +150,7 @@ export function AgentsWorkspace(
           <div className="md:hidden">
             <PageMobileBackButton label="Back to agents" />
           </div>
-          <ContentNotice
-            icon={Bot}
-            title="Create your first agent"
-            description="Get help with your work. Create an agent, then connect it to a desktop to get started."
-            action={
-              <Button type="button" onClick={() => setCreating(true)}>
-                <Plus aria-hidden="true" />
-                Create agent
-              </Button>
-            }
-          />
+          <FirstAgentNotice onCreate={() => setCreating(true)} />
         </PageBody>
       ) : (
         <NeedsYou
@@ -205,7 +196,7 @@ export function AgentsWorkspace(
         id="agents"
         mobileNavigation
         aria-label="Agents"
-        mobileView={agentId || assistantSelected || selectedSection ? "content" : "sidebar"}
+        mobileView={hasSelection || selectedSection ? "content" : "sidebar"}
         onMobileBack={() => go({})}
       >
         <AgentsWorkspaceSidebar
@@ -215,9 +206,7 @@ export function AgentsWorkspace(
           agents={agents}
           catalog={catalogState}
           status={status}
-          selectedSection={
-            selectedSection ?? (!agentId && !assistantSelected && desktop ? "needs-you" : undefined)
-          }
+          selectedSection={selectedSection ?? (!hasSelection && desktop ? "needs-you" : undefined)}
           pendingCount={needsYouCount(needsYou.data, needingAgents)}
           newAgentButton={newAgentButton}
           onCreate={() => setCreating(true)}

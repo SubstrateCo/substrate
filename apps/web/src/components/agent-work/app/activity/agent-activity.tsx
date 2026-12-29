@@ -4,6 +4,7 @@ import {
   type AgentActivityView,
   type AgentRequestView,
   type AgentStatusView,
+  type AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
@@ -128,12 +129,12 @@ export function AgentActivity({
     () => allRequests?.filter((request) => request.userAgentId === agentId) ?? [],
     [allRequests, agentId],
   );
-  const current = (first?.currentTurns ?? []).map((turn) =>
-    turnEntry(turn, first?.subjects[turn.id], sessions.get(turn.sessionId), requests),
-  );
-  const waiting = (first?.queue ?? []).map((queue) =>
-    queueEntry(queue, sessions.get(queue.sessionId)),
-  );
+  const live = [
+    ...(first?.currentTurns ?? []).map((turn) =>
+      turnEntry(turn, first?.subjects[turn.id], sessions.get(turn.sessionId), requests),
+    ),
+    ...(first?.queue ?? []).map((queue) => queueEntry(queue, sessions.get(queue.sessionId))),
+  ];
   const history = useMemo(
     () =>
       page?.turns.map((turn) =>
@@ -141,21 +142,23 @@ export function AgentActivity({
       ) ?? [],
     [page, sessions, requests],
   );
-  const entries = [...current, ...waiting, ...history];
+  const entries = [...live, ...history];
+  const sessionFor = (entry: WorkEntry) =>
+    sessions.get(entry.kind === "turn" ? entry.turn.sessionId : entry.queue.sessionId);
   const selectedData = resourceState(selectedTurn).data;
   function findSelection() {
     if (!selectedItemId && !selectedTurnId) return;
-    const live = [...current, ...waiting].find((entry) => {
-      if (!selectedItemId) return entry.id === selectedTurnId;
-      return entry.kind === "queue"
+    const matchesTurn = (turn: AgentWorkTurnView) =>
+      selectedItemId ? turn.itemIds.includes(selectedItemId) : turn.id === selectedTurnId;
+    const current = live.find((entry) => {
+      if (entry.kind === "turn") return matchesTurn(entry.turn);
+      return selectedItemId
         ? entry.queue.items.some((item) => item.id === selectedItemId)
-        : entry.turn.itemIds.includes(selectedItemId);
+        : entry.id === selectedTurnId;
     });
-    if (live) return live;
+    if (current) return current;
     for (const candidate of pages) {
-      const index = candidate.turns.findIndex((turn) =>
-        selectedItemId ? turn.itemIds.includes(selectedItemId) : turn.id === selectedTurnId,
-      );
+      const index = candidate.turns.findIndex(matchesTurn);
       if (index < 0) continue;
       if (candidate === page) return history[index];
       const turn = candidate.turns[index]!;
@@ -176,9 +179,7 @@ export function AgentActivity({
       : findSelection();
   const conversationsById = new Map((conversations.data ?? []).map((conv) => [conv.id, conv]));
   const rows: (WorkListRow & { group: WorkGroup })[] = entries.map((entry) => {
-    const session = sessions.get(
-      entry.kind === "turn" ? entry.turn.sessionId : entry.queue.sessionId,
-    );
+    const session = sessionFor(entry);
     const place = session?.origin ?? session?.destination;
     const conversation = place?.conversationId ? conversationsById.get(place.conversationId) : null;
     let context = conversation ? conversationName(conversation) : "";
@@ -200,9 +201,6 @@ export function AgentActivity({
           : context,
     };
   });
-  const selectedSession =
-    selected &&
-    sessions.get(selected.kind === "turn" ? selected.turn.sessionId : selected.queue.sessionId);
   let desktopLabel: string | undefined;
   if (status?.device)
     desktopLabel = `${status.device.name} · ${status.device.online ? "online" : "offline"}`;
@@ -214,7 +212,7 @@ export function AgentActivity({
         key={selected.id}
         entry={selected}
         currentTurns={first?.currentTurns ?? []}
-        session={selectedSession}
+        session={sessionFor(selected)}
         name={name}
         status={status}
         requests={requests}
