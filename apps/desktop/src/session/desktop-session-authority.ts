@@ -6,7 +6,7 @@ import {
 import { appIds, type AppId } from "@substrate/contracts/apps";
 import { harnessIdSchema } from "@substrate/contracts/harness-runtime";
 
-import { Cause, Data, Effect, Exit, Fiber, Scope } from "effect";
+import { Cause, Clock, Data, Effect, Exit, Fiber, Scope } from "effect";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
@@ -67,6 +67,7 @@ async function readVerifiedSession(
 }
 
 type AuthorityOptions = {
+  clock?: Clock.Clock;
   backend: string;
   fetchAPI: (url: string, init: RequestInit) => Promise<Response>;
 };
@@ -88,14 +89,20 @@ export class DesktopSessionAuthority {
   }
 
   /** Interrupt the wait as well as the transport when the session or caller goes away. */
-  private async read<A>(request: (signal: AbortSignal) => Promise<A>, caller?: AbortSignal) {
+  private async read<A>(
+    kind: "session" | "configuration",
+    request: (signal: AbortSignal) => Promise<A>,
+    caller?: AbortSignal,
+  ) {
     caller?.throwIfAborted();
     const lifetime = this.lifetime;
     const task = Effect.tryPromise({
       try: request,
       catch: (cause) => new SessionReadError({ cause }),
-    });
-    const fiber = Fiber.runIn(Effect.runFork(task, { signal: caller }), lifetime);
+    }).pipe(Effect.timeout(kind === "session" ? "10 seconds" : "30 seconds"));
+    const clock = this.options.clock;
+    const timed = clock ? Effect.provideService(task, Clock.Clock, clock) : task;
+    const fiber = Fiber.runIn(Effect.runFork(timed, { signal: caller }), lifetime);
     const exit = await Effect.runPromise(Fiber.await(fiber));
     if (lifetime !== this.lifetime) throw new Error("Session changed.");
     caller?.throwIfAborted();
@@ -135,7 +142,7 @@ export class DesktopSessionAuthority {
   organizationNames() {
     if (this.cachedOrganizationNames) return this.cachedOrganizationNames;
     const generation = this.generation;
-    const pending = this.read(async (signal) => {
+    const pending = this.read("configuration", async (signal) => {
       const response = await this.options.fetchAPI(
         new URL("/api/auth/organization/list", this.options.backend).href,
         { method: "GET", redirect: "error", signal },
@@ -170,7 +177,11 @@ export class DesktopSessionAuthority {
   }
 
   readAppSettings(organizationId: string, caller?: AbortSignal) {
-    return this.read((signal) => this.fetchAppSettings(organizationId, signal), caller);
+    return this.read(
+      "configuration",
+      (signal) => this.fetchAppSettings(organizationId, signal),
+      caller,
+    );
   }
 
   private async fetchAppSettings(organizationId: string, signal: AbortSignal) {
@@ -193,6 +204,7 @@ export class DesktopSessionAuthority {
 
   async confirm(auth: Authorization, caller?: AbortSignal) {
     const latest = await this.read(
+      "session",
       (signal) => readVerifiedSession(this.options.fetchAPI, this.options.backend, false, signal),
       caller,
     );
@@ -200,16 +212,17 @@ export class DesktopSessionAuthority {
   }
 
   verify(): Promise<Authorization> {
-    if (this.verified && Date.now() - this.verifiedAt < sessionVerificationMs) return this.verified;
-    this.verifiedAt = Date.now();
-    const pending = this.read((signal) => this.readAuthorization(this.invalidated, signal)).then(
-      (auth) => {
-        if (this.verified !== pending) throw new Error("Session changed.");
-        this.invalidated = false;
-        this.identity = auth.identity;
-        return auth;
-      },
-    );
+    const now = this.options.clock?.currentTimeMillisUnsafe() ?? Date.now();
+    if (this.verified && now - this.verifiedAt < sessionVerificationMs) return this.verified;
+    this.verifiedAt = now;
+    const pending = this.read("session", (signal) =>
+      this.readAuthorization(this.invalidated, signal),
+    ).then((auth) => {
+      if (this.verified !== pending) throw new Error("Session changed.");
+      this.invalidated = false;
+      this.identity = auth.identity;
+      return auth;
+    });
     this.verified = pending;
     pending.catch(() => {
       if (this.verified === pending) this.verified = undefined;
@@ -262,7 +275,7 @@ export class DesktopSessionAuthority {
   catalog() {
     if (this.cachedCatalog) return this.cachedCatalog;
     const generation = this.generation;
-    const pending = this.read((signal) => this.readCatalog(signal));
+    const pending = this.read("configuration", (signal) => this.readCatalog(signal));
     this.cachedCatalog = pending;
     pending.catch((error: Error) => {
       if (this.cachedCatalog === pending) this.cachedCatalog = undefined;
