@@ -1,4 +1,8 @@
-import type { BillingNotice, BillingView } from "@substrate/contracts/billing";
+import {
+  canManageBilling,
+  type BillingNotice,
+  type BillingView,
+} from "@substrate/contracts/billing";
 import { ApiError } from "@substrate/contracts/http-result";
 
 type BillingManagementState = Pick<BillingView, "owner" | "state"> | undefined;
@@ -8,14 +12,6 @@ export function paymentErrorMessage(error: Error) {
   return error instanceof ApiError && error.userMessage
     ? error.userMessage
     : "Couldn’t open the payment page. Try again.";
-}
-
-/**
- * Whether the settings offer the Stripe billing page. Only the owner pays, and a complimentary
- * workspace has nothing to pay; the server refuses both as well.
- */
-export function canManageBilling(billing: BillingManagementState) {
-  return Boolean(billing?.owner && billing.state !== "complimentary");
 }
 
 export function billingSettingsAction(

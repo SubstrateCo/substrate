@@ -504,6 +504,61 @@ test("background work retains its configured workspace without resuming private 
   }
 });
 
+test("MCP ordering preserves live input but a connection edit defers it", async () => {
+  const f = await started({ capabilities: { steer: true } });
+  const connections = f.store.mcpConnections;
+  const files = { id: "files", name: "Files", transport: "stdio" as const, command: "files-mcp" };
+  const docs = { ...files, id: "docs", name: "Docs", command: "docs-mcp" };
+  for (const server of [files, docs]) {
+    await connections.save(organizationId, server, 5);
+    await connections.setAgent(organizationId, agentId, server.id, true, 7);
+  }
+  const first = await f.message();
+  const forAgent = connections.forAgent;
+  connections.forAgent = async (...args) => (await forAgent(...args)).reverse();
+  const live = f.ownerItem({ dmReplyTo: first, body: "Use Docs" });
+  f.control.waiting.push(live.item);
+  await f.hint();
+  expect(f.commands.find((command) => command.type === "steer")?.inputId).toBe(live.item.id);
+
+  await connections.save(organizationId, { ...files, command: "new-files-mcp" }, 8);
+  const next = f.ownerItem({ dmReplyTo: first, body: "Use updated Files" });
+  f.control.waiting.push(next.item);
+  await f.hint();
+  expect(f.control.waiting.map((item) => item.id)).toEqual([next.item.id]);
+});
+
+test("a follow-up waits for the same thread to resume with a newly attached MCP server", async () => {
+  const f = await started({ capabilities: { steer: true } });
+  const first = await f.message();
+  const server = { id: "files", name: "Files", transport: "stdio" as const, command: "files-mcp" };
+  await f.store.mcpConnections.save(organizationId, server, 5);
+  await f.store.mcpConnections.setAgent(organizationId, agentId, server.id, true, 7);
+  const next = f.ownerItem({ dmReplyTo: first, body: "Use Files" });
+  f.control.waiting.push(next.item);
+  await f.hint();
+  await f.hint();
+  expect(f.commands.some((command) => command.type === "steer")).toBe(false);
+  expect(f.control.waiting.map((item) => item.id)).toEqual([next.item.id]);
+  expect(f.hostCalls("receipt").map((call) => call.body)).toEqual([
+    {
+      turnId: first.turnId,
+      attempt: 1,
+      receipt: { kind: "item", id: next.item.id, result: "undelivered" },
+    },
+  ]);
+
+  await f.completeWithReply(first.turnId);
+  const queued = f.control.queueTurn({ session: next.session, items: f.control.waiting.splice(0) });
+  await f.hint();
+  expect(f.turnCommand(queued.turn.id).input.text).toContain("Use Files");
+  expect(f.commands.filter((command) => command.type === "open").at(-1)).toMatchObject({
+    sessionId: first.sessionId,
+    nativeSessionId: "native-1",
+  });
+  expect(f.nativeContext(first.sessionId)?.mcpServers).toMatchObject([{ command: "files-mcp" }]);
+});
+
 test("a new message for the live session is steered, delivered, and read", async () => {
   const f = await started({ capabilities: { steer: true, steerEvidence: true } });
   const sent = await f.message();

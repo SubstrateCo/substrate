@@ -1,10 +1,22 @@
-import { loadRuns, prepareRunDirectory, resolveBatchOptions } from "./batch.ts";
+import {
+  assertIsolatedWorker,
+  loadRuns,
+  prepareRunDirectory,
+  resolveBatchOptions,
+} from "./batch.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const tempRoots: string[] = [];
+
+test("private workers reject an environment flag or a container marker alone", () => {
+  expect(() => assertIsolatedWorker({}, false)).toThrow("Use bun run evals guidance");
+  expect(() => assertIsolatedWorker({ EVALS_ISOLATED: "1" }, false)).toThrow("inside a container");
+  expect(() => assertIsolatedWorker({}, true)).toThrow("EVALS_ISOLATED=1");
+  expect(() => assertIsolatedWorker({ EVALS_ISOLATED: "1" }, true)).not.toThrow();
+});
 
 afterEach(async () => {
   for (const directory of tempRoots.splice(0))

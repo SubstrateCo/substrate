@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { HarnessAuthUpdates } from "@/components/agents/sign-in/harness-auth-updates";
 import { DesktopUpdateNotice } from "@/components/desktop-updates/desktop-updates";
+import { DesktopReleaseNotes } from "@/components/desktop-updates/release-notes";
 import { MeetingWorkspaceProvider } from "@/components/meetings/meeting-workspace-provider";
 import { EnableNotificationsPrompt } from "@/components/pwa/enable-notifications-prompt";
 import { InstallAppNotice } from "@/components/pwa/install-app-notice";
@@ -53,6 +54,7 @@ export function AppWindowShell({
       organizationId={billingLocked ? null : (session.session.activeOrganizationId ?? null)}
     >
       <DesktopUpdateNotice />
+      <DesktopReleaseNotes />
       <HarnessAuthUpdates
         userId={session.user.id}
         organizationId={session.session.activeOrganizationId ?? null}

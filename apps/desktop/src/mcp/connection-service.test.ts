@@ -987,6 +987,36 @@ test("a server's own light icon is kept after a test, and a local command is not
   expect((await mcp.list())[0]?.icon).toBeNull();
 });
 
+test("missing badges use public favicons without probing servers or forwarding connection secrets", async () => {
+  const requests: string[] = [];
+  const probes: ProbeTarget[] = [];
+  const mcp = service(probes, connected, undefined, {
+    fetchIcon: async (url) => {
+      requests.push(url);
+      return new Response("ico", { headers: { "content-type": "image/vnd.microsoft.icon" } });
+    },
+  });
+  for (const [id, url] of [
+    ["yc", "https://api.ycombinator.com/v1/mcp?token=private"],
+    ["resend", "https://mcp.resend.com/mcp"],
+    ["other", "https://mcp.resend.com.example/path"],
+  ] as const) {
+    await store.mcpConnections.save(
+      "org-1",
+      { ...custom, id, url, transport: "http", auth: { type: "none" } },
+      5,
+    );
+    expect(await mcp.favicon({ id, revision: 5 })).toBe("data:image/x-icon;base64,aWNv");
+  }
+  expect(await mcp.favicon({ id: "yc", revision: 4 })).toBeNull();
+  expect(requests).toEqual([
+    "https://api.ycombinator.com/favicon.ico",
+    "https://resend.com/favicon.ico",
+    "https://mcp.resend.com.example/favicon.ico",
+  ]);
+  expect(probes).toEqual([]);
+});
+
 test("catalog logos are downloaded once as data URIs, and a failed one is tried again", async () => {
   const requested: string[] = [];
   let linearUp = false;

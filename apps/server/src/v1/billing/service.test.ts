@@ -9,7 +9,7 @@ import {
   unmarkComplimentary,
 } from "@substrate/database/trusted";
 
-import { organizationBilling } from "../../../../../packages/database/src/schema";
+import { member, organizationBilling } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { scopeFixture } from "../../test-support";
 import { createBillingService } from "./service";
@@ -235,6 +235,22 @@ test("only the owner opens a Stripe page; a live subscription opens the portal",
     returnURL: desktopHandoffURL(billingReturnPath, apiURL),
   });
   expect(new URL(desktopHandoffURL(billingReturnPath, apiURL)).origin).toBe(apiURL);
+});
+
+test("billing accepts a multi-role owner but refuses an admin without an owner role", async () => {
+  const s = await trialing();
+  await f.db.update(member).set({ role: "admin, owner" }).where(eq(member.userId, "alice"));
+  expect(await s.service.openSession(await scope("alice"))).toMatchObject({
+    success: true,
+    data: { kind: "checkout" },
+  });
+  await f.db.update(member).set({ role: "admin,member" }).where(eq(member.userId, "bob"));
+  const calls = s.stripe.calls.length;
+  expect(await s.service.openSession(await scope("bob"))).toMatchObject({
+    success: false,
+    error: { code: "FORBIDDEN" },
+  });
+  expect(s.stripe.calls.length).toBe(calls);
 });
 
 test("a locked organization's owner gets Checkout for a new subscription once the old one ended", async () => {

@@ -24,6 +24,10 @@ on:
           - patch
           - minor
           - major
+      release_notes:
+        description: 'Up to 5 highlights as JSON: [{"title":"…","description":"…","media":{"type":"image","src":"https://…"}}]. Media is optional. Blank means no popup.'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -84,6 +88,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+      - name: Install release validation dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Validate user-facing release notes
+        env:
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          RELEASE_NOTES_FILE: ${{ runner.temp }}/release-notes.txt
+        run: bun scripts/desktop-release-notes.ts
       - name: Test release version rules
         run: bun test scripts/desktop-release-version.test.ts
       - name: Prepare version commit and release PR
@@ -308,6 +319,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+      - name: Install release validation dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
       - name: Merge release PR and tag the verified source
         id: source
         env:
@@ -316,19 +329,28 @@ jobs:
           RELEASE_BASE: ${{ needs.source.outputs.base }}
           RELEASE_PR: ${{ needs.source.outputs.pr }}
         run: bun scripts/desktop-release.ts finalize
+      - name: Prepare user-facing release notes
+        env:
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          RELEASE_NOTES_FILE: ${{ runner.temp }}/release-notes.txt
+        run: bun scripts/desktop-release-notes.ts
       - name: Publish installers and update feeds
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           RELEASE_ID: ${{ steps.draft.outputs.id }}
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          RELEASE_NOTES_FILE: ${{ runner.temp }}/release-notes.txt
         run: |
           tag="v$VERSION"
           repo="$SUBSTRATE_RELEASES_OWNER/$SUBSTRATE_RELEASES_REPO"
-          gh api -X PATCH "repos/$repo/releases/$RELEASE_ID" \
-            -f body="Substrate $VERSION for Windows and macOS (Apple silicon and Intel).
+          cat >> "$RELEASE_NOTES_FILE" <<EOF
+          Substrate $VERSION for Windows and macOS (Apple silicon and Intel).
 
           Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$tag
-          Commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE_SHA" \
+          Commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE_SHA
+          EOF
+          gh api -X PATCH "repos/$repo/releases/$RELEASE_ID" \
+            -F "body=@$RELEASE_NOTES_FILE" \
             -F draft=false -f make_latest=true > /dev/null
           echo "Published https://github.com/$repo/releases/tag/$tag"
       - name: Delete release branch

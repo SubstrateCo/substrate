@@ -22,6 +22,7 @@ const workspaceItem =
     [...organization(organizationId), ...parts, ...(id ? [id] : [])] as const;
 
 export const queryKeys = {
+  inboxZero: workspaceKey("inbox-zero"),
   tables: workspaceKey("tables"),
   interfaces: workspaceKey("interfaces"),
   meetings: workspaceKey("meetings"),
@@ -88,6 +89,8 @@ export const queryKeys = {
       ...(conversationId && threadId ? [conversationId, threadId] : []),
     ] as const,
   desktopRelease: ["desktop", "release"] as const,
+  desktopReleaseNotes: (current: string, previous: string | null) =>
+    ["desktop", "release-notes", current, previous] as const,
   desktopSettings: ["desktop", "settings"] as const,
   desktopDictation: ["desktop", "dictation"] as const,
   desktopShortcuts: ["desktop", "shortcuts"] as const,
@@ -137,6 +140,9 @@ export const queryKeys = {
   // This browser's push subscription, which only this browser knows.
   pushState: userKey("push-state"),
   allHarnessModels: userKey("harness-models"),
+  allHarnessQuotas: userKey("harness-quota"),
+  harnessQuota: (userId: string, organizationId: string, harness: string) =>
+    [...queryKeys.allHarnessQuotas(userId), organizationId, harness] as const,
   harnessModels: (userId: string, organizationId: string, harness: string, agentId?: string) =>
     [...queryKeys.allHarnessModels(userId), organizationId, harness, agentId ?? ""] as const,
   allHarnessStatus: userKey("harness-status"),
@@ -173,6 +179,8 @@ export const queryKeys = {
       desktopUpdatedAt,
     ] as const,
   mcpCatalogLogos: userKey("mcp-catalog-logos"),
+  mcpFavicon: (userId: string, organizationId: string, id: string, revision: number) =>
+    [...queryKeys.user(userId), "mcp-favicon", organizationId, id, revision] as const,
   allMcpConnectionTests: userKey("mcp-connection-test"),
   mcpConnectionTest: (userId: string, organizationId: string, connectionId: string) =>
     [...queryKeys.allMcpConnectionTests(userId), organizationId, connectionId] as const,
@@ -368,6 +376,7 @@ export function isLinkMetadataKey(queryKey: QueryKey) {
 const harnessFamilies: ReadonlySet<unknown> = new Set([
   queryKeys.allHarnessStatus("")[2],
   queryKeys.allHarnessModels("")[2],
+  queryKeys.allHarnessQuotas("")[2],
   queryKeys.localAgentConfigurations("")[2],
   queryKeys.allMcpConnections("")[2],
   queryKeys.allMcpConnectionTests("")[2],

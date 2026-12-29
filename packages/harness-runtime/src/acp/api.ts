@@ -4,6 +4,7 @@ import type {
   HarnessErrorCode,
   HarnessKind,
   HarnessSessionStatus,
+  QuotaSnapshot,
 } from "@substrate/contracts/harness-runtime";
 
 import type { AdapterContext } from "../adapters/types.ts";
@@ -100,6 +101,7 @@ export interface AcpPeer {
   readonly capabilities: AcpPeerCapabilities;
   readonly authMethods: AcpAuthMethod[];
   probeConfigOptions(cwd: string, signal: AbortSignal): Lifecycle<AcpConfigOption[]>;
+  probeQuota?(cwd: string, signal: AbortSignal): Lifecycle<QuotaSnapshot>;
   /** auth/status. Needs capabilities.authStatus. */
   authStatus(signal: AbortSignal): Lifecycle<AcpAuthStatus>;
   /** session/status. Needs capabilities.sessionStatus; does not attach to the session. */

@@ -17,14 +17,17 @@ function requestRoute(c: Context): string {
   return "unmatched";
 }
 
+export type RequestEnv = { Variables: { sourceIp: string | null } };
+
 export function securityRequests(source: IpSource, log?: SecurityLog) {
-  return createMiddleware(async (c, next) => {
+  return createMiddleware<RequestEnv>(async (c, next) => {
     const requestId = crypto.randomUUID();
     const started = performance.now();
-    let peer: string | undefined;
-    if (source === "direct" && c.env) peer = getConnInfo(c).remote.address;
+    const peer = source === "direct" && c.env ? getConnInfo(c).remote.address : undefined;
+    const clientIp = sourceIp(c.req.raw.headers, source, peer);
+    c.set("sourceIp", clientIp);
     return withSecurityContext(
-      { requestId, method: c.req.method, clientIp: sourceIp(c.req.raw.headers, source, peer) },
+      { requestId, method: c.req.method, clientIp },
       async () => {
         await next();
         // Bun's successful upgrade response can have no status.

@@ -6,12 +6,11 @@ import {
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 
-import { matchesSearch } from "../device/configuration-sections";
+import { CatalogPicker } from "./catalog-picker";
 import { ConnectionBadge } from "./connection-badge";
 import { mcpErrorMessage } from "./connection-labels";
-import { desktopCatalog } from "./desktop-catalog";
 import { RedirectUri, SegmentedField, TextField } from "./form-fields";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
@@ -25,8 +24,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldSet } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Pressable } from "@/components/ui/pressable";
 import { TextLink } from "@/components/ui/text-link";
 import {
   catalogSetup,
@@ -36,11 +33,7 @@ import {
   type CatalogSetupValues,
 } from "@/lib/agents/mcp/catalog-setup";
 import type { McpConnectionSave } from "@/lib/desktop/agents/mcp-connections";
-import { cn } from "cn";
-import { ArrowLeft, Check, Info, Plus } from "lucide-react";
-
-const card =
-  "flex h-full w-full min-w-0 items-start gap-3 rounded-lg border p-3 text-left transition-colors duration-100 motion-reduce:transition-none";
+import { ArrowLeft, Info } from "lucide-react";
 
 const methodLabels = {
   none: "Free",
@@ -48,44 +41,6 @@ const methodLabels = {
   "oauth-client": "Your OAuth app",
   token: "API key",
 };
-
-function PickerCard(props: {
-  icon: ReactNode;
-  title: string;
-  subtitle?: string;
-  description: string;
-  trailing?: ReactNode;
-  disabled?: boolean;
-  dashed?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <li className="grid min-w-0 grid-cols-1">
-      {/* oxlint-disable-next-line deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */}
-      <Pressable focusShape="card" disabled={props.disabled} onClick={props.onClick}>
-        <span
-          className={cn(
-            card,
-            props.disabled ? "cursor-default bg-muted/40" : "hover:bg-row-hover",
-            props.dashed && "border-dashed",
-          )}
-        >
-          {props.icon}
-          <span className="grid min-w-0 flex-1 gap-1">
-            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-              <span className="font-medium wrap-anywhere">{props.title}</span>
-              {props.subtitle && (
-                <span className="text-xs text-muted-foreground">{props.subtitle}</span>
-              )}
-            </span>
-            <span className="line-clamp-2 text-muted-foreground">{props.description}</span>
-          </span>
-          {props.trailing}
-        </span>
-      </Pressable>
-    </li>
-  );
-}
 
 function MethodFields(props: {
   id: string;
@@ -167,11 +122,9 @@ export function AddConnection(props: {
   saveError: Error | null;
   onSave: (input: Omit<McpConnectionSave, "agentId">, name: string, signIn: boolean) => void;
   onResetSave: () => void;
-  onCustom: () => void;
 }) {
   const id = useId();
   const [entry, setEntry] = useState<McpCatalogEntry>();
-  const [query, setQuery] = useState("");
   const form = useForm({
     defaultValues: { setup: emptyCatalogSetup() },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
@@ -188,89 +141,30 @@ export function AddConnection(props: {
   const change = (next: Partial<CatalogSetupValues>) =>
     form.setFieldValue("setup", (current) => ({ ...current, ...next }));
   const auth = entry && (entry.auth[values.method] ?? entry.auth[0]);
-  const shown = desktopCatalog
-    .filter((item) =>
-      matchesSearch(query, item.name, item.publisher, item.description, item.category),
-    )
-    .sort(
-      (a, b) => Number(props.addedCatalogIds.has(a.id)) - Number(props.addedCatalogIds.has(b.id)),
+  if (!entry) {
+    return (
+      <CatalogPicker
+        scope="desktop"
+        logos={props.logos}
+        added={props.addedCatalogIds}
+        onSelect={(item) => {
+          form.reset({ setup: emptyCatalogSetup() });
+          props.onResetSave();
+          setEntry(item);
+        }}
+      />
     );
+  }
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{entry ? `Add ${entry.name}` : "Add a connection"}</DialogTitle>
+        <DialogTitle>Add {entry.name}</DialogTitle>
         <DialogDescription>
-          {entry
-            ? "Choose how to connect. Keys and sign-ins stay on this desktop."
-            : "Connect a supported service on this desktop. Choose which agents can use it separately."}
+          Choose how to connect. Keys and sign-ins stay on this desktop.
         </DialogDescription>
       </DialogHeader>
-      {!entry && (
-        <DialogBody>
-          <div className="grid min-w-0 gap-4 pt-1">
-            <Input
-              type="search"
-              aria-label="Search desktop connections"
-              placeholder={`Search ${desktopCatalog.length} providers`}
-              value={query}
-              maxLength={120}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            <p className="text-sm text-muted-foreground">
-              Google Workspace is set up centrally in Personal or Workspace connections, not on this
-              desktop.
-            </p>
-            <ul aria-label="MCP servers" className="grid min-w-0 gap-2 sm:grid-cols-2">
-              {shown.map((item) => {
-                const added = props.addedCatalogIds.has(item.id);
-                return (
-                  <PickerCard
-                    key={item.id}
-                    icon={
-                      <ConnectionBadge
-                        entry={item}
-                        transport={item.transport}
-                        icon={props.logos?.[item.id]}
-                      />
-                    }
-                    title={item.name}
-                    subtitle={item.publisher !== item.name ? item.publisher : undefined}
-                    description={item.description}
-                    trailing={added && <Check aria-label="Added" className="size-4" />}
-                    disabled={added}
-                    onClick={() => {
-                      form.reset({ setup: emptyCatalogSetup() });
-                      props.onResetSave();
-                      setEntry(item);
-                    }}
-                  />
-                );
-              })}
-              {shown.length === 0 && (
-                <li className="text-center text-sm text-muted-foreground sm:col-span-2">
-                  No servers match. Add it as a custom server.
-                </li>
-              )}
-              <PickerCard
-                icon={
-                  <span
-                    aria-hidden="true"
-                    className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"
-                  >
-                    <Plus className="size-4" />
-                  </span>
-                }
-                title="Custom server"
-                description="Connect any MCP server by URL or by a command on this desktop."
-                dashed
-                onClick={props.onCustom}
-              />
-            </ul>
-          </div>
-        </DialogBody>
-      )}
-      {entry && auth && (
+      {auth && (
         <form
           noValidate
           onSubmit={(event) => {

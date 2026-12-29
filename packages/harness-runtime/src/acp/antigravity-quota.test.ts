@@ -1,5 +1,9 @@
 import { open } from "./adapter-test-support.ts";
-import { canReadAntigravityQuota, parseAntigravityQuota } from "./antigravity-quota.ts";
+import {
+  canReadAntigravityQuota,
+  parseAntigravityQuota,
+  parseAntigravityAccount,
+} from "./antigravity-quota.ts";
 import type { AcpLaunch } from "./api.ts";
 import { quotaFallback } from "./quota-fallback.ts";
 import { expect, test } from "bun:test";
@@ -30,6 +34,16 @@ const stdout = JSON.stringify({
       ],
     },
   },
+});
+
+test("Antigravity login status exposes only a confirmed email for display", () => {
+  expect(parseAntigravityAccount("Signed in as me@example.com (Google OAuth).\r\n")).toEqual({
+    label: "me@example.com",
+    email: "me@example.com",
+    active: true,
+  });
+  expect(parseAntigravityAccount("Sign in failed for me@example.com")).toBeUndefined();
+  expect(parseAntigravityAccount("Signed in as secret (Google OAuth).")).toBeUndefined();
 });
 
 test("the CLI fallback exposes only known meters, fractions and valid resets", () => {

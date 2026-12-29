@@ -14,7 +14,9 @@ export type ManagedMcpPreset = {
   setup: Pick<CreateManagedConnection, "name" | "endpoint" | "auth" | "headerName" | "oauth">;
 };
 
-const presets: ManagedMcpPreset[] = [
+type Provider = (ManagedMcpPreset & { desktop?: boolean }) | { provider: string; desktop: true };
+
+const providers: Provider[] = [
   {
     name: "Google Workspace",
     description: "Read files, mail, events and spreadsheets with one sign-in.",
@@ -31,6 +33,7 @@ const presets: ManagedMcpPreset[] = [
     name: "Exa",
     description: "Search the web and read page content. Start free or use your API key.",
     provider: "exa",
+    desktop: true,
     setup: { name: "Exa", endpoint: "https://mcp.exa.ai/mcp", auth: "none" },
   },
   {
@@ -48,9 +51,21 @@ const presets: ManagedMcpPreset[] = [
     name: "GitHub",
     description: "Read repositories, issues and pull requests with a token.",
     provider: "github",
+    desktop: true,
     setup: { name: "GitHub", endpoint: "https://api.githubcopilot.com/mcp/", auth: "bearer" },
   },
+  { provider: "parallel", desktop: true },
+  { provider: "linear", desktop: true },
+  { provider: "notion", desktop: true },
+  { provider: "atlassian", desktop: true },
+  { provider: "slack", desktop: true },
+  { provider: "sentry", desktop: true },
+  { provider: "stripe", desktop: true },
 ];
+
+const presets = providers.filter((item) => "setup" in item);
+const desktopIds = new Set(providers.flatMap((item) => (item.desktop ? [item.provider] : [])));
+export const desktopCatalog = mcpCatalog.filter((entry) => desktopIds.has(entry.id));
 
 function catalogAuth(preset: ManagedMcpPreset): McpCatalogEntry["auth"] {
   if (preset.setup.auth === "oauth")

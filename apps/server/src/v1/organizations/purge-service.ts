@@ -1,4 +1,3 @@
-import { previewObjectKey } from "@substrate/database/storage";
 import {
   endOrganizationMeetings,
   endMeetingUsageSessions,
@@ -10,6 +9,7 @@ import {
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { ObjectStorage } from "../../storage/types";
+import type { FileDeletionService } from "../files/deletion";
 import type { MeetingIce } from "../meetings/ice/turn";
 import { cleanupSfuConnection } from "../meetings/sfu/cleanup";
 import type { MeetingSfu } from "../meetings/sfu/sfu";
@@ -24,7 +24,8 @@ export function createOrganizationPurgeService(deps: {
   db: Database;
   meetingAnalyticsRole?: string;
   publish: CommittedPublisher;
-  storage: Pick<ObjectStorage, "removeMany" | "removePrefix">;
+  storage: Pick<ObjectStorage, "removePrefix">;
+  deletion: FileDeletionService;
   candidates: { forgetCandidates(objectKeys: string[]): Promise<void> };
   sfu: MeetingSfu;
   ice: MeetingIce;
@@ -57,16 +58,13 @@ export function createOrganizationPurgeService(deps: {
   async function removeObjects({ keys, prefixes }: OrganizationPurge["objects"]) {
     for (const prefix of prefixes) await deps.storage.removePrefix(prefix);
     const outside = keys.filter((key) => !prefixes.some((prefix) => key.startsWith(prefix)));
-    const removed = new Set<string>();
-    for (let start = 0; start < outside.length; start += batchSize)
-      for (const key of await deps.storage.removeMany(
-        outside.slice(start, start + batchSize).flatMap((key) => [key, previewObjectKey(key)]),
-      ))
-        removed.add(key);
-    const failed = new Set(
-      outside.filter((key) => !removed.has(key) || !removed.has(previewObjectKey(key))),
-    );
-    const done = keys.filter((key) => !failed.has(key));
+    const failed = new Set<string>();
+    for (let start = 0; start < outside.length; start += batchSize) {
+      const batch = outside.slice(start, start + batchSize);
+      const removed = new Set(await deps.deletion.remove(batch));
+      for (const key of batch) if (!removed.has(key)) failed.add(key);
+    }
+    const done = keys.filter((key) => prefixes.some((prefix) => key.startsWith(prefix)));
     for (let start = 0; start < done.length; start += batchSize)
       await deps.candidates.forgetCandidates(done.slice(start, start + batchSize));
     if (failed.size) throw new Error("Storage did not remove every object of the organization.");

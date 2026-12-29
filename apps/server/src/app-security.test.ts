@@ -14,7 +14,13 @@ function fixture() {
 test("request IDs correlate early auth rejection without logging caller secrets", async () => {
   const { deps, lines, events } = fixture();
   deps.clientIpSource = "railway";
-  deps.rateLimiter = { consume: async () => ({ allowed: false, retryAfterSeconds: 10 }) };
+  const subjects: (readonly string[])[] = [];
+  deps.rateLimiter = {
+    consume: async (_, subject) => {
+      subjects.push(subject);
+      return { allowed: false, retryAfterSeconds: 10 };
+    },
+  };
   const response = await createApp(deps).request("/api/auth/sign-in/email?token=query-secret", {
     method: "POST",
     headers: {
@@ -26,6 +32,7 @@ test("request IDs correlate early auth rejection without logging caller secrets"
     body: '{"password":"password-secret"}',
   });
   expect(response.status).toBe(429);
+  expect(subjects).toEqual([["2001:db8:abcd:1234::"]]);
   const requestId = response.headers.get("X-Request-Id");
   expect(requestId).toBeTruthy();
   expect(requestId).not.toBe("forged-id");

@@ -18,6 +18,7 @@ import { createAttachmentRoutes } from "./v1/files/attachment-routes";
 import { createLibraryRoutes } from "./v1/files/library-routes";
 import { createPictureRoutes } from "./v1/files/pictures/routes";
 import { createFilesRoutes } from "./v1/files/routes";
+import { createInboxZeroRoutes } from "./v1/inbox-zero/routes";
 import { createIntegrationRoutes } from "./v1/integrations/routes";
 import { createInterfacesRoutes } from "./v1/interfaces/routes";
 import { createLinkMetadataRoutes } from "./v1/links/routes";
@@ -50,6 +51,7 @@ export function createProductRoutes(
   return new Hono()
     .route("/devices", createDeviceRoutes(services.devices, scopes))
     .route("/attention", createAttentionRoutes(ep))
+    .route("/inbox-zero", createInboxZeroRoutes(ep))
     .route("/billing", createBillingRoutes(services.billing, scopes))
     .route("/presence", createPresenceRoutes(services.presence, scopes))
     .route("/organizations", createOrganizationRoutes(services.organizations, ep))

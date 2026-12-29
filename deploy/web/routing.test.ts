@@ -1,4 +1,4 @@
-import { clientIp, sourceIp } from "../../apps/server/src/shared/rate-limit/identity";
+import { admissionIp, sourceIp } from "../../apps/server/src/shared/rate-limit/identity";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -31,21 +31,23 @@ beforeAll(async () => {
   backend = Bun.serve({
     hostname: "0.0.0.0",
     port: 0,
-    fetch: (request) =>
-      Response.json(
+    fetch: (request) => {
+      const clientIp = sourceIp(request.headers, "railway");
+      return Response.json(
         {
           path: new URL(request.url).pathname,
           host: request.headers.get("host"),
           origin: request.headers.get("origin"),
           cookie: request.headers.get("cookie"),
-          clientIp: sourceIp(request.headers, "railway"),
-          rateLimitIp: clientIp(request.headers, "railway"),
+          clientIp,
+          rateLimitIp: admissionIp(clientIp),
         },
         {
           status: 401,
           headers: { "Set-Cookie": "review_session=token; Path=/; HttpOnly; SameSite=Lax" },
         },
-      ),
+      );
+    },
   });
   docker(
     "run",

@@ -57,7 +57,7 @@ test("forcing a turn does not signal drained before terminal emission and cleanu
       disconnect: () => Effect.void,
     },
     epoch: 0,
-    mcpServers: "[]",
+    mcpServers: [],
     idleSince: 0,
     folder: "",
     prefixFile: "",

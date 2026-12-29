@@ -93,6 +93,12 @@ const localFiles: readonly ExternalSubstitution[] = [
 /** Assistants use get_overview for identity and have no desktop to pass to a new agent. */
 const deniedTools: readonly ExternalSubstitution[] = [
   {
+    source: "substrate-inbox-zero",
+    find: "Only a current owner request authorizes configure_inbox_zero. Read the config first. Send requestId, its revision, defaultView and the complete sources list. Preserve unrelated sources and stable source IDs. Removing a source removes it only from this view; it does not delete its records or change subscriptions. After a revision conflict, read again and reconsider the change.",
+    replace:
+      "Ask your owner to change personal Inbox Zero sources and the default view in Substrate. You can read the queue but cannot change its settings.",
+  },
+  {
     source: "substrate-agents",
     find: " create a persistent specialist,",
     replace: "",
