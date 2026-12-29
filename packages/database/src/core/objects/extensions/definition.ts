@@ -9,7 +9,7 @@ import { recordTypesWith } from "@substrate/contracts/records";
 
 import { ValidationError } from "../../../errors";
 import type { ObjectDefinition, ObjectFields } from "../api";
-import { detectObjectChanges, normalizeObjectPatch } from "../changes";
+import { detectObjectChanges, equalCellValues, normalizeObjectPatch } from "../changes";
 import { extendObject, objectField } from "../definition";
 import { scalarFieldBinding } from "../query";
 import { castScalarText, scalarColumn } from "../storage/columns";
@@ -178,7 +178,7 @@ export function extensionDefinition(
           throw new ValidationError(`Invalid value for "${field.name}".`);
         }
       },
-      equals: (before, after) => JSON.stringify(before) === JSON.stringify(after),
+      equals: equalCellValues,
     };
     let binding: ObjectFields[string]["binding"];
     if (reference || field.type === "multi_select" || field.type === "actor") {

@@ -345,7 +345,8 @@ export async function sendMessageAs(
       throw new ConflictError("This message has changed since it was sent.");
     const attachments = await messageAttachmentMetadata(tx, [existing.id]);
     const sameAttachments =
-      JSON.stringify(attachments.map((item) => item.fileId)) === JSON.stringify(fileIds);
+      attachments.length === fileIds.length &&
+      attachments.every((item, index) => item.fileId === fileIds[index]);
     const sameContent =
       existing.body === body &&
       sameAttachments &&
