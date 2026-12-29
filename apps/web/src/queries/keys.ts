@@ -4,6 +4,8 @@ import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
 import type { QueryKey } from "@tanstack/react-query";
 
+import { deviceKeyScope } from "@/api/device/runtime";
+
 const organization = (organizationId: string) => ["organizations", organizationId] as const;
 const user = (userId: string) => ["users", userId] as const;
 const userKey =
@@ -22,6 +24,7 @@ const workspaceItem =
     [...organization(organizationId), ...parts, ...(id ? [id] : [])] as const;
 
 export const queryKeys = {
+  localDevice: userKey("local-device"),
   inboxZero: workspaceKey("inbox-zero"),
   tables: workspaceKey("tables"),
   interfaces: workspaceKey("interfaces"),
@@ -108,6 +111,8 @@ export const queryKeys = {
     [...queryKeys.user(userId), "mail", organizationId] as const,
   agents: userKey("agents"),
   agentDevices: (userId: string) => [...queryKeys.agents(userId), "devices"] as const,
+  managedDevices: (platformOrigin: string, userId: string) =>
+    ["managed-devices", platformOrigin, userId] as const,
   skillCatalog: (userId: string, query: string) =>
     [...queryKeys.agents(userId), "skill-catalog", query] as const,
   skillPackages: (userId: string, organizationId: string, agentId: string, harness: string) =>
@@ -116,7 +121,14 @@ export const queryKeys = {
       "packages",
     ] as const,
   skillSource: (userId: string, organizationId: string, agentId: string, source: string) =>
-    [...queryKeys.agents(userId), organizationId, agentId, "skill-source", source] as const,
+    [
+      ...queryKeys.agents(userId),
+      organizationId,
+      agentId,
+      "skill-source",
+      source,
+      ...deviceKeyScope(userId, organizationId, undefined, agentId),
+    ] as const,
   /** What the consent page shows for one signed authorization request. */
   externalAssistantConsent: (oauthQuery: string) =>
     ["external-assistant-consent", oauthQuery] as const,
@@ -141,31 +153,68 @@ export const queryKeys = {
   pushState: userKey("push-state"),
   allHarnessModels: userKey("harness-models"),
   allHarnessQuotas: userKey("harness-quota"),
-  harnessQuota: (userId: string, organizationId: string, harness: string) =>
-    [...queryKeys.allHarnessQuotas(userId), organizationId, harness] as const,
-  harnessModels: (userId: string, organizationId: string, harness: string, agentId?: string) =>
-    [...queryKeys.allHarnessModels(userId), organizationId, harness, agentId ?? ""] as const,
+  harnessQuota: (userId: string, organizationId: string, harness: string, deviceId?: string) =>
+    [
+      ...queryKeys.allHarnessQuotas(userId),
+      ...deviceKeyScope(userId, organizationId, deviceId),
+      harness,
+    ] as const,
+  harnessModels: (
+    userId: string,
+    organizationId: string,
+    harness: string,
+    agentId?: string,
+    deviceId?: string,
+  ) =>
+    [
+      ...queryKeys.allHarnessModels(userId),
+      ...deviceKeyScope(userId, organizationId, deviceId, agentId),
+      harness,
+      agentId ?? "",
+    ] as const,
   allHarnessStatus: userKey("harness-status"),
   allHarnessSignIns: userKey("harness-sign-in"),
-  harnessSignIn: (userId: string, organizationId: string, loginId: string) =>
-    [...queryKeys.allHarnessSignIns(userId), organizationId, loginId] as const,
+  harnessSignIn: (userId: string, organizationId: string, loginId: string, deviceId?: string) =>
+    [
+      ...queryKeys.allHarnessSignIns(userId),
+      ...deviceKeyScope(userId, organizationId, deviceId),
+      loginId,
+    ] as const,
   allHarnessInstalls: userKey("harness-install"),
-  harnessInstall: (userId: string, organizationId: string, jobId: string) =>
-    [...queryKeys.allHarnessInstalls(userId), organizationId, jobId] as const,
-  harnessStatus: (userId: string, organizationId: string) =>
-    [...queryKeys.allHarnessStatus(userId), organizationId] as const,
+  harnessInstall: (userId: string, organizationId: string, jobId: string, deviceId?: string) =>
+    [
+      ...queryKeys.allHarnessInstalls(userId),
+      ...deviceKeyScope(userId, organizationId, deviceId),
+      jobId,
+    ] as const,
+  harnessStatus: (userId: string, organizationId: string, deviceId?: string) =>
+    [
+      ...queryKeys.allHarnessStatus(userId),
+      ...deviceKeyScope(userId, organizationId, deviceId),
+    ] as const,
   localAgentConfigurations: userKey("local-agent-configuration"),
   localAgentConfiguration: (
     userId: string,
     organizationId: string,
     agentId: string,
     harness: string,
-  ) => [...queryKeys.localAgentConfigurations(userId), organizationId, agentId, harness] as const,
+    deviceId?: string,
+  ) =>
+    [
+      ...queryKeys.localAgentConfigurations(userId),
+      organizationId,
+      agentId,
+      harness,
+      ...deviceKeyScope(userId, organizationId, deviceId, agentId),
+    ] as const,
   allMcpConnections: userKey("mcp-connections"),
   managedMcpConnections: (userId: string, organizationId: string) =>
     [...queryKeys.user(userId), "managed-mcp-connections", organizationId] as const,
-  mcpConnections: (userId: string, organizationId: string) =>
-    [...queryKeys.allMcpConnections(userId), organizationId] as const,
+  mcpConnections: (userId: string, organizationId: string, deviceId?: string) =>
+    [
+      ...queryKeys.allMcpConnections(userId),
+      ...deviceKeyScope(userId, organizationId, deviceId),
+    ] as const,
   marketplaceConnections: (
     userId: string,
     organizationId: string,
@@ -182,8 +231,17 @@ export const queryKeys = {
   mcpFavicon: (userId: string, organizationId: string, id: string, revision: number) =>
     [...queryKeys.user(userId), "mcp-favicon", organizationId, id, revision] as const,
   allMcpConnectionTests: userKey("mcp-connection-test"),
-  mcpConnectionTest: (userId: string, organizationId: string, connectionId: string) =>
-    [...queryKeys.allMcpConnectionTests(userId), organizationId, connectionId] as const,
+  mcpConnectionTest: (
+    userId: string,
+    organizationId: string,
+    connectionId: string,
+    deviceId?: string,
+  ) =>
+    [
+      ...queryKeys.allMcpConnectionTests(userId),
+      ...deviceKeyScope(userId, organizationId, deviceId),
+      connectionId,
+    ] as const,
   agentWork: (userId: string, organizationId?: string) =>
     [...queryKeys.user(userId), "agent-work", ...(organizationId ? [organizationId] : [])] as const,
   agentWorkStatus: (userId: string, organizationId: string) =>
@@ -212,19 +270,57 @@ export const queryKeys = {
     (["status", "conversation", "activity", "turn"] as const).map(
       (view) => [...queryKeys.agentWork(userId, organizationId), view] as const,
     ),
-  agentWorkLocal: (userId: string, organizationId: string) =>
-    [...queryKeys.user(userId), "agent-work-local", organizationId] as const,
-  agentWorkHomed: (userId: string, organizationId: string) =>
-    [...queryKeys.agentWorkLocal(userId, organizationId), "homed"] as const,
-  agentWorkUsage: (userId: string, organizationId: string, days: 1 | 7 | 30 | 90) =>
-    [...queryKeys.agentWorkLocal(userId, organizationId), "usage", days] as const,
-  agentWorkMemory: (userId: string, organizationId: string, agentId: string) =>
-    [...queryKeys.agentWorkLocal(userId, organizationId), "memory", agentId] as const,
-  agentWorkTurnEvents: (userId: string, organizationId: string, turnId: string) =>
-    [...queryKeys.agentWorkLocal(userId, organizationId), "turn", turnId] as const,
+  agentWorkLocal: (userId: string, organizationId: string, deviceId?: string) =>
+    [
+      ...queryKeys.user(userId),
+      "agent-work-local",
+      ...deviceKeyScope(userId, organizationId, deviceId),
+    ] as const,
+  agentWorkHomed: (userId: string, organizationId: string, deviceId?: string) =>
+    [...queryKeys.agentWorkLocal(userId, organizationId, deviceId), "homed"] as const,
+  agentWorkUsage: (
+    userId: string,
+    organizationId: string,
+    days: 1 | 7 | 30 | 90,
+    deviceId?: string,
+  ) => [...queryKeys.agentWorkLocal(userId, organizationId, deviceId), "usage", days] as const,
+  agentWorkMemory: (userId: string, organizationId: string, agentId: string, deviceId?: string) =>
+    [
+      ...queryKeys.agentWorkLocal(
+        userId,
+        organizationId,
+        deviceId ?? deviceKeyScope(userId, organizationId, undefined, agentId).at(-1),
+      ),
+      "memory",
+      agentId,
+    ] as const,
+  agentWorkTurnEvents: (
+    userId: string,
+    organizationId: string,
+    turnId: string,
+    deviceId?: string,
+    agentId?: string,
+  ) =>
+    [
+      ...queryKeys.agentWorkLocal(userId, organizationId, deviceId),
+      "turn",
+      turnId,
+      ...(agentId ? [agentId] : []),
+    ] as const,
   /** Not under the turn's events: a run appears only when an attempt begins, not per event. */
-  agentWorkTurnRuns: (userId: string, organizationId: string, turnId: string) =>
-    [...queryKeys.agentWorkLocal(userId, organizationId), "turn-runs", turnId] as const,
+  agentWorkTurnRuns: (
+    userId: string,
+    organizationId: string,
+    turnId: string,
+    deviceId?: string,
+    agentId?: string,
+  ) =>
+    [
+      ...queryKeys.agentWorkLocal(userId, organizationId, deviceId),
+      "turn-runs",
+      turnId,
+      ...(agentId ? [agentId] : []),
+    ] as const,
   context: workspaceKey("context"),
   messageTargets: workspaceItem("context", "target"),
   messageLocation: (organizationId: string, messageId: string) =>
@@ -381,6 +477,7 @@ const harnessFamilies: ReadonlySet<unknown> = new Set([
   queryKeys.allMcpConnections("")[2],
   queryKeys.allMcpConnectionTests("")[2],
   queryKeys.allHarnessSignIns("")[2],
+  queryKeys.allHarnessInstalls("")[2],
 ]);
 
 function belongsToUser(key: QueryKey, userId: string) {
@@ -392,6 +489,14 @@ export function isHarnessKey(queryKey: QueryKey, userId: string) {
 }
 
 export function userKeyOrganization(queryKey: QueryKey, userId: string) {
+  const deviceScope = queryKey.findIndex(
+    (part, index) =>
+      part === "device" &&
+      queryKey[index + 1] === deviceKeyScope(userId, "")[1] &&
+      queryKey[index + 2] === userId,
+  );
+  if (deviceScope >= 0)
+    return queryKey[deviceScope + 2] === userId ? queryKey[deviceScope + 3] : undefined;
   if (!belongsToUser(queryKey, userId)) return undefined;
   if (queryKey[2] === "attention" && queryKey[3] === "focus") return queryKey[4];
   return queryKey[3];

@@ -1,8 +1,13 @@
-import "@/components/test-support";
 import type { McpConnectionView } from "@substrate/contracts/harness-runtime";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
 import type { AgentSection } from "./configuration-sections";
+import { syncDeviceHomes } from "@/api/device/runtime";
+import { platformOrigin } from "@/api/device/runtime";
+import "@/components/test-support";
+import { deviceA, deviceB } from "@/api/device/test-support";
+import { installHarnessDeviceFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
+import { createDeviceEventBatcher } from "@/queries/device/events";
 import { afterEach, expect, mock, test } from "bun:test";
 
 const { act, cleanup, fireEvent, render, waitFor, within } = await import("@testing-library/react");
@@ -27,9 +32,10 @@ const { ConnectionsManager } = await import("../mcp/connection-catalogs");
 type SkillChange = Parameters<Parameters<HarnessAPI["onSkillsChange"]>[0]>[0];
 
 afterEach(() => {
+  clearHarnessDeviceFixture();
   cleanup();
   wide = true;
-  Reflect.deleteProperty(window, "substrateHarness");
+  clearHarnessDeviceFixture();
 });
 
 function fixture() {
@@ -73,7 +79,7 @@ function fixture() {
       setAgent: mock(async () => {}),
     },
   };
-  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  installHarnessDeviceFixture(bridge);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
@@ -82,6 +88,7 @@ function fixture() {
     canPublish: true,
   });
   function page(section: AgentSection | "manager", current = true) {
+    syncDeviceHomes("user", new Map([["agent", current ? deviceA : deviceB]]));
     return (
       <QueryClientProvider client={client}>
         <TooltipProvider>
@@ -100,7 +107,21 @@ function fixture() {
     );
   }
   function changed() {
-    for (const listener of listeners) listener({ organizationId: "org", agentId: "agent" });
+    const batcher = createDeviceEventBatcher(
+      { platformOrigin: platformOrigin(), userId: "user", deviceId: deviceA },
+      (matches) => {
+        void client.invalidateQueries({ predicate: ({ queryKey }) => matches(queryKey) });
+      },
+    );
+    batcher.receive({
+      version: 1,
+      id: crypto.randomUUID(),
+      type: "skills",
+      organizationId: "org",
+      agentId: "agent",
+    });
+    batcher.flush();
+    batcher.dispose();
   }
   return { bridge, client, listeners, page, changed };
 }
@@ -109,14 +130,14 @@ test("local connections remain available in a narrow native window", () => {
   wide = false;
   const f = fixture();
   const view = render(f.page("manager"));
-  expect(view.getByRole("tab", { name: "This desktop" })).toBeDefined();
+  expect(view.getByRole("tab", { name: "Device" })).toBeDefined();
 });
 
 test("a wide browser does not offer device-local connections", () => {
   const f = fixture();
-  Reflect.deleteProperty(window, "substrateHarness");
+  clearHarnessDeviceFixture();
   const view = render(f.page("manager"));
-  expect(view.queryByRole("tab", { name: "This desktop" })).toBeNull();
+  expect(view.queryByRole("tab", { name: "Device" })).toBeNull();
   expect(view.getByRole("tab", { name: "Personal" })).toBeDefined();
   expect(view.getByRole("tab", { name: "Workspace" })).toBeDefined();
 });
@@ -211,7 +232,7 @@ test("agent configuration MCP view reads connections with zero skill reads or su
     expect(f.client.getQueryData(queryKeys.mcpConnections("user", "org"))).toEqual([]),
   );
   expect(f.bridge.mcp.catalogLogos).toHaveBeenCalledTimes(1);
-  expect(f.bridge.synchronize).toHaveBeenCalledTimes(2);
+  expect(f.bridge.synchronize).toHaveBeenCalledTimes(0);
   expect({
     configurationReads: f.bridge.scanConfiguration.mock.calls.length,
     packageReads: f.bridge.scanSkillPackages.mock.calls.length,
@@ -406,7 +427,7 @@ test("standalone management does not require an agent and never offers assignmen
   expect(view.getByText("Workspace tools")).toBeDefined();
   expect(view.queryByRole("button", { name: "Browse catalog" })).toBeNull();
   expect(view.queryByRole("button", { name: "Tools for Workspace tools" })).toBeNull();
-  fireEvent.mouseDown(view.getByRole("tab", { name: "This desktop" }), {
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Device" }), {
     button: 0,
     ctrlKey: false,
   });
@@ -421,7 +442,7 @@ test("standalone management does not require an agent and never offers assignmen
 test("desktop management creates custom connections without assigning an agent", async () => {
   const f = fixture();
   const view = render(f.page("manager"));
-  fireEvent.mouseDown(view.getByRole("tab", { name: "This desktop" }), {
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Device" }), {
     button: 0,
     ctrlKey: false,
   });
@@ -442,7 +463,7 @@ test("desktop management creates custom connections without assigning an agent",
   await waitFor(() => expect(f.bridge.mcp.save).toHaveBeenCalledTimes(1));
   expect(f.bridge.mcp.save.mock.calls[0]?.[0]).toEqual({
     connection: {
-      id: undefined,
+      id: expect.any(String),
       name: "Local tools",
       transport: "stdio",
       command: "tools",
@@ -460,7 +481,7 @@ test("desktop management creates custom connections without assigning an agent",
 test("desktop management preserves provider setup without assigning an agent", async () => {
   const f = fixture();
   const view = render(f.page("manager"));
-  fireEvent.mouseDown(view.getByRole("tab", { name: "This desktop" }), {
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Device" }), {
     button: 0,
     ctrlKey: false,
   });
@@ -499,7 +520,7 @@ test("agent configuration navigation loads Skills and refreshes only while Skill
     harness: "codex",
   });
   expect(f.bridge.scanSkillPackages).toHaveBeenCalledTimes(1);
-  expect(f.listeners.size).toBe(1);
+  expect(f.listeners.size).toBe(0);
   await act(async () => {
     f.changed();
   });
@@ -516,7 +537,7 @@ test("agent configuration navigation loads Skills and refreshes only while Skill
   view.rerender(f.page("skills"));
   await waitFor(() => expect(f.bridge.scanConfiguration).toHaveBeenCalledTimes(3));
   expect(f.bridge.scanSkillPackages).toHaveBeenCalledTimes(3);
-  expect(f.listeners.size).toBe(1);
+  expect(f.listeners.size).toBe(0);
 });
 
 test("agent configuration away from home does not read local skills or MCP connections", async () => {

@@ -33,6 +33,7 @@ import {
   useMcpAssignment,
   useMcpSignIn,
 } from "@/queries/agents/mcp-connections";
+import { useDeviceRuntime } from "@/queries/device/hooks";
 import { Info } from "lucide-react";
 
 type RowItem = {
@@ -55,7 +56,8 @@ export function AgentConnections({
   homeDevice: { name: string; current: boolean } | null;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const controller = mcpConnectionsController(organizationId, !!homeDevice?.current);
+  useDeviceRuntime();
+  const controller = mcpConnectionsController(organizationId, !!homeDevice?.current, agentId);
   const managed = useQuery(managedMcpOptions(userId, organizationId));
   const desktop = useQuery(mcpConnectionsOptions(userId, organizationId, controller));
   const logos = useCatalogLogos();

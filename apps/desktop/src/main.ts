@@ -1,18 +1,15 @@
-import * as agentWorkIPC from "@substrate/contracts/agent-work/ipc";
 import * as attentionIPC from "@substrate/contracts/desktop/attention-ipc";
 import * as compatibilityIPC from "@substrate/contracts/desktop/compatibility-ipc";
 import { desktopIdentity } from "@substrate/contracts/desktop/identity";
 import { handleBridge, type IpcValue } from "@substrate/contracts/desktop/ipc";
 import { resolveDesktopLink } from "@substrate/contracts/desktop/links";
+import * as localDeviceIPC from "@substrate/contracts/desktop/local-device-ipc";
 import { defaultMeetingReminderSettings } from "@substrate/contracts/desktop/screen-notifications-ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
 import * as cacheIPC from "@substrate/contracts/desktop/workspace-cache-ipc";
-import * as harnessIPC from "@substrate/contracts/harness/ipc";
 import { noticeURL } from "@substrate/contracts/notifications/notice";
 import { realtimeChannel, realtimeMethods } from "@substrate/contracts/realtime";
 
-import { installationId } from "./agents/installation.ts";
-import { pickWorkspace } from "./agents/workspace-picker.ts";
 import { composeDesktop } from "./app/composition.ts";
 import { createDiagnosticLog } from "./app/diagnostic-log.ts";
 import { drainShutdown, quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
@@ -23,9 +20,9 @@ import { clearingHttpCache } from "./auth/http-cache.ts";
 import { sessionTokenCookie } from "./auth/session-token.ts";
 import { createCacheRecovery } from "./cache/recovery.ts";
 import { openThreadedWorkspaceCache } from "./cache/threaded-store.ts";
+import { readLegacyInstallation } from "./device-supervisor/legacy.ts";
+import { nativeDeviceSupervisor } from "./device-supervisor/native.ts";
 import { registerDictationBridge } from "./dictation/bridge.ts";
-import { HarnessCommandError } from "./harness/controller/command-runtime.ts";
-import { createPreviewCapture } from "./harness/mcp/interface-preview.ts";
 import { createNativeAttentionBadge } from "./notifications/attention/native-badge.ts";
 import { createAttentionSession } from "./notifications/attention/session.ts";
 import { flashNotification } from "./notifications/flash.ts";
@@ -36,6 +33,8 @@ import {
   type ScreenNotifications,
 } from "./notifications/screen-notifications.ts";
 import { createUserSettingsStore } from "./settings/user-settings-store.ts";
+import { createPreviewCapture } from "./shell/interface-preview.ts";
+import { pickLocalFolder } from "./shell/local-folder.ts";
 import { applicationURL, bundledApplicationURL, navigationTarget } from "./shell/navigation.ts";
 import { configureScreenCapture } from "./shell/screen-capture/media.ts";
 import { registerWindowBridge } from "./shell/title-bar/title-bar.ts";
@@ -62,7 +61,6 @@ import {
   Tray,
 } from "electron";
 import { readFileSync } from "node:fs";
-import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -119,7 +117,8 @@ function main() {
   const backend = publicConfig.apiURL;
   const allowedStorageOrigins = publicConfig.storageOrigins;
   let realtime: ReturnType<typeof composeDesktop>["realtime"] | undefined;
-  let agentWork: ReturnType<typeof composeDesktop>["agentWork"] | undefined;
+  let localDevice: ReturnType<typeof nativeDeviceSupervisor> | undefined;
+  let localInstallation: string | undefined;
   let services: ReturnType<typeof composeDesktop> | undefined;
   let dictation: ReturnType<typeof registerDictationBridge> | undefined;
   let tray: Tray | undefined;
@@ -133,13 +132,13 @@ function main() {
         emitToRenderer(window, compatibilityIPC.statusChannel, state, rendererURL);
       if (state.status === "compatible" && !smokeTest && !quitting) {
         attentionSession?.resume();
-        agentWork?.start();
+        void localDevice?.getStatus();
       }
     },
     suspend: async () => {
       if (meetingWindow && !meetingWindow.isDestroyed()) meetingWindow.destroy();
       attentionSession?.suspend();
-      await Promise.all([dictation?.cancel(), services?.shutdown()]);
+      await Promise.all([dictation?.cancel(), services?.shutdown(), localDevice?.suspend(true)]);
     },
   });
   const loginArguments = process.defaultApp
@@ -167,12 +166,14 @@ function main() {
   const appSession = () => session.fromPartition(sessionPartition);
   let workspaceCache: ReturnType<typeof createWorkspaceCacheTransport> | undefined;
   async function stopSession() {
+    localInstallation = undefined;
+    const suspendDevice = localDevice?.suspend();
     if (meetingWindow && !meetingWindow.isDestroyed()) meetingWindow.destroy();
     attentionSession?.clear();
     try {
       await dictation?.cancel();
     } finally {
-      await services?.shutdown();
+      await Promise.all([services?.shutdown(), suspendDevice]);
     }
   }
   const { authClient, handleAuthLink, initializeSession } = createDesktopAuthClient(
@@ -189,7 +190,7 @@ function main() {
     clearingHttpCache(appSession, async () => {
       await Promise.all([stopSession(), workspaceCache?.reset().catch(console.error)]);
       attentionSession?.resume();
-      if (!smokeTest && compatibility.available()) agentWork?.start();
+      if (!smokeTest && compatibility.available()) void localDevice?.getStatus();
       const contents = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
       if (contents && !contents.isDestroyed() && target(contents.getURL()) === "internal")
         contents.reload();
@@ -317,7 +318,6 @@ function main() {
         meetingWindow.isVisible() &&
         !meetingWindow.isMinimized(),
       windowEvents: windowEvents.snapshot,
-      workerRetention: () => services?.workerRetention(),
       realtimeChanges: () => services?.realtimeChanges(),
       renderers: async (at) =>
         Promise.all(
@@ -408,7 +408,12 @@ function main() {
       const began = Date.now();
       timing("shutdown-started", { reason: updating ? "update" : "quit" });
       const shutdown = drainShutdown(
-        [() => dictation?.cancel(), () => services?.shutdown(), () => workspaceCache?.close()],
+        [
+          () => dictation?.cancel(),
+          () => services?.shutdown(),
+          () => localDevice?.shutdown({ forUpdate: updating }),
+          () => workspaceCache?.close(),
+        ],
         console.error,
       );
       const result = await settleWithin(shutdown, quitShutdownDeadlineMs);
@@ -419,6 +424,8 @@ function main() {
     // The update installer replaces the app as soon as it quits. Finish the same shutdown first,
     // so before-quit does not hold the old version open while the installer runs.
     async function shutdownForUpdate() {
+      // Fail before closing workspace services if a verified owned task cannot be drained.
+      await localDevice?.prepareUpdate();
       quitting = true;
       updating = true;
       await finishShutdown();
@@ -473,8 +480,7 @@ function main() {
           origin: rendererURL,
           storages: ["serviceworkers"],
         });
-        const installation = installationId(app.getPath("userData"));
-        const accountsDirectory = join(app.getPath("userData"), "accounts");
+        const legacyInstallation = await readLegacyInstallation(app.getPath("userData"));
         const records = createWorkspaceCacheTransport({
           enabled: process.env.SUBSTRATE_WORKSPACE_CACHE !== "0",
           directory: join(app.getPath("userData"), "workspace-cache"),
@@ -510,7 +516,7 @@ function main() {
           available: compatibility.available,
           getCookie: () => authClient.getCookie(),
           authFetch: (path, options) => authClient.$fetch(path, options),
-          installationId: installation,
+          installationId: () => localInstallation ?? legacyInstallation ?? undefined,
           previewCache: {
             fetch: (url, init) =>
               desktopSession.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
@@ -539,7 +545,6 @@ function main() {
             )
           : undefined;
         services = composeDesktop({
-          capturePreview: createPreviewCapture(rendererURL, rendererDirectory),
           blocked: () => !compatibility.available(),
           onRealtimeIncompatible: compatibility.block,
           onRealtimeHandshakeIncompatible: () => {
@@ -547,21 +552,8 @@ function main() {
             void compatibility.check().catch(console.error);
           },
           backend,
-          accountsDirectory,
-          cacheDirectory: join(app.getPath("userData"), "cache", "agent-usage"),
           fetchAPI,
           getCookie: () => authClient.getCookie(),
-          workerEntry: fileURLToPath(
-            new URL(
-              app.isPackaged ? "./harness-worker.js" : "../.runtime/harness-worker.js",
-              import.meta.url,
-            ),
-          ),
-          installationId: installation,
-          device: { name: hostname(), platform: process.platform },
-          migrationsDirectory: app.isPackaged
-            ? fileURLToPath(new URL("./client-storage-migrations/", import.meta.url))
-            : undefined,
           emit: (channel, value) => emitToRenderer(mainWindow, channel, value, rendererURL),
           showNotification: ({ title, body, silent, flash }, onClick) => {
             if (!Notification.isSupported() || mainWindow?.isFocused()) return undefined;
@@ -587,7 +579,6 @@ function main() {
             showWindow();
             void mainWindow?.loadURL(destination.href).catch(() => {});
           },
-          pickWorkspace,
         });
         const composed = services;
         const dispatchCompatibility = handleBridge(
@@ -615,7 +606,7 @@ function main() {
           organization: async () => (await composed.authority.verify()).organizationId,
         });
         composed.authority.onChange(clearMeetingAlert);
-        ({ agentWork, realtime } = composed);
+        ({ realtime } = composed);
         const dispatchRealtime = handleBridge(realtimeChannel, realtimeMethods, {
           connect: (input) => composed.realtime.connect(input),
           disconnect: () => composed.realtime.disconnect(),
@@ -630,14 +621,6 @@ function main() {
           dispatchRealtime,
         );
         void compatibility.check();
-        handleTrustedIpc(
-          agentWorkIPC.channel,
-          () => new Error("Agent work unavailable."),
-          (method, value) => {
-            if (!compatibility.available()) throw new Error("Update the app to continue.");
-            return composed.agentWork.call(method, value);
-          },
-        );
         const userSettings = createUserSettingsStore(
           join(app.getPath("userData"), "user-settings.json"),
         );
@@ -672,53 +655,42 @@ function main() {
           () => new Error("Settings unavailable."),
           dispatchSettings,
         );
-        const dispatchHarness = handleBridge(harnessIPC.channel, harnessIPC.methods, {
-          status: (input) => composed.harness.run("status", input),
-          synchronize: () => composed.harness.run("synchronize"),
-          disconnect: () => composed.shutdown(),
-          listModels: (input) => composed.harness.run("listModels", input),
-          readQuota: (input) => composed.harness.run("readQuota", input),
-          scanConfiguration: (input) => composed.harness.run("scanConfiguration", input),
-          scanSkillPackages: (input) => composed.harness.run("scanSkillPackages", input),
-          previewSkillSource: (input) => composed.harness.run("previewSkillSource", input),
-          installSkillPackage: (input) => composed.harness.run("installSkillPackage", input),
-          removeSkillPackage: (input) => composed.harness.run("removeSkillPackage", input),
-          updateSkillPackages: (input) => composed.harness.run("updateSkillPackages", input),
-          setSkillUpdateFrequency: (input) =>
-            composed.harness.run("setSkillUpdateFrequency", input),
-          saveSkill: (input) => composed.harness.run("saveSkill", input),
-          deleteSkill: (input) => composed.harness.run("deleteSkill", input),
-          resetDefaults: (input) => composed.harness.run("resetDefaults", input),
-          "mcp.list": () => composed.mcp.list(),
-          "mcp.save": (input) => composed.mcp.save(input),
-          "mcp.delete": (input) => composed.mcp.delete(input),
-          "mcp.setAgent": (input) => composed.mcp.setAgent(input),
-          "mcp.test": (input) => composed.mcp.test(input),
-          "mcp.signIn": (input) => composed.mcp.signIn(input),
-          "mcp.cancelSignIn": (input) => composed.mcp.cancelSignIn(input),
-          "mcp.signOut": (input) => composed.mcp.signOut(input),
-          "mcp.catalogLogos": () => composed.mcp.catalogLogos(),
-          "mcp.favicon": (input) => composed.mcp.favicon(input),
-          chooseWorkspace: (input) => composed.harness.run("chooseWorkspace", input),
-          clearWorkspace: (input) => composed.harness.run("clearWorkspace", input),
-          signIn: (input) => composed.harness.run("signIn", input),
-          readSignIn: (input) => composed.harness.run("readSignIn", input),
-          sendSignInInput: (input) => composed.harness.run("sendSignInInput", input),
-          cancelSignIn: (input) => composed.harness.run("cancelSignIn", input),
-          signOut: (input) => composed.harness.run("signOut", input),
-          installHarness: (input) => composed.harness.run("installHarness", input),
-          readInstall: (input) => composed.harness.run("readInstall", input),
-          cancelInstall: (input) => composed.harness.run("cancelInstall", input),
+        localDevice = nativeDeviceSupervisor({
+          capturePreview: createPreviewCapture(rendererURL, rendererDirectory),
+          userData: app.getPath("userData"),
+          packaged: app.isPackaged,
+          resourcesPath: process.resourcesPath,
+          rendererURL,
+          backend,
+          fetchAPI,
+          onInstallation: (id) => {
+            localInstallation = id;
+          },
+          changed: (status) => {
+            if (status.state === "stopped" || status.state === "error")
+              localInstallation = undefined;
+            emitToRenderer(mainWindow, localDeviceIPC.statusChannel, status, rendererURL);
+          },
+        });
+        const supervisor = localDevice;
+        const dispatchLocalDevice = handleBridge(localDeviceIPC.channel, localDeviceIPC.methods, {
+          getStatus: () => supervisor.getStatus(),
+          setMode: (mode) => supervisor.setMode(mode),
+          setBackgroundPersistence: (enabled) => supervisor.setBackgroundPersistence(enabled),
+          reconnect: (options) => supervisor.reconnect(options),
+          pickLocalFolder,
+          openExternal: (url) => shell.openExternal(url),
         });
         handleTrustedIpc(
-          harnessIPC.channel,
-          () => new HarnessCommandError("harness-unavailable", "Harness unavailable."),
-          (method, value) => {
-            if (!compatibility.available())
-              throw new HarnessCommandError("harness-unavailable", "Update the app to continue.");
-            return dispatchHarness(method, value);
+          localDeviceIPC.channel,
+          () => new Error("Local device unavailable."),
+          async (...args) => {
+            await compatibility.check();
+            if (!compatibility.available()) throw new Error("Update the app to use this device.");
+            return dispatchLocalDevice(...args);
           },
         );
+        if (!smokeTest && compatibility.available()) void supervisor.getStatus();
         configureProtocols({
           desktopSession,
           bundled,

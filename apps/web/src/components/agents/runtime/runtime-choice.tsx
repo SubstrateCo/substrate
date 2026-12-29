@@ -82,11 +82,11 @@ export function RuntimeChoice(props: {
 /** The chosen harness on this desktop: its version, update controls, and connected account. */
 export function HarnessSetup({ harness, agentId }: { harness: HarnessKind; agentId?: string }) {
   return (
-    <HarnessUpdater>
+    <HarnessUpdater agentId={agentId}>
       {(update) => (
         <div className="grid min-w-0 gap-3">
           <HarnessAccount agentId={agentId} harness={harness}>
-            <HarnessAvailability harness={harness} onUpdate={update} />
+            <HarnessAvailability harness={harness} agentId={agentId} onUpdate={update} />
           </HarnessAccount>
         </div>
       )}

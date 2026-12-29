@@ -20,6 +20,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { memoryEditError, memoryInScope, memoryTextLimit } from "@/lib/agent-work/memory";
 import { homedAgentsOptions, localWorkEnabled } from "@/queries/agent-work/bridge/local";
 import { memoryOptions, useMemoryActions } from "@/queries/agent-work/bridge/memory";
+import { useDeviceTarget } from "@/queries/device/hooks";
 import { Brain, Pencil, Trash2 } from "lucide-react";
 
 const scopeMeta: Record<MemoryEntry["scope"]["kind"], { title: string }> = {
@@ -86,9 +87,12 @@ export function AgentMemory(props: {
   scope: MemoryScope;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const homed = useQuery(homedAgentsOptions(userId, organizationId));
+  const target = useDeviceTarget(organizationId, undefined, props.agentId);
+  const deviceId = target.kind === "device" ? target.device.deviceId : undefined;
+  const homed = useQuery(homedAgentsOptions(userId, organizationId, deviceId));
   const available =
-    localWorkEnabled(userId) && !!homed.data?.some((agent) => agent.userAgentId === props.agentId);
+    localWorkEnabled(userId, organizationId, deviceId, props.agentId) &&
+    !!homed.data?.some((agent) => agent.userAgentId === props.agentId);
   const memory = useQuery({
     ...memoryOptions(userId, organizationId, props.agentId),
     enabled: available,
@@ -106,7 +110,8 @@ export function AgentMemory(props: {
   const loaded = available && !!memory.data;
   const error = homed.error ?? (available ? memory.error : null);
   const scoped = memoryInScope(entries, props.scope);
-  const checking = localWorkEnabled(userId) && homed.isPending;
+  const checking =
+    localWorkEnabled(userId, organizationId, deviceId, props.agentId) && homed.isPending;
   const loading = (checking || (available && memory.isPending)) && !loaded;
   const meta = scopeMeta[props.scope.kind];
 

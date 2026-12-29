@@ -10,7 +10,7 @@ import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
 import { actors } from "../../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../../core/actors/user-agents.schema";
-import { deviceOnline } from "../../../core/devices/repository";
+import { deviceDisplayName, deviceOnline } from "../../../core/devices/repository";
 import { desktopDevices } from "../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -147,7 +147,7 @@ export async function statusViews(
       userAgentId: userAgents.id,
       harness: userAgents.harness,
       agent: { actorId: actors.entityId, name: userAgents.name },
-      device: { id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline },
+      device: { id: desktopDevices.id, name: deviceDisplayName, online: deviceOnline },
       openRequests: sql<number>`coalesce(${requests.count}, 0)`.mapWith(Number),
       requestExpiresAt: requests.expiresAt,
       needsAttentionTurns: countMatching(

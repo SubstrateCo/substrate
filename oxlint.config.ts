@@ -67,7 +67,13 @@ export default defineConfig({
       "error",
       {
         enumComparison: "contextual",
-        independentRoots: ["apps/web", "apps/admin", "apps/server"],
+        independentRoots: [
+          "apps/web",
+          "apps/admin",
+          "apps/server",
+          "apps/desktop",
+          "apps/agent-device",
+        ],
         schemas: { libraries: ["zod"], matchTypes: true },
         drizzle: { models: ["select", "insert"], matchTypes: true },
       },
@@ -91,6 +97,11 @@ export default defineConfig({
     ...architectureConfig.rules,
   },
   overrides: [
+    {
+      // The v4 CLI and Bun runner are deliberately adopted at this executable boundary.
+      files: ["apps/agent-device/src/cli/main.ts"],
+      rules: { "effecttsgo/unstable-api-usage": "off" },
+    },
     {
       files: [
         "apps/server/src/integrations/google/client.ts",

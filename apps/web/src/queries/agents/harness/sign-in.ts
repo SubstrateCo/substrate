@@ -11,26 +11,29 @@ import {
 import { queryKeys } from "../../keys";
 import { invalidateTargets } from "../../targets";
 import { appendHarnessOutput, harnessPollMs } from "./output";
-import { harnessBridge, withHarnessSession } from "@/lib/desktop/bridges";
+import { withDeviceHarness, readDeviceSignIn } from "@/api/device/harness";
 
 export function harnessSignInQueryOptions(
   userId: string,
   organizationId: string,
   loginId: string | undefined,
   previous: () => HarnessSignInState | undefined,
+  deviceId?: string,
 ) {
   return queryOptions({
-    queryKey: queryKeys.harnessSignIn(userId, organizationId, loginId ?? ""),
+    queryKey: queryKeys.harnessSignIn(userId, organizationId, loginId ?? "", deviceId),
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
     refetchInterval: (query) => (query.state.data?.status === "running" ? harnessPollMs : false),
     queryFn: loginId
       ? async () => {
-          const bridge = harnessBridge();
-          if (!bridge) throw new Error("Open Substrate on your desktop to sign in.");
           const last = previous();
-          const next = await bridge.readSignIn({ loginId, cursor: last?.cursor ?? 0 });
+          const next = await readDeviceSignIn(
+            organizationId,
+            { loginId, cursor: last?.cursor ?? 0 },
+            deviceId,
+          );
           return { ...next, output: appendHarnessOutput(last?.output, next.output) };
         }
       : skipToken,
@@ -46,34 +49,43 @@ export function invalidateSignIn(
   userId: string,
   organizationId: string,
   loginId: string,
+  deviceId?: string,
 ) {
   return invalidateTargets(client, [
-    { queryKey: queryKeys.harnessSignIn(userId, organizationId, loginId) },
+    { queryKey: queryKeys.harnessSignIn(userId, organizationId, loginId, deviceId) },
   ]);
 }
 
-export function useHarnessSignInMutations(userId: string, organizationId: string) {
+export function useHarnessSignInMutations(
+  userId: string,
+  organizationId: string,
+  deviceId?: string,
+) {
   const client = useQueryClient();
   const refreshCatalogs = () => invalidateHarnessModels(client, userId);
   const start = useMutation({
     mutationFn: (input: { harness: HarnessKind; methodId: string }) =>
-      withHarnessSession(organizationId, (bridge) => bridge.signIn(input)),
+      withDeviceHarness(organizationId, (bridge) => bridge.signIn(input), deviceId),
     onSuccess: (state) =>
-      client.setQueryData(queryKeys.harnessSignIn(userId, organizationId, state.loginId), state),
+      client.setQueryData(
+        queryKeys.harnessSignIn(userId, organizationId, state.loginId, deviceId),
+        state,
+      ),
   });
   const send = useMutation({
     mutationFn: (input: { loginId: string; text: string }) =>
-      withHarnessSession(organizationId, (bridge) => bridge.sendSignInInput(input)),
-    onSuccess: (_, input) => invalidateSignIn(client, userId, organizationId, input.loginId),
+      withDeviceHarness(organizationId, (bridge) => bridge.sendSignInInput(input), deviceId),
+    onSuccess: (_, input) =>
+      invalidateSignIn(client, userId, organizationId, input.loginId, deviceId),
   });
   const cancel = useMutation({
     mutationFn: (loginId: string) =>
-      withHarnessSession(organizationId, (bridge) => bridge.cancelSignIn({ loginId })),
-    onSuccess: (_, loginId) => invalidateSignIn(client, userId, organizationId, loginId),
+      withDeviceHarness(organizationId, (bridge) => bridge.cancelSignIn({ loginId }), deviceId),
+    onSuccess: (_, loginId) => invalidateSignIn(client, userId, organizationId, loginId, deviceId),
   });
   const signOut = useMutation({
     mutationFn: (harness: HarnessKind) =>
-      withHarnessSession(organizationId, (bridge) => bridge.signOut({ harness })),
+      withDeviceHarness(organizationId, (bridge) => bridge.signOut({ harness }), deviceId),
     onSuccess: refreshCatalogs,
   });
   return { start, send, cancel, signOut, refreshCatalogs };

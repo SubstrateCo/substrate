@@ -6,13 +6,15 @@ import { useState } from "react";
 
 import { UsageLimits, type LimitsSource } from "./usage-limits";
 import { UsageOverview } from "./usage-overview";
-import type { UsageDays, UsageFilters, UsageMode } from "./usage-summary";
+import type { UsageDays, UsageFilters, UsageGroupBy, UsageMode } from "./usage-summary";
 import { useUsageLimits } from "./use-usage-limits";
 import { PageBody, PageTabBar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useDeviceTarget } from "@/queries/device/hooks";
 import { RefreshCw } from "lucide-react";
 
 export function UsagePage({
@@ -24,12 +26,17 @@ export function UsagePage({
   initialAgentId?: string;
   limits: LimitsSource;
 }) {
+  const { organizationId } = useWorkspaceScope();
+  const target = useDeviceTarget(organizationId, undefined, initialAgentId);
+  const targetId = target.kind === "device" ? target.device.deviceId : undefined;
   const tab = useSearch({ strict: false, select: (search) => search.usageTab ?? "overview" });
   const navigate = useNavigate({ from: "/agents" });
   const limits = useUsageLimits(agents, server, tab === "limits");
   const [days, setDays] = useState<UsageDays>(7);
   const [mode, setMode] = useState<UsageMode>("costUsd");
+  const [groupBy, setGroupBy] = useState<UsageGroupBy>("model");
   const [modelColors, setModelColors] = useState(() => new Map<string, string>());
+  const [deviceColors, setDeviceColors] = useState(() => new Map<string, string>());
   const [filters, setFilters] = useState<UsageFilters>(() =>
     initialAgentId ? { agent: { operator: "is", values: [initialAgentId] } } : {},
   );
@@ -85,20 +92,39 @@ export function UsagePage({
         <PageBody scroll="content">
           <UsageOverview
             agents={agents}
+            deviceId={targetId}
+            initialAgentId={initialAgentId}
             days={days}
             mode={mode}
+            groupBy={groupBy}
             filters={filters}
             modelColors={modelColors}
+            deviceColors={deviceColors}
             onColorsChange={setModelColors}
+            onDeviceColorsChange={setDeviceColors}
             onDaysChange={setDays}
             onModeChange={setMode}
+            onGroupByChange={setGroupBy}
             onFiltersChange={setFilters}
           />
         </PageBody>
       </TabsContent>
       <TabsContent value="limits">
-        <PageBody>
-          <UsageLimits {...limits} />
+        <PageBody width="reading">
+          <UsageLimits
+            agents={agents}
+            {...limits}
+            deviceFilter={filters.device}
+            onDeviceFilterChange={(device) =>
+              setFilters((current) => {
+                if (!device?.values.length) {
+                  const { device: _removed, ...rest } = current;
+                  return rest;
+                }
+                return { ...current, device };
+              })
+            }
+          />
         </PageBody>
       </TabsContent>
     </Tabs>

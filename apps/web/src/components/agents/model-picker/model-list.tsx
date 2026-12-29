@@ -20,9 +20,9 @@ import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { modelCatalogState } from "@/lib/agents/harness/model-catalog-state";
 import { customModelAllowed, withSavedModel } from "@/lib/agents/harness/model-choices";
 import { pinCatalogs, type PinnedCatalogs } from "@/lib/agents/harness/pinned-catalogs";
-import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
+import { useHarnessTarget } from "@/queries/device/harness";
 import { cn } from "cn";
 import { Check, RefreshCw } from "lucide-react";
 
@@ -41,6 +41,7 @@ const selectionMark = (checked: boolean) => (
 // Source: pingdotgg/t3code/apps/web/src/components/chat (MIT, icons/LICENSE).
 export function ModelList(props: {
   local: boolean;
+  deviceId?: string;
   agentId?: string;
   harness: HarnessKind;
   model: string | undefined;
@@ -53,13 +54,14 @@ export function ModelList(props: {
   const { userId, organizationId } = useWorkspaceScope();
   const [search, setSearch] = useState("");
   const query = search.trim();
-  const desktop = props.local && !!harnessBridge();
+  const target = useHarnessTarget(organizationId, props.agentId, props.local, props.deviceId);
+  const desktop = target.available;
   const status = useQuery({
-    ...harnessStatusQueryOptions(userId, organizationId),
+    ...harnessStatusQueryOptions(userId, organizationId, target.deviceId),
     enabled: desktop,
   });
   const catalog = useQuery({
-    ...harnessModelsQueryOptions(userId, organizationId, harness, props.agentId),
+    ...harnessModelsQueryOptions(userId, organizationId, harness, props.agentId, target.deviceId),
     enabled: desktop,
   });
   const [pinnedState, setPinned] = useState<PinnedCatalogs>({});

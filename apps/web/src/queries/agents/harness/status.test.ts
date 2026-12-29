@@ -3,11 +3,13 @@ import { QueryObserver } from "@tanstack/react-query";
 import { testQueryClient } from "../../test-support";
 import { harnessModelsQueryOptions } from "./models";
 import { harnessStatusQueryOptions } from "./status";
+import { installHarnessDeviceFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
 import { afterEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 afterEach(() => {
+  clearHarnessDeviceFixture();
   if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
   else Reflect.deleteProperty(globalThis, "window");
 });
@@ -15,19 +17,14 @@ afterEach(() => {
 test("reading a connected readiness snapshot spends zero configuration synchronizations", async () => {
   let reads = 0;
   let synchronizations = 0;
-  Object.defineProperty(globalThis, "window", {
-    configurable: true,
-    value: {
-      substrateHarness: {
-        status: async () => {
-          reads++;
-          return { connected: true, organizationId: "org", harnesses: [] };
-        },
-        synchronize: async () => {
-          synchronizations++;
-          return { organizationId: "org" };
-        },
-      },
+  installHarnessDeviceFixture({
+    status: async () => {
+      reads++;
+      return { connected: true, organizationId: "org", harnesses: [] };
+    },
+    synchronize: async () => {
+      synchronizations++;
+      return { organizationId: "org" };
     },
   });
   const client = testQueryClient();
@@ -41,18 +38,13 @@ test("reading a connected readiness snapshot spends zero configuration synchroni
 
 for (const synchronized of ["org", "other"])
   test(`another workspace's snapshot is rejected after synchronizing ${synchronized}`, async () => {
-    Object.defineProperty(globalThis, "window", {
-      configurable: true,
-      value: {
-        substrateHarness: {
-          status: async () => ({
-            connected: true,
-            organizationId: "other",
-            harnesses: [{ harness: "claude", available: true }],
-          }),
-          synchronize: async () => ({ organizationId: synchronized }),
-        },
-      },
+    installHarnessDeviceFixture({
+      status: async () => ({
+        connected: true,
+        organizationId: "other",
+        harnesses: [{ harness: "claude", available: true }],
+      }),
+      synchronize: async () => ({ organizationId: synchronized }),
     });
     const client = testQueryClient();
     const options = harnessStatusQueryOptions("user", "org");

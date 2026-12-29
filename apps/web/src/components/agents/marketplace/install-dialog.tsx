@@ -11,6 +11,7 @@ import { useId, useState } from "react";
 
 import { connectionOptionValue, useCapabilityConnections } from "./use-capability-connections";
 import { saveAgent, updateAgent } from "@/api/agents/requests";
+import { requireDevice } from "@/api/device/runtime";
 import { ManagedMcpSetupDialog } from "@/components/agents/mcp/managed-mcp-setup-dialog";
 import { RuntimeModelFields } from "@/components/agents/runtime/runtime-choice";
 import { useRuntimeSelection } from "@/components/agents/runtime/use-harness-readiness";
@@ -29,7 +30,7 @@ import {
 } from "@/lib/agents/mcp/managed-presets";
 import { desktopLocalConfiguration } from "@/lib/desktop/agents/local-configuration";
 import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
-import { harnessBridge } from "@/lib/desktop/bridges";
+import { localDeviceBridge } from "@/lib/desktop/bridges";
 import { invalidateAgents } from "@/queries/agents/mutations";
 import { skillPackageController } from "@/queries/agents/skill-catalog";
 
@@ -71,6 +72,7 @@ export function MarketplaceInstallDialog({
       if (!agent) {
         const saved = await saveAgent({
           name,
+          homeDeviceId: requireDevice(organizationId).device.deviceId,
           instructions: template.instructions,
           harness: runtime,
           model: selectedModel,
@@ -86,7 +88,7 @@ export function MarketplaceInstallDialog({
       }
       const local = desktopLocalConfiguration(agent.harness, agent.id);
       const packages = skillPackageController(agent.id, agent.harness, true);
-      const mcp = desktopMcpConnections(organizationId);
+      const mcp = desktopMcpConnections(organizationId, agent.id);
       if (!local || !packages || !mcp)
         throw new Error("Finish setup on this agent's home desktop.");
       await setUpBlueprint(template, agent.id, { ...local, installSkill: packages.install }, mcp, {
@@ -231,7 +233,7 @@ export function MarketplaceInstallDialog({
             onModelChange={setModel}
           />
         )}
-        {!harnessBridge() && (
+        {!localDeviceBridge() && (
           <p className="text-sm text-muted-foreground">
             Open Substrate on the desktop where this agent will run to add it.
           </p>

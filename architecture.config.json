@@ -5,8 +5,14 @@
     "apps/server/src/**",
     "apps/web/src/**",
     "apps/admin/src/**",
+    "apps/agent-device/src/**",
+    "apps/desktop/src/**",
+    "packages/agent-host/src/**",
+    "packages/harness-runtime/src/**",
+    "packages/client-storage/src/**",
     "packages/database/src/**",
     "packages/contracts/src/**",
+    "packages/device-client/src/**",
     "packages/realtime-client/src/**"
   ],
   "ignore": [
@@ -45,6 +51,40 @@
   ],
   "layers": [
     {
+      "name": "agent-device",
+      "files": ["apps/agent-device/src/**"],
+      "mayImport": [
+        "contracts",
+        "agent-host",
+        "harness-runtime",
+        "client-storage",
+        "realtime-client"
+      ]
+    },
+    {
+      "name": "desktop-shell",
+      "files": ["apps/desktop/src/**"],
+      "mayImport": ["contracts", "client-storage", "realtime-client"]
+    },
+    {
+      "name": "agent-host",
+      "files": ["packages/agent-host/src/**"],
+      "specifiers": ["^@substrate/agent-host(?:/|$)"],
+      "mayImport": ["contracts", "harness-runtime", "client-storage"]
+    },
+    {
+      "name": "harness-runtime",
+      "files": ["packages/harness-runtime/src/**"],
+      "specifiers": ["^@substrate/harness-runtime(?:/|$)"],
+      "mayImport": ["contracts"]
+    },
+    {
+      "name": "client-storage",
+      "files": ["packages/client-storage/src/**"],
+      "specifiers": ["^@substrate/client-storage(?:/|$)"],
+      "mayImport": ["contracts"]
+    },
+    {
       "name": "composition",
       "files": [
         "apps/server/src/{app,main,services,product-routes}.ts",
@@ -77,7 +117,8 @@
         "apps/server/src/shared/{http,html-page,endpoint}.ts",
         "apps/server/src/shared/export/export.ts",
         "apps/server/src/v1/files/private-response.ts",
-        "apps/server/src/v1/meetings/partytracks-http.ts"
+        "apps/server/src/v1/meetings/partytracks-http.ts",
+        "apps/server/src/v1/devices/relay/http.ts"
       ]
     },
     {
@@ -101,6 +142,7 @@
         "apps/server/src/shared/redis-subscription.ts",
         "apps/server/src/v1/presence/store/**",
         "apps/server/src/v1/realtime/hub.ts",
+        "apps/server/src/v1/devices/relay/{hub,valkey}.ts",
         "apps/server/src/v1/realtime/fanout/{publisher,subscription}.ts",
         "apps/server/src/v1/files/images/{image,codec}.ts"
       ]
@@ -136,6 +178,12 @@
       "mayImport": []
     },
     {
+      "name": "device-client",
+      "files": ["packages/device-client/src/**"],
+      "specifiers": ["^@substrate/device-client$"],
+      "mayImport": ["contracts"]
+    },
+    {
       "name": "realtime-client",
       "files": ["packages/realtime-client/src/**"],
       "specifiers": ["^@substrate/realtime-client$"],
@@ -151,7 +199,7 @@
       "name": "renderer-api",
       "files": ["apps/{web,admin}/src/api/**"],
       "specifiers": ["^@/api/"],
-      "mayImport": ["contracts", "renderer-desktop"]
+      "mayImport": ["contracts", "renderer-desktop", "device-client"]
     },
     {
       "name": "renderer-lib",
@@ -186,6 +234,54 @@
     }
   ],
   "rules": [
+    {
+      "id": "AD1",
+      "tag": "upward",
+      "layer": ["agent-device", "device-client", "agent-host", "harness-runtime", "client-storage"],
+      "forbidImports": ["3p:electron", "desktop-shell"],
+      "message": "portable device code imports {target} ({match})",
+      "fix": "Inject native capabilities through contracts; keep Electron in the desktop shell"
+    },
+    {
+      "id": "AD2",
+      "tag": "bypass",
+      "layer": "desktop-shell",
+      "forbidImports": [
+        "agent-device",
+        "agent-host",
+        "harness-runtime",
+        "/^@substrate\\/client-storage\\/agent-work(?:/|$)/"
+      ],
+      "message": "desktop shell imports agent execution ({match})",
+      "fix": "Supervise the daemon and use the Device API; keep execution out of Electron"
+    },
+    {
+      "id": "AD3",
+      "tag": "bypass",
+      "layer": [
+        "renderer",
+        "renderer-ui",
+        "renderer-queries",
+        "renderer-lib",
+        "renderer-api",
+        "renderer-desktop"
+      ],
+      "forbidIdentifiers": ["substrateAgentWork", "substrateHarness"],
+      "message": "renderer references a removed execution bridge ({match})",
+      "fix": "Use DeviceConnectionManager and device-scoped HTTP queries"
+    },
+    {
+      "id": "DC1",
+      "tag": "upward",
+      "layer": "device-client",
+      "forbidImports": [
+        "builtin",
+        "3p:electron",
+        "/^(?:pkg|3p):(?:@substrate\\/(?:agent-host|harness-runtime|client-storage|database)|@effect\\/platform-(?:node|bun))/"
+      ],
+      "message": "browser-safe device SDK imports {target} ({match})",
+      "fix": "Keep native execution on the Agent Device; use Web APIs and shared contracts in the client"
+    },
     {
       "id": "K1",
       "tag": "upward",

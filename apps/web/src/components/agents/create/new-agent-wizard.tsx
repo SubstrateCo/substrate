@@ -21,7 +21,7 @@ import { agentFields } from "@/lib/agents/agent-fields";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { canUseHarness } from "@/lib/agents/harness/harness-readiness";
 import { withSavedModel } from "@/lib/agents/harness/model-choices";
-import { harnessBridge } from "@/lib/desktop/bridges";
+import { localDeviceBridge } from "@/lib/desktop/bridges";
 import { agentDevicesOptions } from "@/queries/agents/catalog";
 import { useAgentMutations } from "@/queries/agents/mutations";
 import { ArrowLeft } from "lucide-react";
@@ -61,10 +61,11 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
   const target = devices.data?.find((device) =>
     deviceId ? device.id === deviceId : device.current,
   );
-  const desktop = !!harnessBridge() && !!target?.current;
+  const desktop = !!localDeviceBridge() && !!target?.current;
   const canAssign = devices.isSuccess && !!target;
   const { readiness, harness, model, models, setModel, selectHarness } = useRuntimeSelection({
     local: desktop,
+    deviceId: target?.id,
   });
   const [step, setStep] = useState(0);
   const [finishing, setFinishing] = useState(false);
@@ -150,6 +151,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
               <div className="grid min-w-0 gap-2">
                 <ModelList
                   local={desktop}
+                  deviceId={target?.id}
                   inline
                   label={`${label} models`}
                   harness={harness}

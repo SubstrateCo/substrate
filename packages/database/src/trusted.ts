@@ -73,6 +73,7 @@ export {
   type DeletionStep,
 } from "./core/billing/deletion";
 export { registerDevice, touchDevice } from "./core/devices/repository";
+export { createDevicePlatformRepository } from "./device-platform";
 export { projectIconAccess } from "./features/files/project-icons";
 export {
   claimOutbox,

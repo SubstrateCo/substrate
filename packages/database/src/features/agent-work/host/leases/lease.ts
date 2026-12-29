@@ -8,11 +8,11 @@ import { inStates } from "../../machine-sql";
 import { hintTurnPresence, isPresent } from "../../presence/presence";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { step, workflow } from "../../workflow";
+import { runWorkflow, step, workflow } from "../../workflow";
 import { liveStatuses, type TurnRow } from "../held-turn";
 import { endLostTurnEffect } from "../lifecycle/recovery";
 import { leaseGraceMs, leaseUntil } from "./lease-time";
-import { and, eq, exists, gt, isNotNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import { Effect, DateTime } from "effect";
 
 export async function heartbeatDevice(
@@ -57,6 +57,58 @@ function hint(
 }
 
 export const turnAgent = eq(userAgents.id, agentTurns.userAgentId);
+
+export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {
+  await db
+    .update(agentTurns)
+    .set({ leaseExpiresAt: leaseUntil(now) })
+    .from(userAgents)
+    .where(
+      and(
+        turnAgent,
+        eq(userAgents.homeDeviceId, deviceId),
+        eq(agentTurns.leaseDeviceId, deviceId),
+        inStates(agentTurns.status, liveStatuses),
+        gt(agentTurns.leaseExpiresAt, new Date(now.getTime() - leaseGraceMs)),
+      ),
+    );
+}
+
+/** Revocation ends live work immediately through the existing lost-host transition. */
+export async function endDeviceLeases(
+  db: DatabaseExecutor,
+  deviceId: string,
+  now = new Date(),
+  organizationIds?: string[],
+) {
+  return runWorkflow(
+    Effect.gen(function* () {
+      const rows = yield* step(() =>
+        db
+          .select({ turn: agentTurns, session: agentSessions })
+          .from(agentTurns)
+          .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+          .where(
+            and(
+              eq(agentTurns.leaseDeviceId, deviceId),
+              inStates(agentTurns.status, liveStatuses),
+              organizationIds ? inArray(agentTurns.organizationId, organizationIds) : undefined,
+            ),
+          ),
+      );
+      const turns: TurnRow[] = [];
+      for (const { turn, session } of rows)
+        if (yield* endLostTurnEffect(db, turn, session, "app", now)) turns.push(turn);
+      yield* step(() =>
+        hintTurnPresence(
+          db,
+          turns.filter((turn) => isPresent(turn.status)),
+        ),
+      );
+      hint(db, turns);
+    }),
+  );
+}
 
 /** A live turn whose lease has ended: at once after a move, or after the grace period. */
 export function expiredLease(now: Date) {

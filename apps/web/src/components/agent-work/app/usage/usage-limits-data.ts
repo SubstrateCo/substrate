@@ -7,12 +7,22 @@ import type {
   QuotaMeter,
 } from "@substrate/contracts/harness-runtime";
 
-export type LimitsStatus = Pick<AgentStatusView, "device" | "quota"> & { local?: boolean };
+import type { FilterValue } from "@/components/filters";
+
+export type LimitsStatus = Pick<AgentStatusView, "device" | "quota"> & {
+  local?: boolean;
+  accounts?: HarnessAuthAccount[];
+};
 
 export interface LocalLimits {
   accounts?: HarnessAuthAccount[];
   quota: AgentQuotaView | null;
 }
+
+export type DeviceLimitsMap = ReadonlyMap<string, ReadonlyMap<HarnessKind, LocalLimits>>;
+
+export type LimitsFilters = FilterValue<"device" | "harness">;
+export type LimitsGroupBy = "harness" | "device";
 
 export interface LimitsGroup {
   harness: HarnessKind;
@@ -23,30 +33,79 @@ export interface LimitsGroup {
   }[];
 }
 
+export interface DeviceLimitsGroup {
+  key: string;
+  deviceId: string | null;
+  deviceName: string;
+  online: boolean;
+  reports: {
+    harness: HarnessKind;
+    status: LimitsStatus | undefined;
+    local?: LocalLimits;
+  }[];
+}
+
+export interface DeviceLimitsSummary {
+  totalDevices: number;
+  onlineDevices: number;
+  warningCount: number;
+  exhaustedCount: number;
+}
+
+function matchesClause(value: string, clause?: LimitsFilters["device"]) {
+  if (!clause?.values.length) return true;
+  const matched = clause.values.includes(value);
+  return clause.operator === "is not" ? !matched : matched;
+}
+
 /** Display the newest snapshot per home desktop. Pool IDs are not account IDs. */
 export function limitsGroups(
   agents: Pick<AgentConfiguration, "id" | "harness">[],
   statuses: AgentStatusView[],
   localAgents?: ReadonlySet<string>,
   localLimits?: ReadonlyMap<HarnessKind, LocalLimits>,
+  filters: LimitsFilters = {},
+  deviceLimits?: DeviceLimitsMap,
 ): LimitsGroup[] {
   const byAgent = new Map(statuses.map((status) => [status.userAgentId, status]));
   const groups = new Map<HarnessKind, LimitsGroup>();
   for (const agent of agents) {
     const server = byAgent.get(agent.id);
     const harness = server?.harness ?? agent.harness;
-    const local = localAgents?.has(agent.id) ? localLimits?.get(harness) : undefined;
+    if (!matchesClause(harness, filters.harness)) continue;
+    const deviceKey = server?.device?.id ?? "";
+    if (!matchesClause(deviceKey, filters.device)) continue;
+
+    const deviceLive = server?.device
+      ? deviceLimits?.get(server.device.id)?.get(harness)
+      : undefined;
+    const singleLocal = localAgents?.has(agent.id) ? localLimits?.get(harness) : undefined;
+    const local = deviceLive ?? singleLocal;
     const quota = local?.quota;
-    const status: LimitsStatus | undefined = quota ? { local: true, device: null, quota } : server;
+    let status: LimitsStatus | undefined;
+    if (quota) {
+      status = {
+        local: true,
+        device: server?.device ?? null,
+        quota,
+      };
+      if (deviceLive?.accounts) status.accounts = deviceLive.accounts;
+    } else if (server) {
+      status = deviceLive?.accounts ? { ...server, accounts: deviceLive.accounts } : server;
+    }
+
     let group = groups.get(harness);
     if (!group) {
       group = { harness, reports: [] };
       groups.set(harness, group);
     }
-    if (local) group.local = local;
-    const key = quota
-      ? "local"
-      : (status?.device?.id ?? (status?.quota?.pools.length ? agent.id : "unassigned"));
+    if (singleLocal) group.local = singleLocal;
+    let key = status?.device?.id;
+    if (!key) {
+      if (quota) key = "local";
+      else if (status?.quota?.pools.length) key = agent.id;
+      else key = "unassigned";
+    }
     const current = group.reports.find((report) => report.key === key);
     if (!current) {
       group.reports.push({ key, status });
@@ -56,6 +115,8 @@ export function limitsGroups(
         Date.parse(status.quota.receivedAt) > Date.parse(current.status.quota.receivedAt))
     ) {
       current.status = status;
+    } else if (status?.accounts && current.status && !current.status.accounts) {
+      current.status = { ...current.status, accounts: status.accounts };
     }
   }
   for (const group of groups.values()) {
@@ -63,6 +124,85 @@ export function limitsGroups(
       group.reports = group.reports.filter((report) => report.key !== "unassigned");
   }
   return [...groups.values()];
+}
+
+/** Group the latest per-harness allowance snapshots by device so users can inspect each machine. */
+export function limitsDeviceGroups(
+  agents: Pick<AgentConfiguration, "id" | "harness">[],
+  statuses: AgentStatusView[],
+  filters: LimitsFilters = {},
+  localAgents?: ReadonlySet<string>,
+  localLimits?: ReadonlyMap<HarnessKind, LocalLimits>,
+  deviceLimits?: DeviceLimitsMap,
+): DeviceLimitsGroup[] {
+  const harnessGroups = limitsGroups(
+    agents,
+    statuses,
+    localAgents,
+    localLimits,
+    filters,
+    deviceLimits,
+  );
+  const byDevice = new Map<string, DeviceLimitsGroup>();
+  for (const group of harnessGroups) {
+    for (const report of group.reports) {
+      const device = report.status?.device;
+      const key = device?.id ?? report.key;
+      let entry = byDevice.get(key);
+      if (!entry) {
+        const isLocal = Boolean(report.status?.local && !device);
+        entry = {
+          key,
+          deviceId: device?.id ?? null,
+          deviceName: device?.name || (isLocal ? "This desktop" : "Unassigned device"),
+          online: Boolean(device?.online || isLocal),
+          reports: [],
+        };
+        byDevice.set(key, entry);
+      }
+      const item: DeviceLimitsGroup["reports"][number] = {
+        harness: group.harness,
+        status: report.status,
+      };
+      if (group.local) item.local = group.local;
+      entry.reports.push(item);
+    }
+  }
+  return [...byDevice.values()].sort(
+    (a, b) =>
+      Number(b.online) - Number(a.online) ||
+      Number(b.deviceId !== null) - Number(a.deviceId !== null) ||
+      a.deviceName.localeCompare(b.deviceName),
+  );
+}
+
+/** Summarize device availability and limit warnings across the visible device groups. */
+export function summarizeDeviceLimits(
+  groups: ReadonlyArray<DeviceLimitsGroup>,
+): DeviceLimitsSummary {
+  let onlineDevices = 0;
+  let warningCount = 0;
+  let exhaustedCount = 0;
+  for (const group of groups) {
+    if (group.online) onlineDevices++;
+    for (const { status } of group.reports) {
+      for (const pool of status?.quota?.pools ?? []) {
+        const poolExhausted = pool.state === "exhausted";
+        if (poolExhausted && pool.meters.length === 0) exhaustedCount++;
+        for (const meter of pool.meters) {
+          const warning = limitsMeterWarning(meter, poolExhausted);
+          if (warning === "Limit reached") exhaustedCount++;
+          else if (warning === "Near limit") warningCount++;
+        }
+      }
+    }
+  }
+  return {
+    totalDevices: groups.length,
+    onlineDevices,
+    warningCount,
+    exhaustedCount,
+  };
 }
 
 /** A missing denominator is not a full or empty allowance. Clamp only the visual percentage. */

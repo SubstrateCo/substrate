@@ -11,6 +11,7 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { AcpDiagnosticFields, AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
+import type { DetectEnvironment } from "../acp/detect/detect.ts";
 import type { ExecutionMatch, ExecutionProbe } from "../adapters/execution-probe.ts";
 import type { AdapterContext, NativeAdapter, SessionAdapter } from "../adapters/types.ts";
 import type { InstallOptions, Installs } from "../install/jobs.ts";
@@ -48,6 +49,8 @@ export interface HarnessHostOptions<Binding = unknown> {
   interruptGraceMs?: number;
   /** Test seam. Defaults to the registry's native adapters and executable resolution. */
   connect?: ConnectNative;
+  /** Portable executable and adapter-package resolution; defaults to the running JS environment. */
+  detectionEnvironment?: DetectEnvironment;
   /** Opt-in isolated instrumentation. The matcher adds no input to events or diagnostics. */
   executionProbe?: Pick<ExecutionProbe, "command" | "cwd"> & {
     observe(

@@ -8,6 +8,7 @@ import {
 } from "@substrate/contracts/agents";
 import { searchSkillsInput } from "@substrate/contracts/agents/skill-catalog";
 import { createExternalAssistantInput } from "@substrate/contracts/external-assistants";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { Endpoints } from "../../shared/endpoint";
 import { respond, v } from "../../shared/http";
@@ -21,6 +22,7 @@ export function createAgentsRoutes(
   skills: SkillCatalogService,
 ) {
   return new Hono()
+    .get("/host/catalog", ...ep.device("query", workspaceInput, (s) => s.device.catalog()))
     .post("/skills/search", v("json", searchSkillsInput), ep.scopes.user(), async (c) => {
       const reply = await skills.search(c.var.scope.userId, c.req.valid("json").query);
       if (reply.retryAfterSeconds) {

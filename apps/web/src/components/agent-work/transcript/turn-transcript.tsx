@@ -36,6 +36,7 @@ import {
   needsYouOptions,
   turnOptions,
 } from "@/queries/agent-work/server";
+import { useTranscriptDevice } from "@/queries/device/transcript";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
@@ -119,7 +120,7 @@ function TurnTranscript({
   work,
   agentId,
   agentName,
-  device,
+  device: _device,
   requests,
   onClose,
 }: {
@@ -140,8 +141,15 @@ function TurnTranscript({
   const live = !!turn && liveTurnStatuses.includes(turn.status);
   const hidden = turn?.placeVisible === false;
   const local = useLocalTranscript(userId, organizationId, turn);
+  const executionDevice = useTranscriptDevice(organizationId, turn);
   const events = useQuery({
-    ...turnEventsOptions(userId, organizationId, turn?.id),
+    ...turnEventsOptions(
+      userId,
+      organizationId,
+      turn?.id,
+      turn?.executionDeviceId ?? undefined,
+      turn?.userAgentId,
+    ),
     enabled: !hidden && !unavailable && local === true,
   });
   const conversations = useQuery(conversationsQueryOptions(organizationId));
@@ -185,8 +193,8 @@ function TurnTranscript({
         body={transcriptBody({
           unavailable: hidden
             ? "You no longer have access to the source of this work."
-            : unavailable,
-          device,
+            : (unavailable ?? (turn ? executionDevice.unavailable : undefined)),
+          device: executionDevice.name,
           turn: { loading: work.isPending, loaded: !!turn, finishedAt: turn?.finishedAt },
           local,
           events: { loaded: !!events.data, pending: events.isPending },

@@ -1,14 +1,12 @@
 import type { HarnessKind, SkillUpdateFrequency } from "@substrate/contracts/harness-runtime";
 
-import { queryOptions, skipToken, useQueryClient, type QueryClient } from "@tanstack/react-query";
-
-import { useEffect } from "react";
+import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 
 import { useInvalidatingMutation, useSettlingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateLocalConfiguration } from "./local-configuration";
 import { searchSkills } from "@/api/agents/skill-catalog";
-import { harnessBridge } from "@/lib/desktop/bridges";
+import { createDeviceSkillPackages } from "@/api/device/skills";
 
 export const skillSearchOptions = (userId: string, query: string) =>
   queryOptions({
@@ -19,19 +17,7 @@ export const skillSearchOptions = (userId: string, query: string) =>
   });
 
 export function skillPackageController(agentId: string, harness: HarnessKind, available: boolean) {
-  const bridge = harnessBridge();
-  if (!bridge || !available) return undefined;
-  const scope = { agentId, harness };
-  return {
-    scan: () => bridge.scanSkillPackages(scope),
-    preview: (source: string) => bridge.previewSkillSource({ ...scope, source }),
-    install: (input: { source: string; name: string }) =>
-      bridge.installSkillPackage({ ...scope, ...input }),
-    remove: (name: string) => bridge.removeSkillPackage({ ...scope, name }),
-    update: () => bridge.updateSkillPackages({ ...scope, scheduled: false }),
-    frequency: (frequency: SkillUpdateFrequency) =>
-      bridge.setSkillUpdateFrequency({ ...scope, frequency }),
-  };
+  return createDeviceSkillPackages(agentId, harness, available);
 }
 type Controller = ReturnType<typeof skillPackageController>;
 
@@ -47,33 +33,6 @@ export const skillPackagesOptions = (
     queryFn: controller ? controller.scan : skipToken,
     retry: false,
   });
-
-/**
- * The desktop announces each change of an agent's skill packages (install, remove, update, a
- * scheduled update, frequency); this refreshes that agent's local configuration and packages.
- * Returns the unsubscribe function, or undefined outside the desktop.
- */
-export function subscribeSkillChanges(
-  client: QueryClient,
-  userId: string,
-  organizationId: string,
-  bridge = harnessBridge(),
-) {
-  return bridge?.onSkillsChange((change) => {
-    if (change.organizationId !== organizationId) return;
-    void client.invalidateQueries({
-      queryKey: [...queryKeys.localAgentConfigurations(userId), organizationId, change.agentId],
-    });
-  });
-}
-
-export function useSkillChangeSync(userId: string, organizationId: string) {
-  const client = useQueryClient();
-  useEffect(
-    () => subscribeSkillChanges(client, userId, organizationId),
-    [client, userId, organizationId],
-  );
-}
 
 export const skillSourceOptions = (
   userId: string,

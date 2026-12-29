@@ -26,6 +26,7 @@ import { Route as AuthenticatedFrameSettingsRouteRouteImport } from './routes/_a
 import { Route as AuthenticatedStandaloneBillingLockedRouteImport } from './routes/_authenticated/_standalone/billing-locked'
 import { Route as AuthenticatedStandaloneOnboardingRouteImport } from './routes/_authenticated/_standalone/onboarding'
 import { Route as AuthenticatedStandaloneOrganizationsRouteImport } from './routes/_authenticated/_standalone/organizations'
+import { Route as AuthenticatedDevicesPairRouteImport } from './routes/_authenticated/devices/pair'
 import { Route as PublicGuestLoginRouteImport } from './routes/_public/_guest/login'
 import { Route as PublicGuestSignupRouteImport } from './routes/_public/_guest/signup'
 import { Route as PublicOauthConsentRouteImport } from './routes/_public/oauth/consent'
@@ -150,6 +151,12 @@ const AuthenticatedStandaloneOrganizationsRoute =
     id: '/organizations',
     path: '/organizations',
     getParentRoute: () => AuthenticatedStandaloneRouteRoute,
+  } as any)
+const AuthenticatedDevicesPairRoute =
+  AuthenticatedDevicesPairRouteImport.update({
+    id: '/devices/pair',
+    path: '/devices/pair',
+    getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const PublicGuestLoginRoute = PublicGuestLoginRouteImport.update({
   id: '/login',
@@ -400,6 +407,7 @@ export interface FileRoutesByFullPath {
   '/billing-locked': typeof AuthenticatedStandaloneBillingLockedRoute
   '/onboarding': typeof AuthenticatedStandaloneOnboardingRoute
   '/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
+  '/devices/pair': typeof AuthenticatedDevicesPairRoute
   '/login': typeof PublicGuestLoginRoute
   '/signup': typeof PublicGuestSignupRoute
   '/oauth/consent': typeof PublicOauthConsentRoute
@@ -451,6 +459,7 @@ export interface FileRoutesByTo {
   '/billing-locked': typeof AuthenticatedStandaloneBillingLockedRoute
   '/onboarding': typeof AuthenticatedStandaloneOnboardingRoute
   '/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
+  '/devices/pair': typeof AuthenticatedDevicesPairRoute
   '/login': typeof PublicGuestLoginRoute
   '/signup': typeof PublicGuestSignupRoute
   '/oauth/consent': typeof PublicOauthConsentRoute
@@ -500,6 +509,7 @@ export interface FileRoutesById {
   '/_authenticated/_standalone/billing-locked': typeof AuthenticatedStandaloneBillingLockedRoute
   '/_authenticated/_standalone/onboarding': typeof AuthenticatedStandaloneOnboardingRoute
   '/_authenticated/_standalone/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
+  '/_authenticated/devices/pair': typeof AuthenticatedDevicesPairRoute
   '/_public/_guest/login': typeof PublicGuestLoginRoute
   '/_public/_guest/signup': typeof PublicGuestSignupRoute
   '/_public/oauth/consent': typeof PublicOauthConsentRoute
@@ -554,6 +564,7 @@ export interface FileRouteTypes {
     | '/billing-locked'
     | '/onboarding'
     | '/organizations'
+    | '/devices/pair'
     | '/login'
     | '/signup'
     | '/oauth/consent'
@@ -605,6 +616,7 @@ export interface FileRouteTypes {
     | '/billing-locked'
     | '/onboarding'
     | '/organizations'
+    | '/devices/pair'
     | '/login'
     | '/signup'
     | '/oauth/consent'
@@ -653,6 +665,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_standalone/billing-locked'
     | '/_authenticated/_standalone/onboarding'
     | '/_authenticated/_standalone/organizations'
+    | '/_authenticated/devices/pair'
     | '/_public/_guest/login'
     | '/_public/_guest/signup'
     | '/_public/oauth/consent'
@@ -819,6 +832,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/organizations'
       preLoaderRoute: typeof AuthenticatedStandaloneOrganizationsRouteImport
       parentRoute: typeof AuthenticatedStandaloneRouteRoute
+    }
+    '/_authenticated/devices/pair': {
+      id: '/_authenticated/devices/pair'
+      path: '/devices/pair'
+      fullPath: '/devices/pair'
+      preLoaderRoute: typeof AuthenticatedDevicesPairRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_public/_guest/login': {
       id: '/_public/_guest/login'
@@ -1391,6 +1411,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFrameRouteRoute: typeof AuthenticatedFrameRouteRouteWithChildren
   AuthenticatedStandaloneRouteRoute: typeof AuthenticatedStandaloneRouteRouteWithChildren
   AuthenticatedMeetingRoute: typeof AuthenticatedMeetingRoute
+  AuthenticatedDevicesPairRoute: typeof AuthenticatedDevicesPairRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -1398,6 +1419,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedStandaloneRouteRoute:
     AuthenticatedStandaloneRouteRouteWithChildren,
   AuthenticatedMeetingRoute: AuthenticatedMeetingRoute,
+  AuthenticatedDevicesPairRoute: AuthenticatedDevicesPairRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

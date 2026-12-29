@@ -8,6 +8,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { requireBillingAccess } from "./core/billing/access";
 import { billingView, paymentBilling, type PaymentPurpose } from "./core/billing/repository";
 import { connectionRepository } from "./core/connections/repository";
+import { verifyDeviceAccessToken } from "./core/devices/credentials";
 import { deviceOnlineMs, registerDevice } from "./core/devices/repository";
 import {
   RepositoryEffects,
@@ -510,10 +511,18 @@ export function createRepositories(
   return {
     forgetWorkspaces: (filter?: { userId?: string; organizationId?: string }) =>
       workspaces.forget(filter),
+    authenticateDevice: (token: string) => verifyDeviceAccessToken(db, token),
     async forDeviceSession(identity: DeviceIdentity) {
       const device = await requireDevice(db, identity, clock());
       const resolved = Object.freeze({ ...identity, deviceId: device.id });
       return {
+        catalog: () =>
+          createAgentRepository(
+            db,
+            resolved.userId,
+            resolved.installationId,
+            resolved.organizationId,
+          ).list(),
         agentWork: createDeviceWorkRepository(db, resolved),
         host: createHostRepository(db, resolved),
       };

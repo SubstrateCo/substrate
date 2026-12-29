@@ -1,6 +1,7 @@
 import { success } from "@substrate/contracts/result";
 
 import { sessionFixture } from "../../auth/test-support";
+import { deviceAuthHeaders, devicePrincipal } from "../../shared/scope/device-test-support";
 import { createTestScopes } from "../../test-support";
 import { createMcpRoutes } from "./routes";
 import type { McpService } from "./service";
@@ -12,6 +13,7 @@ function setup(session: ReturnType<typeof sessionFixture> | null) {
   const app = createMcpRoutes(
     { callAgentTool },
     createTestScopes({
+      repositories: { authenticateDevice: async () => devicePrincipal(crypto.randomUUID()) },
       api: { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
     }),
   );
@@ -32,11 +34,11 @@ test("anonymous MCP calls are rejected before the body is parsed", async () => {
   expect(callAgentTool).not.toHaveBeenCalled();
 });
 
-test("signed-in MCP calls read the session once and reach the tool", async () => {
+test("device bearer MCP calls skip browser sessions and reach the tool", async () => {
   const { app, getSession, callAgentTool } = setup(sessionFixture({ organizationId: "org" }));
   const response = await app.request("/call", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...deviceAuthHeaders },
     body: JSON.stringify({
       tool: "get_records",
       input: {},
@@ -46,6 +48,6 @@ test("signed-in MCP calls read the session once and reach the tool", async () =>
     }),
   });
   expect(await response.json()).toEqual({ success: true, data: { ok: true } });
-  expect(getSession).toHaveBeenCalledTimes(1);
+  expect(getSession).not.toHaveBeenCalled();
   expect(callAgentTool).toHaveBeenCalledTimes(1);
 });

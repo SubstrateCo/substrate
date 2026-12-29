@@ -49,7 +49,6 @@ test("one scheduled sample and a simultaneous tray request share a write and rot
       meetingChanges: 0,
       overlayCreations: 0,
     }),
-    workerRetention: () => undefined,
     realtimeChanges: () => 3,
     workspaceCache: () => undefined,
     renderers: async () => [{ pid: 42 }],

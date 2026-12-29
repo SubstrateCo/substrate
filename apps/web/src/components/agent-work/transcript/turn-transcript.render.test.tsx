@@ -1,5 +1,11 @@
 import { QueryClient } from "@tanstack/react-query";
 
+import { resolveDevice } from "@/api/device/runtime";
+import {
+  installHarnessDeviceFixture,
+  clearHarnessDeviceFixture,
+  deviceA,
+} from "@/api/device/test-support";
 import { appProviders } from "@/components/test-support";
 import { turn } from "@/lib/agent-work/test-support";
 import { queryKeys } from "@/queries/keys";
@@ -15,6 +21,7 @@ const { ActivityTurnTranscript } = await import("./turn-transcript");
 
 afterEach(() => {
   cleanup();
+  clearHarnessDeviceFixture();
   vi.useRealTimers();
 });
 
@@ -27,7 +34,12 @@ test("a live duration tick updates the header without reading the transcript aga
     client,
     scope: { userId: "user", organizationId: "org" },
   });
-  const current = turn({ startedAt: new Date().toISOString() });
+  installHarnessDeviceFixture({});
+  const target = resolveDevice("org", deviceA);
+  if (target.kind !== "device") throw new Error("Device unavailable.");
+  const snapshot = { status: "connected" as const };
+  Object.assign(target.connection, { getSnapshot: () => snapshot, start: () => {} });
+  const current = turn({ startedAt: new Date().toISOString(), executionDeviceId: deviceA });
   client.setQueryData(queryKeys.agentWorkTurn("user", "org", current.id), current);
   client.setQueryData(queryKeys.agentWorkHomed("user", "org"), [
     { userAgentId: current.userAgentId },
@@ -42,7 +54,13 @@ test("a live duration tick updates the header without reading the transcript aga
       return { text: `step ${seq}` };
     },
   }));
-  const key = queryKeys.agentWorkTurnEvents("user", "org", current.id);
+  const key = queryKeys.agentWorkTurnEvents(
+    "user",
+    "org",
+    current.id,
+    undefined,
+    current.userAgentId,
+  );
   client.setQueryData(key, events);
   const view = render(
     <Providers>
