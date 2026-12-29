@@ -104,6 +104,10 @@ export function SheetLayoutGrid<S extends LayoutSection>({
   const placements = initialLayoutPlacements(visible);
   const explicit = editing || !!section.placements;
   const canArrange = editing && !!onChange && !narrow;
+  const canSelect = editing && !!onSelect;
+  const interactive = canArrange || canSelect;
+  const blockRole = canArrange ? "group" : "button";
+  const blockAction = canArrange ? "Arrange" : "Select";
   const insert = editing && !narrow ? onInsert : undefined;
   const gap = layoutGridGap;
   const readRows = () =>
@@ -416,8 +420,8 @@ export function SheetLayoutGrid<S extends LayoutSection>({
                 editing &&
                   "group/layout-block rounded-md bg-surface outline outline-1 outline-transparent",
                 canArrange && "pr-2 pl-6",
-                canArrange &&
-                  "cursor-grab touch-none focus-visible:outline-2 focus-visible:outline-ring",
+                canArrange && "cursor-grab touch-none",
+                interactive && "focus-visible:outline-2 focus-visible:outline-ring",
                 editing &&
                   (selectedId === id
                     ? "outline-2 outline-primary focus-within:outline-primary hover:outline-primary"
@@ -428,9 +432,10 @@ export function SheetLayoutGrid<S extends LayoutSection>({
               )}
               // oxlint-disable-next-line shadcn/no-inline-styles -- The helper supplies only CSS variables for runtime snapped position and minimum height.
               style={itemStyle(placements[id]!)}
-              tabIndex={canArrange ? 0 : undefined}
-              role={canArrange ? "group" : undefined}
-              aria-label={canArrange ? `Arrange ${id}` : undefined}
+              tabIndex={interactive ? 0 : undefined}
+              role={interactive ? blockRole : undefined}
+              aria-label={interactive ? `${blockAction} ${id}` : undefined}
+              aria-pressed={canSelect && !canArrange ? selectedId === id : undefined}
               onClick={editing ? () => onSelect?.(id) : undefined}
               onPointerDown={canArrange ? (event) => begin(event, id, "move") : undefined}
               onPointerMove={move}
@@ -442,8 +447,13 @@ export function SheetLayoutGrid<S extends LayoutSection>({
                 if (gesture.current?.pointerId === event.pointerId) cancel();
               }}
               onKeyDown={(event) => {
-                if (!canArrange || event.target !== event.currentTarget) return;
                 if (gesture.current) return;
+                if (canSelect && (event.key === "Enter" || event.key === " ")) {
+                  event.preventDefault();
+                  onSelect(id);
+                  return;
+                }
+                if (!canArrange || event.target !== event.currentTarget) return;
                 const direction = arrowDirections.get(event.key);
                 if (!direction) return;
                 event.preventDefault();
@@ -504,6 +514,7 @@ export function SheetLayoutGrid<S extends LayoutSection>({
                     if (!direction) return;
                     event.preventDefault();
                     event.stopPropagation();
+                    onSelect?.(id);
                     const placement = placements[id]!;
                     onChange(
                       changeLayoutPlacement(section, id, {
