@@ -1,3 +1,5 @@
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
+
 import { createManagedGatewayProxy } from "./managed-gateway-proxy.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -27,7 +29,7 @@ test("main forwards the bound turn and its installation, never an upstream URL o
   expect(await proxy(request)).toEqual({ success: true, data: { result: { items: ["found"] } } });
   expect(sent[0]?.url).toBe("https://workspace.example/api/v1/mcp-gateway/call");
   expect(sent[0]?.init.redirect).toBe("error");
-  expect(new Headers(sent[0]?.init.headers).get("X-Substrate-API-Protocol")).toBe("3");
+  expect(new Headers(sent[0]?.init.headers).get(apiProtocolHeader)).toBe(String(apiProtocol));
   expect(await new Response(sent[0]?.init.body).json()).toEqual({
     organizationId: request.organizationId,
     agentId: request.agentId,
