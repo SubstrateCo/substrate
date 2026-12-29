@@ -29,7 +29,7 @@ const schedule = host<Awaited<ReturnType<typeof freshDatabase>>, Action, null, n
       subscriptionStatus: "canceled",
       complimentary: false,
       complimentaryUntil: null,
-      notifiedLockAt: action.notice === 0 ? null : action.notice === 1 ? at(-1000) : lock,
+      notifiedLockAt: [null, at(-1000), lock, lock][action.notice]!,
       finalWarningSentAt: action.notice === 3 ? at(-action.warningAge) : null,
       deletionLeaseUntil: action.lease > 0 ? at(action.lease) : null,
     };
@@ -47,11 +47,12 @@ const schedule = host<Awaited<ReturnType<typeof freshDatabase>>, Action, null, n
     // Compare SQL selection with ranking the full set by the application policy.
     const expected = [row, other]
       .map((facts) => ({ organizationId: facts.organizationId, step: deletionStep(facts, now)! }))
-      .sort((a, b) => +a.step.at - +b.step.at);
+      .sort((a, b) => +a.step.at - +b.step.at || a.organizationId.localeCompare(b.organizationId));
     const actual = await deletionSchedule(db, now, hour, 1);
-    expect(actual.map((entry) => entry.organizationId), "earliest-deadline-wins").toEqual([
-      expected[0]!.organizationId,
-    ]);
+    expect(
+      actual.map((entry) => entry.organizationId),
+      "earliest-deadline-wins",
+    ).toEqual([expected[0]!.organizationId]);
     return null;
   },
   observe: () => null,

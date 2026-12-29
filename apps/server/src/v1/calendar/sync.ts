@@ -36,7 +36,9 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
       if (!claimed.result) return null;
       if (claimed.hints.length)
         yield* publishCommitted(claimed).pipe(
-          Effect.catch(() => Effect.sync(() => console.warn("Calendar sync start was not published."))),
+          Effect.catch(() =>
+            Effect.sync(() => console.warn("Calendar sync start was not published.")),
+          ),
         );
       return { ...claimed.result, fetchDeadline };
     }),

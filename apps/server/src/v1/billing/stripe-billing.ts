@@ -12,6 +12,7 @@ import {
 
 import type { StripeBilling, StripeSeatSubscription } from "../../integrations/stripe/types";
 import type { CommittedPublisher } from "../../shared/committed";
+import type { PurgeMode } from "../organizations/purge-service";
 
 const ended = new Set<string>(endedSubscriptionStatuses);
 const isEnded = (subscription: { status: string }) => ended.has(subscription.status);
@@ -141,7 +142,7 @@ export function createStripeBillingWork(deps: {
      * An explicit purge cancels subscriptions at once. The customer stays, with
      * its invoices, as the financial record. Safe to run again.
      */
-    async releaseBillingForPurge(organizationId: string, mode: "scheduled" | "explicit" = "explicit") {
+    async releaseBillingForPurge(organizationId: string, mode: PurgeMode = "explicit") {
       const row = await readOrganizationBilling(db, organizationId);
       if (!row?.stripeCustomerId) return;
       const live = (await stripe.subscriptions(row.stripeCustomerId)).filter((s) => !isEnded(s));

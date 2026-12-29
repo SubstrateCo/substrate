@@ -60,10 +60,8 @@ export async function sweepOfflineDevices(
 }
 
 /**
- * When the lease sweep next has work, in one read: the earliest time a live turn's lease counts
- * as expired (at its end after a move, otherwise after the grace period), or the earliest end of
- * the online window of a desktop seen after `devicesSweptAt` minus that window. Null when there
- * is neither.
+ * Read both deadlines together so a desktop going offline need not probe expired turns.
+ * A moved turn expires at its lease end; other turns get the grace period.
  */
 export async function nextAgentSweepAt(db: DatabaseExecutor, devicesSweptAt: Date) {
   const leaseEnd = db
@@ -81,8 +79,12 @@ export async function nextAgentSweepAt(db: DatabaseExecutor, devicesSweptAt: Dat
     })
     .from(desktopDevices)
     .where(gt(desktopDevices.lastSeenAt, new Date(devicesSweptAt.getTime() - deviceOnlineMs)));
-  const [row] = await db.execute<{ at: string | Date | null }>(
-    sql`SELECT LEAST((${leaseEnd}), (${offline})) AS at`,
+  type Timestamp = string | Date | null;
+  const [row] = await db.execute<{ lease: Timestamp; offline: Timestamp }>(
+    sql`SELECT (${leaseEnd}) AS lease, (${offline}) AS offline`,
   );
-  return row?.at ? new Date(row.at) : null;
+  const lease = row?.lease ? new Date(row.lease) : null;
+  const devices = row?.offline ? new Date(row.offline) : null;
+  const next = lease && devices && devices < lease ? devices : (lease ?? devices);
+  return { lease, devices, next };
 }

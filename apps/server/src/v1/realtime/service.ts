@@ -1,3 +1,4 @@
+import { presenceReconnectGraceMs } from "@substrate/contracts/presence";
 import { audienceRecipients, resolveReceivers } from "@substrate/database/realtime";
 import {
   createDevicePlatformRepository,
@@ -59,7 +60,14 @@ export function createRealtimeService({
     },
   );
   const sharedReads = Scope.makeUnsafe();
-  const presence = createPresenceRealtime(db, store, presenceSubscription, sharedReads);
+  let scheduleExpiry: Effect.Effect<void> = Effect.void;
+  const presence = createPresenceRealtime(
+    db,
+    store,
+    presenceSubscription,
+    sharedReads,
+    Effect.suspend(() => scheduleExpiry),
+  );
   // The coalescer is scoped to the service start. Lookups before start fail at once.
   let resolveReceiver: ReceiverResolver = () =>
     Promise.reject(new Error("Receiver coalescer is not started."));
@@ -102,8 +110,7 @@ export function createRealtimeService({
   function updateAvailability() {
     hub.setAvailable(changesAvailable && presenceAvailable && storeAvailable);
   }
-  // Sweeps when the next presence deadline is due. New deadlines are at least 75 s away (a lease)
-  // or user-chosen (an away status), so a 60 s backstop that rereads the earliest one finds them.
+  // Lost connections wake the sweep earlier than the normal lease backstop.
   // While the store is unavailable it retries every 5 s, so availability returns promptly.
   const sweep = Effect.tryPromise({
     try: () => store.sweep(),
@@ -153,7 +160,11 @@ export function createRealtimeService({
         },
         catch: (cause) => new BackgroundWorkError({ cause }),
       });
-      yield* createWakeLoop(sweep, { backstopMs: 60_000 });
+      const loop = yield* createWakeLoop(sweep, { backstopMs: 60_000 });
+      const clock = yield* Clock.Clock;
+      scheduleExpiry = Effect.suspend(() =>
+        loop.wake(clock.currentTimeMillisUnsafe() + presenceReconnectGraceMs),
+      );
       yield* Effect.sync(() => hub.start());
     }),
   };

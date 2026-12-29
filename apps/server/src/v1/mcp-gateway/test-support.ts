@@ -18,6 +18,7 @@ export function gatewayFixture(connection: Awaited<ReturnType<typeof managedMcp.
   const workspace = { organizationId: "org", userId: "user" } as WorkspaceScope;
   spyOn(managedMcp, "authorize").mockImplementation(async () => ({ ...connection }));
   spyOn(managedMcp, "resolve").mockImplementation(async () => ({ ...connection }));
+  spyOn(managedMcp, "resolveCredential").mockImplementation(async () => ({ ...connection }));
   spyOn(managedMcp, "toolSelection").mockResolvedValue({ connection, hasAssignedAgents: true });
   const reserve = spyOn(managedMcp, "reserve").mockResolvedValue(undefined);
   const settle = spyOn(managedMcp, "settle").mockResolvedValue(undefined);
