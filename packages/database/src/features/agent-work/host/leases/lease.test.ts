@@ -72,6 +72,15 @@ test("a started turn whose host is gone ends interrupted and resumes in the next
   ]);
 });
 
+test("competing sweeps count and hint a lost assignment only once", async () => {
+  const x = await claimedTurn();
+  const gone = new Date(Date.now() + leaseMs + leaseGraceMs + 60_000);
+  const sweeps = await Promise.all([sweepAgentLeases(f.db, gone), sweepAgentLeases(f.db, gone)]);
+  expect(sweeps.map((sweep) => sweep.result).sort()).toEqual([0, 1]);
+  expect(sweeps.find((sweep) => !sweep.result)?.hints).toEqual([]);
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
+});
+
 test("a lost turn with an unconfirmed steered item needs the owner", async () => {
   const x = await claimedTurn();
   await f.db
