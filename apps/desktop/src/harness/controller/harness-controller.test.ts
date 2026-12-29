@@ -475,6 +475,37 @@ describe("desktop harness authority", () => {
       organizationId: "org-1",
     });
   });
+  test("worker failure releases the renderer queue before a stalled scan returns", async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const f = fixture(
+      () => {
+        started.resolve();
+        return release.promise;
+      },
+      [],
+      { agents: [catalogAgent], failExecute: "worker-stopped" },
+    );
+    try {
+      await f.controller.run("synchronize");
+      const scanning = rejects(
+        f.controller.run("scanConfiguration", {
+          agentId: "agent-1",
+          harness: "codex",
+        }),
+        { code: "harness-unavailable" },
+      );
+      await started.promise;
+      await rejects(f.controller.execute(open), { code: "worker-stopped" });
+      await f.controller.run("synchronize");
+      expect(f.directories).toHaveLength(2);
+      await scanning;
+    } finally {
+      release.resolve();
+      f.controller.disconnect();
+    }
+  });
+
   test("a stopped worker is replaced at the next synchronization", async () => {
     const f = fixture(undefined, [], { failExecute: "worker-stopped" });
     await f.controller.run("synchronize");

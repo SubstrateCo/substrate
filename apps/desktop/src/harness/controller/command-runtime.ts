@@ -36,8 +36,10 @@ export function unavailable() {
 export async function runScoped<A>(
   scope: Scope.Scope,
   task: Effect.Effect<A, HarnessCommandError>,
+  workerScope?: Scope.Scope,
 ) {
   const fiber = Fiber.runIn(Effect.runFork(task), scope);
+  if (workerScope) Fiber.runIn(fiber, workerScope);
   const exit = await Effect.runPromise(Fiber.await(fiber));
   if (Exit.isSuccess(exit)) return exit.value;
   if (Cause.hasInterrupts(exit.cause)) throw unavailable();

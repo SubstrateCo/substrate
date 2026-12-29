@@ -625,8 +625,10 @@ export function createHarnessController(options: {
         ? Effect.andThen(serial.withPermit(Effect.void), task)
         : serial.withPermit(task);
       const command = parsed.data === "synchronize" ? shareSynchronization(work) : work;
+      // Synchronization can replace its worker. Other commands belong to the submitted worker.
+      const workerScope = parsed.data === "synchronize" ? undefined : lifetime.resources;
       // SAFETY: perform() returns the contract's output shape for each method; the bridge parses it again.
-      return runScoped(lifetime.commands, command) as Promise<HarnessResult<M>>;
+      return runScoped(lifetime.commands, command, workerScope) as Promise<HarnessResult<M>>;
     },
     async execute<C extends HarnessCommand>(command: C): Promise<HarnessCommandResult<C>> {
       let parsed: HarnessCommand;
