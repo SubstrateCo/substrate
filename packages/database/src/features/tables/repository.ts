@@ -43,9 +43,9 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { recordActivities, type CheckedEntity } from "../activity/activity";
 import { entityActivity } from "../activity/schema";
 import { recordSources } from "../context/source";
-import { changeResourceAccess } from "../notifications/access-changes";
 import { prepareVariant } from "../objects/variants/records";
 import { objectVariantRecords } from "../objects/variants/schema";
+import { changeResourceAccess } from "../resources/access-changes";
 import { deleteOwnedContainer, releaseDeletedRecords } from "../resources/deleted-records";
 import { planCellWrites, validateCellWrites, type CellWrite } from "./cell-writes";
 import { deleteTableDefinition } from "./deletion";
