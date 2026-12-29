@@ -62,10 +62,12 @@ export async function readOrganizationBilling(db: DatabaseExecutor, organization
   return row ?? null;
 }
 
+export type PaymentPurpose = "open" | "refresh";
+
 async function scopedBilling(
   db: DatabaseExecutor,
   scope: WorkspaceIdentity,
-  purpose: "view" | "payment",
+  purpose: "view" | PaymentPurpose,
 ) {
   const read = () =>
     db
@@ -84,17 +86,22 @@ async function scopedBilling(
       .from(organizationBilling)
       .where(eq(organizationBilling.organizationId, scope.organizationId));
   let [row] = await read();
-  if (!row) {
+  if (!row && purpose !== "refresh") {
     await ensureOrganizationBilling(db, scope.organizationId);
     [row] = await read();
   }
-  if (!row) throw new Error("The organization has no billing row.");
+  if (!row) return null;
   return { ...row, owner: organizationSettingsAccess(row.role ?? undefined).isOwner };
 }
 
-export async function paymentBilling(db: DatabaseExecutor, scope: WorkspaceIdentity) {
-  const { billing, owner } = await scopedBilling(db, scope, "payment");
-  return owner ? billing : null;
+export async function paymentBilling(
+  db: DatabaseExecutor,
+  scope: WorkspaceIdentity,
+  purpose: PaymentPurpose,
+) {
+  const row = await scopedBilling(db, scope, purpose);
+  if (!row) return null;
+  return row.owner ? row.billing : ("forbidden" as const);
 }
 
 /**
@@ -106,7 +113,9 @@ export async function billingView(
   scope: WorkspaceIdentity,
   now = new Date(),
 ): Promise<BillingView> {
-  const { billing, seats, owner } = await scopedBilling(db, scope, "view");
+  const row = await scopedBilling(db, scope, "view");
+  if (!row) throw new Error("The organization has no billing row.");
+  const { billing, seats, owner } = row;
   const access = billingAccess(billing, now);
   return {
     state: access.state,

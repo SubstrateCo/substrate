@@ -6,7 +6,7 @@ import type { ChangeObjectFieldAvailability } from "@substrate/contracts/objects
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { requireBillingAccess } from "./core/billing/access";
-import { billingView, paymentBilling } from "./core/billing/repository";
+import { billingView, paymentBilling, type PaymentPurpose } from "./core/billing/repository";
 import { connectionRepository } from "./core/connections/repository";
 import { deviceOnlineMs, registerDevice } from "./core/devices/repository";
 import {
@@ -364,7 +364,7 @@ function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: R
   return lazy({
     billing: () => ({
       view: () => billingView(db, identity),
-      payment: () => paymentBilling(db, identity),
+      payment: (purpose: PaymentPurpose) => paymentBilling(db, identity, purpose),
       /** From the facts the workspace resolution already read: no statement. */
       notice: () => billingNotice(resolved.billing, new Date()),
     }),
