@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, type ComponentProps } from 
 
 import { appProviders } from "@/components/test-support";
 import { Button } from "@/components/ui/button";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 import { Slot } from "radix-ui";
 
@@ -46,6 +46,23 @@ const Providers = await appProviders();
 afterEach(() => {
   cleanup();
   shellMounts = 0;
+});
+
+test("arrow keys move the emoji grid's single tab stop with focus", () => {
+  const view = render(
+    <Providers>
+      <EmojiPopover label="Add emoji" onSelect={() => {}}>
+        <Button type="button">Add emoji</Button>
+      </EmojiPopover>
+    </Providers>,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Add emoji" }));
+  const options = view.container.querySelectorAll<HTMLButtonElement>("[data-emoji-option]");
+  act(() => options[0]!.focus());
+  fireEvent.keyDown(options[0]!, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(options[1]!);
+  expect(options[0]!.tabIndex).toBe(-1);
+  expect(options[1]!.tabIndex).toBe(0);
 });
 
 for (const intent of ["pointerEnter", "focus", "pointerDown"] as const) {

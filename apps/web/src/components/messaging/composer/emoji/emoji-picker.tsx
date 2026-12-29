@@ -128,7 +128,6 @@ function EmojiPanel({ onPick: pick }: { onPick: (emoji: string) => void }) {
     const buttons = list.current?.querySelectorAll<HTMLButtonElement>("[data-emoji-option]");
     if (!buttons?.length) return;
     const next = Math.max(0, Math.min(index, buttons.length - 1));
-    setActive(next);
     buttons[next]?.focus();
   };
   return (
