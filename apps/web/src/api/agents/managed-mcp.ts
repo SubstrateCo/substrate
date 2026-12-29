@@ -3,6 +3,7 @@ import type {
   CreateManagedConnection,
   UpdateManagedConnectionTools,
 } from "@substrate/contracts/mcp-connections";
+import type { GoogleConsent } from "@substrate/contracts/mcp-connections/google";
 
 import { api } from "@/api/client";
 
@@ -21,6 +22,7 @@ export function managedMcpConnection(connectionId: string) {
     remove: () => readResult(connection.remove.$post({ param })),
     disconnect: () => readResult(connection.disconnect.$post({ param })),
     connect: () => readResult(connection.connect.$post({ param })),
+    google: (json: GoogleConsent) => readResult(connection.google.$post({ param, json })),
     probe: () => readResult(connection.probe.$post({ param })),
     tools: (input: UpdateManagedConnectionTools) =>
       readResult(connection.tools.$post({ param, json: input })),
