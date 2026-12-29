@@ -90,6 +90,7 @@ export function ConfiguredTaskFields({
                 value={String(draft.values[field.id] ?? "")}
                 aria-required={required}
                 aria-invalid={invalid}
+                aria-describedby={invalid ? `${id}-error` : undefined}
                 onChange={(event) => {
                   if (field.type === "number") {
                     draft.setValue(
@@ -99,7 +100,9 @@ export function ConfiguredTaskFields({
                   } else draft.setValue(field.id, event.target.value);
                 }}
               />
-              {invalid && <FieldError>Enter {field.name.toLocaleLowerCase()}.</FieldError>}
+              {invalid && (
+                <FieldError id={`${id}-error`}>Enter {field.name.toLocaleLowerCase()}.</FieldError>
+              )}
             </Field>
           );
         })}

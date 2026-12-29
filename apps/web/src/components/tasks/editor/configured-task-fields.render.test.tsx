@@ -146,6 +146,17 @@ test("configured task creation uses extension schema version independently of co
   });
   expect(write).toBeUndefined();
   expect(hook.result.current.invalid).toEqual(["estimate"]);
+  const view = render(
+    <ConfiguredTaskFields
+      configuration={configuration}
+      draft={hook.result.current}
+      disabled={false}
+    />,
+  );
+  expect(
+    view.getByRole("spinbutton", { name: "Estimate (required)", description: "Enter estimate." }),
+  ).toBeDefined();
+  view.unmount();
   hook.unmount();
 });
 
