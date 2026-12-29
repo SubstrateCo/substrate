@@ -55,6 +55,51 @@ await mock.module("@/components/feedback/unsaved/unsaved-changes-guard", () => (
 }));
 const { TaskConfiguration } = await import("./task-configuration");
 
+test("project workflows and task layouts require a desktop-sized window", () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
+  client.setQueryData(queryKeys.organizationSummary(organizationId), {
+    id: organizationId,
+    role: "admin",
+  });
+  client.setQueryData(queryKeys.taskConfiguration(organizationId, projectEntityId), {
+    ...standardTaskConfiguration(projectEntityId),
+    canEdit: true,
+  });
+  const editor = (section: "workflows" | "layouts") => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <TaskConfiguration
+          organizationId={organizationId}
+          projectEntityId={projectEntityId}
+          section={section}
+        />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const view = render(editor("workflows"));
+  try {
+    expect(view.queryByRole("button", { name: "New workflow" })).toBeNull();
+    expect(view.getByText("View workflows on desktop")).toBeDefined();
+    desktop = true;
+    view.rerender(editor("workflows"));
+    expect(view.getByRole("button", { name: "New workflow" })).toBeDefined();
+    view.rerender(editor("layouts"));
+    fireEvent.click(view.getByRole("button", { name: "Edit layout Standard" }));
+    expect(view.getByRole("dialog")).toBeDefined();
+    desktop = false;
+    view.rerender(editor("layouts"));
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.queryByRole("button", { name: "New layout" })).toBeNull();
+    expect(view.getByText("Edit task layouts on desktop")).toBeDefined();
+  } finally {
+    desktop = false;
+    view.unmount();
+    client.clear();
+  }
+});
+
 test("mobile Back blocks dirty task configuration but same-project configuration navigation does not", async () => {
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },

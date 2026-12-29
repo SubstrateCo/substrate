@@ -15,6 +15,7 @@ import { TaskTypes } from "./task-types";
 import { TaskWorkflows } from "./task-workflows";
 import { UnavailableTaskFields, unavailableTaskFields } from "./unavailable-fields";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { PageBody } from "@/components/layout/page-layout";
@@ -28,6 +29,7 @@ import {
   usePublishTaskConfiguration,
   useTaskConfiguration,
 } from "@/queries/tasks/use-task-configuration";
+import { Monitor } from "lucide-react";
 
 export type ConfigurationSection = "types" | "workflows" | "fields" | "layouts";
 
@@ -179,7 +181,20 @@ function ConfigurationEditor({
                 <TaskTypes value={value} onChange={onChange} />
               </fieldset>
             )}
-            {section === "workflows" && <TaskWorkflows value={value} onChange={onChange} />}
+            {!desktop && (section === "workflows" || section === "layouts") && (
+              <ContentNotice
+                icon={Monitor}
+                title={
+                  section === "workflows"
+                    ? "View workflows on desktop"
+                    : "Edit task layouts on desktop"
+                }
+                description="Open this project in a desktop-sized window to use this editor."
+              />
+            )}
+            {desktop && section === "workflows" && (
+              <TaskWorkflows value={value} onChange={onChange} />
+            )}
             {section === "fields" && (
               <TaskFields
                 value={value}
@@ -195,7 +210,7 @@ function ConfigurationEditor({
                 disabled={disabled}
               />
             )}
-            {section === "layouts" && <TaskLayouts value={value} onChange={onChange} />}
+            {desktop && section === "layouts" && <TaskLayouts value={value} onChange={onChange} />}
           </fieldset>
         </UnavailableTaskFields>
       </PageBody>
