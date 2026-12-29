@@ -4,6 +4,10 @@ import {
   type ManagedConnection,
   type UpdateManagedConnectionTools,
 } from "@substrate/contracts/mcp-connections";
+import {
+  GOOGLE_WORKSPACE_ENDPOINT,
+  type GoogleConsent,
+} from "@substrate/contracts/mcp-connections/google";
 
 import { appProviders } from "@/components/test-support";
 import { countArrayReads } from "@/test-support/array-reads";
@@ -27,6 +31,7 @@ const probe = mock(async () => ({
   revision: 3,
   hasAssignedAgents: true,
 }));
+const google = mock(async (_consent: GoogleConsent) => ({ url: "https://accounts.google.com/" }));
 let canManage = false;
 await mock.module("@/api/agents/managed-mcp", () => ({
   listManagedMcp: async () => ({
@@ -36,15 +41,63 @@ await mock.module("@/api/agents/managed-mcp", () => ({
   createManagedMcp: async () => {
     throw new Error("Unexpected connection creation.");
   },
-  managedMcpConnection: () => ({ probe }),
+  managedMcpConnection: () => ({ probe, google }),
 }));
+const { GoogleWorkspaceSetup } = await import("./google-workspace-setup");
 const { ManagedToolsDialog } = await import("./managed-tools-dialog");
 const { ManagedMcpSetupDialog } = await import("./managed-mcp-setup-dialog");
 
 afterEach(() => {
   cleanup();
   probe.mockClear();
+  google.mockClear();
   canManage = false;
+});
+
+test("Google workspace expansion keeps published tools and requires attached-agent consent", async () => {
+  const { Providers, client } = await appProviders({
+    scope: { organizationId: "org", userId: "user" },
+  });
+  const view = render(
+    <Providers>
+      <GoogleWorkspaceSetup
+        tier="workspace"
+        connection={{
+          ...connection,
+          endpoint: GOOGLE_WORKSPACE_ENDPOINT,
+          auth: "oauth",
+          googleLimit: { services: ["drive"], access: "read" },
+          googleRevision: 4,
+          agentIds: ["agent"],
+        }}
+        onClose={() => {}}
+      />
+    </Providers>,
+  );
+  const drive = view.getByRole("checkbox", { name: "Drive" });
+  fireEvent.click(view.getByRole("checkbox", { name: "Gmail" }));
+  fireEvent.click(drive);
+  const review = view.getByRole("button", { name: "Review access" });
+  expect(review).toHaveProperty("disabled", true);
+  fireEvent.submit(review.closest("form")!);
+  fireEvent.click(drive);
+  fireEvent.submit(review.closest("form")!);
+  const signIn = view.getByRole("button", { name: "Sign in with Google" });
+  expect(signIn).toHaveProperty("disabled", true);
+  fireEvent.submit(signIn.closest("form")!);
+  fireEvent.click(view.getByRole("checkbox", { name: /all my attached agents/ }));
+  fireEvent.submit(signIn.closest("form")!);
+  const link = await view.findByRole("link", { name: "Continue in your browser" });
+  expect(link.getAttribute("href")).toBe("https://accounts.google.com/");
+  expect(google).toHaveBeenCalledTimes(1);
+  expect(google).toHaveBeenCalledWith({
+    services: ["drive", "gmail"],
+    access: "read",
+    alias: "",
+    revision: 4,
+    confirmExpansion: true,
+  });
+  client.clear();
 });
 
 test("failed rediscovery keeps selected tools visible and exposes cached-result recovery", async () => {

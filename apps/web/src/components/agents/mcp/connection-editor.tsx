@@ -93,13 +93,14 @@ function valuePlaceholder(draft: McpConnectionDraft, row: McpValueRow | undefine
   return row.secret ? "Secret value" : "value";
 }
 
-function ValueRows(props: {
+type DraftFields = {
   id: string;
-  field: keyof typeof rowGroups;
   draft: McpConnectionDraft;
   errors?: McpConnectionDraftErrors;
   update: (change: Partial<McpConnectionDraft>) => void;
-}) {
+};
+
+function ValueRows(props: DraftFields & { field: keyof typeof rowGroups }) {
   const { field, draft, errors, update } = props;
   const { suffix, noun, title, description, create } = rowGroups[field];
   const id = `${props.id}-${suffix}`;
@@ -163,10 +164,10 @@ function ValueRows(props: {
                     <Input
                       {...common}
                       aria-label={named ? `${label} value` : label}
-                      type={named?.secret ? "password" : "text"}
-                      autoComplete={named?.secret ? "new-password" : "off"}
+                      {...(named?.secret
+                        ? { type: "password", autoComplete: "new-password", maxLength: 20000 }
+                        : { type: "text", autoComplete: "off", maxLength: 10000 })}
                       placeholder={valuePlaceholder(draft, named, index)}
-                      maxLength={named?.secret ? 20000 : 10000}
                       value={row.value}
                       onChange={(e) => set({ ...row, value: e.target.value })}
                     />
@@ -209,6 +210,23 @@ function ValueRows(props: {
   );
 }
 
+function discoversAuth(draft: McpConnectionDraft) {
+  return draft.transport !== "stdio" && draft.auth === "auto" && !draft.headers.length;
+}
+
+function textField(
+  { id, draft, errors, update }: DraftFields,
+  key: "name" | "command" | "url" | "clientId" | "clientSecret" | "scopes" | "callbackPort",
+  suffix: string = key,
+) {
+  return {
+    id: `${id}-${suffix}`,
+    value: draft[key],
+    error: errors?.[key],
+    onChange: (value: string) => update({ [key]: value }),
+  };
+}
+
 /** Adds a custom server, or edits any saved connection. */
 export function McpConnectionEditor(props: {
   view?: McpConnectionView;
@@ -234,13 +252,7 @@ export function McpConnectionEditor(props: {
     onSubmit: ({ value }) => {
       const result = connectionFromDraft(value.draft, options);
       if (result.connection) {
-        props.onSave({
-          ...result,
-          discoverAuth:
-            value.draft.transport !== "stdio" &&
-            value.draft.auth === "auto" &&
-            !value.draft.headers.length,
-        });
+        props.onSave({ ...result, discoverAuth: discoversAuth(value.draft) });
       }
     },
   });
@@ -249,15 +261,6 @@ export function McpConnectionEditor(props: {
   const update = (change: Partial<McpConnectionDraft>) =>
     form.setFieldValue("draft", (current) => ({ ...current, ...change }));
   const rows = { id, draft, errors, update };
-  const text = (
-    key: "name" | "command" | "url" | "clientId" | "clientSecret" | "scopes" | "callbackPort",
-    suffix: string = key,
-  ) => ({
-    id: `${id}-${suffix}`,
-    value: draft[key],
-    error: errors?.[key],
-    onChange: (value: string) => update({ [key]: value }),
-  });
 
   if (props.challenge && props.challenge.connection.transport !== "stdio") {
     const { connection } = props.challenge;
@@ -281,9 +284,6 @@ export function McpConnectionEditor(props: {
   }
 
   const name = props.view?.connection.name;
-  const port = Number(draft.callbackPort.trim());
-  const portValid = Number.isInteger(port) && port >= 1024 && port <= 65535;
-  const hasClient = !!draft.clientId.trim();
   const addLabel = draft.transport === "stdio" ? "Add" : "Connect";
 
   return (
@@ -303,7 +303,7 @@ export function McpConnectionEditor(props: {
       onSubmit={() => void form.handleSubmit()}
     >
       <TextField
-        {...text("name")}
+        {...textField(rows, "name")}
         label="Name"
         description={props.view ? undefined : "Shown in the list. Its ID comes from the name."}
         placeholder="For example: Linear"
@@ -319,7 +319,7 @@ export function McpConnectionEditor(props: {
       {draft.transport === "stdio" ? (
         <>
           <TextField
-            {...text("command")}
+            {...textField(rows, "command")}
             label="Command"
             description="The program that starts the server, such as npx or uvx. Substrate runs it without a shell."
             placeholder="npx"
@@ -330,95 +330,102 @@ export function McpConnectionEditor(props: {
           <ValueRows field="environment" {...rows} />
         </>
       ) : (
-        <>
-          <TextField
-            {...text("url")}
-            label="URL"
-            description={
-              draft.auth === "auto" && !draft.headers.length
-                ? "Substrate checks whether you need to sign in."
-                : undefined
-            }
-            placeholder="https://mcp.example.com/mcp"
-            type="url"
-            required
-            maxLength={4000}
-          />
-          <Disclosure
-            label="Advanced settings"
-            defaultOpen={draft.auth !== "auto" || !!draft.headers.length}
-          >
-            <div className="grid gap-4">
-              <ValueRows field="headers" {...rows} />
-              <SegmentedField
-                legend="Authentication"
-                fit
-                value={draft.auth}
-                options={authOptions}
-                onValueChange={(auth) => update({ auth })}
-                description={
-                  draft.auth === "auto" && !!draft.headers.length
-                    ? "Custom headers replace automatic sign-in detection."
-                    : undefined
-                }
-              />
-              {draft.auth === "oauth" && (
-                <Disclosure
-                  label="Custom OAuth app (optional)"
-                  defaultOpen={hasClient || !!draft.scopes || !!draft.callbackPort}
-                >
-                  <FieldSet>
-                    <FieldLegend>OAuth settings</FieldLegend>
-                    <p className="text-sm text-muted-foreground">
-                      Most servers need none of these. Substrate registers itself when you sign in.
-                      Fill these in only if the provider asks for your own OAuth app.
-                    </p>
-                    <TextField
-                      {...text("clientId", "client-id")}
-                      label="Client ID"
-                      placeholder="Optional"
-                      maxLength={500}
-                    />
-                    {hasClient && (
-                      <TextField
-                        {...text("clientSecret", "client-secret")}
-                        label="Client secret"
-                        type="password"
-                        placeholder={
-                          keepsSavedClientSecret(draft) ? "Saved. Leave blank to keep." : "Optional"
-                        }
-                        maxLength={20000}
-                      />
-                    )}
-                    <TextField
-                      {...text("scopes")}
-                      label="Scopes"
-                      description="Separate scopes with spaces. Leave blank to use the server's default."
-                      placeholder="Optional"
-                      maxLength={5000}
-                    />
-                    <TextField
-                      {...text("callbackPort", "port")}
-                      label="Callback port"
-                      description="Use a fixed port when the provider must match the redirect URI exactly."
-                      placeholder={hasClient ? String(mcpOAuthCallbackPort) : "Any free port"}
-                      inputMode="numeric"
-                      maxLength={5}
-                    />
-                    {hasClient && (
-                      <RedirectUri
-                        id={`${id}-redirect`}
-                        uri={mcpOAuthRedirectUri(portValid ? port : undefined)}
-                        description="Add this redirect URI to your OAuth app."
-                      />
-                    )}
-                  </FieldSet>
-                </Disclosure>
-              )}
-            </div>
-          </Disclosure>
-        </>
+        <RemoteFields {...rows} />
       )}
     </FormDialog>
+  );
+}
+
+function RemoteFields(fields: DraftFields) {
+  const { draft, update } = fields;
+  const automatic = discoversAuth(draft);
+  return (
+    <>
+      <TextField
+        {...textField(fields, "url")}
+        label="URL"
+        description={automatic ? "Substrate checks whether you need to sign in." : undefined}
+        placeholder="https://mcp.example.com/mcp"
+        type="url"
+        required
+        maxLength={4000}
+      />
+      <Disclosure label="Advanced settings" defaultOpen={!automatic}>
+        <div className="grid gap-4">
+          <ValueRows field="headers" {...fields} />
+          <SegmentedField
+            legend="Authentication"
+            fit
+            value={draft.auth}
+            options={authOptions}
+            onValueChange={(auth) => update({ auth })}
+            description={
+              draft.auth === "auto" && !!draft.headers.length
+                ? "Custom headers replace automatic sign-in detection."
+                : undefined
+            }
+          />
+          {draft.auth === "oauth" && <OAuthFields {...fields} />}
+        </div>
+      </Disclosure>
+    </>
+  );
+}
+
+function OAuthFields(fields: DraftFields) {
+  const { id, draft } = fields;
+  const port = Number(draft.callbackPort.trim());
+  const portValid = Number.isInteger(port) && port >= 1024 && port <= 65535;
+  const hasClient = !!draft.clientId.trim();
+  return (
+    <Disclosure
+      label="Custom OAuth app (optional)"
+      defaultOpen={hasClient || !!draft.scopes || !!draft.callbackPort}
+    >
+      <FieldSet>
+        <FieldLegend>OAuth settings</FieldLegend>
+        <p className="text-sm text-muted-foreground">
+          Most servers need none of these. Substrate registers itself when you sign in. Fill these
+          in only if the provider asks for your own OAuth app.
+        </p>
+        <TextField
+          {...textField(fields, "clientId", "client-id")}
+          label="Client ID"
+          placeholder="Optional"
+          maxLength={500}
+        />
+        {hasClient && (
+          <TextField
+            {...textField(fields, "clientSecret", "client-secret")}
+            label="Client secret"
+            type="password"
+            placeholder={keepsSavedClientSecret(draft) ? "Saved. Leave blank to keep." : "Optional"}
+            maxLength={20000}
+          />
+        )}
+        <TextField
+          {...textField(fields, "scopes")}
+          label="Scopes"
+          description="Separate scopes with spaces. Leave blank to use the server's default."
+          placeholder="Optional"
+          maxLength={5000}
+        />
+        <TextField
+          {...textField(fields, "callbackPort", "port")}
+          label="Callback port"
+          description="Use a fixed port when the provider must match the redirect URI exactly."
+          placeholder={hasClient ? String(mcpOAuthCallbackPort) : "Any free port"}
+          inputMode="numeric"
+          maxLength={5}
+        />
+        {hasClient && (
+          <RedirectUri
+            id={`${id}-redirect`}
+            uri={mcpOAuthRedirectUri(portValid ? port : undefined)}
+            description="Add this redirect URI to your OAuth app."
+          />
+        )}
+      </FieldSet>
+    </Disclosure>
   );
 }

@@ -1,27 +1,17 @@
+import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 import { GOOGLE_WORKSPACE_ENDPOINT } from "@substrate/contracts/mcp-connections/google";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { GoogleWorkspaceSetup } from "./google-workspace-setup";
 import { ManagedConnectionEditor } from "./managed-connection-editor";
+import { ManagedSignIn, signInPollInterval } from "./managed-sign-in";
 import { ManagedToolsDialog } from "./managed-tools-dialog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
 import { resourceState } from "@/lib/resource-state";
@@ -53,6 +43,21 @@ export function ManagedMcpSetupDialog(props: SetupProps) {
   return <ManagedMcpSetup key={key} {...props} />;
 }
 
+function setupStep(
+  { preset, advanced, signInOnly }: SetupProps,
+  connection: ManagedConnection | undefined,
+) {
+  if (
+    connection?.endpoint === GOOGLE_WORKSPACE_ENDPOINT ||
+    preset?.provider === "google-workspace"
+  ) {
+    return advanced && !signInOnly && connection?.connected ? "tools" : "google";
+  }
+  if (!connection) return "load";
+  if (connection.auth === "oauth" && !connection.connected) return "signIn";
+  return connection.canManage && !signInOnly ? "tools" : "done";
+}
+
 function ManagedMcpSetup(props: SetupProps) {
   const { userId, organizationId } = useWorkspaceScope();
   const [connectionId, setConnectionId] = useState(props.connectionId);
@@ -63,58 +68,55 @@ function ManagedMcpSetup(props: SetupProps) {
     enabled: !!connectionId,
     refetchInterval: (query) => {
       const item = query.state.data?.connections.find((entry) => entry.id === connectionId);
-      const active = !!openedAt && Date.now() - openedAt < 10 * 60_000;
-      return active && item?.auth === "oauth" && !item.connected ? 2000 : false;
+      return item?.auth === "oauth" && !item.connected ? signInPollInterval(openedAt) : false;
     },
   });
   const connection = resourceState(list).data?.connections.find((item) => item.id === connectionId);
   const { connect } = mutations;
-  const google =
-    connection?.endpoint === GOOGLE_WORKSPACE_ENDPOINT ||
-    props.preset?.provider === "google-workspace";
+  const step = setupStep(props, connection);
   const requestLink = connect.mutate;
-  const signInId =
-    !google && connection?.auth === "oauth" && !connection.connected ? connection.id : undefined;
-  const needsTools =
-    !signInId &&
-    !props.signInOnly &&
-    (google ? !!props.advanced && !!connection?.connected : !!connection?.canManage);
+  const signInId = step === "signIn" ? connection?.id : undefined;
   const discovery = useQuery({
     ...managedMcpProbeOptions(userId, organizationId, connectionId ?? ""),
-    enabled: needsTools,
+    enabled: step === "tools",
   });
   const requested = useRef<string | undefined>(undefined);
   const initialized = useRef<string | undefined>(undefined);
   const initialSetup = !props.connectionId;
-  const discovered = needsTools ? resourceState(discovery).data : undefined;
+  const discovered = step === "tools" ? resourceState(discovery).data : undefined;
   const saveTools = mutations.tools.mutate;
   const { onComplete, onClose } = props;
-  useEffect(() => {
-    if (!initialSetup || !connection || !discovered) return;
-    if (initialized.current === connection.id) return;
-    initialized.current = connection.id;
-    saveTools(
-      {
-        connectionId: connection.id,
-        revision: discovered.revision,
-        tools: discovered.tools,
-        confirmExpansion: false,
-      },
-      {
-        onSuccess: () => {
-          onComplete?.(connection.id);
-          onClose();
+  const finish = useCallback(() => {
+    if (connection) onComplete?.(connection.id);
+    onClose();
+  }, [connection, onComplete, onClose]);
+  const initialize = useCallback(
+    (retry: boolean) => {
+      if (!initialSetup || !connection || !discovered) return;
+      if (!retry && initialized.current === connection.id) return;
+      initialized.current = connection.id;
+      saveTools(
+        {
+          connectionId: connection.id,
+          revision: discovered.revision,
+          tools: discovered.tools,
+          confirmExpansion: false,
         },
-      },
-    );
-  }, [initialSetup, connection, discovered, saveTools, onComplete, onClose]);
+        { onSuccess: finish },
+      );
+    },
+    [initialSetup, connection, discovered, saveTools, finish],
+  );
+  useEffect(() => {
+    initialize(false);
+  }, [initialize]);
   useEffect(() => {
     if (!signInId || requested.current === signInId) return;
     requested.current = signInId;
     requestLink(signInId);
   }, [requestLink, signInId]);
 
-  if (google && !needsTools)
+  if (step === "google")
     return (
       <GoogleWorkspaceSetup
         tier={props.tier}
@@ -139,54 +141,22 @@ function ManagedMcpSetup(props: SetupProps) {
   }
 
   if (signInId && connection) {
-    const modal = modalDialogProps({ onClose: props.onClose });
-    const linkLabel = connect.error ? "Try again" : "Preparing sign-in…";
-    const retryLabel = openedAt ? "Get a new link" : linkLabel;
     return (
-      <Dialog {...modal.root}>
-        <DialogContent {...modal.content}>
-          <DialogHeader>
-            <DialogTitle>Sign in to {connection.name}</DialogTitle>
-            <DialogDescription>
-              {openedAt
-                ? "Finish signing in through your browser. If you canceled or the link expired, get a new link."
-                : "Connect your own account. Other workspace members won’t use your sign-in."}
-            </DialogDescription>
-          </DialogHeader>
-          {(connect.error || list.error) && (
-            <DialogBody>
-              <FormMessage error={connect.error ?? list.error} />
-            </DialogBody>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={props.onClose}>
-              Cancel
-            </Button>
-            {connect.data && !openedAt ? (
-              <Button externalHref={connect.data.url} onClick={() => setOpenedAt(Date.now())}>
-                Continue in your browser
-              </Button>
-            ) : (
-              <Button
-                disabled={connect.isIdle || connect.isPending}
-                onClick={() => {
-                  setOpenedAt(undefined);
-                  requestLink(signInId);
-                }}
-              >
-                {retryLabel}
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ManagedSignIn
+        title={`Sign in to ${connection.name}`}
+        description="Connect your own account. Other workspace members won’t use your sign-in."
+        closeLabel="Cancel"
+        error={connect.error ?? list.error}
+        url={connect.data?.url}
+        openedAt={openedAt}
+        setOpenedAt={setOpenedAt}
+        retryLabel={connect.error ? "Try again" : "Preparing sign-in…"}
+        retryDisabled={connect.isIdle || connect.isPending}
+        onRetry={() => requestLink(signInId)}
+        onClose={onClose}
+      />
     );
   }
-
-  const finish = () => {
-    if (connection) props.onComplete?.(connection.id);
-    props.onClose();
-  };
 
   if (connection && discovered && !initialSetup) {
     return (
@@ -222,23 +192,13 @@ function ManagedMcpSetup(props: SetupProps) {
         confirmDisabled={!mutations.tools.error}
         pending={mutations.tools.isPending}
         error={mutations.tools.error?.message}
-        onConfirm={() =>
-          saveTools(
-            {
-              connectionId: connection.id,
-              revision: discovered.revision,
-              tools: discovered.tools,
-              confirmExpansion: false,
-            },
-            { onSuccess: finish },
-          )
-        }
+        onConfirm={() => initialize(true)}
         onClose={props.onClose}
       />
     );
   }
 
-  if (connection && !needsTools) {
+  if (connection && step === "done") {
     return (
       <ConfirmDialog
         title={connection.name}

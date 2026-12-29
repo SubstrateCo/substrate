@@ -1,3 +1,4 @@
+import type { McpCatalogEntry } from "@substrate/contracts/harness-runtime";
 import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
 import { useQuery } from "@tanstack/react-query";
@@ -16,11 +17,7 @@ import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import {
-  managedCatalogEntries,
-  managedCatalogPreset,
-  type ManagedMcpPreset,
-} from "@/lib/agents/mcp/managed-presets";
+import { managedCatalogPreset, type ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
 import { resourceState } from "@/lib/resource-state";
 import { managedMcpOptions, useManagedMcpMutations } from "@/queries/agents/managed-mcp";
 import { z } from "zod";
@@ -53,6 +50,8 @@ export function ManagedMcpConnections({
   const accessError = mutations.remove.error ?? mutations.disconnect.error;
   const state = resourceState(list);
   const canCreate = !!state.data && (tier === "personal" || state.data.canPublish);
+  const addAccount = (entry: McpCatalogEntry) =>
+    setDialog({ kind: "setup", preset: managedCatalogPreset(entry) });
 
   return (
     <>
@@ -86,17 +85,7 @@ export function ManagedMcpConnections({
                 openAdvanced={() =>
                   setDialog({ kind: "setup", connectionId: connection.id, advanced: true })
                 }
-                addAccount={
-                  canCreate
-                    ? () => {
-                        const entry = managedCatalogEntries.find(
-                          (item) => item.url === connection.endpoint,
-                        );
-                        if (entry)
-                          setDialog({ kind: "setup", preset: managedCatalogPreset(entry) });
-                      }
-                    : undefined
-                }
+                addAccount={canCreate ? addAccount : undefined}
                 onAction={(kind) => setDialog({ kind, connection })}
               />
             )}
@@ -115,13 +104,7 @@ export function ManagedMcpConnections({
       {dialog?.kind === "catalog" && canCreate && (
         <Dialog {...modal.root}>
           <DialogContent {...modal.content}>
-            <CatalogPicker
-              scope={tier}
-              logos={logos}
-              onSelect={(entry) =>
-                setDialog({ kind: "setup", preset: managedCatalogPreset(entry) })
-              }
-            />
+            <CatalogPicker scope={tier} logos={logos} onSelect={addAccount} />
           </DialogContent>
         </Dialog>
       )}

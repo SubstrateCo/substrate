@@ -15,21 +15,11 @@ import { useState } from "react";
 
 import { useFormFields } from "./connection-labels";
 import { ManagedOAuthCallback, SegmentedField, TextField } from "./form-fields";
+import { ManagedSignIn, signInPollInterval } from "./managed-sign-in";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  DialogBody,
-} from "@/components/ui/dialog";
 import { Field, FieldContent, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -57,6 +47,29 @@ function enableUrl(services: GoogleWorkspaceService[]) {
   return `https://console.cloud.google.com/flows/enableapi?apiid=${apis.join(",")}`;
 }
 
+function clientErrors({
+  clientId,
+  secret,
+}: {
+  clientId: string;
+  secret: string;
+}): Record<string, string> | undefined {
+  const id = clientId.trim();
+  if (!id || id.length > 500) return { clientId: "Enter your Google OAuth client ID." };
+  if (!secret.trim() || secret.length > 16384 || /[\r\n]/.test(secret))
+    return { secret: "Enter your Google OAuth client secret." };
+}
+
+function workspaceExpansion(limit: GoogleSelection | undefined, selection: GoogleSelection) {
+  if (!limit || !selection.services.length) return false;
+  const published = googleWorkspacePolicy(limit).tools;
+  const requested = googleWorkspacePolicy(selection).tools;
+  const allowed = new Set(published);
+  if (requested.every((tool) => allowed.has(tool))) return false;
+  const selected = new Set(requested);
+  return published.every((tool) => selected.has(tool)) ? "expand" : "invalid";
+}
+
 export function GoogleWorkspaceSetup({
   connection,
   tier,
@@ -77,7 +90,10 @@ export function GoogleWorkspaceSetup({
     account?.services ?? limit?.services ?? ["drive"],
   );
   const [access, setAccess] = useState<GoogleSelection["access"]>(account?.access ?? "read");
-  const [step, setStep] = useState<"apps" | "client" | "review" | "browser">("apps");
+  const steps: ("apps" | "client" | "review")[] = initial
+    ? ["apps", "review"]
+    : ["apps", "client", "review"];
+  const [step, setStep] = useState<(typeof steps)[number] | "browser">("apps");
   const [id, setId] = useState(initial?.id);
   const [opened, setOpened] = useState<number>();
   const [confirmed, setConfirmed] = useState(false);
@@ -88,39 +104,30 @@ export function GoogleWorkspaceSetup({
     enabled: !!opened,
     refetchInterval: (query) => {
       const current = query.state.data?.connections.find((item) => item.id === id);
-      return opened &&
-        Date.now() - opened < 600000 &&
-        (current?.googleAccount?.revision ?? 0) < revision
-        ? 2000
+      return (current?.googleAccount?.revision ?? 0) < revision
+        ? signInPollInterval(opened)
         : false;
     },
   });
   const saved = list.data?.connections.find((item) => item.id === id);
   const shared = tier === "workspace";
-  const manager = shared && initial?.canManage;
+  const restricted = initial && !initial.canManage ? limit : undefined;
   const writable = services.some((service) => googleWorkspaceProducts[service].writes.length);
   const level = writable ? access : "read";
   const selected = googleWorkspaceServices.filter((service) => services.includes(service));
-  const policy = selected.length
-    ? googleWorkspacePolicy({ services: selected, access: level })
-    : undefined;
-  const ceiling = limit && googleWorkspacePolicy(limit);
-  const expands = ceiling && policy?.tools.some((tool) => !ceiling.tools.includes(tool));
-  const invalidExpansion =
-    manager && expands && ceiling.tools.some((tool) => !policy?.tools.includes(tool));
+  const selection: GoogleSelection = { services: selected, access: level };
+  const expansion = shared && initial?.canManage && workspaceExpansion(limit, selection);
+  const invalidExpansion = expansion === "invalid";
   const attached = !!initial?.agentIds.length;
   const pending = create.isPending || google.isPending;
   const title = account ? "Manage Google access" : "Add Google account";
-  const steps = initial ? ["apps", "review"] : ["apps", "client", "review"];
   const consent = {
-    services: selected,
-    access: level,
+    ...selection,
     alias: f.values.alias.trim(),
     revision,
     confirmExpansion: confirmed,
   };
   const request = (connectionId: string) => {
-    setOpened(undefined);
     google.mutate({ id: connectionId, consent }, { onSuccess: () => setStep("browser") });
   };
   if (initial && !limit)
@@ -151,48 +158,27 @@ export function GoogleWorkspaceSetup({
           onClose={onClose}
         />
       );
-    const modal = modalDialogProps({ pending, onClose });
     return (
-      <Dialog {...modal.root}>
-        <DialogContent {...modal.content}>
-          <DialogHeader>
-            <DialogTitle>
-              {account ? `Sign in as ${account.email}` : "Choose a Google account"}
-            </DialogTitle>
-            <DialogDescription>
-              {opened
-                ? "Finish signing in through your browser. If you canceled or the link expired, get a new link."
-                : "Google will verify your email and ask you to approve the selected access."}
-            </DialogDescription>
-          </DialogHeader>
-          {(google.error || list.error) && (
-            <DialogBody>
-              <FormMessage error={google.error ?? list.error} />
-            </DialogBody>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={onClose}>
-              Close
-            </Button>
-            {!opened && google.data ? (
-              <Button externalHref={google.data.url} onClick={() => setOpened(Date.now())}>
-                Continue in your browser
-              </Button>
-            ) : (
-              <Button
-                disabled={pending}
-                onClick={() => {
-                  if (id) request(id);
-                }}
-              >
-                Get a new link
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ManagedSignIn
+        title={account ? `Sign in as ${account.email}` : "Choose a Google account"}
+        description="Google will verify your email and ask you to approve the selected access."
+        closeLabel="Close"
+        pending={pending}
+        error={google.error ?? list.error}
+        url={google.data?.url}
+        openedAt={opened}
+        setOpenedAt={setOpened}
+        retryDisabled={pending}
+        onRetry={() => {
+          if (id) request(id);
+        }}
+        onClose={onClose}
+      />
     );
   }
+  const index = steps.indexOf(step);
+  const previous = steps[index - 1];
+  const next = steps[index + 1];
   const visibility = shared
     ? "Each workspace member signs in separately."
     : "Only you can use this connection in this workspace.";
@@ -202,7 +188,7 @@ export function GoogleWorkspaceSetup({
     review: "Review what your agents can do before signing in.",
   };
   const saveLabel = {
-    apps: initial ? "Review access" : "Continue",
+    apps: next === "client" ? "Continue" : "Review access",
     client: "Review access",
     review: "Sign in with Google",
   };
@@ -210,55 +196,43 @@ export function GoogleWorkspaceSetup({
     level === "read"
       ? "Agents can search and view data in the selected apps."
       : "Agents can change data in the selected apps. People stays read only.";
+  const disabled =
+    !services.length || invalidExpansion || (step === "review" && attached && !confirmed);
   return (
     <FormDialog
       title={title}
       size={step === "client" ? "lg" : "default"}
       description={description[step]}
-      status={`Step ${steps.indexOf(step) + 1} of ${steps.length}`}
+      status={`Step ${index + 1} of ${steps.length}`}
       pending={pending}
       error={create.error ?? google.error}
-      disabled={
-        !services.length || invalidExpansion || (step === "review" && attached && !confirmed)
-      }
+      disabled={disabled}
       saveLabel={saveLabel[step]}
       onClose={onClose}
       onSubmit={() => {
-        if (step === "apps") {
-          if (!googleConsent.safeParse(consent).success)
-            return f.setErrors({ alias: "Use a short name without control characters." });
-          setStep(initial ? "review" : "client");
-        } else if (step === "client") {
-          if (!f.values.clientId.trim() || f.values.clientId.trim().length > 500)
-            return f.setErrors({ clientId: "Enter your Google OAuth client ID." });
-          if (
-            !f.values.secret.trim() ||
-            f.values.secret.length > 16384 ||
-            /[\r\n]/.test(f.values.secret)
-          )
-            return f.setErrors({ secret: "Enter your Google OAuth client secret." });
-          setStep("review");
-        } else if (id) request(id);
-        else
-          create.mutate(
-            googleWorkspaceConnection({
-              tier,
-              services: selected,
-              access: level,
-              clientId: f.values.clientId,
-              secret: f.values.secret,
-            }),
-            {
-              onSuccess: (result) => {
-                setId(result.id);
-                request(result.id);
-              },
-            },
-          );
+        if (disabled) return;
+        if (step === "apps" && !googleConsent.safeParse(consent).success)
+          return f.setErrors({ alias: "Use a short name without control characters." });
+        if (step === "client") {
+          const errors = clientErrors(f.values);
+          if (errors) return f.setErrors(errors);
+        }
         f.setErrors({});
+        if (step !== "review") {
+          if (next) setStep(next);
+          return;
+        }
+        if (id) return request(id);
+        const { clientId, secret } = f.values;
+        create.mutate(googleWorkspaceConnection({ tier, ...selection, clientId, secret }), {
+          onSuccess: (result) => {
+            setId(result.id);
+            request(result.id);
+          },
+        });
       }}
     >
-      {step !== "apps" && (!id || initial) && (
+      {previous && (!id || initial) && (
         <div>
           <Button
             type="button"
@@ -266,7 +240,7 @@ export function GoogleWorkspaceSetup({
             size="sm"
             onClick={() => {
               setConfirmed(false);
-              setStep(step === "review" && !initial ? "client" : "apps");
+              setStep(previous);
             }}
           >
             <ArrowLeft />
@@ -284,7 +258,7 @@ export function GoogleWorkspaceSetup({
                   <Checkbox
                     id={`${f.id}-${service}`}
                     checked={services.includes(service)}
-                    disabled={!!initial && !initial.canManage && !limit?.services.includes(service)}
+                    disabled={!!restricted && !restricted.services.includes(service)}
                     onCheckedChange={(checked) =>
                       setServices((current) =>
                         checked === true
@@ -304,7 +278,7 @@ export function GoogleWorkspaceSetup({
             legend="Agent access"
             fit
             value={level}
-            disabled={!writable || (!!initial && !initial.canManage && limit?.access === "read")}
+            disabled={!writable || restricted?.access === "read"}
             options={[
               { value: "read", label: "Read only", icon: Eye },
               { value: "write", label: "Read and write", icon: Pencil },
@@ -326,34 +300,7 @@ export function GoogleWorkspaceSetup({
       )}
       {step === "client" && (
         <>
-          <div className="grid gap-2 text-sm text-muted-foreground">
-            {shared ? (
-              <p>
-                <TextLink href={enableUrl(services)}>Enable the selected APIs</TextLink> and
-                configure your{" "}
-                <TextLink href="https://console.cloud.google.com/auth/overview">
-                  consent screen
-                </TextLink>
-                .{" "}
-                <TextLink href="https://console.cloud.google.com/auth/clients/create">
-                  Create an OAuth client
-                </TextLink>{" "}
-                for your audience.
-              </p>
-            ) : (
-              <p>
-                <TextLink href="https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=web&isAgent=true">
-                  Set up Google Personal mode
-                </TextLink>{" "}
-                for one account, or use an existing client that allows this account.
-              </p>
-            )}
-            <p>
-              Choose <strong>Web application</strong>, enable{" "}
-              <strong>Use this client for an AI-powered agent</strong> and add this authorized
-              redirect URI.
-            </p>
-          </div>
+          <GoogleClientInstructions shared={shared} services={services} />
           <ManagedOAuthCallback id={`${f.id}-callback`} />
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField {...f.bind("clientId")} label="OAuth client ID" />
@@ -369,38 +316,14 @@ export function GoogleWorkspaceSetup({
       )}
       {step === "review" && (
         <>
-          <div className="grid gap-1 text-sm">
-            <span className="font-medium">{level === "read" ? "Read only" : "Read and write"}</span>
-            <span className="wrap-anywhere text-muted-foreground">
-              {account?.email ?? "Choose your account in Google"}
-              {consent.alias && ` · Alias: ${consent.alias}`}
-            </span>
-          </div>
-          {level === "write" ? (
-            <ul className="grid gap-3 text-sm">
-              {selected.map((service) => (
-                <li className="flex gap-2" key={service}>
-                  <span className="w-20 shrink-0 font-medium">{apps[service][0]}</span>
-                  <span className="text-muted-foreground">{apps[service][1]}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm">
-              Search and view data in {selected.map((service) => apps[service][0]).join(", ")}.
-            </p>
-          )}
-          <p className="text-sm text-muted-foreground">
-            Google shares your verified email. Only agents you attach can use this account. You can
-            limit individual tools later.
-          </p>
+          <GoogleAccessReview {...selection} email={account?.email} alias={consent.alias} />
           {initial && (
             <p className="text-sm text-muted-foreground">
               <TextLink href={enableUrl(services)}>Enable any new APIs</TextLink> in your Google
               Cloud project. Your current access stays in place until sign-in succeeds.
             </p>
           )}
-          {shared && (!initial || (manager && expands)) && (
+          {shared && (!initial || expansion) && (
             <p className="text-sm">
               This sets the available access for workspace members. Each person must approve their
               own access.
@@ -423,5 +346,78 @@ export function GoogleWorkspaceSetup({
         </>
       )}
     </FormDialog>
+  );
+}
+
+function GoogleClientInstructions({
+  shared,
+  services,
+}: {
+  shared: boolean;
+  services: GoogleWorkspaceService[];
+}) {
+  return (
+    <div className="grid gap-2 text-sm text-muted-foreground">
+      {shared ? (
+        <p>
+          <TextLink href={enableUrl(services)}>Enable the selected APIs</TextLink> and configure
+          your{" "}
+          <TextLink href="https://console.cloud.google.com/auth/overview">consent screen</TextLink>.{" "}
+          <TextLink href="https://console.cloud.google.com/auth/clients/create">
+            Create an OAuth client
+          </TextLink>{" "}
+          for your audience.
+        </p>
+      ) : (
+        <p>
+          <TextLink href="https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=web&isAgent=true">
+            Set up Google Personal mode
+          </TextLink>{" "}
+          for one account, or use an existing client that allows this account.
+        </p>
+      )}
+      <p>
+        Choose <strong>Web application</strong>, enable{" "}
+        <strong>Use this client for an AI-powered agent</strong> and add this authorized redirect
+        URI.
+      </p>
+    </div>
+  );
+}
+
+function GoogleAccessReview({
+  services,
+  access,
+  email,
+  alias,
+}: GoogleSelection & { email?: string; alias: string }) {
+  return (
+    <>
+      <div className="grid gap-1 text-sm">
+        <span className="font-medium">{access === "read" ? "Read only" : "Read and write"}</span>
+        <span className="wrap-anywhere text-muted-foreground">
+          {email ?? "Choose your account in Google"}
+          {alias && ` · Alias: ${alias}`}
+        </span>
+      </div>
+      {access === "write" ? (
+        <ul className="grid gap-3 text-sm">
+          {services.map((service) => (
+            <li className="flex gap-2" key={service}>
+              <span className="w-20 shrink-0 font-medium">{apps[service][0]}</span>
+              <span className="text-muted-foreground">{apps[service][1]}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm">
+          Search and view data in {services.map((service) => apps[service][0]).join(", ")}.
+        </p>
+      )}
+      <p className="text-sm text-muted-foreground">
+        Google shares your verified email. Only agents you attach can use this account. You can
+        limit individual tools later.
+      </p>
+    </>
   );
 }

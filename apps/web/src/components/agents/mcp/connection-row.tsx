@@ -1,3 +1,4 @@
+import type { McpCatalogEntry } from "@substrate/contracts/harness-runtime";
 import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 import { GOOGLE_WORKSPACE_ENDPOINT } from "@substrate/contracts/mcp-connections/google";
 
@@ -66,14 +67,16 @@ export function ManagedConnectionRow({
   busy: boolean;
   openSetup: () => void;
   openAdvanced?: () => void;
-  addAccount?: () => void;
+  addAccount?: (entry: McpCatalogEntry) => void;
   onAction: (kind: "remove" | "rotate" | "disconnect") => void;
 }) {
   const entry = managedCatalogEntries.find((item) => item.url === connection.endpoint);
   const google = connection.endpoint === GOOGLE_WORKSPACE_ENDPOINT;
   const canDisconnect = connection.auth === "oauth" && connection.connected;
   const canRotate = connection.canManage && connection.auth !== "none";
-  const signIn = connection.auth === "oauth" && !connection.connected;
+  const setup = connection.connected ? google || connection.canManage : connection.auth === "oauth";
+  const label = google ? "Manage access" : "Configure tools";
+  const accessibleLabel = google ? undefined : `Tools for ${connection.name}`;
   return (
     <ConnectionRow
       picture={<ConnectionBadge entry={entry} transport="http" icon={entry && logos?.[entry.id]} />}
@@ -85,35 +88,23 @@ export function ManagedConnectionRow({
         </>
       }
       primary={
-        signIn ? (
+        setup && (
           <Button
             size="sm"
+            variant={connection.connected ? "outline" : "default"}
             disabled={busy}
-            aria-label={`Sign in to ${connection.name}`}
+            aria-label={connection.connected ? accessibleLabel : `Sign in to ${connection.name}`}
             onClick={openSetup}
           >
-            Sign in
+            {connection.connected ? label : "Sign in"}
           </Button>
-        ) : (
-          (google || connection.canManage) &&
-          connection.connected && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              aria-label={google ? undefined : `Tools for ${connection.name}`}
-              onClick={openSetup}
-            >
-              {google ? "Manage access" : "Configure tools"}
-            </Button>
-          )
         )
       }
     >
       {(canDisconnect || connection.canManage) && (
         <>
-          {google && addAccount && (
-            <DropdownMenuItem disabled={busy} onSelect={addAccount}>
+          {google && entry && addAccount && (
+            <DropdownMenuItem disabled={busy} onSelect={() => addAccount(entry)}>
               <UserPlus />
               Add Google account
             </DropdownMenuItem>
