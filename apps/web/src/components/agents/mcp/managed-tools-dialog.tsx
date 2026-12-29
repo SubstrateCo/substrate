@@ -47,10 +47,12 @@ export function ManagedToolsDialog(props: {
   const { connection, tools, descriptions } = props;
   const label = connection.googleAccount ? "Tools" : "Read tools";
   const id = useId();
+  const available = new Set(tools);
   const [choices, setSelected] = useState(() =>
-    connection.tools.filter((tool) => tools.includes(tool)),
+    connection.tools.filter((tool) => available.has(tool)),
   );
-  const selected = choices.filter((tool) => tools.includes(tool));
+  const selected = choices.filter((tool) => available.has(tool));
+  const selectedTools = new Set(selected);
   const [confirm, setConfirm] = useState(false);
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<FilterValue<"approval">>({});
@@ -59,10 +61,11 @@ export function ManagedToolsDialog(props: {
     if (!`${tool} ${descriptions[tool] ?? ""}`.toLowerCase().includes(needle)) return false;
     const clause = filters.approval;
     if (!clause?.values.length) return true;
-    const matches = clause.values.includes(selected.includes(tool) ? "selected" : "unselected");
+    const matches = clause.values.includes(selectedTools.has(tool) ? "selected" : "unselected");
     return clause.operator === "is not" ? !matches : matches;
   });
-  const added = selected.filter((tool) => !connection.tools.includes(tool));
+  const approved = new Set(connection.tools);
+  const added = selected.filter((tool) => !approved.has(tool));
   const save = (confirmExpansion: boolean) =>
     props.onSave({ revision: props.revision, tools: selected, confirmExpansion });
 
@@ -130,7 +133,7 @@ export function ManagedToolsDialog(props: {
           size="sm"
           variant="outline"
           disabled={
-            visible.every((tool) => selected.includes(tool)) ||
+            visible.every((tool) => selectedTools.has(tool)) ||
             new Set([...selected, ...visible]).size > maxManagedTools
           }
           onClick={() => setSelected((current) => [...new Set([...current, ...visible])])}
@@ -168,7 +171,7 @@ export function ManagedToolsDialog(props: {
           className="grid max-h-96 min-w-0 scroll-py-1 gap-4 overflow-y-auto overscroll-contain p-1 [@media(max-height:580px)]:max-h-24 [@media(max-height:760px)]:max-h-48"
         >
           {visible.map((tool, index) => {
-            const isSelected = selected.includes(tool);
+            const isSelected = selectedTools.has(tool);
             return (
               <li key={tool} className="min-w-0">
                 <Field orientation="horizontal">
@@ -200,7 +203,7 @@ export function ManagedToolsDialog(props: {
           })}
         </ul>
       )}
-      {connection.tools.some((tool) => !tools.includes(tool)) && (
+      {connection.tools.some((tool) => !available.has(tool)) && (
         <p className="text-sm text-muted-foreground">
           Previously approved tools that are no longer available will be removed when you save.
         </p>

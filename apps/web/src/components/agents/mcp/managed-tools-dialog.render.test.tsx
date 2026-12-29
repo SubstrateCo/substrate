@@ -6,6 +6,7 @@ import {
 } from "@substrate/contracts/mcp-connections";
 
 import { appProviders } from "@/components/test-support";
+import { countArrayReads } from "@/test-support/array-reads";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
@@ -138,11 +139,13 @@ test("adding tools for attached agents requires confirmation before saving the r
 test("the tool cap prevents bulk and individual additions but still permits removal", async () => {
   const Providers = await appProviders();
   const selected = Array.from({ length: maxManagedTools }, (_, index) => `tool-${index}`);
+  const tools = [...selected, "extra"];
+  const reads = countArrayReads(tools);
   const view = render(
     <Providers>
       <ManagedToolsDialog
         connection={{ ...connection, tools: selected }}
-        tools={[...selected, "extra"]}
+        tools={tools}
         descriptions={{}}
         revision={3}
         hasAssignedAgents={false}
@@ -158,6 +161,7 @@ test("the tool cap prevents bulk and individual additions but still permits remo
   const search = view.getByLabelText("Search tools");
   fireEvent.change(search, { target: { value: "extra" } });
   expect(view.getByRole("checkbox", { name: "extra" })).toHaveProperty("disabled", true);
+  expect(reads()).toBeLessThanOrEqual(4 * tools.length);
   fireEvent.change(search, { target: { value: "tool-0" } });
   const removable = view.getByRole("checkbox", { name: "tool-0" });
   expect(removable).toHaveProperty("disabled", false);
