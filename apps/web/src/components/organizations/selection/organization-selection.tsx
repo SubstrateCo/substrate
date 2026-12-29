@@ -46,7 +46,10 @@ function useWorkspaceRetryFocus(waiting: boolean) {
     }
     retryOrigin.current = null;
   });
-  return { retryOrigin, firstChoice, creationHeading };
+  function rememberRetryOrigin() {
+    retryOrigin.current = document.activeElement;
+  }
+  return { rememberRetryOrigin, firstChoice, creationHeading };
 }
 
 export function OrganizationSelection({ destination = "/messages" }: { destination?: string }) {
@@ -62,7 +65,7 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
   const createTrigger = useRef<HTMLButtonElement | null>(null);
   const [creating, setCreating] = useState(false);
   const focusAfterRender = useFocusAfterRender();
-  const { retryOrigin, firstChoice, creationHeading } = useWorkspaceRetryFocus(
+  const { rememberRetryOrigin, firstChoice, creationHeading } = useWorkspaceRetryFocus(
     loading || !!workspaces.error,
   );
   const listed = workspaces.data ?? [];
@@ -182,7 +185,7 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
           title="Couldn’t load workspaces"
           description="Your workspace list is unavailable. Try again, or create a workspace."
           onRetry={() => {
-            retryOrigin.current = document.activeElement;
+            rememberRetryOrigin();
             void organizations.refetch();
           }}
         />

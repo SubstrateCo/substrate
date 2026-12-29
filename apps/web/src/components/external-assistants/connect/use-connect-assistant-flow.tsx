@@ -13,7 +13,7 @@ import { useId, useRef, useState, type ComponentProps, type ReactNode } from "re
 
 import { SetupChecklist } from "../connection-steps";
 import { useIssuedKey } from "../use-issued-key";
-import { ConnectOrder, loadingServerUrl } from "./connect-order";
+import { ConnectOrder, LoadingServerUrl } from "./connect-order";
 import { ProviderChoice } from "./provider-choice";
 import { StepList } from "@/components/agents/create/step-list";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -263,7 +263,7 @@ export function useConnectAssistantFlow({
               onTestSent={() => setTestSent(true)}
             />
           ) : (
-            loadingServerUrl
+            <LoadingServerUrl />
           )}
           <FormMessage
             error={direct.error}

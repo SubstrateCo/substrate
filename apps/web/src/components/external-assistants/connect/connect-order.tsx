@@ -9,12 +9,14 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Spinner } from "@/components/ui/spinner";
 import { appLabel } from "@/lib/external-assistants/providers";
 
-export const loadingServerUrl = (
-  <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-    <Spinner aria-hidden="true" />
-    Loading the server URL.
-  </p>
-);
+export function LoadingServerUrl() {
+  return (
+    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+      <Spinner aria-hidden="true" />
+      Loading the server URL.
+    </p>
+  );
+}
 
 /**
  * What the owner does in the assistant, in order. The list gives screen readers the numbers; the
@@ -37,7 +39,7 @@ export function ConnectOrder({
         number={1}
         title={signsIn ? "Copy this URL." : "Paste this URL into your assistant’s connector."}
       >
-        {mcpUrl ? <ServerUrlReveal value={mcpUrl} /> : loadingServerUrl}
+        {mcpUrl ? <ServerUrlReveal value={mcpUrl} /> : <LoadingServerUrl />}
       </ConnectOrderItem>
       {signsIn ? (
         <>
