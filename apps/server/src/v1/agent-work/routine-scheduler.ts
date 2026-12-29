@@ -23,7 +23,7 @@ export const createRoutineScheduler = Effect.fn("createRoutineScheduler")(functi
       try: async () => {
         let next = await nextRoutineFireAt(db, new Date(clock.currentTimeMillisUnsafe()));
         if (next && next.getTime() <= clock.currentTimeMillisUnsafe()) {
-          await publish(await fireRoutines(db, new Date(clock.currentTimeMillisUnsafe())));
+          await publish(await fireRoutines(db, new Date(clock.currentTimeMillisUnsafe()), next));
           next = await nextRoutineFireAt(db, new Date(clock.currentTimeMillisUnsafe()));
         }
         return next?.getTime();
