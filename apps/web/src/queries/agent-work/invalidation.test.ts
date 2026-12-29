@@ -10,14 +10,6 @@ import { agentWorkInvalidations } from "./invalidation";
 import { requestActionMutationOptions, workMutationOptions } from "./mutations";
 import { describe, expect, test } from "bun:test";
 
-type Requests = NonNullable<Parameters<typeof requestActionMutationOptions>[3]>;
-
-const requests = (settle: () => Promise<void>): Requests => ({
-  respondToRequest: settle,
-  approveProposal: settle,
-  declineProposal: settle,
-});
-
 const target = crypto.randomUUID();
 
 function matched(cached: QueryKey[], targets: (QueryKey | QueryTarget)[]) {
@@ -60,12 +52,7 @@ describe("agent-work mutation invalidation", () => {
     try {
       await new MutationObserver(
         client,
-        requestActionMutationOptions(
-          client,
-          "user",
-          "org",
-          requests(async () => {}),
-        ),
+        requestActionMutationOptions(client, "user", "org", async () => {}),
       ).mutate({ kind: "decline", requestId: "request" });
       for (const key of refreshed) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
       for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
@@ -99,12 +86,7 @@ describe("agent-work mutation invalidation", () => {
     try {
       const pending = new MutationObserver(
         client,
-        requestActionMutationOptions(
-          client,
-          "user",
-          "org",
-          requests(async () => {}),
-        ),
+        requestActionMutationOptions(client, "user", "org", async () => {}),
       ).mutate({
         kind: "approve",
         requestId: "request",
@@ -133,14 +115,9 @@ describe("agent-work mutation invalidation", () => {
     try {
       const action = new MutationObserver(
         client,
-        requestActionMutationOptions(
-          client,
-          "user",
-          "org",
-          requests(async () => {
-            throw new ApiError("CONFLICT", "Already answered.", 409);
-          }),
-        ),
+        requestActionMutationOptions(client, "user", "org", async () => {
+          throw new ApiError("CONFLICT", "Already answered.", 409);
+        }),
       );
       const result = await action
         .mutate({ kind: "decline", requestId: "request" })

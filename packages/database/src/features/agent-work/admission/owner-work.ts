@@ -1,5 +1,6 @@
 import type { AgentTriggerKind } from "@substrate/contracts/agents";
 import { isDirectConversation, type ConversationKind } from "@substrate/contracts/messaging/input";
+import type { EntityType } from "@substrate/contracts/records";
 
 import { wakeKind } from "./wake-kind";
 
@@ -59,4 +60,24 @@ export function decideOwnerWork(cause: WorkCause, agent: WorkRecipient): OwnerWo
   });
   if (kind === "mention" || kind === "direct_message") return { type: "allow", kind };
   return { type: "deny", reason: "not_triggered" };
+}
+
+export function authorizeRecordWork(
+  trigger: { changedBy: WorkAuthor; entity: { type: EntityType } },
+  agent: Pick<WorkRecipient, "actorId" | "ownerUserId">,
+  delegation: { ownerUserId: string } | null | undefined,
+): { type: "allow"; delegated: boolean } | { type: "deny"; reason: OwnerWorkDenial } {
+  const owner = decideOwnerWork(
+    { type: "record", changedBy: trigger.changedBy },
+    { ...agent, active: true },
+  );
+  if (owner.type === "allow") return { type: "allow", delegated: false };
+  if (
+    owner.reason === "agent_author" &&
+    trigger.entity.type === "task" &&
+    delegation?.ownerUserId === agent.ownerUserId
+  ) {
+    return { type: "allow", delegated: true };
+  }
+  return owner;
 }

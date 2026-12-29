@@ -6,7 +6,7 @@ import { desktopDevices } from "../../../../core/devices/schema";
 import { commit, type Committed } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { agentTurns } from "../../turns/turns.schema";
-import { step, runWorkflow, type WorkFailure } from "../../workflow";
+import { step, workflow, type WorkFailure } from "../../workflow";
 import { liveStatuses } from "../held-turn";
 import { expiredLease, sweepExpiredLeases, turnAgent } from "./lease";
 import { leaseGraceMs } from "./lease-time";
@@ -34,9 +34,7 @@ const sweepAgentLeasesEffect = Effect.fn("AgentWork.sweepAgentLeases")(function*
   return yield* step(() => commit(db, (tx) => sweepExpiredLeases(tx, now)));
 });
 
-export function sweepAgentLeases(...args: Parameters<typeof sweepAgentLeasesEffect>) {
-  return runWorkflow(sweepAgentLeasesEffect(...args));
-}
+export const sweepAgentLeases = workflow(sweepAgentLeasesEffect);
 
 /**
  * Hints the owners whose desktops went offline in `(from, to]`: their agents' status changed by

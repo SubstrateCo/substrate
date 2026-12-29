@@ -13,7 +13,7 @@ import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { stopTurnsWorkflow } from "../turns/stop";
 import { agentTurns } from "../turns/turns.schema";
-import { runWorkflow, step } from "../workflow";
+import { workflow, step } from "../workflow";
 import { and, eq, inArray, isNull, notInArray, or, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Effect } from "effect";
@@ -145,9 +145,7 @@ const taskWorkChangedEffect = Effect.fn("taskWorkChangedEffect")(function* (
   }
 });
 
-export function taskWorkChanged(...args: Parameters<typeof taskWorkChangedEffect>) {
-  return runWorkflow(taskWorkChangedEffect(...args));
-}
+export const taskWorkChanged = workflow(taskWorkChangedEffect);
 
 /** A task session loses authority on reassignment, completion, removal or loss of project access. */
 export function currentTaskScope(sessionId: SQLWrapper) {

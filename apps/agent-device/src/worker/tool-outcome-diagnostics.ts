@@ -1,6 +1,7 @@
 import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
 
 import type { DiagnosticLog } from "../app/diagnostic-log.ts";
+import { MutableHashMap, Option } from "effect";
 import { z } from "zod";
 
 type Fields = Parameters<DiagnosticLog>[1];
@@ -55,18 +56,14 @@ function counts() {
 
 /** Correlate existing redacted operation logs with native events, never their text or outputs. */
 export function createToolOutcomeDiagnostics(log: DiagnosticLog) {
-  const turns = new Map<
-    string,
+  const turns = MutableHashMap.empty<
+    Readonly<{ organizationId: string; sessionId: string; turnId: string }>,
     {
-      organizationId: string;
-      sessionId: string;
       operations: ReturnType<typeof counts>;
       native: Map<string, string>;
       hostItems: Set<string>;
     }
   >();
-  const key = (organizationId: string, sessionId: string, turnId: string) =>
-    JSON.stringify([organizationId, sessionId, turnId]);
   return {
     record(event: string, fields: Fields = {}) {
       // Successful calls remain in memory only; the disk log keeps just their turn totals.
@@ -74,32 +71,30 @@ export function createToolOutcomeDiagnostics(log: DiagnosticLog) {
       if (!operationEvents.has(event)) return;
       const parsed = operationLog.safeParse({ ...fields, event });
       if (!parsed.success) return;
-      const { organizationId, sessionId, turnId, code } = parsed.data;
-      const result = outcome(parsed.data.event, code);
-      const turn = turns.get(key(organizationId, sessionId, turnId));
-      if (turn) turn.operations[result]++;
+      const { event: operation, code, ...id } = parsed.data;
+      const turn = Option.getOrUndefined(MutableHashMap.get(turns, id));
+      if (turn) turn.operations[outcome(operation, code)]++;
     },
     observe(event: HarnessEvent) {
       if (event.type === "session.closed") {
-        for (const [id, turn] of turns) {
-          if (turn.organizationId === event.organizationId && turn.sessionId === event.sessionId)
-            turns.delete(id);
+        for (const id of MutableHashMap.keys(turns)) {
+          if (id.organizationId === event.organizationId && id.sessionId === event.sessionId)
+            MutableHashMap.remove(turns, id);
         }
         return;
       }
       if (event.turnId === null) return;
-      const id = key(event.organizationId, event.sessionId, event.turnId);
+      const { organizationId, sessionId, turnId } = event;
+      const id = { organizationId, sessionId, turnId } as const;
       if (event.type === "turn.started") {
-        turns.set(id, {
-          organizationId: event.organizationId,
-          sessionId: event.sessionId,
+        MutableHashMap.set(turns, id, {
           operations: counts(),
           native: new Map<string, string>(),
           hostItems: new Set<string>(),
         });
         return;
       }
-      const turn = turns.get(id);
+      const turn = Option.getOrUndefined(MutableHashMap.get(turns, id));
       if (!turn) return;
       if (event.type === "item.started") {
         if (event.hostTool === true) {
@@ -109,13 +104,11 @@ export function createToolOutcomeDiagnostics(log: DiagnosticLog) {
       } else if (event.type === "item.completed") {
         if (!turn.hostItems.has(event.itemId)) turn.native.set(event.itemId, event.status);
       } else if (event.type === "turn.completed") {
-        turns.delete(id);
+        MutableHashMap.remove(turns, id);
         const native = [...turn.native.values()];
         const operations = turn.operations;
         log("harness.turn.tool-outcomes", {
-          organizationId: event.organizationId,
-          sessionId: event.sessionId,
-          turnId: event.turnId,
+          ...id,
           generation: event.generation,
           // Native wrappers and provider operations are separate populations, not additive.
           correlation: "turn-only",

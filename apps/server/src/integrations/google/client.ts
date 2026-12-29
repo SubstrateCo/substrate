@@ -34,7 +34,12 @@ interface GoogleClientOptions {
   fetch?: GoogleFetch;
 }
 
-const requestTimeoutMs = 30_000;
+const unreachable = () => new GoogleUnavailable("provider_unreachable", "Google is unreachable.");
+const withRequestTimeout = Effect.timeoutOrElse({
+  duration: 30_000,
+  orElse: () => Effect.fail(unreachable()),
+});
+
 export const googleMaxRetries = 3;
 const baseDelayMs = 500;
 const maxDelayMs = 30_000;
@@ -62,13 +67,6 @@ const errorBody = z
   .transform((body) => body.error)
   .catch({ code: null, reasons: [] });
 
-interface GoogleFailure {
-  status: number;
-  retryAfter: string | null;
-  code: string | null;
-  reasons: string[];
-}
-
 function assertGoogleApiURL(url: string | URL): URL {
   const parsed = new URL(url);
   const host = parsed.hostname;
@@ -82,13 +80,18 @@ function assertGoogleApiURL(url: string | URL): URL {
   return parsed;
 }
 
-function classifyGoogleFailure(product: GoogleProduct, failure: GoogleFailure, now: number) {
-  const { status } = failure;
-  const has = (candidates: Set<string>) => failure.reasons.some((reason) => candidates.has(reason));
-  if (status === 401 || failure.code === "invalid_grant") return new GoogleReauthRequired();
+function classifyGoogleFailure(
+  product: GoogleProduct,
+  response: Response,
+  { code, reasons }: z.output<typeof errorBody>,
+  now: number,
+) {
+  const { status } = response;
+  const has = (candidates: Set<string>) => reasons.some((reason) => candidates.has(reason));
+  if (status === 401 || code === "invalid_grant") return new GoogleReauthRequired();
   if (status === 403 && has(scopeReasons)) return new GoogleScopeMissing(product);
   if (status === 429 || (status === 403 && has(rateLimitReasons)))
-    return new GoogleRateLimited(parseRetryAfterMs(failure.retryAfter, now));
+    return new GoogleRateLimited(parseRetryAfterMs(response.headers.get("retry-after"), now));
   if (status === 403)
     return new GoogleUnavailable("provider_forbidden", "Google refused the request.", status);
   if (status === 404) return new GoogleNotFound();
@@ -133,26 +136,12 @@ export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
         const json = response.status === 204 ? null : await response.json().catch(() => null);
         return { response, json };
       },
-      catch: () => new GoogleUnavailable("provider_unreachable", "Google is unreachable."),
-    }).pipe(
-      Effect.timeoutOrElse({
-        duration: requestTimeoutMs,
-        orElse: () =>
-          Effect.fail(new GoogleUnavailable("provider_unreachable", "Google is unreachable.")),
-      }),
-    );
+      catch: unreachable,
+    }).pipe(withRequestTimeout);
     if (!response.ok) {
       const now = yield* Clock.currentTimeMillis;
       return yield* Effect.fail(
-        classifyGoogleFailure(
-          product,
-          {
-            status: response.status,
-            retryAfter: response.headers.get("retry-after"),
-            ...errorBody.parse(json),
-          },
-          now,
-        ),
+        classifyGoogleFailure(product, response, errorBody.parse(json), now),
       );
     }
     const parsed = schema.safeParse(json);
@@ -190,15 +179,7 @@ export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
                 if (error instanceof GoogleError) return error;
                 throw error;
               },
-            }).pipe(
-              Effect.timeoutOrElse({
-                duration: requestTimeoutMs,
-                orElse: () =>
-                  Effect.fail(
-                    new GoogleUnavailable("provider_unreachable", "Google is unreachable."),
-                  ),
-              }),
-            );
+            }).pipe(withRequestTimeout);
             return [undefined, Duration.zero] satisfies [void, Duration.Duration];
           }
           const retry = count - 1;

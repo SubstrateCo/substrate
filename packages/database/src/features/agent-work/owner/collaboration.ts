@@ -62,20 +62,7 @@ export async function decideCollaboration(
     .returning({ id: agentTurns.id });
   if (!root) throw new ConflictError("This checkpoint has changed. Refresh Needs you.");
   if (action === "stop") {
-    const pending = await db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.collaborationRootTurnId, rootId),
-          inArray(agentWorkItems.status, ["pending", "confirmed_unconsumed", "uncertain"]),
-        ),
-      );
-    await setItemStatus(
-      db,
-      pending.map((item) => item.id),
-      "discard",
-    );
+    await setItemStatus(db, eq(agentWorkItems.collaborationRootTurnId, rootId), "discard");
     await runWorkflow(
       stopTurnsWorkflow(db, eq(agentTurns.collaborationRootTurnId, rootId), "stop"),
     );

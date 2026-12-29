@@ -18,20 +18,18 @@ import {
 import { queueWakesFor, wakesQueued } from "../wake/queue";
 import { externalInboxItems } from "./inbox.schema";
 import { and, eq, exists, inArray, sql } from "drizzle-orm";
-import { z } from "zod";
 
 /**
  * The assistant a delivery is for, with what decides whether it receives work. `responsibleColumns`
  * names one when a record now has one.
  */
-const deliveryAssistant = z.object({
-  assistantId: z.string(),
-  actorId: z.string(),
-  ownerUserId: z.string(),
-  enabled: z.boolean(),
-  deleted: z.boolean(),
-});
-export type DeliveryAssistant = z.infer<typeof deliveryAssistant>;
+export type DeliveryAssistant = {
+  assistantId: string;
+  actorId: string;
+  ownerUserId: string;
+  enabled: boolean;
+  deleted: boolean;
+};
 
 export type ExternalDeliveryInput =
   | {
@@ -106,6 +104,14 @@ export type Delivery = Extract<ExternalDeliveryDecision, { type: "deliver" }> & 
   organizationId: string;
   assistantId: string;
 };
+
+function deliveriesFor(input: ExternalDeliveryInput): Delivery[] {
+  const decision = decideExternalDelivery(input);
+  if (decision.type === "deny") return [];
+  const { organizationId } = input.trigger;
+  const { assistantId } = input.facts.assistant;
+  return [{ ...decision, organizationId, assistantId }];
+}
 
 /**
  * One statement for the whole batch: the items, and a wake on each live wake channel of their
@@ -210,22 +216,13 @@ export async function deliverMessageToExternal(
     message,
     conversationKind,
   };
-  const deliveries = candidates.flatMap((assistant) => {
-    const decision = decideExternalDelivery({
+  const deliveries = candidates.flatMap((assistant) =>
+    deliveriesFor({
       type: "message",
       trigger,
       facts: { assistant, mentioned: mentioned.has(assistant.actorId) },
-    });
-    return decision.type === "deliver"
-      ? [
-          {
-            ...decision,
-            organizationId: scope.organizationId,
-            assistantId: assistant.assistantId,
-          },
-        ]
-      : [];
-  });
+    }),
+  );
   await insertItems(db, deliveries);
   return new Set(deliveries.map((delivery) => delivery.assistantId));
 }
@@ -271,7 +268,7 @@ export async function deliverResponsibleToExternal(
 ) {
   const deliveries = triggers.flatMap((trigger) => {
     const { responsible } = trigger;
-    const decision = decideExternalDelivery({
+    return deliveriesFor({
       type: "record",
       trigger,
       facts: {
@@ -285,15 +282,6 @@ export async function deliverResponsibleToExternal(
         },
       },
     });
-    return decision.type === "deliver"
-      ? [
-          {
-            ...decision,
-            organizationId: trigger.organizationId,
-            assistantId: responsible.userAgentId,
-          },
-        ]
-      : [];
   });
   await insertItems(db, deliveries);
   return deliveries;

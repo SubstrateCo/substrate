@@ -30,7 +30,7 @@ import { retireInvalidObjectWorkBindings } from "../../subscriptions/object-bind
 import { currentWeeklyBodyEffect } from "../../subscriptions/review/review";
 import { recordTurnSources } from "../../turns/turn-sources";
 import { agentTurns } from "../../turns/turns.schema";
-import { step, runWorkflow, WorkFailure } from "../../workflow";
+import { step, workflow, WorkFailure } from "../../workflow";
 import { backgroundSlot, chargeSubscriptionStart, requestedInput } from "../claims/claim";
 import {
   heldTurnCondition,
@@ -352,9 +352,7 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
   return { status };
 });
 
-export function startTurn(...args: Parameters<typeof startTurnEffect>) {
-  return runWorkflow(startTurnEffect(...args));
-}
+export const startTurn = workflow(startTurnEffect);
 
 const consumeEvidence = Effect.fnUntraced(function* (
   db: DatabaseExecutor,
@@ -467,9 +465,7 @@ const progressTurnEffect = Effect.fn("AgentWork.progressTurn")(function* (
   return { status: updated.status };
 });
 
-export function progressTurn(...args: Parameters<typeof progressTurnEffect>) {
-  return runWorkflow(progressTurnEffect(...args));
-}
+export const progressTurn = workflow(progressTurnEffect);
 
 const finishHeldTurnEffect = Effect.fn("AgentWork.finishHeldTurn")(function* (
   db: DatabaseExecutor,
@@ -495,9 +491,7 @@ const finishHeldTurnEffect = Effect.fn("AgentWork.finishHeldTurn")(function* (
   return result;
 });
 
-export function finishHeldTurn(...args: Parameters<typeof finishHeldTurnEffect>) {
-  return runWorkflow(finishHeldTurnEffect(...args));
-}
+export const finishHeldTurn = workflow(finishHeldTurnEffect);
 
 const retryTurnLaterEffect = Effect.fn("AgentWork.retryTurnLater")(function* (
   db: DatabaseExecutor,
@@ -516,9 +510,7 @@ const retryTurnLaterEffect = Effect.fn("AgentWork.retryTurnLater")(function* (
   return { result: "kept" as const };
 });
 
-export function retryTurnLater(...args: Parameters<typeof retryTurnLaterEffect>) {
-  return runWorkflow(retryTurnLaterEffect(...args));
-}
+export const retryTurnLater = workflow(retryTurnLaterEffect);
 
 const recoverHeldTurnEffect = Effect.fn("AgentWork.recoverHeldTurn")(function* (
   db: DatabaseExecutor,
@@ -536,6 +528,4 @@ const recoverHeldTurnEffect = Effect.fn("AgentWork.recoverHeldTurn")(function* (
   return decision;
 });
 
-export function recoverHeldTurn(...args: Parameters<typeof recoverHeldTurnEffect>) {
-  return runWorkflow(recoverHeldTurnEffect(...args));
-}
+export const recoverHeldTurn = workflow(recoverHeldTurnEffect);

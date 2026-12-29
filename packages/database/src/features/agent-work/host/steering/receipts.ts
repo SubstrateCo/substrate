@@ -2,7 +2,7 @@ import type { HostCommandBody, HostReceiptInput } from "@substrate/contracts/age
 
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
-import { runWorkflow, step } from "../../workflow";
+import { workflow, step } from "../../workflow";
 import { requireDeviceTurn } from "../held-turn";
 import { receiveInlineEffect } from "../lifecycle/lifecycle";
 import { reportSteerEffect } from "./steer";
@@ -27,6 +27,4 @@ const receiveInputEffect = Effect.fn("receiveInput")(function* (
   return {};
 });
 
-export function receiveInput(...args: Parameters<typeof receiveInputEffect>) {
-  return runWorkflow(receiveInputEffect(...args));
-}
+export const receiveInput = workflow(receiveInputEffect);

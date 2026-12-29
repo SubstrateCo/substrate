@@ -130,7 +130,7 @@ export function createSteering(
       return;
     }
     const messages = new Map(sources.success.messages.map((message) => [message.id, message]));
-    const hidden = new Set(inaccessibleItems(items, sources.success).map((item) => item.id));
+    const hidden = new Set(inaccessibleItems(items, messages).map((item) => item.id));
     const session = yield* Effect.result(
       runtimeCall(() => context.store.nativeSessions.get(org, state.sessionId)),
     );
