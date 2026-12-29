@@ -108,8 +108,7 @@ function DeviceMemory(props: AgentMemoryProps & { deviceId: string | undefined }
     ...homedAgentsOptions(userId, organizationId, deviceId),
     enabled,
   });
-  const available =
-    enabled && !!homed.data?.some((agent) => agent.userAgentId === props.agentId);
+  const available = enabled && !!homed.data?.some((agent) => agent.userAgentId === props.agentId);
   const memory = useQuery({
     ...memoryOptions(userId, organizationId, props.agentId, deviceId),
     enabled: available,

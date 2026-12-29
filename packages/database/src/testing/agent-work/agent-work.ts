@@ -6,7 +6,11 @@ import type { DeviceIdentity } from "../../core/session/device";
 import type { SessionIdentity } from "../../core/session/identity";
 import { proposalInput } from "../../features/agent-work/requests/proposals";
 import { proposeToolCall } from "../../features/mcp/execution/proposals";
-import { resolveAgentCall, type AgentCall, type ServerTurn } from "../../features/mcp/execution/turn";
+import {
+  resolveAgentCall,
+  type AgentCall,
+  type ServerTurn,
+} from "../../features/mcp/execution/turn";
 import { publishingTools } from "../../features/mcp/messaging/publishing";
 import { createMessagingService } from "../../features/messaging/service";
 import { createRepositories } from "../../repositories";

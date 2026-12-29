@@ -161,7 +161,8 @@ export function createTurnExecutor(
     const pending: NonNullable<LiveTurn["pendingReport"]> = {
       consumed: new Set(),
       cancel: context.later(() => {
-        if (state.pendingReport === pending && live.get(state.turnId) === state) return flush(state);
+        if (state.pendingReport === pending && live.get(state.turnId) === state)
+          return flush(state);
       }, reportDelayMs),
     };
     state.pendingReport = pending;

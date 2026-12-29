@@ -280,16 +280,14 @@ const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")
           readable.has(pairKey({ actorEntityId: subscription.agentActorEntityId, entityId })),
         );
       const lines = [
-        ...activities
-          .filter(visible)
-          .map((row) => {
-            const fields = row.changedFields.length
-              ? ` (${row.changedFields.map((field) => activityFieldLabels[field]).join(", ")})`
-              : "";
-            const label = activityLabel(row.entityType, row.action, row.changedFields);
-            const related = row.relatedEntityId ? ` (related record ${row.relatedEntityId})` : "";
-            return `- ${row.entityType} ${row.entityId}${related}: ${label}${fields} by ${row.actorKind} ${JSON.stringify(row.actorName)}, ${row.createdAt.toISOString()}`;
-          }),
+        ...activities.filter(visible).map((row) => {
+          const fields = row.changedFields.length
+            ? ` (${row.changedFields.map((field) => activityFieldLabels[field]).join(", ")})`
+            : "";
+          const label = activityLabel(row.entityType, row.action, row.changedFields);
+          const related = row.relatedEntityId ? ` (related record ${row.relatedEntityId})` : "";
+          return `- ${row.entityType} ${row.entityId}${related}: ${label}${fields} by ${row.actorKind} ${JSON.stringify(row.actorName)}, ${row.createdAt.toISOString()}`;
+        }),
         ...messages
           .filter(
             (row) =>

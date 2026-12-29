@@ -286,7 +286,9 @@ test("re-pairing rejects the superseded approved exchange and keeps the new one 
   const first = await repo.createPairing(input);
   await repo.approvePairing("alice", first.pairingId, { organizationIds: [f.orgA] });
   const next = await repo.createPairing(input);
-  const approval = await repo.approvePairing("alice", next.pairingId, { organizationIds: [f.orgA] });
+  const approval = await repo.approvePairing("alice", next.pairingId, {
+    organizationIds: [f.orgA],
+  });
 
   expect(await rejection(repo.exchangePairing(first.pairingId, first.deviceCode))).toBeInstanceOf(
     AccessDeniedError,
