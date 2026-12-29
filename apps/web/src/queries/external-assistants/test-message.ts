@@ -15,14 +15,14 @@ export function useSendTestMessage(organizationId: string) {
   return useMutation({
     mutationFn: async (assistantId: string) => {
       const conversation = await direct.mutateAsync({ agentIds: [assistantId] });
-      const send = sendMessageMutationOptions(client, organizationId, conversation.id);
-      const body = testMessageCopy.body;
-      const sent = await send.mutationFn({
-        body,
+      const send = client
+        .getMutationCache()
+        .build(client, sendMessageMutationOptions(client, organizationId, conversation.id));
+      await send.execute({
+        body: testMessageCopy.body,
         attachmentFileIds: [],
         requestId: crypto.randomUUID(),
       });
-      send.onSuccess(sent, { body });
       return { conversationId: conversation.id };
     },
   });
