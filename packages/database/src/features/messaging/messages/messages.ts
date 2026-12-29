@@ -374,10 +374,10 @@ export async function sendMessageAs(
     const existing = await findRequest(requestId);
     if (existing) return replay(existing);
   }
+  if (archived && !completing) throw new ValidationError("Restore the archived channel first.");
   if (conversation.channelEntityId) {
     await guardConversationWrite(tx, scope, conversation);
   }
-  if (archived && !completing) throw new ValidationError("Restore the archived channel first.");
   await requireDiscussionPost(ctx, conversation, true);
   if (message.replyToMessageId) {
     if (!threadId) throw new ValidationError("Select a thread before replying to a message.");
