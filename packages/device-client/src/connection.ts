@@ -8,7 +8,7 @@ import { DeviceClient, type DeviceSession } from "./client";
 import { deviceError, DeviceClientError } from "./errors";
 import { generateClientIdentity, type DeviceClientIdentity } from "./identity";
 import { createDeviceTransport, type DeviceTransport } from "./transport";
-import { DateTime, Effect, Equal, Schedule, Stream } from "effect";
+import { DateTime, Effect, Schedule, Stream } from "effect";
 
 export interface DeviceConnectionScope {
   platformOrigin: string;
@@ -261,11 +261,17 @@ export class DeviceConnection {
     if (this.watching || this.abort.signal.aborted) return;
     this.watching = true;
     const watch = Effect.gen({ self: this }, function* () {
-      const events = this.client.events(this.abort.signal, () => {
+      let resynced = false;
+      const resync = () => {
+        if (resynced || !this.session || this.abort.signal.aborted) return;
+        resynced = true;
         for (const organizationId of this.target.organizationIds)
           this.publish({ version: 1, id: "reconnected", type: "resync", organizationId });
-      });
-      yield* Stream.runForEach(events, (event) => Effect.sync(() => this.publish(event)));
+      };
+      const events = this.client.events(this.abort.signal, resync);
+      yield* Stream.runForEach(events, (event) => Effect.sync(() => this.publish(event))).pipe(
+        Effect.tapError((error) => (error.code === "offline" ? Effect.sync(resync) : Effect.void)),
+      );
       this.session = undefined;
       return yield* new DeviceClientError({
         code: "offline",
@@ -319,10 +325,21 @@ function sameGrants(current: readonly string[], next: readonly string[]) {
 }
 
 function sameRoutes(current: DeviceConnectionTarget, next: DeviceConnectionTarget) {
+  if (current.endpoint !== next.endpoint || current.bootstrapToken !== next.bootstrapToken)
+    return false;
+  const a = current.routes;
+  const b = next.routes;
+  if (!a || !b) return a === b;
   return (
-    current.endpoint === next.endpoint &&
-    current.bootstrapToken === next.bootstrapToken &&
-    Equal.equals(current.routes, next.routes)
+    a.length === b.length &&
+    a.every((route, index) => {
+      const other = b[index]!;
+      return (
+        route.kind === other.kind &&
+        route.endpoint === other.endpoint &&
+        route.bootstrapToken === other.bootstrapToken
+      );
+    })
   );
 }
 

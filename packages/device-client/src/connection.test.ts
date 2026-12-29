@@ -134,6 +134,71 @@ test("resync waits for authenticated SSE so reads cover commits during admission
   }
 });
 
+test("failed SSE admission still resyncs authorized HTTP observers", async () => {
+  const fixture = deviceFixture();
+  const offline = deferred<void>();
+  let failed = false;
+  const manager = new DeviceConnectionManager({
+    reconnectSchedule: Schedule.recurs(0),
+    transport: () =>
+      createDeviceTransport({
+        origin: fixture.transport.origin,
+        fetch: (request) => {
+          if (!request.url.endsWith("/v1/events")) return fixture.app.fetch(request);
+          failed = true;
+          return new Response(null, { status: 503 });
+        },
+      }),
+    connectGrant: async ({ clientPublicKeyThumbprint }) => ({
+      grant: fixture.issue({ clientPublicKeyThumbprint }),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    }),
+  });
+  try {
+    const connection = manager.connection(fixture.target);
+    const resyncs: string[] = [];
+    connection.subscribeEvents((event) => {
+      if (failed && event.type === "resync") resyncs.push(event.organizationId);
+    });
+    connection.subscribe(() => {
+      if (connection.getSnapshot().status === "offline") offline.resolve();
+    });
+    connection.start();
+    await offline.promise;
+    expect(await connection.client.homedAgents({ organizationId: "org-a" })).toEqual([]);
+    expect(resyncs).toEqual(["org-a"]);
+  } finally {
+    manager.disconnectAll();
+    fixture.close();
+  }
+});
+
+test("changing a previously compared fallback endpoint replaces the connection", () => {
+  const fixture = deviceFixture();
+  const manager = new DeviceConnectionManager({
+    connectGrant: async () => {
+      throw new Error("Unexpected grant request");
+    },
+  });
+  try {
+    const routes = [
+      { kind: "direct" as const, endpoint: fixture.target.endpoint },
+      { kind: "direct" as const, endpoint: "https://fallback.example" },
+    ];
+    const connection = manager.connection({ ...fixture.target, routes });
+    const next = { ...fixture.target, routes: structuredClone(routes) };
+    expect(manager.connection(next)).toBe(connection);
+
+    next.routes[1]!.endpoint = "https://replacement.example";
+    const replacement = manager.connection(next);
+    expect(connection.isClosed).toBe(true);
+    expect(replacement.target.routes?.[1]?.endpoint).toBe("https://replacement.example");
+  } finally {
+    manager.disconnectAll();
+    fixture.close();
+  }
+});
+
 test("device A events never reach B and an offline remote B never reads A", async () => {
   const a = deviceFixture();
   const b = deviceFixture();
