@@ -31,29 +31,40 @@ export function assistantRequestPlacements(
   return cards;
 }
 
-function newestOwnerMessage(
-  turn: AgentWorkTurnView,
+function ownerMessageLookup(
   items: readonly AgentWorkItemView[],
   conversationId: string,
   messageIds?: ReadonlySet<string>,
 ) {
-  const input = newest(
-    items.filter(
-      (item) =>
-        turn.itemIds.includes(item.id) &&
-        item.sourceRef?.source === "owner_message" &&
-        item.sourceRef.conversationId === conversationId &&
-        (!messageIds || messageIds.has(item.sourceRef.messageId)),
-    ),
-  );
-  return input?.sourceRef?.source === "owner_message" ? input.sourceRef : null;
+  type Message = { messageId: string; time: number; index: number };
+  let byItem: Map<string, Message> | undefined;
+  return (turn: AgentWorkTurnView) => {
+    if (!turn.itemIds.length) return null;
+    if (!byItem) {
+      byItem = new Map<string, Message>();
+      for (const [index, item] of items.entries()) {
+        const ref = item.sourceRef;
+        if (ref?.source !== "owner_message" || ref.conversationId !== conversationId) continue;
+        if (messageIds && !messageIds.has(ref.messageId)) continue;
+        byItem.set(item.id, { messageId: ref.messageId, time: Date.parse(item.createdAt), index });
+      }
+    }
+    let best: Message | undefined;
+    for (const id of turn.itemIds) {
+      const entry = byItem.get(id);
+      if (!entry) continue;
+      if (!best || entry.time > best.time || (entry.time === best.time && entry.index < best.index))
+        best = entry;
+    }
+    return best?.messageId ?? null;
+  };
 }
 
 function turnAnchor(
   turn: AgentWorkTurnView,
   conversationId: string,
   turns: ReadonlyMap<string, AgentWorkTurnView>,
-  items: readonly AgentWorkItemView[],
+  ownerMessage: (turn: AgentWorkTurnView) => string | null,
   messageIds: ReadonlySet<string> | undefined,
   threadId: string | null | undefined,
   visited: Set<string> = new Set(),
@@ -74,7 +85,15 @@ function turnAnchor(
   if (anchor) return anchor;
   const resumed = turn.resumesTurnId ? turns.get(turn.resumesTurnId) : undefined;
   if (resumed) {
-    const place = turnAnchor(resumed, conversationId, turns, items, messageIds, threadId, visited);
+    const place = turnAnchor(
+      resumed,
+      conversationId,
+      turns,
+      ownerMessage,
+      messageIds,
+      threadId,
+      visited,
+    );
     if (place) return place;
   }
   const source = newest(
@@ -84,7 +103,7 @@ function turnAnchor(
     ),
   );
   if (source) return source.messageId;
-  return newestOwnerMessage(turn, items, conversationId, messageIds)?.messageId ?? null;
+  return ownerMessage(turn);
 }
 
 export function turnConversation(
@@ -110,11 +129,12 @@ export function turnPlacements(
   threadId?: string | null,
 ) {
   const byId = new Map(turns.map((turn) => [turn.id, turn]));
+  const ownerMessage = ownerMessageLookup(items, conversationId, messageIds);
   const placements = new Map<string, AgentWorkTurnView[]>();
   const anchors = new Map<string, string>();
   const sorted = [...turns].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   for (const turn of sorted) {
-    const anchor = turnAnchor(turn, conversationId, byId, items, messageIds, threadId);
+    const anchor = turnAnchor(turn, conversationId, byId, ownerMessage, messageIds, threadId);
     if (!anchor) continue;
     anchors.set(turn.id, anchor);
     add(placements, anchor, turn);

@@ -78,6 +78,50 @@ describe("turn conversation", () => {
 });
 
 describe("turn placement", () => {
+  test("owner fallbacks share one item scan and break timestamp ties in inbox order", () => {
+    let reads = 0;
+    const items = Array.from({ length: 64 }, (_, index) => ({
+      ...item({
+        sourceRef: {
+          source: "owner_message",
+          messageId: `m${index}`,
+          conversationId,
+          threadId: null,
+        },
+      }),
+      get id() {
+        reads++;
+        return `item${index}`;
+      },
+    }));
+    const turns = Array.from({ length: 32 }, (_, index) =>
+      turn({ id: `turn${index}`, itemIds: [`item${2 * index + 1}`, `item${2 * index}`] }),
+    );
+    const { anchors } = turnPlacements(turns, conversationId, items);
+    expect([...anchors]).toEqual(turns.map(({ id }, index) => [id, `m${2 * index}`]));
+    expect(reads).toBeLessThanOrEqual(items.length);
+  });
+
+  test("the newest loaded owner message in this conversation wins", () => {
+    const inputs = ["older", "newer", "unloaded", "elsewhere"].map((id, index) =>
+      item({
+        id,
+        createdAt: `2026-11-08T10:00:0${index}Z`,
+        sourceRef: {
+          source: "owner_message",
+          conversationId: id === "elsewhere" ? "other" : conversationId,
+          messageId: id,
+          threadId: null,
+        },
+      }),
+    );
+    const work = turn({ itemIds: inputs.map(({ id }) => id) });
+    const loaded = new Set(["older", "newer", "elsewhere"]);
+    expect(turnPlacements([work], conversationId, inputs, loaded).anchors.get(work.id)).toBe(
+      "newer",
+    );
+  });
+
   test("turns whose source message is not loaded do not place an inline anchor", () => {
     const work = turn({
       sourceMessages: [{ ...source("reply", "2026-11-08T10:00:00Z"), threadId: "root" }],
