@@ -22,7 +22,8 @@ const STARTING_NAMES = [
   "Mosaic",
 ];
 
-const randomName = () => `agent-${Math.random().toString(36).slice(2, 8)}`;
+const entry = (name: string) => ({ id: crypto.randomUUID(), name });
+const randomEntry = () => entry(`agent-${Math.random().toString(36).slice(2, 8)}`);
 
 const CHARACTERS: readonly { name: string; config: AvatarConfig }[] = [
   {
@@ -38,7 +39,7 @@ interface GalleryProps {
 }
 
 export function Gallery({ onPick, outline, ambient }: GalleryProps) {
-  const [names, setNames] = useState(STARTING_NAMES);
+  const [entries, setEntries] = useState(() => STARTING_NAMES.map((name) => ({ id: name, name })));
   const [draft, setDraft] = useState("");
 
   return (
@@ -58,7 +59,7 @@ export function Gallery({ onPick, outline, ambient }: GalleryProps) {
           className="gallery-form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (draft.trim()) setNames([draft.trim(), ...names]);
+            if (draft.trim()) setEntries([entry(draft.trim()), ...entries]);
             setDraft("");
           }}
         >
@@ -74,7 +75,7 @@ export function Gallery({ onPick, outline, ambient }: GalleryProps) {
           <button
             type="button"
             className="gesture"
-            onClick={() => setNames(Array.from({ length: 12 }, randomName))}
+            onClick={() => setEntries(Array.from({ length: 12 }, randomEntry))}
           >
             Shuffle
           </button>
@@ -82,15 +83,10 @@ export function Gallery({ onPick, outline, ambient }: GalleryProps) {
       </div>
       <p className="hint">The same seed always gives the same avatar. Click one to edit it.</p>
       <div className="board">
-        {names.map((name, i) => {
+        {entries.map(({ id, name }, i) => {
           const config = generateAvatar(name);
           return (
-            <button
-              key={`${name}-${i}`}
-              type="button"
-              className="board-item"
-              onClick={() => onPick(config)}
-            >
+            <button key={id} type="button" className="board-item" onClick={() => onPick(config)}>
               <AgentAvatar
                 {...config}
                 seed={name}
