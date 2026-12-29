@@ -30,39 +30,45 @@ export const managedMcpProbeOptions = (
     gcTime: 0,
   });
 
-export function useManagedMcpMutations(userId: string, organizationId: string) {
-  const targets = [
-    { queryKey: queryKeys.managedMcpConnections(userId, organizationId), exact: true },
-  ];
+const managedTargets = (userId: string, organizationId: string) => [
+  { queryKey: queryKeys.managedMcpConnections(userId, organizationId), exact: true },
+];
+
+export function useManagedMcpAssignment(userId: string, organizationId: string) {
+  return useSettlingMutation(
+    (input: { connectionId: string; agentId: string; enabled: boolean }) =>
+      managedMcpConnection(input.connectionId).assign(input.agentId, input.enabled),
+    managedTargets(userId, organizationId),
+    { errorMessage: "Couldn't change this connection. Try again." },
+  );
+}
+
+function useCreateManagedMcp(userId: string, organizationId: string) {
+  return useSettlingMutation(
+    (input: CreateManagedConnection) => createManagedMcp(organizationId, input),
+    managedTargets(userId, organizationId),
+    { gcTime: 0 },
+  );
+}
+
+export function useGoogleMcpSetup(userId: string, organizationId: string) {
   return {
-    create: useSettlingMutation(
-      (input: CreateManagedConnection) => createManagedMcp(organizationId, input),
-      targets,
-      { gcTime: 0 },
-    ),
-    assign: useSettlingMutation(
-      (input: { connectionId: string; agentId: string; enabled: boolean }) =>
-        managedMcpConnection(input.connectionId).assign(input.agentId, input.enabled),
-      targets,
-      { errorMessage: "Couldn't change this connection. Try again." },
-    ),
-    remove: useSettlingMutation((id: string) => managedMcpConnection(id).remove(), targets),
-    disconnect: useSettlingMutation((id: string) => managedMcpConnection(id).disconnect(), targets),
-    connect: useMutation({
-      gcTime: 0,
-      mutationFn: (id: string) => managedMcpConnection(id).connect(),
-    }),
+    create: useCreateManagedMcp(userId, organizationId),
     google: useMutation({
       gcTime: 0,
       mutationFn: ({ id, consent }: { id: string; consent: GoogleConsent }) =>
         managedMcpConnection(id).google(consent),
     }),
-    rotate: useSettlingMutation(
-      (input: { id: string; secret: string }) =>
-        managedMcpConnection(input.id).rotate(input.secret),
-      targets,
-      { gcTime: 0 },
-    ),
+  };
+}
+
+export function useManagedMcpSetup(userId: string, organizationId: string) {
+  return {
+    create: useCreateManagedMcp(userId, organizationId),
+    connect: useMutation({
+      gcTime: 0,
+      mutationFn: (id: string) => managedMcpConnection(id).connect(),
+    }),
     tools: useSettlingMutation(
       (input: UpdateManagedConnectionTools & { connectionId: string }) =>
         managedMcpConnection(input.connectionId).tools({
@@ -70,7 +76,21 @@ export function useManagedMcpMutations(userId: string, organizationId: string) {
           tools: input.tools,
           confirmExpansion: input.confirmExpansion,
         }),
+      managedTargets(userId, organizationId),
+    ),
+  };
+}
+
+export function useManagedMcpMutations(userId: string, organizationId: string) {
+  const targets = managedTargets(userId, organizationId);
+  return {
+    remove: useSettlingMutation((id: string) => managedMcpConnection(id).remove(), targets),
+    disconnect: useSettlingMutation((id: string) => managedMcpConnection(id).disconnect(), targets),
+    rotate: useSettlingMutation(
+      (input: { id: string; secret: string }) =>
+        managedMcpConnection(input.id).rotate(input.secret),
       targets,
+      { gcTime: 0 },
     ),
   };
 }

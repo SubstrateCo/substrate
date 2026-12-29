@@ -12,8 +12,8 @@ function fixture() {
     if (event === "harness.turn.tool-outcomes") entries.push({ event, fields });
   });
   const identity = { organizationId: "org", sessionId: "session", turnId: "turn" };
-  const observe = (body: HarnessEventBody) =>
-    diagnostics.observe({ ...identity, timestamp: 0, generation: 0, ...body });
+  const observe = (body: HarnessEventBody, id = identity) =>
+    diagnostics.observe({ ...id, timestamp: 0, generation: 0, ...body });
   observe({ type: "turn.started" });
   return { entries, records, diagnostics, observe, identity };
 }
@@ -183,4 +183,19 @@ test("tool outcomes release completed and closed turns", () => {
   f.observe({ type: "turn.completed", result: { status: "completed" } });
   f.observe({ type: "turn.completed", result: { status: "completed" } });
   expect(f.entries).toHaveLength(1);
+});
+
+test("closing a session releases all its turns and preserves other sessions and organizations", () => {
+  const f = fixture();
+  const otherSession = { ...f.identity, sessionId: "other-session" };
+  const otherOrg = { ...f.identity, organizationId: "other-org" };
+  const turns = [otherSession, { ...f.identity, turnId: "second-turn" }, otherOrg];
+  for (const id of turns) f.observe({ type: "turn.started" }, id);
+  f.observe({ type: "session.closed", reason: "closed" });
+  for (const id of [f.identity, ...turns])
+    f.observe({ type: "turn.completed", result: { status: "completed" } }, id);
+  expect(f.entries.map((entry) => entry.fields)).toEqual([
+    expect.objectContaining(otherSession),
+    expect.objectContaining(otherOrg),
+  ]);
 });

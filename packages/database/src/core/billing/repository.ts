@@ -2,11 +2,13 @@ import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
 import {
   billingAccess,
   billingTrialDays,
+  isBillingSetUp,
   openSubscriptionStatuses,
   trialEnd,
   type BillingView,
 } from "@substrate/contracts/billing";
 import { realtimeKeys } from "@substrate/contracts/realtime";
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { user } from "../authentication/schema";
 import { effectsFor } from "../effects";
@@ -60,23 +62,21 @@ export async function readOrganizationBilling(db: DatabaseExecutor, organization
   return row ?? null;
 }
 
-/**
- * The workspace's billing as any member sees it. Creates a missing row first, as a trial from the
- * organization's creation.
- */
-export async function billingView(
+async function scopedBilling(
   db: DatabaseExecutor,
-  scope: { organizationId: string; userId: string },
-  now = new Date(),
-): Promise<BillingView> {
+  scope: WorkspaceIdentity,
+  purpose: "view" | "payment",
+) {
   const read = () =>
     db
       .select({
         billing: organizationBilling,
-        seats:
-          sql<number>`(SELECT count(*) FROM ${member} WHERE ${member.organizationId} = ${scope.organizationId})`.mapWith(
-            Number,
-          ),
+        ...(purpose === "view" && {
+          seats:
+            sql<number>`(SELECT count(*) FROM ${member} WHERE ${member.organizationId} = ${scope.organizationId})`.mapWith(
+              Number,
+            ),
+        }),
         role: sql<
           string | null
         >`(SELECT ${member.role} FROM ${member} WHERE ${member.organizationId} = ${scope.organizationId} AND ${member.userId} = ${scope.userId})`,
@@ -89,18 +89,36 @@ export async function billingView(
     [row] = await read();
   }
   if (!row) throw new Error("The organization has no billing row.");
-  const { billing } = row;
+  return { ...row, owner: organizationSettingsAccess(row.role ?? undefined).isOwner };
+}
+
+export async function paymentBilling(db: DatabaseExecutor, scope: WorkspaceIdentity) {
+  const { billing, owner } = await scopedBilling(db, scope, "payment");
+  return owner ? billing : null;
+}
+
+/**
+ * The workspace's billing as any member sees it. Creates a missing row first, as a trial from the
+ * organization's creation.
+ */
+export async function billingView(
+  db: DatabaseExecutor,
+  scope: WorkspaceIdentity,
+  now = new Date(),
+): Promise<BillingView> {
+  const { billing, seats, owner } = await scopedBilling(db, scope, "view");
   const access = billingAccess(billing, now);
   return {
     state: access.state,
+    billingSetUp: isBillingSetUp(billing.subscriptionStatus),
     trialEndsAt: toIsoOrNull(access.trialEndsAt),
     complimentaryUntil: toIsoOrNull(access.complimentaryUntil),
     lockedAt: toIsoOrNull(access.lockedAt),
     deletionDueAt: toIsoOrNull(access.deletionDueAt),
     currentPeriodEnd: toIsoOrNull(billing.currentPeriodEnd),
     cancelAtPeriodEnd: billing.cancelAtPeriodEnd,
-    seats: row.seats,
-    owner: organizationSettingsAccess(row.role ?? undefined).isOwner,
+    seats: seats!,
+    owner,
     serverNow: now.toISOString(),
   };
 }
