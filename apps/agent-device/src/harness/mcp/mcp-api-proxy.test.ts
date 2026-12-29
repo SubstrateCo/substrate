@@ -121,8 +121,9 @@ test("worker IPC calls without a turn context are rejected before the network", 
     });
     expect(f.requests).toEqual([]);
   } finally {
-    worker.dispose();
+    const closing = worker.dispose();
     child.kill();
+    await closing;
   }
 });
 

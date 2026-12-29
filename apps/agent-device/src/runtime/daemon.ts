@@ -8,7 +8,7 @@ import { DeviceError, StorageError } from "../errors.ts";
 import { createHarnessController } from "../harness/controller/harness-controller.ts";
 import { oauthChallenges } from "../mcp/challenges.ts";
 import { createMcpConnectionService } from "../mcp/connection-service.ts";
-import { DeviceAuthority } from "../platform/authority.ts";
+import { DeviceAuthority, HarnessAccessDenied } from "../platform/authority.ts";
 import { createPlatformClient, platformOrigin } from "../platform/client.ts";
 import { deviceRealtime } from "../platform/realtime.ts";
 import { createDeviceApi } from "../server/api.ts";
@@ -71,6 +71,7 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
     state: initial,
     save: (state) => savePairing(options.dataDir, cipher, state),
     onFenced: () => {
+      authority.invalidate(new HarnessAccessDenied("Device runtime revoked or fenced."));
       sessions.revokeAll();
       Deferred.doneUnsafe(
         shutdown,
@@ -206,7 +207,7 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
           ),
       }),
     ),
-    (harness) => Effect.sync(() => harness.disconnect()),
+    (harness) => Effect.promise(() => harness.disconnect()),
   );
   const mcp = (organizationId: string) => {
     authority.requireOrganization(organizationId);

@@ -140,7 +140,7 @@ export function createHarnessController(options: {
       scans = createSkillScans(options.diagnostic);
     },
   });
-  const { capture, retireWorker, disconnect } = lifetime;
+  const { capture, retireWorker } = lifetime;
 
   function localTools(ownsWorker: () => boolean): LocalToolProxy {
     return async (raw) => {
@@ -379,7 +379,7 @@ export function createHarnessController(options: {
           ),
         catch: operationError,
       }),
-      (target) => Effect.sync(() => target.dispose()),
+      (target) => Effect.promise(async () => target.dispose()),
     ).pipe(Scope.provide(lifetime.resources));
     identity = auth.identity;
     const target = worker;
@@ -513,7 +513,7 @@ export function createHarnessController(options: {
               operation: "authorization",
               code: denied ? "denied" : failure,
             });
-            if (denied) disconnect();
+            if (denied) lifetime.invalidate();
           }),
         ),
       ),
@@ -602,7 +602,7 @@ export function createHarnessController(options: {
   }
 
   return {
-    disconnect,
+    disconnect: () => lifetime.disconnect(),
     closeSessions: () => runHost(closeSessions()),
     run<M extends HarnessMethod>(method: M, value?: IpcValue): Promise<HarnessResult<M>> {
       const parsed = methodSchema.safeParse(method);

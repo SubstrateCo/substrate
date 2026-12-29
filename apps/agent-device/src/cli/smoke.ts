@@ -70,7 +70,7 @@ export async function smokeTest() {
                 harnessConfiguration({ organizationId: "smoke", agents: [] }),
               );
             } finally {
-              worker.dispose();
+              await worker.dispose();
             }
           });
         }),

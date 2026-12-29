@@ -85,7 +85,7 @@ describe("desktop harness local configuration", () => {
       }
       expect(f.calls.filter((call) => call.method === "installSkillPackage")).toHaveLength(1);
     } finally {
-      f.controller.disconnect();
+      await f.controller.disconnect();
     }
   });
 
@@ -113,7 +113,7 @@ describe("desktop harness local configuration", () => {
       expect(f.calls.some((call) => call.method === "installSkillPackage")).toBe(false);
       expect(f.calls.some((call) => call.method === "updateSkillPackages")).toBe(false);
     } finally {
-      f.controller.disconnect();
+      await f.controller.disconnect();
     }
   });
   test("the update tick reads skill files and verifies the session only when an update is due", async () => {
@@ -158,7 +158,7 @@ describe("desktop harness local configuration", () => {
       await advanceTimersAsync(10 * 60_000, 10_000);
       expect(scans()).toBe(4);
     } finally {
-      f.controller.disconnect();
+      await f.controller.disconnect();
       jest.useRealTimers();
     }
   });
@@ -196,7 +196,7 @@ describe("desktop harness local configuration", () => {
       expect(scans[2]! - scans[0]!).toBe(60 * minute);
       expect(f.calls.filter((call) => call.method === "updateSkillPackages")).toHaveLength(0);
     } finally {
-      f.controller.disconnect();
+      await f.controller.disconnect();
       jest.useRealTimers();
     }
   });
@@ -230,7 +230,7 @@ describe("desktop harness local configuration", () => {
         { organizationId: "org-1", agentId: agent.id },
       ]);
     } finally {
-      f.controller.disconnect();
+      await f.controller.disconnect();
       jest.useRealTimers();
     }
   });
@@ -410,8 +410,8 @@ describe("desktop harness local configuration", () => {
     await f.controller.run("synchronize");
     const result = f.controller.run("scanConfiguration", { harness: "codex", agentId: "agent-1" });
     await scanning;
-    f.controller.disconnect();
+    const disconnecting = f.controller.disconnect();
     release();
-    await rejects(result, /Harness unavailable/);
+    await Promise.all([disconnecting, rejects(result, /Harness unavailable/)]);
   });
 });

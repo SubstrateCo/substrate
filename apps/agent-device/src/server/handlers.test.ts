@@ -29,12 +29,12 @@ test("harnessStatus on a fresh daemon detects harnesses without a prior turn or 
     expect(await handlers.harnessStatus({ organizationId: "org-1" }, session)).toMatchObject([
       { harness: "codex", available: true },
     ]);
-    harness.controller.disconnect();
+    await harness.controller.disconnect();
     expect(await handlers.harnessStatus({ organizationId: "org-1" }, session)).toMatchObject([
       { harness: "codex", available: true },
     ]);
   } finally {
-    harness.controller.disconnect();
+    await harness.controller.disconnect();
   }
 });
 

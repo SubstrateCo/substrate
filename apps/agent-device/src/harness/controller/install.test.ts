@@ -43,7 +43,7 @@ describe("desktop harness updates", () => {
         await f.controller.run("installHarness", { harness: "claude", action: "update" }),
       ).toMatchObject({ jobId: installId });
     } finally {
-      f.controller.disconnect();
+      await f.controller.disconnect();
     }
   });
 });

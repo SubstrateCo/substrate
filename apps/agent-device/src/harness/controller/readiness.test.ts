@@ -9,7 +9,7 @@ test("progressive readiness hints are scoped locally and fenced after disconnect
   f.statusChanged("codex");
   expect(f.statusChanges).toEqual([{ organizationId: "org-1", harness: "codex" }]);
   expect(f.requests()).toEqual(requests);
-  f.controller.disconnect();
+  await f.controller.disconnect();
   f.statusChanged("claude");
   expect(f.statusChanges).toEqual([{ organizationId: "org-1", harness: "codex" }]);
 });

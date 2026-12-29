@@ -101,6 +101,7 @@ async function started(timeouts?: { commandMs?: number; requestMs?: number }, in
   );
   cleanups.push(async () => {
     child.kill();
+    await worker.dispose();
     await runtime.dispose();
   });
   if (initialize) child.answer("initialize");
@@ -164,8 +165,9 @@ test("initialization alone retires the eligible worker without another request",
     expect(retired).toMatchObject([{ reason: "idle" }]);
     expect(retention.size).toBe(0);
   } finally {
-    worker.dispose();
+    const closing = worker.dispose();
     child.kill();
+    await closing;
   }
 });
 
@@ -247,8 +249,9 @@ test("one synced worker drops to zero when idle and concurrent reads share one r
     expect(second.sent.at(-1)?.method).toBe("dispose");
     expect(retention.size).toBe(0);
   } finally {
-    worker.dispose();
+    const closing = worker.dispose();
     for (const child of children) child.kill();
+    await closing;
   }
   await rejects(worker.request("inspect"), { code: "worker-stopped" });
 });
@@ -336,8 +339,9 @@ for (const scheduled of [false, true])
         },
       ]);
     } finally {
-      worker.dispose();
+      const closing = worker.dispose();
       for (const child of children) child.kill();
+      await closing;
     }
     expect(retention.size).toBe(0);
   });
@@ -402,8 +406,9 @@ test("an update finishing before its response parks and retains both pages of tr
     });
     expect(forks).toBe(1);
   } finally {
-    worker.dispose();
+    const closing = worker.dispose();
     child.kill();
+    await closing;
   }
 });
 
@@ -466,8 +471,9 @@ for (const method of ["signIn", "installHarness"] as const) {
       expect(result).toEqual({ ...done, output: "one" });
       expect(forks).toBe(1);
     } finally {
-      worker.dispose();
+      const closing = worker.dispose();
       child.kill();
+      await closing;
     }
     expect(retention.size).toBe(0);
     await rejects(worker.request("readInstall", { jobId: turnId, cursor: 0 }), {
@@ -685,8 +691,10 @@ test("a hung worker request stops the worker and closes its sessions", async () 
 test("dispose closes every open session", async () => {
   const f = await started();
   await f.openSession("session-1");
-  f.worker.dispose();
+  const closing = f.worker.dispose();
   expect(closed(f.events)).toEqual([["session-1", "worker_exited", null, null]]);
+  f.child.answer("dispose");
+  await closing;
 });
 
 test("worker exit rejects all pending calls and releases its event listeners", async () => {
@@ -743,8 +751,8 @@ for (const acknowledged of [true, false])
     const sent = f.child.posted("inspect");
     const pending = rejects(f.worker.request("inspect"), { code: "worker-stopped" });
     await sent;
-    f.worker.dispose();
-    f.worker.dispose();
+    const first = Promise.resolve(f.worker.dispose()).then(() => f.child.killed);
+    const repeated = Promise.resolve(f.worker.dispose()).then(() => f.child.killed);
     if (acknowledged) f.child.answer("dispose");
     else {
       await f.advance(1_999);
@@ -752,7 +760,7 @@ for (const acknowledged of [true, false])
       await f.advance(1);
     }
     await pending;
-    expect(f.child.killed).toBe(true);
+    expect(await Promise.all([first, repeated])).toEqual([true, true]);
     expect(f.child.sent.filter((entry) => entry.method === "dispose")).toHaveLength(1);
     expect(f.deadlines()).toEqual([]);
   });
@@ -763,9 +771,7 @@ test("a failed shutdown send still releases the worker and pending calls", async
   const pending = rejects(f.worker.request("inspect"), { code: "worker-stopped" });
   await sent;
   f.child.failNextPost = true;
-  f.worker.dispose();
-  await pending;
-  await new Promise((resolve) => setImmediate(resolve));
+  await Promise.all([f.worker.dispose(), pending]);
   expect(f.child.killed).toBe(true);
   expect(f.deadlines()).toEqual([]);
 });
@@ -810,6 +816,7 @@ for (const code of [
           : "harness-error",
       message: "Harness operation failed.",
     });
-    f.worker.dispose();
+    const closing = f.worker.dispose();
     f.child.answer("dispose");
+    await closing;
   });

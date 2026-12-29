@@ -13,7 +13,7 @@ describe("desktop harness sign-in", () => {
     f.authChanged("codex");
     expect(f.authChanges).toEqual([{ organizationId: "org-1", harness: "codex" }]);
     expect(f.requests()).toEqual(requests);
-    f.controller.disconnect();
+    await f.controller.disconnect();
     f.authChanged("claude");
     expect(f.authChanges).toEqual([{ organizationId: "org-1", harness: "codex" }]);
   });
@@ -46,7 +46,7 @@ describe("desktop harness sign-in", () => {
         await f.controller.run("signIn", { harness: "claude", methodId: "login" }),
       ).toMatchObject({ loginId: signInId });
     } finally {
-      f.controller.disconnect();
+      await f.controller.disconnect();
     }
   });
 });

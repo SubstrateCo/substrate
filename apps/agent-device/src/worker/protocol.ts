@@ -37,5 +37,5 @@ export interface HarnessWorker {
     method: Method,
     ...args: Parameters<HostMethods[Method]>
   ): Promise<IpcValue>;
-  dispose(): void;
+  dispose(): void | Promise<void>;
 }

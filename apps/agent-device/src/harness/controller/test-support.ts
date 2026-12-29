@@ -63,6 +63,7 @@ export function fixture(
     failExecute?: HarnessErrorCode;
     failConfigure?: HarnessErrorCode;
     holdExecute?: () => Promise<void>;
+    holdDispose?: () => Promise<void>;
     localToolHandler?: LocalToolProxy;
     signInState?: Partial<HarnessSignInState>;
     installState?: Partial<HarnessInstallState>;
@@ -258,6 +259,7 @@ export function fixture(
         },
         dispose: () => {
           disposed++;
+          return options.holdDispose?.();
         },
       };
     },

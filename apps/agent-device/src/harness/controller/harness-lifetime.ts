@@ -1,5 +1,5 @@
 import { DeviceAuthority, HarnessAccessDenied } from "../../platform/authority.ts";
-import { Effect, Exit, Scope } from "effect";
+import { Effect, Exit, Fiber, Scope } from "effect";
 
 /** A worker can survive a workspace switch. Queued commands cannot. */
 export function createHarnessLifetime(
@@ -13,13 +13,20 @@ export function createHarnessLifetime(
   let commands = Scope.makeUnsafe("parallel");
   let resources = Scope.makeUnsafe("parallel");
   let rechecking: Promise<void> | undefined;
+  const retiring = new Set<Fiber.Fiber<void>>();
+
+  function retire(scope: Scope.Closeable) {
+    const fiber = Effect.runFork(Scope.close(scope, Exit.void));
+    retiring.add(fiber);
+    fiber.addObserver(() => retiring.delete(fiber));
+  }
 
   function retireWorker() {
     rechecking = undefined;
     const previous = resources;
     resources = Scope.makeUnsafe("parallel");
     owner.resetWorker();
-    Effect.runFork(Scope.close(previous, Exit.void));
+    retire(previous);
   }
 
   function cancelCommands() {
@@ -27,27 +34,27 @@ export function createHarnessLifetime(
     const previous = commands;
     commands = Scope.makeUnsafe("parallel");
     owner.resetSync();
-    Effect.runFork(Scope.close(previous, Exit.void));
+    retire(previous);
   }
 
-  function disconnect() {
+  function invalidate() {
     cancelCommands();
     retireWorker();
   }
 
   authority.onChange((reason) => {
-    if (reason instanceof HarnessAccessDenied) return disconnect();
+    if (reason instanceof HarnessAccessDenied) return invalidate();
     if (reason !== "reconnect" || !owner.identity()) return cancelCommands();
     owner.resetSync();
     const check = authority.verify().then(
       (auth) => {
         if (rechecking !== check) return;
         rechecking = undefined;
-        if (auth.identity !== owner.identity()) disconnect();
+        if (auth.identity !== owner.identity()) invalidate();
       },
       (error: Error) => {
         if (rechecking !== check) return;
-        if (error instanceof HarnessAccessDenied) disconnect();
+        if (error instanceof HarnessAccessDenied) invalidate();
         else cancelCommands();
       },
     );
@@ -78,8 +85,12 @@ export function createHarnessLifetime(
 
   return {
     capture,
+    invalidate,
     retireWorker,
-    disconnect,
+    disconnect() {
+      invalidate();
+      return Effect.runPromise(Effect.asVoid(Fiber.awaitAll([...retiring])));
+    },
     get resources() {
       return resources;
     },

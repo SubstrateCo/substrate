@@ -23,11 +23,29 @@ test("fresh and restarted workers detect harnesses on the first status read with
       const status = await f.controller.run("status", { refresh: false });
       expect(status.harnesses).toMatchObject([{ harness: "codex", available: true }]);
       expect(f.calls.filter((call) => call.method === "configure")).toHaveLength(attempt + 1);
-      f.controller.disconnect();
+      await f.controller.disconnect();
     }
   } finally {
-    f.controller.disconnect();
+    await f.controller.disconnect();
   }
+});
+
+test("disconnect waits for worker disposal before the daemon can release its data lock", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let disposed = false;
+  const f = fixture(undefined, [], {
+    async holdDispose() {
+      started.resolve();
+      await release.promise;
+      disposed = true;
+    },
+  });
+  await f.controller.run("synchronize");
+  const disposedAtDisconnect = Promise.resolve(f.controller.disconnect()).then(() => disposed);
+  await started.promise;
+  release.resolve();
+  expect(await disposedAtDisconnect).toBe(true);
 });
 
 test("a worker termination recovers on status without requiring another manual synchronization", async () => {
@@ -40,7 +58,7 @@ test("a worker termination recovers on status without requiring another manual s
     ]);
     expect(f.directories).toHaveLength(2);
   } finally {
-    f.controller.disconnect();
+    await f.controller.disconnect();
   }
 });
 
@@ -69,7 +87,7 @@ test("install and sign-in polling complete while another worker configuration re
   } finally {
     release.resolve();
     await scan;
-    f.controller.disconnect();
+    await f.controller.disconnect();
   }
 });
 test("synchronization preserves a definitive worker configuration error", async () => {
@@ -132,7 +150,7 @@ test("billing-locked workspaces do not block healthy agents, even when active", 
     await rejects(f.controller.execute({ ...open, organizationId: locked }), {
       code: "organization-unavailable",
     });
-    f.controller.disconnect();
+    await f.controller.disconnect();
   }
 });
 test("workspace failures revoke warm configurations and recover without restarting healthy agents", async () => {
@@ -159,7 +177,7 @@ test("workspace failures revoke warm configurations and recover without restarti
     await f.controller.execute({ ...open, organizationId: "org-2" });
     expect(f.disposed()).toBe(0);
     expect(f.directories).toHaveLength(1);
-    f.controller.disconnect();
+    await f.controller.disconnect();
   }
 });
 test("all billing-locked workspaces stop serving until access returns", async () => {
@@ -182,7 +200,7 @@ test("all billing-locked workspaces stop serving until access returns", async ()
   await rejects(f.controller.execute({ ...open, organizationId: "org-2" }), {
     code: "organization-unavailable",
   });
-  f.controller.disconnect();
+  await f.controller.disconnect();
 });
 test("a failed workspace revocation disposes the worker rather than serving stale access", async () => {
   const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
@@ -198,7 +216,7 @@ test("a failed workspace revocation disposes the worker rather than serving stal
   await rejects(f.controller.execute({ ...open, organizationId: "org-2" }), {
     code: "organization-unavailable",
   });
-  f.controller.disconnect();
+  await f.controller.disconnect();
 });
 test("workspace configuration errors do not block healthy agents and revoke stale sessions", async () => {
   for (const warm of [false, true]) {
@@ -217,7 +235,7 @@ test("workspace configuration errors do not block healthy agents and revoke stal
     await f.controller.execute(open);
     expect(f.disposed()).toBe(0);
     expect(f.directories).toHaveLength(1);
-    f.controller.disconnect();
+    await f.controller.disconnect();
   }
 });
 test("an organization whose agents moved away closes its sessions and stops serving", async () => {

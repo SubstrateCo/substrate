@@ -122,7 +122,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
 ): Effect.fn.Return<HarnessWorker> {
   const services = yield* Effect.context();
   const runSync = Effect.runSyncWith(services);
-  const runFork = Effect.runForkWith(services);
+  const runPromise = Effect.runPromiseWith(services);
   const runPromiseExit = Effect.runPromiseExitWith(services);
   const workerId = crypto.randomUUID();
   const log = diagnosticLog(options.log, { workerId });
@@ -176,7 +176,10 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   ).pipe(Scope.provide(scope));
   let nextID = 0;
   let disposed = false;
-  let stoppedOnce = false;
+  const stop = yield* Deferred.make<void>();
+  const closed = runPromise(
+    Deferred.await(stop).pipe(Effect.ensuring(Scope.close(scope, Exit.void))),
+  );
   const open = createOpenSessions();
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let idleDeadlineAt: number | undefined;
@@ -216,15 +219,13 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     }
   >();
   function stopped() {
-    if (stoppedOnce) return;
-    stoppedOnce = true;
+    if (Deferred.isDoneUnsafe(stop)) return;
+    Deferred.doneUnsafe(stop, Effect.void);
     options.retention?.delete(retention);
     clearTimeout(idleTimer);
     disposed = true;
     pending.clear();
     closeOpenSessions();
-    // A deadline can close its own scope. Do not wait for that fiber here.
-    runFork(Scope.close(scope, Exit.void));
   }
   function closeOpenSessions() {
     for (const event of open.exited()) {
@@ -478,7 +479,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
       }
     },
     dispose() {
-      if (disposed) return;
+      if (disposed) return closed;
       options.retention?.delete(retention);
       clearTimeout(idleTimer);
       // A failed send can close the scope before the shutdown fiber starts.
@@ -492,6 +493,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
           Effect.forkIn(scope, { startImmediately: true }),
         ),
       );
+      return closed;
     },
   };
 });
@@ -501,7 +503,20 @@ export function createHarnessProcess(
 ): HarnessWorker {
   const configurations = new Map<string, HarnessConfiguration>();
   const jobs = createJobHistory();
+  const retirements = Scope.makeUnsafe("parallel");
   let disposed = false;
+  let closing: Promise<void> | undefined;
+  function park() {
+    const current = worker;
+    worker = undefined;
+    if (!current) return;
+    Effect.runSync(
+      Effect.promise(async () => current.dispose()).pipe(
+        Effect.forkIn(retirements, { startImmediately: true, uninterruptible: true }),
+      ),
+    );
+  }
+
   function start(
     resume?: HarnessConfiguration[],
     restoredBy?: WorkerRetention["restoredBy"],
@@ -532,11 +547,7 @@ export function createHarnessProcess(
               configurations.set(configuration.organizationId, configuration);
             else configurations.delete(configuration.organizationId);
           },
-          park() {
-            const current = worker;
-            worker = undefined;
-            current?.dispose();
-          },
+          park,
         },
       ),
     );
@@ -566,11 +577,13 @@ export function createHarnessProcess(
       return worker.request(method, ...args);
     },
     dispose() {
+      if (closing) return closing;
       disposed = true;
       configurations.clear();
       jobs.clear();
-      worker?.dispose();
-      worker = undefined;
+      park();
+      closing = Effect.runPromise(Scope.close(retirements, Exit.void));
+      return closing;
     },
   };
 }
