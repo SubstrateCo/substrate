@@ -33,6 +33,22 @@ import {
 } from "@/queries/organizations/selection-mutations";
 import { ChevronRight, Plus } from "lucide-react";
 
+function useWorkspaceRetryFocus(waiting: boolean) {
+  const retryOrigin = useRef<Element | null>(null);
+  const firstChoice = useRef<HTMLButtonElement | null>(null);
+  const creationHeading = useRef<HTMLHeadingElement | null>(null);
+
+  useEffect(() => {
+    const origin = retryOrigin.current;
+    if (!origin || waiting) return;
+    if (!origin.isConnected && document.activeElement === document.body) {
+      (firstChoice.current ?? creationHeading.current)?.focus();
+    }
+    retryOrigin.current = null;
+  });
+  return { retryOrigin, firstChoice, creationHeading };
+}
+
 export function OrganizationSelection({ destination = "/messages" }: { destination?: string }) {
   const organizations = useQuery(organizationsQueryOptions());
   const { invitations, pending, decline } = useUserInvitations();
@@ -43,22 +59,12 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
   const workspaces = resourceState(organizations);
   const loadingWorkspaces = workspaces.status === "loading";
   const loading = loadingWorkspaces || invitations.isPending;
-  const retryOrigin = useRef<Element | null>(null);
-  const firstChoice = useRef<HTMLButtonElement | null>(null);
-  const creationHeading = useRef<HTMLHeadingElement | null>(null);
   const createTrigger = useRef<HTMLButtonElement | null>(null);
   const [creating, setCreating] = useState(false);
   const focusAfterRender = useFocusAfterRender();
-
-  useEffect(() => {
-    const origin = retryOrigin.current;
-    if (!origin || loading || workspaces.error) return;
-    if (!origin.isConnected && document.activeElement === document.body) {
-      (firstChoice.current ?? creationHeading.current)?.focus();
-    }
-    retryOrigin.current = null;
-  });
-
+  const { retryOrigin, firstChoice, creationHeading } = useWorkspaceRetryFocus(
+    loading || !!workspaces.error,
+  );
   const listed = workspaces.data ?? [];
   const collapsible = listed.length > 0 || pending.some((invitation) => !invitation.expired);
   const showCreate = creating || (!loading && !collapsible);

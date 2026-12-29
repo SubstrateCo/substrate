@@ -31,9 +31,6 @@ const spoken: Record<SetupLineState, string> = {
 
 const notConnectedReason = "Connect the assistant first.";
 
-/** Where the checklist sits: the new assistant flow sets things up in place; settings leads on. */
-type ChecklistPlacement = "flow" | "settings";
-
 /** The test message line's control: send it, then wait for the reply. No timer: the list updates. */
 function TestMessageAction({
   assistant,
@@ -98,11 +95,9 @@ function LineAction({
   assistant,
   setup,
   mcpUrl,
-  placement,
+  settings,
   testSent,
   onTestSent,
-  onCreateKey,
-  instantButtonId,
 }: ChecklistProps & { line: SetupLine }) {
   const off = !assistant.enabled;
   switch (line.action) {
@@ -114,14 +109,14 @@ function LineAction({
       );
     case "copy_url":
       // Settings shows the Server URL row above the checklist.
-      return placement === "flow" ? <ServerUrlReveal value={mcpUrl} /> : null;
+      return settings ? null : <ServerUrlReveal value={mcpUrl} />;
     case "create_key":
-      return onCreateKey ? (
+      return settings ? (
         <div>
           <Button
             type="button"
             variant="outline"
-            onClick={(event) => onCreateKey(event.currentTarget)}
+            onClick={(event) => settings.onCreateKey(event.currentTarget)}
           >
             <KeyRound aria-hidden="true" />
             Create key
@@ -129,16 +124,20 @@ function LineAction({
         </div>
       ) : null;
     case "webhook":
-      if (placement === "flow")
+      if (!settings)
         return <InlineWebhookForm assistant={assistant} idPrefix={`${assistant.id}-webhook`} />;
-      return instantButtonId ? (
+      return (
         <div>
-          <Button type="button" variant="outline" onClick={() => focusRowButton(instantButtonId)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => focusRowButton(settings.instantButtonId)}
+          >
             <Webhook aria-hidden="true" />
             Go to Instant replies
           </Button>
         </div>
-      ) : null;
+      );
     case "send_test":
       return (
         <TestMessageAction
@@ -158,14 +157,14 @@ type ChecklistProps = {
   setup: AssistantSetup;
   /** The assistant's own MCP URL, which the setup prompt names. */
   mcpUrl: string;
-  placement: ChecklistPlacement;
   /** The owner sent the test message in this session; the line waits for the reply. */
   testSent: boolean;
   onTestSent: () => void;
-  /** Settings only: opens the key dialog from the launching button. */
-  onCreateKey?: (launcher: HTMLElement) => void;
-  /** Settings only: the Instant replies row's button, where the webhook line leads. */
-  instantButtonId?: string;
+  /** Settings leads to the existing controls. The new assistant flow sets up in place. */
+  settings?: {
+    onCreateKey: (launcher: HTMLElement) => void;
+    instantButtonId: string;
+  };
 };
 
 function Marker({ state, index }: { state: SetupLineState; index: number }): ReactNode {

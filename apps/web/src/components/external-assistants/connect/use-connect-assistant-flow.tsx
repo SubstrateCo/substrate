@@ -12,10 +12,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { SetupChecklist } from "../connection-steps";
-import { KeyReveal, ServerUrlReveal } from "../key-reveal";
-import { SetupPromptButton } from "../setup-prompt-button";
 import { useIssuedKey } from "../use-issued-key";
-import { ConnectOrder, ConnectOrderItem } from "./connect-order";
+import { ConnectOrder, loadingServerUrl } from "./connect-order";
 import { ProviderChoice } from "./provider-choice";
 import { StepList } from "@/components/agents/create/step-list";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -25,10 +23,9 @@ import { InlineNotice } from "@/components/feedback/inline-notice";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { assistantSetup, openSetupSummary } from "@/lib/external-assistants/connection-steps";
-import { appLabel, providerLabel } from "@/lib/external-assistants/providers";
+import { providerLabel } from "@/lib/external-assistants/providers";
 import { externalProviderChoices } from "@/lib/external-assistants/status";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useCreateExternalAgent } from "@/queries/agents/mutations";
@@ -50,6 +47,26 @@ const steps = [
 ] as const;
 
 const firstAvailable = externalProviderChoices.find((choice) => choice.available)?.provider;
+
+function useAssistantSetup(
+  userId: string,
+  created: ExternalAssistantConfiguration | undefined,
+  testSent: boolean,
+) {
+  const { data } = useQuery(agentCatalogQueryOptions(userId));
+  if (!created) return;
+  // The `agents` hint refreshes the list when the assistant connects.
+  const listed = data?.agents.find((agent) => agent.id === created.id);
+  const assistant = listed?.kind === "external" ? listed : created;
+  const setup = assistantSetup(assistant);
+  return {
+    assistant,
+    setup,
+    openItems: openSetupSummary(assistant, setup, testSent),
+    // The server names its public URL: the app's own origin only proxies the API.
+    mcpUrl: data?.serverUrl === undefined ? undefined : externalMcpUrl(data.serverUrl, created.id),
+  };
+}
 
 /** The parts of the flow. Its frame, a dialog or a page, places them and wraps them in the form. */
 export type ConnectAssistantFlowParts = {
@@ -98,33 +115,27 @@ export function useConnectAssistantFlow({
   const create = useCreateExternalAgent(userId);
   const issueKey = useIssueExternalKey(userId);
   const direct = useDirectMessage(organizationId);
-  const catalog = useQuery(agentCatalogQueryOptions(userId));
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
   const [provider, setProvider] = useState<ExternalProvider | undefined>(firstAvailable);
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [nameChecked, setNameChecked] = useState(false);
   const [created, setCreated] = useState<ExternalAssistantConfiguration>();
-  const { key, pending: keyPending, error: keyError, issue } = useIssuedKey(issueKey);
+  const issued = useIssuedKey(issueKey);
   // Sent in this flow: the test line waits for the reply until the list shows it.
   const [testSent, setTestSent] = useState(false);
   // The owner asked to leave while setup is open: the flow lists what is still open first.
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   // Guards creation against a second press while the first request runs.
   const connecting = useRef(false);
-  const nameMissing = nameChecked && !name.trim();
-  // The list shows the newest state; the `agents` hint refreshes it when the assistant connects.
-  const listed = catalog.data?.agents.find((agent) => agent.id === created?.id);
-  const live = listed?.kind === "external" ? listed : created;
-  const setup = live && assistantSetup(live);
-  const openItems = live && setup ? openSetupSummary(live, setup, testSent) : [];
+  const trimmedName = name.trim();
+  const nameMissing = nameChecked && !trimmedName;
+  const live = useAssistantSetup(userId, created, testSent);
   // An assistant that signs in needs no key: its owner allows it from the assistant's app.
   const signsIn = !!provider && joinsByOAuth(provider);
-  // The server names its public URL: the app's own origin only proxies the API.
-  const serverUrl = catalog.data?.serverUrl;
-  const mcpUrl =
-    created && serverUrl !== undefined ? externalMcpUrl(serverUrl, created.id) : undefined;
-  const pending = create.isPending || keyPending || direct.isPending;
+  const pending = create.isPending || issued.pending || direct.isPending;
+  const needsKey = step === 2 && !signsIn && !issued.key;
+  const finished = step === 3 && !!live?.setup.complete;
 
   /** Creates the assistant and its key once. A retry only issues the missing key. */
   async function connect() {
@@ -135,13 +146,13 @@ export function useConnectAssistantFlow({
         created ??
         (await create.mutateAsync({
           provider,
-          name: name.trim(),
+          name: trimmedName,
           label: label.trim() || undefined,
         }));
       if (assistant.kind === "external") {
         if (!created) setCreated(assistant);
         setStep(2);
-        if (!key && !joinsByOAuth(assistant.provider)) await issue(assistant.id);
+        if (!issued.key && !joinsByOAuth(assistant.provider)) await issued.issue(assistant.id);
       }
     } catch {
       // The create error shows under the details.
@@ -152,8 +163,8 @@ export function useConnectAssistantFlow({
   function openConversation() {
     if (!live || pending) return;
     direct.mutate(
-      { agentIds: [live.id] },
-      { onSuccess: (conversation) => onDone(live, conversation.id) },
+      { agentIds: [live.assistant.id] },
+      { onSuccess: (conversation) => onDone(live.assistant, conversation.id) },
     );
   }
 
@@ -161,40 +172,33 @@ export function useConnectAssistantFlow({
     if (pending) return;
     if (step === 0) {
       if (!provider) return;
-      if (!name.trim()) setName(providerLabel(provider));
+      if (!trimmedName) setName(providerLabel(provider));
       return setStep(1);
     }
     if (step === 1) {
       setNameChecked(true);
-      if (!name.trim()) return;
+      if (!trimmedName) return;
       return void connect();
     }
     if (step === 2) {
-      if (!key && created && !signsIn) return void issue(created.id);
+      if (needsKey && created) return void issued.issue(created.id);
       return setStep(3);
     }
     if (!live) return;
-    if (setup?.complete) return onDone(live);
+    if (finished) return onDone(live.assistant);
     openConversation();
   }
 
   /** Finishes later, after one confirmation that lists what is still open. */
   function leave() {
     if (!live) return onCancel();
-    if (openItems.length && !confirmingLeave) return setConfirmingLeave(true);
-    onDone(live);
+    if (live.openItems.length && !confirmingLeave) return setConfirmingLeave(true);
+    onDone(live.assistant);
   }
 
   let primaryLabel = "Next";
-  if (step === 2 && !key && keyError) primaryLabel = "Try again";
-  if (step === 3) primaryLabel = setup?.complete ? "Done" : "Open the conversation";
-
-  const loadingServerUrl = (
-    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Spinner aria-hidden="true" />
-      Loading the server URL.
-    </p>
-  );
+  if (needsKey && issued.error) primaryLabel = "Try again";
+  if (step === 3) primaryLabel = finished ? "Done" : "Open the conversation";
 
   const body = (
     <FieldSet disabled={pending}>
@@ -241,60 +245,20 @@ export function useConnectAssistantFlow({
         </>
       )}
       {step === 2 && created && !confirmingLeave && (
-        <ConnectOrder>
-          <ConnectOrderItem
-            number={1}
-            title={signsIn ? "Copy this URL." : "Paste this URL into your assistant’s connector."}
-          >
-            {mcpUrl ? <ServerUrlReveal value={mcpUrl} /> : loadingServerUrl}
-          </ConnectOrderItem>
-          {signsIn ? (
-            <>
-              <ConnectOrderItem
-                number={2}
-                title={`In ${appLabel(created.provider)}, add a connector with this URL.`}
-              />
-              <ConnectOrderItem number={3} title="Sign in to Substrate and allow the connection." />
-            </>
-          ) : (
-            <>
-              <ConnectOrderItem
-                number={2}
-                title="Paste this key into its secure form. You can’t see it again."
-              >
-                {key ? (
-                  <KeyReveal value={key} />
-                ) : (
-                  <p
-                    role="status"
-                    className="flex items-center gap-2 text-sm text-muted-foreground"
-                  >
-                    {keyPending && <Spinner aria-hidden="true" />}
-                    {keyPending ? "Creating the key." : "No key yet."}
-                  </p>
-                )}
-                <FormMessage
-                  error={keyError}
-                  errorDescription="We couldn't create a key. Try again."
-                />
-              </ConnectOrderItem>
-              <ConnectOrderItem number={3} title="Paste the setup prompt into its chat.">
-                <div>
-                  {mcpUrl && <SetupPromptButton provider={created.provider} mcpUrl={mcpUrl} />}
-                </div>
-              </ConnectOrderItem>
-            </>
-          )}
-        </ConnectOrder>
+        <ConnectOrder
+          provider={created.provider}
+          mcpUrl={live?.mcpUrl}
+          signsIn={signsIn}
+          issued={issued}
+        />
       )}
-      {step === 3 && live && setup && !confirmingLeave && (
+      {step === 3 && live && !confirmingLeave && (
         <>
-          {mcpUrl ? (
+          {live.mcpUrl ? (
             <SetupChecklist
-              assistant={live}
-              setup={setup}
-              mcpUrl={mcpUrl}
-              placement="flow"
+              assistant={live.assistant}
+              setup={live.setup}
+              mcpUrl={live.mcpUrl}
               testSent={testSent}
               onTestSent={() => setTestSent(true)}
             />
@@ -312,7 +276,7 @@ export function useConnectAssistantFlow({
           <span className="grid gap-2">
             <span className="font-medium">Setup is not finished.</span>
             <ul className="grid list-disc gap-1 pl-5">
-              {openItems.map((item) => (
+              {live?.openItems.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
@@ -326,38 +290,26 @@ export function useConnectAssistantFlow({
   );
 
   // Once the assistant exists, its provider and details change in its settings instead.
-  const showBack = !confirmingLeave && (step === 1 || (step === 0 && !!onBack));
-  const finished = step === steps.length - 1 && !!setup?.complete;
-  const current = steps[step] ?? steps[0];
-  let description: string = current.description;
+  const back = step === 1 ? () => setStep(0) : step === 0 && onBack;
+  let secondaryLabel = created ? "Finish later" : "Cancel";
+  if (finished) secondaryLabel = "Open the conversation";
+  let description: string = steps[step].description;
   if (finished) description = "Your assistant is set up.";
   if (confirmingLeave) description = "Finish setup later?";
-  let secondary: ReactNode;
-  if (confirmingLeave) {
-    secondary = (
-      <Button type="button" variant="outline" onClick={() => setConfirmingLeave(false)}>
-        Keep setting up
-      </Button>
-    );
-  } else if (finished) {
-    secondary = (
-      <Button type="button" variant="outline" disabled={pending} onClick={openConversation}>
-        Open the conversation
-      </Button>
-    );
-  } else if (created) {
-    secondary = (
-      <Button type="button" variant="outline" disabled={pending} onClick={leave}>
-        Finish later
-      </Button>
-    );
-  } else {
-    secondary = (
-      <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
-        Cancel
-      </Button>
-    );
-  }
+  const secondary = confirmingLeave ? (
+    <Button type="button" variant="outline" onClick={() => setConfirmingLeave(false)}>
+      Keep setting up
+    </Button>
+  ) : (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={pending}
+      onClick={finished ? openConversation : leave}
+    >
+      {secondaryLabel}
+    </Button>
+  );
   const primary: ReactNode = confirmingLeave ? (
     <Button type="button" onClick={leave}>
       Finish later
@@ -369,9 +321,9 @@ export function useConnectAssistantFlow({
       pending={pending}
       disabled={
         (step === 0 && !provider) ||
-        (step === 2 && !signsIn && !key && !keyError) ||
+        (needsKey && !issued.error) ||
         // The conversation opens once the assistant can read it.
-        (step === 3 && !setup?.connected)
+        (step === 3 && !live?.setup.connected)
       }
     >
       {primaryLabel}
@@ -393,13 +345,13 @@ export function useConnectAssistantFlow({
       <StepList steps={steps.map((item) => item.label)} current={finished ? steps.length : step} />
     ),
     body,
-    back: showBack && (
+    back: back && (
       <Button
         type="button"
         variant="ghost"
         disabled={pending}
         onPointerDown={keepFocusOnPointerDown}
-        onClick={() => (step === 0 ? onBack?.() : setStep(step - 1))}
+        onClick={back}
       >
         <ArrowLeft aria-hidden="true" />
         Back
@@ -409,6 +361,6 @@ export function useConnectAssistantFlow({
     primary,
     pending,
     leave,
-    assistant: live,
+    assistant: live?.assistant,
   };
 }

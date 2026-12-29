@@ -69,8 +69,11 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
     retry: false,
     meta: { refreshError: "Couldn’t update local cache sizes. Check storage to try again." },
   });
+  const pending = refreshState === "pending";
+  const failed = refreshState === "error";
+  const checkStorage = () => void stats.refetch();
   async function clearCache(target: CacheScope) {
-    if (refreshState === "pending") return;
+    if (pending) return;
     setRefreshState("pending");
     try {
       await refreshWorkspaceCache(client, organizationId, target === "all" ? undefined : target);
@@ -80,10 +83,9 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
     } catch {
       setRefreshState("error");
     }
-    if (available) void stats.refetch();
+    if (available) checkStorage();
   }
   const storageStats = available ? stats.data : null;
-  const pending = refreshState === "pending";
   const scopes = [
     { scope: "messaging", label: "Messaging", bytes: storageStats?.messaging },
     { scope: "projects", label: "Projects", bytes: storageStats?.projects },
@@ -109,7 +111,7 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
     </Button>
   );
   let content: ReactNode;
-  if (available && stats.data?.available === false) {
+  if (storageStats?.available === false) {
     content = (
       <ContentNotice
         variant="compact"
@@ -122,7 +124,7 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
             variant="outline"
             size="sm"
             disabled={stats.isFetching}
-            onClick={() => void stats.refetch()}
+            onClick={checkStorage}
           >
             Try again
           </Button>
@@ -135,7 +137,7 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
         variant="compact"
         title="Couldn’t read local storage"
         description="Your workspace data and drafts are unchanged."
-        onRetry={() => void stats.refetch()}
+        onRetry={checkStorage}
       />
     );
   } else {
@@ -145,14 +147,14 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
           title="This workspace"
           description={<span role="status">{syncStatus}</span>}
           actions={
-            storageStats !== null && (
+            available && (
               <PendingButton
                 type="button"
                 variant="outline"
                 size="sm"
                 pending={stats.isFetching}
                 disabled={pending}
-                onClick={() => void stats.refetch()}
+                onClick={checkStorage}
               >
                 <RefreshCw aria-hidden="true" />
                 Check storage
@@ -206,13 +208,9 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
           destructive
           title={`Clear ${scopeLabels[scope]}?`}
           description="Clears local copies for this workspace and reloads them from the server. Drafts, server data, and other workspaces are kept."
-          confirmLabel={refreshState === "error" ? "Try again" : "Clear cache"}
+          confirmLabel={failed ? "Try again" : "Clear cache"}
           pending={pending}
-          error={
-            refreshState === "error"
-              ? "Couldn’t finish clearing and refreshing the cache."
-              : undefined
-          }
+          error={failed ? "Couldn’t finish clearing and refreshing the cache." : undefined}
           errorDescription="Drafts are unchanged. Check your connection and wait for pending changes to finish, then try again."
           status={!online ? "You’re offline. Reconnect to clear and refresh the cache." : undefined}
           onConfirm={() => void clearCache(scope)}

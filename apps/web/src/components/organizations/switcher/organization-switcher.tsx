@@ -34,29 +34,20 @@ import { useSwitchOrganization } from "@/queries/organizations/selection-mutatio
 import { cn } from "cn";
 import { Check, ChevronDown, LockKeyhole, Settings } from "lucide-react";
 
-export function OrganizationSwitcher({
-  userId,
+function SwitcherTrigger({
   organizationId,
-  attention,
+  pending,
+  mobile,
+  hasOtherAttention,
 }: {
-  userId: string;
   organizationId: string;
-  attention: AttentionSummary["organizations"];
+  pending: boolean;
+  mobile: boolean;
+  hasOtherAttention: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   const current = useQuery(currentOrganizationQueryOptions(organizationId));
-  const name = (current.isSuccess && current.data.name) || "Workspace";
-  const logo = current.isSuccess ? current.data.logo : null;
-  const organizationsQuery = useQuery({ ...organizationsQueryOptions(), enabled: open });
-  const orgState = resourceState(organizationsQuery);
-  const organizations = orgState.data ?? [];
-  const switchOrganization = useSwitchOrganization(userId, organizationId);
-  const meetingOpen = Boolean(useMeetingWorkspace()?.selection);
-  const pending = switchOrganization.isPending;
-  const mobile = !useMinWidth("md");
-  const hasOtherAttention = attention.some(
-    (row) => row.organizationId !== organizationId && row.count > 0,
-  );
+  const workspace = current.isSuccess ? current.data : undefined;
+  const name = workspace?.name || "Workspace";
   const trigger = (
     <DropdownMenuTrigger asChild>
       <Button
@@ -73,7 +64,7 @@ export function OrganizationSwitcher({
           {pending ? (
             <Spinner aria-hidden="true" role="presentation" />
           ) : (
-            <Image src={logo} layout="fill" fit="contain" fallback={initials(name)} />
+            <Image src={workspace?.logo} layout="fill" fit="contain" fallback={initials(name)} />
           )}
         </span>
         {mobile && (
@@ -92,20 +83,47 @@ export function OrganizationSwitcher({
       </Button>
     </DropdownMenuTrigger>
   );
+  if (mobile) return trigger;
+  return (
+    <ActionTooltip
+      label={`${name}${hasOtherAttention ? " · Unread activity in other workspaces" : ""}`}
+      side="right"
+    >
+      {trigger}
+    </ActionTooltip>
+  );
+}
+
+export function OrganizationSwitcher({
+  userId,
+  organizationId,
+  attention,
+}: {
+  userId: string;
+  organizationId: string;
+  attention: AttentionSummary["organizations"];
+}) {
+  const [open, setOpen] = useState(false);
+  const organizationsQuery = useQuery({ ...organizationsQueryOptions(), enabled: open });
+  const orgState = resourceState(organizationsQuery);
+  const organizations = orgState.data ?? [];
+  const switchOrganization = useSwitchOrganization(userId, organizationId);
+  const meetingOpen = Boolean(useMeetingWorkspace()?.selection);
+  const pending = switchOrganization.isPending;
+  const mobile = !useMinWidth("md");
+  const hasOtherAttention = attention.some(
+    (row) => row.organizationId !== organizationId && row.count > 0,
+  );
   return (
     <div className="relative min-w-0 md:shrink-0">
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <span className={cn("inline-grid grid-cols-1", mobile && "w-full min-w-0")}>
-          {mobile ? (
-            trigger
-          ) : (
-            <ActionTooltip
-              label={`${name}${hasOtherAttention ? " · Unread activity in other workspaces" : ""}`}
-              side="right"
-            >
-              {trigger}
-            </ActionTooltip>
-          )}
+          <SwitcherTrigger
+            organizationId={organizationId}
+            pending={pending}
+            mobile={mobile}
+            hasOtherAttention={hasOtherAttention}
+          />
         </span>
         <DropdownMenuContent
           align="start"

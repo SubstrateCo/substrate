@@ -258,14 +258,9 @@ export function AssistantConnection({
               assistant={assistant}
               setup={setup}
               mcpUrl={mcpUrl}
-              placement="settings"
-              testSent={
-                testSent &&
-                !setup.lines.some((line) => line.key === "test" && line.state === "done")
-              }
+              testSent={testSent}
               onTestSent={() => setTestSent(true)}
-              onCreateKey={onKey}
-              instantButtonId={instantButtonId}
+              settings={{ onCreateKey: onKey, instantButtonId }}
             />
             {/* Once setup is done, the prompt stays here for a new chat with the assistant. */}
             {setup.complete && promptReady(assistant) && (

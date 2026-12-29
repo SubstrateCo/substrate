@@ -28,34 +28,30 @@ const refusedRequest = (error: Error | null) =>
 /** And one that an Allow or Cancel already decided with `CONFLICT`. */
 const usedRequest = (error: Error | null) => error instanceof ApiError && error.code === "CONFLICT";
 
-/**
- * The consent step of an external assistant's sign-in, in a plain browser tab that the
- * assistant's app opened. The server checks the signed request and the owner; this page shows
- * what it is told and sends the decision. Either decision leaves for the app.
- */
-export function ConsentPage({ oauth }: { oauth: string | undefined }) {
-  const router = useRouter();
+function useConsentRequest(oauth: string | undefined) {
   // The signed request travels as the one opaque `oauth` parameter; it is decoded, never rebuilt.
-  const oauthQuery = signedRequest(oauth);
+  const oauthQuery = signedRequest(oauth) ?? "";
   // The request's own check runs first and needs no session: it tells only about this string.
   const status = useQuery({
-    queryKey: queryKeys.externalAssistantRequest(oauthQuery ?? ""),
-    queryFn: ({ signal }) => readRequestStatus(oauthQuery ?? "", signal),
+    queryKey: queryKeys.externalAssistantRequest(oauthQuery),
+    queryFn: ({ signal }) => readRequestStatus(oauthQuery, signal),
     enabled: !!oauthQuery,
     retry: false,
     staleTime: Infinity,
   });
   const session = useQuery(sessionQueryOptions());
-  const signedIn = session.data?.user ? "signed-in" : "signed-out";
+  const user = session.data?.user;
+  const signedIn = user ? "signed-in" : "signed-out";
+  const verified = !!user?.emailVerified;
   const step = consentPageStep({
     // A failed check counts as a dead link: the app must ask again either way.
     status: status.isPending ? "checking" : (status.data?.status ?? "invalid"),
     session: session.isPending ? "pending" : signedIn,
   });
   const context = useQuery({
-    queryKey: queryKeys.externalAssistantConsent(oauthQuery ?? ""),
-    queryFn: ({ signal }) => readConsentContext(oauthQuery ?? "", signal),
-    enabled: step === "consent" && !!session.data?.user.emailVerified,
+    queryKey: queryKeys.externalAssistantConsent(oauthQuery),
+    queryFn: ({ signal }) => readConsentContext(oauthQuery, signal),
+    enabled: step === "consent" && verified,
     retry: false,
     staleTime: Infinity,
   });
@@ -77,6 +73,13 @@ export function ConsentPage({ oauth }: { oauth: string | undefined }) {
     window.addEventListener("pageshow", restored);
     return () => window.removeEventListener("pageshow", restored);
   }, [reset, refetch]);
+  return { oauthQuery, step, verified, context, decide };
+}
+
+/** The server checks the signed request and the owner. Either decision leaves for the app. */
+export function ConsentPage({ oauth }: { oauth: string | undefined }) {
+  const router = useRouter();
+  const { oauthQuery, step, verified, context, decide } = useConsentRequest(oauth);
   if (!oauthQuery)
     return (
       <ConsentProblem
@@ -90,9 +93,10 @@ export function ConsentPage({ oauth }: { oauth: string | undefined }) {
     </main>
   );
   if (step === "loading") return loading;
-  if (step === "dead" || refusedRequest(context.error) || refusedRequest(decide.error))
+  const errors = [context.error, decide.error];
+  if (step === "dead" || errors.some(refusedRequest))
     return <ConsentProblem title="This link has expired" description={invalidRequestNotice} />;
-  if (step === "used" || usedRequest(context.error) || usedRequest(decide.error))
+  if (step === "used" || errors.some(usedRequest))
     return <ConsentProblem title="This link was already used" description={usedRequestNotice} />;
   if (step === "sign-in")
     return (
@@ -105,10 +109,8 @@ export function ConsentPage({ oauth }: { oauth: string | undefined }) {
         }}
       />
     );
-  const unverified =
-    !session.data?.user.emailVerified ||
-    (context.error instanceof ApiError && context.error.reason === "EMAIL_NOT_VERIFIED");
-  if (unverified)
+  const failure = context.error instanceof ApiError ? context.error : undefined;
+  if (!verified || failure?.reason === "EMAIL_NOT_VERIFIED")
     return <ConsentProblem title="Verify your email" description={verifyThenConnect} />;
 
   if (context.isError)
@@ -116,9 +118,8 @@ export function ConsentPage({ oauth }: { oauth: string | undefined }) {
       <ConsentProblem
         title="You can't allow this connection"
         description={
-          context.error instanceof ApiError && context.error.userMessage
-            ? context.error.userMessage
-            : "We couldn't load this request. Start again from your assistant's app."
+          failure?.userMessage ||
+          "We couldn't load this request. Start again from your assistant's app."
         }
       />
     );

@@ -94,12 +94,7 @@ export function DesktopInstall({
       )}
       <InstallError mode={mode} onRetry={onRetry} />
       <div className="flex flex-col gap-2">
-        {mobile && (
-          <Button asChild size="lg">
-            <Link {...browserLink}>Continue in browser</Link>
-          </Button>
-        )}
-        {!mobile && <InstallPrimaryAction mode={mode} browserLink={browserLink} />}
+        <InstallPrimaryAction mode={mode} browserLink={browserLink} />
         {!mobile && (
           <Button asChild size="lg" variant="outline">
             <a
@@ -111,12 +106,7 @@ export function DesktopInstall({
             </a>
           </Button>
         )}
-        <InstallSecondaryLinks
-          mode={mode}
-          others={others}
-          browserLink={browserLink}
-          hideBrowser={mobile}
-        />
+        <InstallSecondaryLinks mode={mode} others={others} browserLink={browserLink} />
       </div>
     </section>
   );
@@ -187,12 +177,10 @@ function InstallSecondaryLinks({
   mode,
   others,
   browserLink,
-  hideBrowser,
 }: {
   mode: InstallMode;
   others: InstallerPlatform[];
   browserLink: LinkProps;
-  hideBrowser: boolean;
 }) {
   const browser = mode.kind === "download" || mode.kind === "error";
   return (
@@ -204,7 +192,7 @@ function InstallSecondaryLinks({
           </a>
         </Button>
       ))}
-      {browser && !hideBrowser && (
+      {browser && (
         <Button asChild size="sm" variant="link">
           <Link {...browserLink}>Continue in browser</Link>
         </Button>

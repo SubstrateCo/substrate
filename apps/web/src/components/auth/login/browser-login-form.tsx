@@ -64,7 +64,9 @@ export function BrowserLoginForm({
   // A refused request says so before anyone signs in; a stop after sign-in says why.
   const oauthNotice =
     oauthStep?.next === "stop" ? oauthNotices[oauthStep.notice] : (connecting.notice ?? null);
-  const invitation = safeRedirect(redirect).startsWith("/accept-invitation/");
+  const destination = safeRedirect(redirect);
+  const invitation = destination.startsWith("/accept-invitation/");
+  const pending = login.isPending || connecting.checking;
   const signupLink = authLink("/signup", redirect);
   return (
     <AuthFrame
@@ -89,13 +91,13 @@ export function BrowserLoginForm({
         </div>
       )}
       <NativeForm
-        pending={login.isPending || connecting.checking}
+        pending={pending}
         onSubmit={(form) =>
           login.mutate(
             {
               email: formText(form, "email"),
               password: formText(form, "password"),
-              callbackURL: query ? authHref("/login", redirect) : safeRedirect(redirect),
+              callbackURL: query ? authHref("/login", redirect) : destination,
               query,
               oauthQuery: connecting.send,
             },
@@ -111,7 +113,7 @@ export function BrowserLoginForm({
                 if (result.verificationRequired) {
                   return router.navigate(authLink("/verify-email", redirect, input.email));
                 }
-                if (!query) return router.navigate({ href: safeRedirect(redirect) });
+                if (!query) return router.navigate({ href: destination });
               },
             },
           )
@@ -141,11 +143,7 @@ export function BrowserLoginForm({
           errorDescription="We couldn’t sign you in. Check your details and try again."
         />
         <div className="grid grid-cols-1">
-          <PendingButton
-            size="lg"
-            variant={invitation ? "outline" : "default"}
-            pending={login.isPending || connecting.checking}
-          >
+          <PendingButton size="lg" variant={invitation ? "outline" : "default"} pending={pending}>
             Sign in
           </PendingButton>
         </div>

@@ -69,16 +69,25 @@ export function AcceptInvitationScreen({ invitationId }: { invitationId: string 
       </AuthFrame>
     );
   }
-  let title = "Join your team";
-  if (state.kind === "ready") title = `Join ${state.invitation.organizationName}`;
-  else if (state.kind === "missing") title = "This invitation isn’t available";
-  const description =
-    state.kind === "missing"
-      ? "It may have expired, been canceled, or been sent to another email. Sign in with the invited email, or ask the owner for a new invitation."
-      : undefined;
+  if (state.kind === "missing")
+    return (
+      <AuthFrame
+        title="This invitation isn’t available"
+        description="It may have expired, been canceled, or been sent to another email. Sign in with the invited email, or ask the owner for a new invitation."
+        actions={actions}
+      >
+        <div className="grid grid-cols-1">
+          <Button asChild size="lg">
+            <Link to="/organizations">Go to your workspaces</Link>
+          </Button>
+        </div>
+      </AuthFrame>
+    );
+  const title =
+    state.kind === "ready" ? `Join ${state.invitation.organizationName}` : "Join your team";
   const declining = decline.pendingId !== undefined;
   return (
-    <AuthFrame title={title} description={description} actions={actions}>
+    <AuthFrame title={title} actions={actions}>
       {state.kind === "loading" && <LoadingState label="Loading invitation" rows={2} />}
       {state.kind === "error" && (
         <ErrorState
@@ -87,13 +96,6 @@ export function AcceptInvitationScreen({ invitationId }: { invitationId: string 
           description="We couldn’t check this invitation. Please try again."
           onRetry={() => void invitation.refetch()}
         />
-      )}
-      {state.kind === "missing" && (
-        <div className="grid grid-cols-1">
-          <Button asChild size="lg">
-            <Link to="/organizations">Go to your workspaces</Link>
-          </Button>
-        </div>
       )}
       {state.kind === "ready" && (
         <>

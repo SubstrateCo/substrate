@@ -55,6 +55,26 @@ const roleCapabilities: Record<OrganizationRole, string> = {
 const articleRole = (label: string) =>
   `${label.toLowerCase() === "admin" ? "an" : "a"} ${label.toLowerCase()}`;
 
+function confirmation(change: PendingChange) {
+  const { member } = change;
+  if (change.kind === "remove")
+    return {
+      destructive: true,
+      title: `Remove ${member.name}?`,
+      description:
+        "They lose access to this organization’s conversations, projects, and tasks right away. You can invite them again later.",
+      confirmLabel: "Remove member",
+      errorDescription: "We couldn’t remove this member. Please try again.",
+    };
+  const next = articleRole(roleLabel(change.role));
+  return {
+    title: `Make ${member.name} ${next}?`,
+    description: `${member.name} is ${articleRole(roleLabel(member.role))} now. As ${next}, they can ${roleCapabilities[change.role]}`,
+    confirmLabel: `Make ${change.role}`,
+    errorDescription: "We couldn’t change this role. Please try again.",
+  };
+}
+
 export function OrganizationMembers({ organizationId }: { organizationId: string }) {
   const organization = useQuery(organizationQueryOptions(organizationId));
   const session = useQuery({ ...sessionQueryOptions(), staleTime: Infinity });
@@ -82,6 +102,7 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
   const changing = changeRole.isPending || removeMember.isPending;
   const list = useRef<HTMLDivElement>(null);
   const dialog = useStateDialog<PendingChange>(list);
+  const pending = dialog.value;
   const blocked = resource.status === "unavailable";
   const close = () => {
     dialog.close();
@@ -167,29 +188,14 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
           )}
         />
       </div>
-      {!blocked && dialog.value && (
+      {!blocked && pending && (
         <ConfirmDialog
-          {...(dialog.value.kind === "remove"
-            ? {
-                destructive: true,
-                title: `Remove ${dialog.value.member.name}?`,
-                description:
-                  "They lose access to this organization’s conversations, projects, and tasks right away. You can invite them again later.",
-                confirmLabel: "Remove member",
-                errorDescription: "We couldn’t remove this member. Please try again.",
-              }
-            : {
-                title: `Make ${dialog.value.member.name} ${articleRole(roleLabel(dialog.value.role))}?`,
-                description: `${dialog.value.member.name} is ${articleRole(roleLabel(dialog.value.member.role))} now. As ${articleRole(roleLabel(dialog.value.role))}, they can ${roleCapabilities[dialog.value.role]}`,
-                confirmLabel: `Make ${dialog.value.role}`,
-                errorDescription: "We couldn’t change this role. Please try again.",
-              })}
+          {...confirmation(pending)}
           pending={changing}
           error={changeRole.error ?? removeMember.error}
           onClose={close}
           onRestoreFocus={dialog.restoreFocus}
           onConfirm={() => {
-            const pending = dialog.value!;
             const onSuccess = () => {
               toast.success(pending.kind === "role" ? "Role changed" : "Member removed");
               close();

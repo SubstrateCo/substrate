@@ -9,6 +9,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { billingQueryOptions, useBillingPayment } from "@/queries/billing";
 import { ArrowUpRight } from "lucide-react";
 
+function BillingDate({ label, value }: { label: string; value: string | null }) {
+  return value && <SettingsRow label={label} control={<Timestamp value={value} format="date" />} />;
+}
+
 /**
  * The owner's way to Stripe's billing page at any time, for example to change the card, see
  * invoices or cancel. The settings route is owner-only; complimentary workspaces need no payment.
@@ -61,22 +65,13 @@ export function ManageBillingCard({ organizationId }: { organizationId: string }
       <div className="divide-y">
         <SettingsRow label="Status" control={stateLabels[data.state]} />
         <SettingsRow label="Members" control={data.seats} />
-        {data.state === "trial" && data.trialEndsAt && (
-          <SettingsRow
-            label="Trial ends"
-            control={<Timestamp value={data.trialEndsAt} format="date" />}
-          />
-        )}
-        {!complimentary && data.currentPeriodEnd && (
-          <SettingsRow
+        {data.state === "trial" && <BillingDate label="Trial ends" value={data.trialEndsAt} />}
+        {complimentary ? (
+          <BillingDate label="Complimentary until" value={data.complimentaryUntil} />
+        ) : (
+          <BillingDate
             label={data.cancelAtPeriodEnd ? "Subscription ends" : "Current period ends"}
-            control={<Timestamp value={data.currentPeriodEnd} format="date" />}
-          />
-        )}
-        {complimentary && data.complimentaryUntil && (
-          <SettingsRow
-            label="Complimentary until"
-            control={<Timestamp value={data.complimentaryUntil} format="date" />}
+            value={data.currentPeriodEnd}
           />
         )}
       </div>

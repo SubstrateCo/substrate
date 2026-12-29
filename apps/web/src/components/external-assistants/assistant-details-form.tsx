@@ -31,6 +31,26 @@ function changes(draft: Draft, saved: Draft, id: string): UpdateAgentInput | nul
   return Object.keys(input).length > 1 ? input : null;
 }
 
+function reconcileEdits(saved: Draft, edits: Edits) {
+  const draft = { ...saved };
+  let remaining = edits;
+  let conflict = false;
+  for (const field of ["name", "label", "instructions"] as const) {
+    const edit = edits[field];
+    if (!edit) continue;
+    const normalized = field === "instructions" ? edit.value : edit.value.trim();
+    const changed = saved[field] !== edit.base;
+    if (saved[field] === edit.value || (changed && saved[field] === normalized)) {
+      if (remaining === edits) remaining = { ...edits };
+      delete remaining[field];
+      continue;
+    }
+    draft[field] = edit.value;
+    if (changed) conflict = true;
+  }
+  return { draft, conflict, remaining };
+}
+
 /** The assistant's name, account label and instructions, saved together. */
 export function AssistantDetailsForm({
   assistant,
@@ -48,26 +68,8 @@ export function AssistantDetailsForm({
   const formId = useId();
   const saved = draftOf(assistant);
   const [edits, setEdits] = useState<Edits>({});
-  const draft = { ...saved };
-  let conflict = false;
-  for (const field of ["name", "label", "instructions"] as const) {
-    const edit = edits[field];
-    if (!edit) continue;
-    const normalized = field === "instructions" ? edit.value : edit.value.trim();
-    if (
-      saved[field] === edit.value ||
-      (saved[field] !== edit.base && saved[field] === normalized)
-    ) {
-      setEdits((current) => {
-        const next = { ...current };
-        delete next[field];
-        return next;
-      });
-      continue;
-    }
-    draft[field] = edit.value;
-    if (saved[field] !== edit.base) conflict = true;
-  }
+  const { draft, conflict, remaining } = reconcileEdits(saved, edits);
+  if (remaining !== edits) setEdits(remaining);
   const input = changes(draft, saved, assistant.id);
   const nameMissing = !draft.name.trim();
   const edit = (field: keyof Draft) => (value: string) => {
