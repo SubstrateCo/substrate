@@ -92,11 +92,11 @@ export async function oauthCallbackResponse(
   userId: string,
   input: z.output<typeof deviceOAuthCallbackQuery>,
 ) {
-  const failed = () =>
-    c.json({ error: "Device sign-in could not be completed." }, 502, oauthCallbackHeaders);
+  const failed = (status: 400 | 502 = 502) =>
+    c.json({ error: "Device sign-in could not be completed." }, status, oauthCallbackHeaders);
   try {
     const allowed = await service.relay(userId, input.deviceId);
-    if (!allowed.success) return failed();
+    if (!allowed.success) return failed(400);
     const send = (path: string, body?: z.core.util.JSONType, token?: string) => {
       const headers: Record<string, string> = {};
       if (body !== undefined) headers["content-type"] = "application/json";
@@ -157,7 +157,7 @@ export async function oauthCallbackResponse(
     );
     if (!response.ok) {
       await response.body?.cancel();
-      return failed();
+      return failed(response.status === 400 ? 400 : 502);
     }
     await response.body?.cancel();
     return c.html(
