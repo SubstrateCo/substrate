@@ -72,7 +72,14 @@ export function personSearchMatches(
   const byName: PersonSearchMatch[] = [];
   const byEmail: PersonSearchMatch[] = [];
   for (const person of people) {
-    const match: PersonSearchMatch = {
+    const nameMatch = namesMatch(person.name);
+    if (
+      !nameMatch &&
+      (byEmail.length === personSearchLimit || !person.email.toLowerCase().includes(needle))
+    )
+      continue;
+    const matches = nameMatch ? byName : byEmail;
+    matches.push({
       kind: "person",
       person,
       item: {
@@ -81,9 +88,8 @@ export function personSearchMatches(
         actor: actorIdentity({ ...person, type: "human" }),
         detail: person.email,
       },
-    };
-    if (namesMatch(person.name)) byName.push(match);
-    else if (person.email.toLowerCase().includes(needle)) byEmail.push(match);
+    });
+    if (byName.length === personSearchLimit) return byName;
   }
   for (const agent of agents) {
     if (!namesMatch(agent.name)) continue;
@@ -96,6 +102,7 @@ export function personSearchMatches(
         actor: actorIdentity({ ...agent, type: "agent" }),
       },
     });
+    if (byName.length === personSearchLimit) return byName;
   }
   return [...byName, ...byEmail].slice(0, personSearchLimit);
 }

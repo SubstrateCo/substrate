@@ -46,9 +46,9 @@ export function WorkspaceTools({
     select: (location) => `${location.pathname}#${location.state.__TSR_index}`,
   });
   const { request } = useWorkspaceSearch();
-  const [panel, setPanel] = useState({ locationKey, open: false });
-  const open = panel.locationKey === locationKey && panel.open;
-  if (panel.open && panel.locationKey !== locationKey) setPanel({ locationKey, open: false });
+  const [openLocation, setOpenLocation] = useState<string>();
+  const open = openLocation === locationKey;
+  if (openLocation !== undefined && !open) setOpenLocation(undefined);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<SearchKind>("all");
   const [lastSearch, setLastSearch] = useState("");
@@ -56,7 +56,7 @@ export function WorkspaceTools({
   const [handledRequest, setHandledRequest] = useState(request?.id);
   if (request?.id !== handledRequest) {
     setHandledRequest(request?.id);
-    setPanel({ locationKey, open: true });
+    setOpenLocation(locationKey);
     setQuery("");
     setKind(request?.kind ?? "all");
   }
@@ -68,7 +68,7 @@ export function WorkspaceTools({
     const idle = window.requestIdleCallback(() => void loadWorkspaceSearch().catch(() => {}));
     return () => window.cancelIdleCallback(idle);
   }, []);
-  const setOpen = (value: boolean) => setPanel({ locationKey, open: value });
+  const setOpen = (value: boolean) => setOpenLocation(value ? locationKey : undefined);
   useHotkey(
     appHotkeys["search.open"],
     () => {

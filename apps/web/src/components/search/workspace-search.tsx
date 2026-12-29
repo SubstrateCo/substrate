@@ -74,12 +74,13 @@ export function WorkspaceSearch({
     : ["all", "message", "channel"];
   const kind = kinds.includes(selectedKind) ? selectedKind : "all";
   const trimmed = query.trim();
-  const targets = useDirectMessageTargets(organizationId, userId, kind === "all" && !!trimmed);
+  const searchPeople = kind === "all" && !!trimmed;
+  const targets = useDirectMessageTargets(organizationId, userId, searchPeople);
   const directMessage = useDirectMessage(organizationId, {
     errorMessage: "We couldn’t open this conversation. Try again.",
   });
   const navigate = useNavigate();
-  const people = personSearchMatches(query, targets.people, targets.agents);
+  const people = searchPeople ? personSearchMatches(query, targets.people, targets.agents) : [];
   const openDirectMessage = (match: PersonSearchMatch) => {
     if (directMessage.isPending) return;
     directMessage.mutate(
@@ -145,7 +146,7 @@ export function WorkspaceSearch({
     if (!pending) void (results.isFetchNextPageError ? results.fetchNextPage() : results.refetch());
   };
   const browsing = kind === "channel" && !trimmed;
-  const showPeople = kind === "all" && people.length > 0;
+  const showPeople = people.length > 0;
   let heading = trimmed ? "Results" : "Jump to";
   if (browsing) heading = "Browse channels";
   let emptyTitle = trimmed ? `No results for “${trimmed}”` : "Type to search your workspace";

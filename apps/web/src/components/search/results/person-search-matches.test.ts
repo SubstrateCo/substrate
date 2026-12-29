@@ -30,6 +30,21 @@ describe("personSearchMatches", () => {
     expect(names("sam")).toEqual(["Sam Rivera", "Jordan Lee"]);
   });
 
+  test("keeps later person and agent names ahead of a full list of email matches", () => {
+    const contacts = Array.from({ length: 6 }, (_, index) =>
+      person(String(index), `Alex ${index}`, `res${index}@example.test`),
+    );
+    contacts.push(person("6", "Reshma West", "west@example.test"));
+    const matches = personSearchMatches("res", contacts, agents);
+    expect(matches.map((match) => match.item.name)).toEqual([
+      "Reshma West",
+      "Research",
+      "Alex 0",
+      "Alex 1",
+      "Alex 2",
+    ]);
+  });
+
   test("includes agents by name with their avatar identity and no redundant detail", () => {
     expect(
       personSearchMatches("res", people, agents).map(({ kind, item }) => ({
@@ -50,10 +65,23 @@ describe("personSearchMatches", () => {
     expect(names("   ")).toEqual([]);
   });
 
-  test("caps the list", () => {
-    const many = Array.from({ length: 9 }, (_, index) =>
-      person(String(index), `Alex ${index}`, `alex${index}@example.test`),
-    );
-    expect(personSearchMatches("alex", many, [])).toHaveLength(personSearchLimit);
+  test("stops reading profiles once name matches fill the list", () => {
+    let imagesRead = 0;
+    const many = Array.from({ length: 9 }, (_, index) => ({
+      ...person(String(index), `Alex ${index}`, `alex${index}@example.test`),
+      get image() {
+        imagesRead++;
+        return null;
+      },
+    }));
+    const matches = personSearchMatches("alex", many, []);
+    expect(matches.map((match) => match.item.name)).toEqual([
+      "Alex 0",
+      "Alex 1",
+      "Alex 2",
+      "Alex 3",
+      "Alex 4",
+    ]);
+    expect(imagesRead).toBeLessThanOrEqual(personSearchLimit);
   });
 });
