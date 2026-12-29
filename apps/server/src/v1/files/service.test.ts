@@ -2,6 +2,7 @@ import { previewObjectKey, type StorageRepository } from "@substrate/database/st
 
 import type { ObjectStorage } from "../../storage/types";
 import { memoryStorage } from "../mcp/test-support";
+import { createFileDeletionService } from "./deletion";
 import { createSharpImageCodec } from "./images/image";
 import { createFileService } from "./service";
 import { describe, expect, mock, test } from "bun:test";
@@ -95,6 +96,7 @@ function fixture() {
     removePrefix: () => Promise.reject(new Error("Not used by the file service.")),
   };
   const service = createFileService({
+    deletion: createFileDeletionService({ storage, repository }),
     repository,
     storage,
     images: createSharpImageCodec(),

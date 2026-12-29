@@ -1,4 +1,5 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+import type { Usage } from "@substrate/contracts/harness-runtime";
 
 import { observeBatches, type BatchObservation } from "./batch-metrics.ts";
 import type { RunRecord } from "./runner.ts";
@@ -7,6 +8,8 @@ import type { Check, Scenario } from "./scenario.ts";
 export interface GradedRun {
   scenario: string;
   model: string;
+  harness?: RunRecord["harness"];
+  modelId?: string;
   success: boolean;
   checks: Check[];
   calls: number;
@@ -16,12 +19,37 @@ export interface GradedRun {
   permissionPrompts: number;
   questions: number;
   efficiency: number;
-  inputTokens: number;
-  outputTokens: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  usageCoverage?: { attempts: number; input: number; output: number };
   seconds: number;
   error?: string;
   record: RunRecord;
   batches?: BatchObservation[];
+}
+
+/** Missing counters stay unknown. Input already includes cache reads and writes. */
+export function usageTotals(usages: readonly (Usage | undefined)[]) {
+  type TokenCounter = "inputTokens" | "outputTokens";
+  const count = (key: TokenCounter) =>
+    usages.filter(
+      (usage) => usage?.[key] !== undefined && Number.isFinite(usage[key]) && usage[key]! >= 0,
+    );
+  const total = (key: TokenCounter) => {
+    const known = count(key);
+    return known.length === usages.length && known.length
+      ? known.reduce((sum, usage) => sum + usage![key]!, 0)
+      : null;
+  };
+  return {
+    inputTokens: total("inputTokens"),
+    outputTokens: total("outputTokens"),
+    usageCoverage: {
+      attempts: usages.length,
+      input: count("inputTokens").length,
+      output: count("outputTokens").length,
+    },
+  };
 }
 
 export function grade(scenario: Scenario, record: RunRecord, checks: Check[]): GradedRun {
@@ -50,6 +78,8 @@ export function grade(scenario: Scenario, record: RunRecord, checks: Check[]): G
   const graded: GradedRun = {
     scenario: scenario.id,
     model: record.model,
+    harness: record.harness,
+    modelId: record.modelId,
     success:
       !record.error &&
       checks.some((entry) => entry.applicable !== false) &&
@@ -62,8 +92,7 @@ export function grade(scenario: Scenario, record: RunRecord, checks: Check[]): G
     permissionPrompts: sum((turn) => turn.permissionPrompts.length),
     questions: record.questions.length,
     efficiency: Math.min(1, scenario.budget / Math.max(1, calls.length)),
-    inputTokens: sum((turn) => turn.usage?.inputTokens ?? 0),
-    outputTokens: sum((turn) => turn.usage?.outputTokens ?? 0),
+    ...usageTotals(record.turns.flatMap((turn) => turn.attemptUsages ?? [turn.usage])),
     seconds: Math.round(sum((turn) => turn.ms) / 1000),
     record,
     batches: observeBatches(record),
@@ -102,6 +131,27 @@ export function failedToolCalls(runs: readonly Pick<GradedRun, "record">[]): [st
           failed.set(key, (failed.get(key) ?? 0) + 1);
         }
   return [...failed].sort((a, b) => b[1] - a[1]);
+}
+
+export function usageMarkdown(runs: readonly GradedRun[]) {
+  const lines = [
+    "## Token usage",
+    "",
+    "Input includes cache reads and writes. Unknown means at least one invocation lacks a counter; recovery invocations count separately. Coverage is measured invocations / recorded invocations.",
+    "",
+    "| Scenario / model | Input tokens | Output tokens | Input coverage | Output coverage |",
+    "|---|---|---|---|---|",
+  ];
+  for (const run of runs) {
+    const usage = usageTotals(
+      run.record.turns.flatMap((turn) => turn.attemptUsages ?? [turn.usage]),
+    );
+    const coverage = usage.usageCoverage;
+    lines.push(
+      `| ${run.scenario} / ${run.model} | ${usage.inputTokens ?? "unknown"} | ${usage.outputTokens ?? "unknown"} | ${coverage.input}/${coverage.attempts} | ${coverage.output}/${coverage.attempts} |`,
+    );
+  }
+  return lines;
 }
 
 const fixed = (value: number) => value.toFixed(1);
@@ -274,7 +324,7 @@ export function markdown(label: string, runs: GradedRun[], previous?: GradedRun[
     );
     for (const entry of refusals) lines.push(`- ${entry.scenario} / ${entry.model}`);
   }
-  lines.push("", "## Failures", "");
+  lines.push("", ...usageMarkdown(runs), "", "## Failures", "");
   for (const run of runs.filter((entry) => !entry.success)) {
     lines.push(`- **${run.scenario} / ${run.model}**${run.error ? `: ${run.error}` : ""}`);
     for (const entry of run.checks.filter(

@@ -9,6 +9,7 @@ import { contactTools } from "./contacts.ts";
 import { contextTools } from "./context.ts";
 import { fileLibraryTools } from "./file-library.ts";
 import { fileTools } from "./files.ts";
+import { inboxZeroTools } from "./inbox-zero.ts";
 import { interfaceTools } from "./interfaces.ts";
 import { localTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
@@ -28,6 +29,7 @@ const serverTools = {
   ...contactTools,
   ...companyTools,
   ...contextTools,
+  ...inboxZeroTools,
   ...recordTools,
   ...objectConfigurationTools,
   ...objectTools,
@@ -142,6 +144,8 @@ const platformSchedules =
  * instead. Local tools need the home device and are denied by their scope.
  */
 export const externalDeniedTools = {
+  configure_inbox_zero:
+    "Personal queue settings need a current verified owner request in a desktop agent turn.",
   preview_interface: "Preview rendering requires a home desktop.",
   create_agent: "Agent creation inherits a home desktop and runtime. An assistant has neither.",
   upload_file:

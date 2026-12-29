@@ -4,6 +4,7 @@ import { useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { DesktopUpdateNotice } from "@/components/desktop-updates/desktop-updates";
+import { DesktopReleaseNotes } from "@/components/desktop-updates/release-notes";
 import { MeetingWorkspaceProvider } from "@/components/meetings/meeting-workspace-provider";
 import { EnableNotificationsPrompt } from "@/components/pwa/enable-notifications-prompt";
 import { InstallAppNotice } from "@/components/pwa/install-app-notice";
@@ -52,6 +53,7 @@ export function AppWindowShell({
       organizationId={billingLocked ? null : (session.session.activeOrganizationId ?? null)}
     >
       <DesktopUpdateNotice />
+      <DesktopReleaseNotes />
       <InstallAppNotice />
       <EnableNotificationsPrompt key={session.user.id} userId={session.user.id} />
       <MeetingWorkspaceProvider key={session.user.id} userId={session.user.id}>

@@ -34,6 +34,7 @@ export interface McpConnectionsController {
   signOut(id: string): Promise<void>;
   /** The catalog's logos as data URIs, by catalog ID. */
   catalogLogos(): Promise<Record<string, string>>;
+  favicon(id: string, revision: number): Promise<string | null>;
 }
 
 /** The desktop's MCP connections for one organization. Only the home desktop has them. */

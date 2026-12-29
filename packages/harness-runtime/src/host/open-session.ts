@@ -212,7 +212,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
       agent,
       adapter,
       epoch: command.epoch,
-      mcpServers: JSON.stringify(command.mcpServers),
+      mcpServers: structuredClone(command.mcpServers),
       workspace: command.workspace,
       lease,
       idleSince: options.clock.now(),

@@ -11,8 +11,8 @@ import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approv
 import { agentRoutines } from "../agent-work/routines/routines.schema";
 import { localToday } from "../notifications/preferences/preferences";
 import { createFeedRepository } from "../notifications/service";
+import { taskCompletions } from "../tasks/completions";
 import { listDueTasks } from "../tasks/queries/attention";
-import { taskCompletions } from "./task-completions";
 import { desc } from "drizzle-orm";
 
 /** Each Focus section lists at most this many rows. */

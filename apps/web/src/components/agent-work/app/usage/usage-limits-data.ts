@@ -1,17 +1,35 @@
 import type { AgentStatusView } from "@substrate/contracts/agent-work";
 import type { AgentConfiguration } from "@substrate/contracts/agents";
-import type { HarnessKind, QuotaMeter } from "@substrate/contracts/harness-runtime";
+import type {
+  AgentQuotaView,
+  HarnessAuthAccount,
+  HarnessKind,
+  QuotaMeter,
+} from "@substrate/contracts/harness-runtime";
 
 import type { FilterValue } from "@/components/filters";
+
+export type LimitsStatus = Pick<AgentStatusView, "device" | "quota"> & {
+  local?: boolean;
+  accounts?: HarnessAuthAccount[];
+};
+
+export interface LocalLimits {
+  accounts?: HarnessAuthAccount[];
+  quota: AgentQuotaView | null;
+}
+
+export type DeviceLimitsMap = ReadonlyMap<string, ReadonlyMap<HarnessKind, LocalLimits>>;
 
 export type LimitsFilters = FilterValue<"device" | "harness">;
 export type LimitsGroupBy = "harness" | "device";
 
 export interface LimitsGroup {
   harness: HarnessKind;
+  local?: LocalLimits;
   reports: {
     key: string;
-    status: AgentStatusView | undefined;
+    status: LimitsStatus | undefined;
   }[];
 }
 
@@ -22,7 +40,8 @@ export interface DeviceLimitsGroup {
   online: boolean;
   reports: {
     harness: HarnessKind;
-    status: AgentStatusView | undefined;
+    status: LimitsStatus | undefined;
+    local?: LocalLimits;
   }[];
 }
 
@@ -43,32 +62,66 @@ function matchesClause(value: string, clause?: LimitsFilters["device"]) {
 export function limitsGroups(
   agents: Pick<AgentConfiguration, "id" | "harness">[],
   statuses: AgentStatusView[],
+  localAgents?: ReadonlySet<string>,
+  localLimits?: ReadonlyMap<HarnessKind, LocalLimits>,
   filters: LimitsFilters = {},
+  deviceLimits?: DeviceLimitsMap,
 ): LimitsGroup[] {
   const byAgent = new Map(statuses.map((status) => [status.userAgentId, status]));
   const groups = new Map<HarnessKind, LimitsGroup>();
   for (const agent of agents) {
-    const status = byAgent.get(agent.id);
-    const harness = status?.harness ?? agent.harness;
+    const server = byAgent.get(agent.id);
+    const harness = server?.harness ?? agent.harness;
     if (!matchesClause(harness, filters.harness)) continue;
-    const deviceKey = status?.device?.id ?? "";
+    const deviceKey = server?.device?.id ?? "";
     if (!matchesClause(deviceKey, filters.device)) continue;
+
+    const deviceLive = server?.device
+      ? deviceLimits?.get(server.device.id)?.get(harness)
+      : undefined;
+    const singleLocal = localAgents?.has(agent.id) ? localLimits?.get(harness) : undefined;
+    const local = deviceLive ?? singleLocal;
+    const quota = local?.quota;
+    let status: LimitsStatus | undefined;
+    if (quota) {
+      status = {
+        local: true,
+        device: server?.device ?? null,
+        quota,
+      };
+      if (deviceLive?.accounts) status.accounts = deviceLive.accounts;
+    } else if (server) {
+      status = deviceLive?.accounts ? { ...server, accounts: deviceLive.accounts } : server;
+    }
+
     let group = groups.get(harness);
     if (!group) {
       group = { harness, reports: [] };
       groups.set(harness, group);
     }
-    const key = status?.device?.id ?? (status?.quota ? agent.id : "unassigned");
+    if (singleLocal) group.local = singleLocal;
+    let key = status?.device?.id;
+    if (!key) {
+      if (quota) key = "local";
+      else if (status?.quota?.pools.length) key = agent.id;
+      else key = "unassigned";
+    }
     const current = group.reports.find((report) => report.key === key);
     if (!current) {
       group.reports.push({ key, status });
     } else if (
-      status?.quota &&
-      (!current.status?.quota ||
+      status?.quota?.pools.length &&
+      (!current.status?.quota?.pools.length ||
         Date.parse(status.quota.receivedAt) > Date.parse(current.status.quota.receivedAt))
     ) {
       current.status = status;
+    } else if (status?.accounts && current.status && !current.status.accounts) {
+      current.status = { ...current.status, accounts: status.accounts };
     }
+  }
+  for (const group of groups.values()) {
+    if (group.reports.length > 1)
+      group.reports = group.reports.filter((report) => report.key !== "unassigned");
   }
   return [...groups.values()];
 }
@@ -78,8 +131,18 @@ export function limitsDeviceGroups(
   agents: Pick<AgentConfiguration, "id" | "harness">[],
   statuses: AgentStatusView[],
   filters: LimitsFilters = {},
+  localAgents?: ReadonlySet<string>,
+  localLimits?: ReadonlyMap<HarnessKind, LocalLimits>,
+  deviceLimits?: DeviceLimitsMap,
 ): DeviceLimitsGroup[] {
-  const harnessGroups = limitsGroups(agents, statuses, filters);
+  const harnessGroups = limitsGroups(
+    agents,
+    statuses,
+    localAgents,
+    localLimits,
+    filters,
+    deviceLimits,
+  );
   const byDevice = new Map<string, DeviceLimitsGroup>();
   for (const group of harnessGroups) {
     for (const report of group.reports) {
@@ -87,16 +150,22 @@ export function limitsDeviceGroups(
       const key = device?.id ?? report.key;
       let entry = byDevice.get(key);
       if (!entry) {
+        const isLocal = Boolean(report.status?.local && !device);
         entry = {
           key,
           deviceId: device?.id ?? null,
-          deviceName: device?.name || "Unassigned device",
-          online: Boolean(device?.online),
+          deviceName: device?.name || (isLocal ? "This desktop" : "Unassigned device"),
+          online: Boolean(device?.online || isLocal),
           reports: [],
         };
         byDevice.set(key, entry);
       }
-      entry.reports.push({ harness: group.harness, status: report.status });
+      const item: DeviceLimitsGroup["reports"][number] = {
+        harness: group.harness,
+        status: report.status,
+      };
+      if (group.local) item.local = group.local;
+      entry.reports.push(item);
     }
   }
   return [...byDevice.values()].sort(
@@ -163,10 +232,18 @@ export function limitsResetLabel(resetsAt: string | undefined, now: number): str
 
 export function limitsMeterWarning(meter: QuotaMeter, exhausted: boolean): string | null {
   if (exhausted || meter.status === "exceeded") return "Limit reached";
-  if (
-    meter.status === "warning" ||
-    (!meter.status && meter.usedPercent !== undefined && meter.usedPercent >= 90)
-  )
-    return "Near limit";
+  const remaining = limitsRemainingPercent(meter);
+  if (remaining === 0) return "Limit reached";
+  if (meter.status === "warning" || (remaining !== null && remaining <= 10)) return "Near limit";
   return null;
+}
+
+export function limitsMeterTone(
+  meter: QuotaMeter,
+  exhausted: boolean,
+): "primary" | "warning" | "destructive" {
+  const remaining = limitsRemainingPercent(meter);
+  if (exhausted || meter.status === "exceeded" || (remaining !== null && remaining <= 5))
+    return "destructive";
+  return limitsMeterWarning(meter, exhausted) ? "warning" : "primary";
 }

@@ -114,9 +114,10 @@ export function AgentsWorkspace(
           limits={{
             catalog: catalogState.status,
             statuses: resourceState(statuses),
-            onRetry: () => {
+            refreshing: statuses.isFetching || catalog.isFetching,
+            onRefresh: () => {
               if (catalogState.error) retryCatalog();
-              if (statuses.isError) void statuses.refetch();
+              void statuses.refetch({ cancelRefetch: false });
             },
           }}
         />

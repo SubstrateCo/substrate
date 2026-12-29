@@ -13,12 +13,15 @@ import { deviceA, deviceB, managedDevice } from "@/api/device/test-support";
 import { appProviders } from "@/components/test-support";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
+import { z } from "zod";
 
 await mock.module("@/hooks/media/use-media-query", () => ({
   useMinWidth: () => true,
   useCoarsePointer: () => false,
 }));
 const { UsagePage } = await import("./usage-page");
+const { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } =
+  await import("@tanstack/react-router");
 
 const deviceC = "a92a1e21-8b4d-4c8f-8e7b-3f1d0d4e7f21";
 
@@ -90,6 +93,10 @@ function setupDevices() {
   clientA.connection.client.homedAgents = async () => [
     { userAgentId: "research", liveTurnIds: [] },
   ];
+  clientA.connection.client.harnessQuota = async () => ({
+    pools: [{ poolId: "plan", meters: [{ meterId: "weekly", window: "P7D", usedPercent: 92 }] }],
+    accounts: [{ label: "Mac Work", email: "mac@example.com", active: true }],
+  });
   clientA.connection.client.harnessModels = async () => ({
     harness: "codex",
     status: "ready",
@@ -122,6 +129,10 @@ function setupDevices() {
     ],
   });
   clientB.connection.client.homedAgents = async () => [{ userAgentId: "builder", liveTurnIds: [] }];
+  clientB.connection.client.harnessQuota = async () => ({
+    pools: [{ poolId: "plan", meters: [{ meterId: "weekly", window: "P7D", usedPercent: 25 }] }],
+    accounts: [{ label: "VPS Prod", email: "vps@example.com", active: true }],
+  });
   clientB.connection.client.harnessModels = async () => ({
     harness: "claude",
     status: "ready",
@@ -241,18 +252,31 @@ test("aggregates usage across all devices, supports device grouping/filtering, a
   const { Providers, client } = await appProviders({
     scope: { userId: "user", organizationId: "org" },
   });
-  const view = render(
-    <Providers>
-      <UsagePage
-        agents={agents}
-        limits={{
-          catalog: "ready",
-          statuses: { status: "ready", data: statuses, error: null },
-          onRetry: () => {},
-        }}
-      />
-    </Providers>,
-  );
+  const root = createRootRoute();
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: "/agents",
+    validateSearch: z.object({ usageTab: z.literal("limits").optional() }),
+    component: () => (
+      <Providers>
+        <UsagePage
+          agents={agents}
+          limits={{
+            catalog: "ready",
+            statuses: { status: "ready", data: statuses, error: null },
+            refreshing: false,
+            onRefresh: () => {},
+          }}
+        />
+      </Providers>
+    ),
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([route]),
+    history: createMemoryHistory({ initialEntries: ["/agents"] }),
+  });
+  await router.load();
+  const view = render(<RouterProvider router={router} />);
   try {
     // Aggregated totals across Office Mac ($1.50, 4 turns) + Build VPS ($3.50, 6 turns)
     await view.findAllByText("$5.00");

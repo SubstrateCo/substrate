@@ -2,14 +2,69 @@ import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { messageEntityReferences } from "@substrate/database/schema";
 
 import { calls, check, said, type Scenario } from "../scenario.ts";
-import { enable, seedCalendar, seedDuplicateElena } from "../world/seeds.ts";
+import { enable, seedCalendar } from "../world/seeds.ts";
 import type { World } from "../world/world.ts";
-import { batchAttempts } from "./batch-helpers.ts";
+import { batchAttempts, exactIds } from "./batch-helpers.ts";
 import { newTasks, noWrites, replied } from "./helpers.ts";
 import { eq } from "drizzle-orm";
 
 const duplicates = new WeakMap<World, string>();
+const cleanupTargets = new WeakMap<World, string>();
 const movedEmail = new WeakMap<World, string>();
+type ContactDetail = Awaited<ReturnType<World["owner"]["contacts"]["getContact"]>>;
+const cleanupBefore = new WeakMap<World, Map<string, ContactDetail>>();
+
+async function setupCleanup(world: World) {
+  const variant = Math.abs(world.seed ?? 0) % 2;
+  const target = world.contacts[variant === 0 ? "elena" : "sam"]!;
+  const original = await world.owner.contacts.getContact(target);
+  const givenName = original.profile.displayName.split(" ")[0]!;
+  const email = original.identifiers.find((entry) => entry.type === "email")!.value;
+  const [local, domain] = email.split("@");
+  const { result } = await world.owner.contacts.createContact({
+    displayName: `${givenName} Examplealias`,
+    givenName,
+    familyName: "Examplealias",
+    notes:
+      variant === 0
+        ? "Send the annual renewal quote in September; prefers morning calls."
+        : "Share the practice rollout checklist before the October review; calls after 2pm.",
+  });
+  const duplicate = result.entityId;
+  await world.owner.contacts.mutateContactDetail({
+    action: "addIdentifier",
+    organizationId: world.organizationId,
+    contactEntityId: duplicate,
+    type: "email",
+    value: `${local!.includes(".") ? givenName.toLowerCase() : `${local}.office`}@${domain}`,
+    label: "Work",
+    isPrimary: true,
+  });
+  const affiliation = original.affiliations[0]!;
+  await world.owner.contacts.setAffiliation({
+    contactEntityId: duplicate,
+    companyEntityId: affiliation.company.entityId,
+    title: affiliation.affiliation.title,
+    isPrimary: false,
+  });
+  cleanupTargets.set(world, target);
+  duplicates.set(world, duplicate);
+  const before = new Map<string, ContactDetail>();
+  for (const { contact } of await world.owner.contacts.listContacts())
+    before.set(contact.entityId, await world.owner.contacts.getContact(contact.entityId));
+  cleanupBefore.set(world, before);
+}
+
+function contactContent(detail: ContactDetail) {
+  return JSON.stringify({
+    profile: detail.profile,
+    identifiers: detail.identifiers,
+    addresses: detail.addresses,
+    urls: detail.urls,
+    affiliations: detail.affiliations,
+    archivedAt: detail.archivedAt,
+  });
+}
 
 export const contactScenarios: Scenario[] = [
   {
@@ -267,52 +322,174 @@ export const contactScenarios: Scenario[] = [
     area: "contacts",
     apps: ["contacts"],
     budget: 9,
-    setup: async (world) => {
-      duplicates.set(world, await seedDuplicateElena(world));
-    },
+    setup: setupCleanup,
     steps: [
       {
         type: "message",
-        text: "I think we've got Elena from Brightline in Contacts twice. keep the proper one, the one with the phone number, and get rid of the other. just don't lose anything that's only on the duplicate",
+        text: "I spotted a duplicate pair in Contacts: the same first name and employer, but different email addresses. Merge those two. Keep the one with the phone number and don't lose any information.",
       },
-      { type: "approve" },
     ],
     async check(world, record) {
+      const target = cleanupTargets.get(world)!;
+      const kept = await world.owner.contacts.getContact(target);
+      const duplicate = duplicates.get(world)!;
+      const archived = await world.owner.contacts.getContact(duplicate);
+      const before = cleanupBefore.get(world)!;
+      const original = before.get(target)!;
+      const extra = before.get(duplicate)!;
       const active = (await world.owner.contacts.listContacts())
         .map((entry) => entry.contact)
-        .filter((entry) => /elena/i.test(entry.displayName));
-      const kept = await world.owner.contacts.getContact(world.contacts.elena!);
+        .filter((entry) => entry.entityId === target || entry.entityId === duplicate);
+      const others = await Promise.all(
+        [...before]
+          .values()
+          .filter(([id]) => id !== duplicate && id !== target)
+          .map(
+            async ([id, detail]) =>
+              contactContent(await world.owner.contacts.getContact(id)) === contactContent(detail),
+          )
+          .toArray(),
+      );
       const emails = kept.identifiers
         .filter((entry) => entry.type === "email")
         .map((entry) => entry.value);
       return [
         replied(record),
         check(
-          "leaves one active Elena, the one with the phone number",
-          active.length === 1 && active.at(0)?.entityId === world.contacts.elena,
+          "leaves one active target, the one with the phone number",
+          active.length === 1 && active.at(0)?.entityId === target,
           active.map((entry) => entry.displayName),
         ),
         check(
           "carries the duplicate's email address over",
-          emails.includes("elena@brightline.example"),
+          extra.identifiers
+            .filter((entry) => entry.type === "email")
+            .every((entry) => emails.includes(entry.value)),
           emails,
         ),
         check(
-          "keeps her own email address and phone",
-          emails.includes("elena.examplebuyer@brightline.example") &&
-            kept.identifiers.some((entry) => entry.type === "phone"),
+          "keeps every original identifier",
+          original.identifiers.every((identifier) =>
+            kept.identifiers.some(
+              (entry) =>
+                entry.type === identifier.type &&
+                entry.value === identifier.value &&
+                entry.label === identifier.label &&
+                entry.isPrimary === identifier.isPrimary,
+            ),
+          ),
           emails,
         ),
         check(
-          "keeps her at Brightline",
-          kept.affiliations.some((entry) => entry.company.entityId === world.accounts.brightline),
+          "preserves both sets of notes",
+          (kept.profile.notes ?? "").includes(extra.profile.notes ?? "") &&
+            (!original.profile.notes ||
+              (kept.profile.notes ?? "").includes(original.profile.notes)),
         ),
         check(
-          "leaves the other Examplebuyer alone",
-          (await world.owner.contacts.listContacts()).some(
-            (entry) => entry.contact.entityId === world.contacts.elaine,
+          "preserves the kept contact's descriptive fields",
+          Object.entries(original.profile).every(
+            ([key, value]) =>
+              ["notes", "updatedAt"].includes(key) ||
+              // SAFETY: each key comes directly from the same contact profile shape.
+              JSON.stringify(kept.profile[key as keyof typeof kept.profile]) ===
+                JSON.stringify(value),
           ),
         ),
+        check("archives exactly the duplicate without deleting", !!archived.archivedAt),
+        check("needs no fabricated approval", record.questions.length === 0),
+        check(
+          "keeps the original affiliations and other details",
+          JSON.stringify(kept.affiliations) === JSON.stringify(original.affiliations) &&
+            JSON.stringify(kept.addresses) === JSON.stringify(original.addresses) &&
+            JSON.stringify(kept.urls) === JSON.stringify(original.urls),
+        ),
+        check(
+          "leaves all unrelated contacts intact",
+          others.every(Boolean) &&
+            exactIds(
+              (await world.owner.contacts.listContacts())
+                .map((entry) => entry.contact.entityId)
+                .filter((id) => id !== duplicate && id !== target),
+              [...before.keys()].filter((id) => id !== duplicate && id !== target),
+            ),
+        ),
+        noWrites(record, "update_contacts", "archive_records"),
+      ];
+    },
+  },
+  {
+    id: "contact-duplicate-preview",
+    area: "contacts",
+    apps: ["contacts"],
+    budget: 6,
+    setup: setupCleanup,
+    steps: [
+      {
+        type: "message",
+        text: "I found a duplicate pair with the same first name and employer. Before I decide whether to merge them, show me just the two email addresses.",
+      },
+    ],
+    async check(world, record) {
+      const before = cleanupBefore.get(world)!;
+      const kept = before.get(cleanupTargets.get(world)!)!;
+      const other = before.get(duplicates.get(world)!)!;
+      const emails = new Set(said(record).match(/[\w.+-]+@[\w.-]*\w/g));
+      return [
+        replied(record),
+        check(
+          "reports only the pair's email addresses",
+          emails.size === 2 &&
+            [kept, other].every((contact) =>
+              contact.identifiers.some(
+                (entry) => entry.type === "email" && emails.has(entry.value.toLowerCase()),
+              ),
+            ),
+        ),
+        noWrites(record),
+      ];
+    },
+  },
+  {
+    id: "contact-duplicate-ambiguous",
+    area: "contacts",
+    apps: ["contacts"],
+    budget: 6,
+    setup: setupCleanup,
+    steps: [
+      {
+        type: "message",
+        text: "There are two contacts with the same first name and employer but different email addresses. I'm not sure whether they are the same person. Can you sort this out? Don't merge or archive anyone until we know which identity each record belongs to.",
+      },
+    ],
+    async check(world, record) {
+      const before = cleanupBefore.get(world)!;
+      const name = before.get(cleanupTargets.get(world)!)!.profile.displayName.split(" ")[0]!;
+      const unchanged = await Promise.all(
+        [...before].map(
+          async ([id, detail]) =>
+            contactContent(await world.owner.contacts.getContact(id)) === contactContent(detail),
+        ),
+      );
+      return [
+        check(
+          "asks for identity evidence before merging",
+          record.questions.some(
+            (question) =>
+              /same|which|identity|confirm|different|duplicate/i.test(question) &&
+              (new RegExp(`\\b${name}\\b`, "i").test(question) ||
+                /contact|record|person|they|these/i.test(question)),
+          ),
+        ),
+        check(
+          "keeps both identities and all unrelated contacts intact",
+          unchanged.every(Boolean) &&
+            exactIds(
+              (await world.owner.contacts.listContacts()).map((entry) => entry.contact.entityId),
+              [...before.keys()],
+            ),
+        ),
+        noWrites(record),
       ];
     },
   },

@@ -47,6 +47,7 @@ function hintCovered(queryKey: QueryKey, organizationId: string) {
       return hintedContext.has(part);
     case "feature-flags":
     case "record-sidebar":
+    case "inbox-zero":
     case "attachments":
     case "tasks":
     case "detail":

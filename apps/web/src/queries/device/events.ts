@@ -82,6 +82,7 @@ export function matchesDeviceEventQuery(
     case "harness":
       return (
         matches(queryKeys.harnessStatus(userId, organizationId, deviceId)) ||
+        matches(queryKeys.harnessQuota(userId, organizationId, event.harness, deviceId)) ||
         matches(
           queryKeys
             .harnessModels(userId, organizationId, event.harness, undefined, deviceId)

@@ -4,6 +4,7 @@ import type { QuotaMeter } from "@substrate/contracts/harness-runtime";
 import {
   limitsDeviceGroups,
   limitsGroups,
+  limitsMeterTone,
   limitsMeterWarning,
   limitsRemainingPercent,
   limitsResetLabel,
@@ -32,6 +33,40 @@ const status = (userAgentId: string): AgentStatusView => ({
 });
 
 describe("provider limits", () => {
+  test("a cached local sign-in and quota never replace a different desktop's report", () => {
+    const remote = status("remote");
+    const local = {
+      accounts: [{ label: "Current" }],
+      quota: { receivedAt: "2026-12-27T12:05:00Z", pools: remote.quota!.pools },
+    };
+    const agents = ["remote", "home"].map((id) => ({ id, harness: "codex" as const }));
+    const quotas = new Map([["codex" as const, local]]);
+    const home = new Set(["home"]);
+    const group = limitsGroups(agents, [remote], home, quotas)[0]!;
+    expect(group.reports.map((report) => report.status)).toEqual([
+      remote,
+      { local: true, device: null, quota: local.quota },
+    ]);
+    expect(limitsGroups(agents, [remote], new Set(), quotas)[0]!.local).toBeUndefined();
+  });
+
+  test("an empty report cannot hide another agent's current report on the same desktop", () => {
+    const device = { id: "home", name: "Laptop", online: true };
+    const reported = { ...status("one"), device };
+    const empty = {
+      ...status("two"),
+      device,
+      quota: { receivedAt: "2026-12-27T12:05:00Z", pools: [] },
+    };
+    const agents = [reported, empty].map(({ userAgentId }) => ({
+      id: userAgentId,
+      harness: "codex" as const,
+    }));
+    expect(limitsGroups(agents, [reported, empty])[0]!.reports[0]!.status).toBe(reported);
+    expect(limitsGroups(agents.toReversed(), [reported, empty])[0]!.reports[0]!.status).toBe(
+      reported,
+    );
+  });
   test("shows the latest allowance per provider and home desktop across agents", () => {
     const laptop = { id: "home", name: "Laptop", online: true };
     const older = { ...status("one"), device: laptop };
@@ -106,6 +141,19 @@ describe("provider limits", () => {
     expect(limitsMeterWarning(meter({}), true)).toBe("Limit reached");
     expect(limitsMeterWarning(meter({ usedPercent: 95 }), false)).toBe("Near limit");
     expect(limitsMeterWarning(meter({ usedPercent: 20 }), false)).toBeNull();
+    expect(limitsMeterWarning(meter({ used: 95, limit: 100 }), false)).toBe("Near limit");
+  });
+
+  test("colors remaining allowance at the same thresholds as file storage", () => {
+    expect(limitsMeterTone(meter({ usedPercent: 89.9 }), false)).toBe("primary");
+    expect(limitsMeterTone(meter({ usedPercent: 90 }), false)).toBe("warning");
+    expect(limitsMeterTone(meter({ remaining: 5.1, limit: 100 }), false)).toBe("warning");
+    expect(limitsMeterTone(meter({ remaining: 5, limit: 100 }), false)).toBe("destructive");
+    expect(limitsMeterTone(meter({ usedPercent: 100 }), false)).toBe("destructive");
+    expect(limitsMeterTone(meter({ status: "exceeded" }), false)).toBe("destructive");
+    expect(limitsMeterTone(meter({ usedPercent: 10 }), true)).toBe("destructive");
+    expect(limitsMeterTone(meter({ status: "warning" }), false)).toBe("warning");
+    expect(limitsMeterTone(meter({ remaining: 5 }), false)).toBe("primary");
   });
 
   test("filters limits by device and harness, groups by device, and summarizes cross-device warnings", () => {
@@ -167,7 +215,7 @@ describe("provider limits", () => {
       exhaustedCount: 1,
     });
 
-    const filtered = limitsGroups(agents, reports, {
+    const filtered = limitsGroups(agents, reports, undefined, undefined, {
       device: { operator: "is", values: ["dev-mac"] },
       harness: { operator: "is not", values: ["claude"] },
     });

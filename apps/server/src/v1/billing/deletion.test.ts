@@ -16,6 +16,7 @@ import { MailDeliveryError } from "../../mail/errors";
 import type { WorkspaceDeletionNotice } from "../../mail/messages";
 import type { BillingMail } from "../../mail/service";
 import { effectClock } from "../../shared/test-support";
+import { createFileDeletionService } from "../files/deletion";
 import { createMeetingIce } from "../meetings/ice/turn";
 import { createDisabledMeetingSfu } from "../meetings/sfu/sfu";
 import { createOrganizationPurgeService } from "../organizations/purge-service";
@@ -74,7 +75,11 @@ async function harness(options: { enabled?: boolean; failPurge?: Set<string> } =
   const purgeService = createOrganizationPurgeService({
     db: runtime().db,
     publish: async (committed) => committed.result,
-    storage: { removePrefix: async () => {}, removeMany: async (keys) => keys },
+    storage: { removePrefix: async () => {} },
+    deletion: createFileDeletionService({
+      storage: { removeMany: async (keys) => keys },
+      repository: createStorageRepository(f.db),
+    }),
     candidates: createStorageRepository(f.db),
     sfu: createDisabledMeetingSfu(),
     ice: createMeetingIce(),

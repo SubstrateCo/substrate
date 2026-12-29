@@ -483,9 +483,12 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
     organizationId: string,
     matches: SubscriptionMatch[],
     at?: Date,
-    origin: EventOrigin = { agentHops: 0 },
+    source: EventOrigin | { writer: EventWriter; turnId?: string | null } = { agentHops: 0 },
     options: MatchOptions = {},
   ): Effect.fn.Return<RealtimeHint[], WorkFailure> {
+    if (!matches.length) return [];
+    const origin =
+      "writer" in source ? yield* eventAgentHopsEffect(db, source.writer, source.turnId) : source;
     if (origin.agentHops && !origin.originTurnId) return [];
     const now = at ?? (yield* DateTime.nowAsDate);
     const visibility = yield* step(() => matchVisibility(db, organizationId, matches));

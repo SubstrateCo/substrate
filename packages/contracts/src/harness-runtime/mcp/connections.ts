@@ -172,7 +172,7 @@ export const mcpConnectionViewSchema = z.object({
   /** The server's own icon as a data URI, when it names one in its serverInfo. */
   icon: z
     .string()
-    .regex(/^data:image\/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/)
+    .regex(/^data:image\/(?:png|jpeg|webp|svg\+xml|x-icon);base64,[A-Za-z0-9+/=]+$/)
     .max(200_000)
     .nullable(),
   updatedAt: z.number(),
