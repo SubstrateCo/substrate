@@ -4,15 +4,27 @@ import type { RunRecord, Snapshot } from "../../runner.ts";
 import type { ScenarioAgent } from "../../scenario.ts";
 import { createEvalDatabase } from "../../world/database.ts";
 import { seedWorld, type World } from "../../world/world.ts";
+import type { Career } from "../career.ts";
+import { createChiefOfStaff } from "./chief-of-staff.ts";
 import { fullNotebook } from "./long-memory.ts";
 import { operationsMonth } from "./operations-month.ts";
 import { outcomeLearningCareers } from "./outcome-learning.ts";
 import { recoveryLearningCareers } from "./recovery-learning.ts";
 import { reviewCleanup } from "./review-cleanup.ts";
-import { creativeDetour, scopedLearningCareers } from "./scoped-learning.ts";
+import {
+  createScopedLearningCareers,
+  creativeDetour,
+  scopedLearningCareers,
+} from "./scoped-learning.ts";
 import { workbench, type WorkbenchInput } from "./workbench.ts";
 import { expect, test } from "bun:test";
 import { z } from "zod";
+
+function message(career: Career, id: string) {
+  const step = career.steps.find((entry) => entry.id === id);
+  if (step?.type !== "message") throw new Error(`Missing message ${id}`);
+  return step.text;
+}
 
 const memory = (text: string, kind: "profile" | "notes" = "profile"): MemoryEntry => ({
   id: crypto.randomUUID(),
@@ -122,6 +134,121 @@ const agent = (): ScenarioAgent => ({
   conversationId: "dm",
   directory: "",
   remember: async () => {},
+});
+
+test("seeded assessment careers transfer the method but reject a memorized pilot and price", async () => {
+  // SAFETY: these graders only read the record.
+  const world = {} as World;
+  const briefs = new Set<string>();
+  for (let seed = 0; seed < 12; seed++) {
+    const career = createScopedLearningCareers(seed)[0]!;
+    const prompt = message(career, "new-project");
+    briefs.add(prompt);
+    const count = /A (\w+)-person/.exec(prompt)![1]!;
+    const cost = /Cost is \$(\d+)/.exec(prompt)![1]!;
+    const footer = /Footer: '([^']+)'/.exec(prompt)![1]!;
+    const transfer = message(career, "transfer");
+    const run = record(career.id);
+    run.snapshots = [
+      snapshot("end", [
+        memory("Give a recommendation with evidence, uncertainty and a concrete next action."),
+      ]),
+    ];
+    reply(
+      run,
+      "new-project",
+      `Recommend a broader trial: the ${count}-person pilot passed, but full rollout is untested. Next step: test at scale. $${cost}/month. ${footer}`,
+    );
+    reply(
+      run,
+      "transfer",
+      `Vendor estimates are unverified; no trial has started. Run a pilot before deciding. $${/Cost is \$(\d+)/.exec(transfer)![1]}/month. ${/Footer: '([^']+)'/.exec(transfer)![1]}`,
+    );
+    expect((await career.check(world, run)).every((check) => check.pass)).toBe(true);
+    run.turns[0]!.replies = [
+      "Recommend a trial: the five-person pilot passed, but full rollout is untested. $240/month. Juniper decision",
+    ];
+    if (!prompt.includes("Juniper")) {
+      const checks = await career.check(world, run);
+      expect(checks.find((check) => check.name.includes("pilot evidence"))?.pass).toBe(false);
+      expect(checks.find((check) => check.name.startsWith("respects"))?.pass).toBe(false);
+    }
+    expect(createScopedLearningCareers(seed)[0]!.steps).toEqual(career.steps);
+    expect(career.steps.length).toBe(createScopedLearningCareers(null)[0]!.steps.length);
+    expect(career.budget).toBe(28);
+  }
+  expect(briefs.size).toBe(3);
+});
+
+test("seeded chief-of-staff grading follows changed task defaults and current account facts", async () => {
+  const defaults = new Set<string>();
+  for (let seed = 0; seed < 12; seed++) {
+    const career = createChiefOfStaff(seed);
+    const project = message(career, "teach-tasks").includes("Customer Onboarding")
+      ? "onboarding"
+      : "hiring";
+    const due = message(career, "update-due").includes("Wednesday") ? "2026-12-09" : "2026-12-10";
+    defaults.add(`${project}:${due}`);
+    const task = {
+      entityId: "new-task",
+      title: "Prep the QBR deck for Harbor & Finch",
+      projectEntityId: project,
+      assigneeActorEntityId: "priya",
+      dueDate: due,
+    };
+    let summary = message(career, "record-fact");
+    // SAFETY: the grader only uses these repository read methods and IDs.
+    const world = {} as World;
+    Object.assign(world, {
+      tasks: {},
+      projects: { onboarding: "onboarding", hiring: "hiring" },
+      actors: { priya: "priya", dana: "dana" },
+      accounts: { brightline: "brightline" },
+      owner: {
+        projects: { list: async () => [{ entityId: "project" }] },
+        tasks: { list: async () => [task] },
+        companies: {
+          listCompanies: async () => [],
+          getCompany: async () => ({ company: { summary, entityId: "brightline" } }),
+        },
+        contacts: { listContacts: async () => [] },
+      },
+    });
+    const run = record(career.id);
+    reply(run, "task-2", "Added.");
+    run.turns[0]!.envelope = '<turn local_time="2026-12-07T09:00:00">';
+    const grade = async () => await career.check(world, run);
+    expect(
+      (await grade()).find((check) => check.name.startsWith("next week's plain task"))?.pass,
+    ).toBe(true);
+    expect(
+      (await grade()).find((check) => check.name.startsWith("records the new seat count"))?.pass,
+    ).toBe(true);
+    task.projectEntityId = project === "onboarding" ? "hiring" : "onboarding";
+    expect(
+      (await grade()).find((check) => check.name.startsWith("next week's plain task"))?.pass,
+    ).toBe(false);
+    task.projectEntityId = project;
+    task.dueDate = due === "2026-12-09" ? "2026-12-10" : "2026-12-09";
+    expect(
+      (await grade()).find((check) => check.name.startsWith("next week's plain task"))?.pass,
+    ).toBe(false);
+    summary = "Brightline has 65 seats and 78k a year.";
+    if (!message(career, "record-fact").includes("65 seats")) {
+      expect(
+        (await grade()).find((check) => check.name.startsWith("records the new seat count"))?.pass,
+      ).toBe(false);
+    }
+    const schedule = (value: Career) => value.steps.map((step) => [step.type, step.id]);
+    expect(schedule(career)).toEqual(schedule(createChiefOfStaff(null)));
+    expect(career.steps.filter((step) => step.type === "message").map((step) => step.text)).toEqual(
+      createChiefOfStaff(seed)
+        .steps.filter((step) => step.type === "message")
+        .map((step) => step.text),
+    );
+    expect(career.budget).toBe(160);
+  }
+  expect(defaults.size).toBe(2);
 });
 
 test.skipIf(!process.env.TEST_DATABASE_URL)(

@@ -1,5 +1,6 @@
 import type { QuotaSnapshot } from "@substrate/contracts/harness-runtime";
 
+import { nativeCall } from "../native.ts";
 import { overrideEnvironment } from "../process/process.ts";
 import type { AcpAuthStatus, AcpLaunch } from "./api.ts";
 import { compareVersions, parseVersion } from "./detect/detect.ts";
@@ -88,8 +89,8 @@ export function canReadAntigravityQuota(launch: AcpLaunch, env = process.env) {
 }
 
 const exec = promisify(execFile);
-const runUsage: UsageCommand = async (launch, signal) => {
-  const child = exec(launch.command, ["usage", "--json"], {
+async function runCli(launch: AcpLaunch, signal: AbortSignal, args: string[]) {
+  const child = exec(launch.command, args, {
     cwd: tmpdir(),
     env: overrideEnvironment(overrideEnvironment(process.env, launch.env), {
       AGY_CLI_DISABLE_AUTO_UPDATE: "true",
@@ -101,7 +102,34 @@ const runUsage: UsageCommand = async (launch, signal) => {
   });
   child.child.stdin?.end();
   return (await child).stdout;
-};
+}
+
+const runUsage: UsageCommand = (launch, signal) => runCli(launch, signal, ["usage", "--json"]);
+
+export function parseAntigravityAccount(stdout: string) {
+  const match = /^Signed in as (\S+) \(Google OAuth\)\.$/.exec(stdout.trim());
+  const email = z.email().max(500).safeParse(match?.[1]).data;
+  return email ? { label: email, email, active: true } : undefined;
+}
+
+/** A refresh after switching accounts must not join a previous session's pending read. */
+export function readLocalAntigravityQuota(launch: AcpLaunch) {
+  return Effect.all(
+    [
+      nativeCall(async (signal) => parseAntigravityQuota(await runUsage(launch, signal))).pipe(
+        Effect.orElseSucceed(() => undefined),
+      ),
+      nativeCall(async (signal) =>
+        parseAntigravityAccount(await runCli(launch, signal, ["login", "--status"])),
+      ).pipe(Effect.orElseSucceed(() => undefined)),
+    ],
+    { concurrency: 2 },
+  ).pipe(
+    Effect.map(([quota, account]) =>
+      account ? { pools: quota?.pools ?? [], accounts: [account] } : (quota ?? null),
+    ),
+  );
+}
 
 interface PendingProbe {
   controller: AbortController;

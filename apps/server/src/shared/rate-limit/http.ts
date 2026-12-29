@@ -2,16 +2,16 @@ import { publicFailure } from "@substrate/contracts/result";
 
 import { respond } from "../http";
 import { securityEvent } from "../security/events";
+import type { RequestEnv } from "../security/request";
 import { ServiceError } from "../service-result";
 import { admit } from "./admission";
-import { clientIp, type IpSource } from "./identity";
+import { admissionIp } from "./identity";
 import { isControlPath, productPath, ratePolicies } from "./policies";
 import type { RateLimiter, RatePolicy } from "./types";
-import { getConnInfo } from "@hono/bun";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 
-export type RateLimitEnv = { Variables: { rateLimitIp: string | null } };
+export type RateLimitEnv = RequestEnv & { Variables: { rateLimitIp: string | null } };
 
 export function rateFailure(c: Context, error: ServiceError) {
   if (error.code !== "RATE_LIMITED" && error.code !== "SERVICE_UNAVAILABLE") throw error;
@@ -35,11 +35,9 @@ export function rateFailure(c: Context, error: ServiceError) {
   return respond(c, result);
 }
 
-export function ingressLimit(limiter: RateLimiter, source: IpSource) {
+export function ingressLimit(limiter: RateLimiter) {
   return createMiddleware<RateLimitEnv>(async (c, next) => {
-    let peer: string | undefined;
-    if (source === "direct" && c.env) peer = getConnInfo(c).remote.address;
-    const ip = clientIp(c.req.raw.headers, source, peer);
+    const ip = admissionIp(c.get("sourceIp"));
     c.set("rateLimitIp", ip);
     if (c.req.method === "OPTIONS" || c.req.path === "/api/webhooks/stripe") return next();
     const path = productPath(c.req.path);

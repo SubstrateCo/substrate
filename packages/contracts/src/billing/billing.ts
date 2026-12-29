@@ -31,7 +31,10 @@ export const endedSubscriptionStatuses = [
  * Statuses that keep a workspace open. `past_due` does: Stripe is still retrying the payment, and
  * it cancels the subscription when the retries run out.
  */
-const paidStatuses: readonly SubscriptionStatus[] = ["active", "past_due"];
+export const openSubscriptionStatuses = [
+  "active",
+  "past_due",
+] as const satisfies SubscriptionStatus[];
 
 /** The stored facts that decide an organization's access. */
 export interface BillingFacts {
@@ -80,7 +83,7 @@ export function billingAccess(facts: BillingFacts, now: Date): BillingAccess {
   const base = { trialEndsAt, complimentaryUntil, lockedAt: null, deletionDueAt: null };
   if (facts.complimentary && (!complimentaryUntil || now < complimentaryUntil))
     return { ...base, state: "complimentary", open: true };
-  if (facts.subscriptionStatus && paidStatuses.includes(facts.subscriptionStatus))
+  if (openSubscriptionStatuses.some((status) => status === facts.subscriptionStatus))
     return {
       ...base,
       state: facts.subscriptionStatus === "active" ? "active" : "past_due",
@@ -157,6 +160,11 @@ export const billingView = z.object({
   serverNow: instant,
 });
 export type BillingView = z.infer<typeof billingView>;
+
+/** Only owners of non-complimentary workspaces may open a payment page, even while locked. */
+export function canManageBilling(billing: Pick<BillingView, "owner" | "state"> | undefined) {
+  return Boolean(billing?.owner && billing.state !== "complimentary");
+}
 
 /**
  * `POST /v1/billing/session`: a Stripe-hosted page for the owner. Checkout starts a subscription

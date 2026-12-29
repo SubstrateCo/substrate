@@ -6,6 +6,7 @@ export const sharedTables = {
   "SELECT, INSERT": [
     "actors",
     "agent_turn_source_messages",
+    "inbox_zero_configs",
     "interface_versions",
     "interfaces",
     "jwks",
@@ -23,6 +24,7 @@ export const sharedTables = {
     "entity_activity",
     "entity_attachments",
     "entity_links",
+    "inbox_zero_sources",
     "managed_mcp_oauth_states",
     "meeting_demands",
     "message_entity_references",
@@ -137,6 +139,7 @@ export const sharedColumns = [
     ],
   ],
   ["interfaces", "UPDATE", ["description", "current_version"]],
+  ["inbox_zero_configs", "UPDATE", ["revision", "default_view"]],
   ["object_extension_schemas", "UPDATE", ["revision", "write_revision", "retired_field_ids"]],
   ["object_extension_fields", "UPDATE", ["definition"]],
   ["object_extension_values", "UPDATE", ["values", "version"]],

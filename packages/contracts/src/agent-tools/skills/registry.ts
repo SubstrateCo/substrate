@@ -4,6 +4,7 @@ import { calendarGuide } from "./calendar.ts";
 import { contactsSkill } from "./contacts.ts";
 import { filesGuide } from "./files.ts";
 import type { AppGuide } from "./guide.ts";
+import { inboxZeroSkill } from "./inbox-zero.ts";
 import { interfacesGuide } from "./interfaces.ts";
 import { messagingSkill } from "./messaging.ts";
 import { recordsSkill } from "./records.ts";
@@ -33,6 +34,7 @@ const coreSkills = [
   recordsSkill,
   searchSkill,
   messagingSkill,
+  inboxZeroSkill,
   contactsSkill,
   ...coreAppGuides.map((guide) => guide.skill),
   agentsSkill,

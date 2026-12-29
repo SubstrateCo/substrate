@@ -35,6 +35,7 @@ import { accessRequests } from "../features/access-requests/schema";
 import { agentTurns } from "../features/agent-work/turns/turns.schema";
 import { insertMessageAttachments } from "../features/files/metadata";
 import { messageAttachments } from "../features/files/schema";
+import { inboxZeroConfigs, inboxZeroSources } from "../features/inbox-zero/schema";
 import {
   managedMcpConnections,
   managedMcpGrants,
@@ -132,6 +133,28 @@ async function fillRecordDetails(
     await first("task"),
   ];
   const extensionFieldId = crypto.randomUUID();
+  const inboxOwner = { organizationId: org, actorEntityId: f.alice };
+  await db.insert(inboxZeroConfigs).values({ ...inboxOwner, revision: 1, defaultView: true });
+  await db.insert(inboxZeroSources).values([
+    {
+      ...inboxOwner,
+      id: crypto.randomUUID(),
+      name: "Project inbox",
+      enabled: true,
+      kind: "tasks",
+      projectEntityId: project,
+      position: 0,
+    },
+    {
+      ...inboxOwner,
+      id: crypto.randomUUID(),
+      name: "Channel inbox",
+      enabled: true,
+      kind: "channel",
+      conversationId: x.hostedByA,
+      position: 1,
+    },
+  ]);
   const [row] = await db
     .select({ entityId: tableRows.entityId, tableEntityId: tableRows.tableEntityId })
     .from(tableRows)

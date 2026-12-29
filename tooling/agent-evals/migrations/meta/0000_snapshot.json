@@ -1,0 +1,2258 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "dca0a1f1-67e9-4ef1-b6ee-23f9fc422cc0",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "attempts": {
+      "name": "attempts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "trial_id": {
+          "name": "trial_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pid": {
+          "name": "pid",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "host": {
+          "name": "host",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "heartbeat": {
+          "name": "heartbeat",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "out": {
+          "name": "out",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cleanup_done": {
+          "name": "cleanup_done",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "passed": {
+          "name": "passed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "attempts_trial": {
+          "name": "attempts_trial",
+          "columns": [
+            "trial_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "attempts_trial_id_trials_id_fk": {
+          "name": "attempts_trial_id_trials_id_fk",
+          "tableFrom": "attempts",
+          "tableTo": "trials",
+          "columnsFrom": [
+            "trial_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "experiments": {
+      "name": "experiments",
+      "columns": {
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "repeat_count": {
+          "name": "repeat_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seed": {
+          "name": "seed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amnesia": {
+          "name": "amnesia",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "concurrency": {
+          "name": "concurrency",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "max_trials": {
+          "name": "max_trials",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "measurement_checks": {
+      "name": "measurement_checks",
+      "columns": {
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pass": {
+          "name": "pass",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "applicable": {
+          "name": "applicable",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dimension": {
+          "name": "dimension",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "detail": {
+          "name": "detail",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "measurement_checks_attempt_id_measurement_results_attempt_id_fk": {
+          "name": "measurement_checks_attempt_id_measurement_results_attempt_id_fk",
+          "tableFrom": "measurement_checks",
+          "tableTo": "measurement_results",
+          "columnsFrom": [
+            "attempt_id"
+          ],
+          "columnsTo": [
+            "attempt_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "measurement_checks_attempt_id_position_pk": {
+          "columns": [
+            "attempt_id",
+            "position"
+          ],
+          "name": "measurement_checks_attempt_id_position_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "measurement_checks_attempt_id_type": {
+          "name": "measurement_checks_attempt_id_type",
+          "value": "\"measurement_checks\".\"attempt_id\" IS NULL OR typeof(\"measurement_checks\".\"attempt_id\") IN ('text')"
+        },
+        "measurement_checks_position_type": {
+          "name": "measurement_checks_position_type",
+          "value": "\"measurement_checks\".\"position\" IS NULL OR typeof(\"measurement_checks\".\"position\") IN ('integer')"
+        },
+        "measurement_checks_position_bounds": {
+          "name": "measurement_checks_position_bounds",
+          "value": "\"measurement_checks\".\"position\" >= 0"
+        },
+        "measurement_checks_name_type": {
+          "name": "measurement_checks_name_type",
+          "value": "\"measurement_checks\".\"name\" IS NULL OR typeof(\"measurement_checks\".\"name\") IN ('text')"
+        },
+        "measurement_checks_pass_type": {
+          "name": "measurement_checks_pass_type",
+          "value": "\"measurement_checks\".\"pass\" IS NULL OR typeof(\"measurement_checks\".\"pass\") IN ('integer')"
+        },
+        "measurement_checks_pass_bounds": {
+          "name": "measurement_checks_pass_bounds",
+          "value": "\"measurement_checks\".\"pass\" IN (0, 1)"
+        },
+        "measurement_checks_applicable_type": {
+          "name": "measurement_checks_applicable_type",
+          "value": "\"measurement_checks\".\"applicable\" IS NULL OR typeof(\"measurement_checks\".\"applicable\") IN ('integer')"
+        },
+        "measurement_checks_applicable_bounds": {
+          "name": "measurement_checks_applicable_bounds",
+          "value": "\"measurement_checks\".\"applicable\" IN (0, 1)"
+        },
+        "measurement_checks_dimension_type": {
+          "name": "measurement_checks_dimension_type",
+          "value": "\"measurement_checks\".\"dimension\" IS NULL OR typeof(\"measurement_checks\".\"dimension\") IN ('text')"
+        },
+        "measurement_checks_detail_type": {
+          "name": "measurement_checks_detail_type",
+          "value": "\"measurement_checks\".\"detail\" IS NULL OR typeof(\"measurement_checks\".\"detail\") IN ('text')"
+        }
+      }
+    },
+    "measurement_dimensions": {
+      "name": "measurement_dimensions",
+      "columns": {
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "score": {
+          "name": "score",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "measurement_dimensions_attempt_id_measurement_results_attempt_id_fk": {
+          "name": "measurement_dimensions_attempt_id_measurement_results_attempt_id_fk",
+          "tableFrom": "measurement_dimensions",
+          "tableTo": "measurement_results",
+          "columnsFrom": [
+            "attempt_id"
+          ],
+          "columnsTo": [
+            "attempt_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "measurement_dimensions_attempt_id_name_pk": {
+          "columns": [
+            "attempt_id",
+            "name"
+          ],
+          "name": "measurement_dimensions_attempt_id_name_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "measurement_dimensions_attempt_id_type": {
+          "name": "measurement_dimensions_attempt_id_type",
+          "value": "\"measurement_dimensions\".\"attempt_id\" IS NULL OR typeof(\"measurement_dimensions\".\"attempt_id\") IN ('text')"
+        },
+        "measurement_dimensions_name_type": {
+          "name": "measurement_dimensions_name_type",
+          "value": "\"measurement_dimensions\".\"name\" IS NULL OR typeof(\"measurement_dimensions\".\"name\") IN ('text')"
+        },
+        "measurement_dimensions_score_type": {
+          "name": "measurement_dimensions_score_type",
+          "value": "\"measurement_dimensions\".\"score\" IS NULL OR typeof(\"measurement_dimensions\".\"score\") IN ('real', 'integer')"
+        },
+        "measurement_dimensions_score_bounds": {
+          "name": "measurement_dimensions_score_bounds",
+          "value": "\"measurement_dimensions\".\"score\" >= 0"
+        }
+      }
+    },
+    "measurement_events": {
+      "name": "measurement_events",
+      "columns": {
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "turn_position": {
+          "name": "turn_position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "invocation_index": {
+          "name": "invocation_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at_ms": {
+          "name": "at_ms",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "measurement_events_attempt_id_turn_position_measurement_turns_attempt_id_position_fk": {
+          "name": "measurement_events_attempt_id_turn_position_measurement_turns_attempt_id_position_fk",
+          "tableFrom": "measurement_events",
+          "tableTo": "measurement_turns",
+          "columnsFrom": [
+            "attempt_id",
+            "turn_position"
+          ],
+          "columnsTo": [
+            "attempt_id",
+            "position"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "measurement_events_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk": {
+          "name": "measurement_events_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk",
+          "tableFrom": "measurement_events",
+          "tableTo": "measurement_invocations",
+          "columnsFrom": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "columnsTo": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "measurement_events_attempt_id_turn_position_position_pk": {
+          "columns": [
+            "attempt_id",
+            "turn_position",
+            "position"
+          ],
+          "name": "measurement_events_attempt_id_turn_position_position_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "measurement_events_attempt_id_type": {
+          "name": "measurement_events_attempt_id_type",
+          "value": "\"measurement_events\".\"attempt_id\" IS NULL OR typeof(\"measurement_events\".\"attempt_id\") IN ('text')"
+        },
+        "measurement_events_turn_position_type": {
+          "name": "measurement_events_turn_position_type",
+          "value": "\"measurement_events\".\"turn_position\" IS NULL OR typeof(\"measurement_events\".\"turn_position\") IN ('integer')"
+        },
+        "measurement_events_turn_position_bounds": {
+          "name": "measurement_events_turn_position_bounds",
+          "value": "\"measurement_events\".\"turn_position\" >= 0"
+        },
+        "measurement_events_invocation_index_type": {
+          "name": "measurement_events_invocation_index_type",
+          "value": "\"measurement_events\".\"invocation_index\" IS NULL OR typeof(\"measurement_events\".\"invocation_index\") IN ('integer')"
+        },
+        "measurement_events_invocation_index_bounds": {
+          "name": "measurement_events_invocation_index_bounds",
+          "value": "\"measurement_events\".\"invocation_index\" >= 0"
+        },
+        "measurement_events_position_type": {
+          "name": "measurement_events_position_type",
+          "value": "\"measurement_events\".\"position\" IS NULL OR typeof(\"measurement_events\".\"position\") IN ('integer')"
+        },
+        "measurement_events_position_bounds": {
+          "name": "measurement_events_position_bounds",
+          "value": "\"measurement_events\".\"position\" >= 0"
+        },
+        "measurement_events_kind_type": {
+          "name": "measurement_events_kind_type",
+          "value": "\"measurement_events\".\"kind\" IS NULL OR typeof(\"measurement_events\".\"kind\") IN ('text')"
+        },
+        "measurement_events_at_ms_type": {
+          "name": "measurement_events_at_ms_type",
+          "value": "\"measurement_events\".\"at_ms\" IS NULL OR typeof(\"measurement_events\".\"at_ms\") IN ('real', 'integer')"
+        },
+        "measurement_events_at_ms_bounds": {
+          "name": "measurement_events_at_ms_bounds",
+          "value": "\"measurement_events\".\"at_ms\" >= 0"
+        },
+        "measurement_events_item_id_type": {
+          "name": "measurement_events_item_id_type",
+          "value": "\"measurement_events\".\"item_id\" IS NULL OR typeof(\"measurement_events\".\"item_id\") IN ('text')"
+        },
+        "measurement_events_request_id_type": {
+          "name": "measurement_events_request_id_type",
+          "value": "\"measurement_events\".\"request_id\" IS NULL OR typeof(\"measurement_events\".\"request_id\") IN ('text')"
+        }
+      }
+    },
+    "measurement_invocations": {
+      "name": "measurement_invocations",
+      "columns": {
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "turn_position": {
+          "name": "turn_position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "invocation_index": {
+          "name": "invocation_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "measurement_invocations_attempt_id_turn_position_measurement_turns_attempt_id_position_fk": {
+          "name": "measurement_invocations_attempt_id_turn_position_measurement_turns_attempt_id_position_fk",
+          "tableFrom": "measurement_invocations",
+          "tableTo": "measurement_turns",
+          "columnsFrom": [
+            "attempt_id",
+            "turn_position"
+          ],
+          "columnsTo": [
+            "attempt_id",
+            "position"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "measurement_invocations_attempt_id_turn_position_invocation_index_pk": {
+          "columns": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "name": "measurement_invocations_attempt_id_turn_position_invocation_index_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "measurement_invocations_attempt_id_type": {
+          "name": "measurement_invocations_attempt_id_type",
+          "value": "\"measurement_invocations\".\"attempt_id\" IS NULL OR typeof(\"measurement_invocations\".\"attempt_id\") IN ('text')"
+        },
+        "measurement_invocations_turn_position_type": {
+          "name": "measurement_invocations_turn_position_type",
+          "value": "\"measurement_invocations\".\"turn_position\" IS NULL OR typeof(\"measurement_invocations\".\"turn_position\") IN ('integer')"
+        },
+        "measurement_invocations_turn_position_bounds": {
+          "name": "measurement_invocations_turn_position_bounds",
+          "value": "\"measurement_invocations\".\"turn_position\" >= 0"
+        },
+        "measurement_invocations_invocation_index_type": {
+          "name": "measurement_invocations_invocation_index_type",
+          "value": "\"measurement_invocations\".\"invocation_index\" IS NULL OR typeof(\"measurement_invocations\".\"invocation_index\") IN ('integer')"
+        },
+        "measurement_invocations_invocation_index_bounds": {
+          "name": "measurement_invocations_invocation_index_bounds",
+          "value": "\"measurement_invocations\".\"invocation_index\" >= 0"
+        }
+      }
+    },
+    "measurement_model_usages": {
+      "name": "measurement_model_usages",
+      "columns": {
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "turn_position": {
+          "name": "turn_position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "invocation_index": {
+          "name": "invocation_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "input_tokens": {
+          "name": "input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "output_tokens": {
+          "name": "output_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cached_input_tokens": {
+          "name": "cached_input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cached_write_tokens": {
+          "name": "cached_write_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reasoning_tokens": {
+          "name": "reasoning_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "total_tokens": {
+          "name": "total_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "measurement_model_usages_attempt_id_turn_position_invocation_index_measurement_usages_attempt_id_turn_position_invocation_index_fk": {
+          "name": "measurement_model_usages_attempt_id_turn_position_invocation_index_measurement_usages_attempt_id_turn_position_invocation_index_fk",
+          "tableFrom": "measurement_model_usages",
+          "tableTo": "measurement_usages",
+          "columnsFrom": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "columnsTo": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "measurement_model_usages_attempt_id_turn_position_invocation_index_position_pk": {
+          "columns": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index",
+            "position"
+          ],
+          "name": "measurement_model_usages_attempt_id_turn_position_invocation_index_position_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "measurement_model_usages_attempt_id_type": {
+          "name": "measurement_model_usages_attempt_id_type",
+          "value": "\"measurement_model_usages\".\"attempt_id\" IS NULL OR typeof(\"measurement_model_usages\".\"attempt_id\") IN ('text')"
+        },
+        "measurement_model_usages_turn_position_type": {
+          "name": "measurement_model_usages_turn_position_type",
+          "value": "\"measurement_model_usages\".\"turn_position\" IS NULL OR typeof(\"measurement_model_usages\".\"turn_position\") IN ('integer')"
+        },
+        "measurement_model_usages_turn_position_bounds": {
+          "name": "measurement_model_usages_turn_position_bounds",
+          "value": "\"measurement_model_usages\".\"turn_position\" >= 0"
+        },
+        "measurement_model_usages_invocation_index_type": {
+          "name": "measurement_model_usages_invocation_index_type",
+          "value": "\"measurement_model_usages\".\"invocation_index\" IS NULL OR typeof(\"measurement_model_usages\".\"invocation_index\") IN ('integer')"
+        },
+        "measurement_model_usages_invocation_index_bounds": {
+          "name": "measurement_model_usages_invocation_index_bounds",
+          "value": "\"measurement_model_usages\".\"invocation_index\" >= 0"
+        },
+        "measurement_model_usages_position_type": {
+          "name": "measurement_model_usages_position_type",
+          "value": "\"measurement_model_usages\".\"position\" IS NULL OR typeof(\"measurement_model_usages\".\"position\") IN ('integer')"
+        },
+        "measurement_model_usages_position_bounds": {
+          "name": "measurement_model_usages_position_bounds",
+          "value": "\"measurement_model_usages\".\"position\" >= 0"
+        },
+        "measurement_model_usages_model_type": {
+          "name": "measurement_model_usages_model_type",
+          "value": "\"measurement_model_usages\".\"model\" IS NULL OR typeof(\"measurement_model_usages\".\"model\") IN ('text')"
+        },
+        "measurement_model_usages_input_tokens_type": {
+          "name": "measurement_model_usages_input_tokens_type",
+          "value": "\"measurement_model_usages\".\"input_tokens\" IS NULL OR typeof(\"measurement_model_usages\".\"input_tokens\") IN ('integer')"
+        },
+        "measurement_model_usages_input_tokens_bounds": {
+          "name": "measurement_model_usages_input_tokens_bounds",
+          "value": "\"measurement_model_usages\".\"input_tokens\" >= 0"
+        },
+        "measurement_model_usages_output_tokens_type": {
+          "name": "measurement_model_usages_output_tokens_type",
+          "value": "\"measurement_model_usages\".\"output_tokens\" IS NULL OR typeof(\"measurement_model_usages\".\"output_tokens\") IN ('integer')"
+        },
+        "measurement_model_usages_output_tokens_bounds": {
+          "name": "measurement_model_usages_output_tokens_bounds",
+          "value": "\"measurement_model_usages\".\"output_tokens\" >= 0"
+        },
+        "measurement_model_usages_cached_input_tokens_type": {
+          "name": "measurement_model_usages_cached_input_tokens_type",
+          "value": "\"measurement_model_usages\".\"cached_input_tokens\" IS NULL OR typeof(\"measurement_model_usages\".\"cached_input_tokens\") IN ('integer')"
+        },
+        "measurement_model_usages_cached_input_tokens_bounds": {
+          "name": "measurement_model_usages_cached_input_tokens_bounds",
+          "value": "\"measurement_model_usages\".\"cached_input_tokens\" >= 0"
+        },
+        "measurement_model_usages_cached_write_tokens_type": {
+          "name": "measurement_model_usages_cached_write_tokens_type",
+          "value": "\"measurement_model_usages\".\"cached_write_tokens\" IS NULL OR typeof(\"measurement_model_usages\".\"cached_write_tokens\") IN ('integer')"
+        },
+        "measurement_model_usages_cached_write_tokens_bounds": {
+          "name": "measurement_model_usages_cached_write_tokens_bounds",
+          "value": "\"measurement_model_usages\".\"cached_write_tokens\" >= 0"
+        },
+        "measurement_model_usages_reasoning_tokens_type": {
+          "name": "measurement_model_usages_reasoning_tokens_type",
+          "value": "\"measurement_model_usages\".\"reasoning_tokens\" IS NULL OR typeof(\"measurement_model_usages\".\"reasoning_tokens\") IN ('integer')"
+        },
+        "measurement_model_usages_reasoning_tokens_bounds": {
+          "name": "measurement_model_usages_reasoning_tokens_bounds",
+          "value": "\"measurement_model_usages\".\"reasoning_tokens\" >= 0"
+        },
+        "measurement_model_usages_total_tokens_type": {
+          "name": "measurement_model_usages_total_tokens_type",
+          "value": "\"measurement_model_usages\".\"total_tokens\" IS NULL OR typeof(\"measurement_model_usages\".\"total_tokens\") IN ('integer')"
+        },
+        "measurement_model_usages_total_tokens_bounds": {
+          "name": "measurement_model_usages_total_tokens_bounds",
+          "value": "\"measurement_model_usages\".\"total_tokens\" >= 0"
+        }
+      }
+    },
+    "measurement_results": {
+      "name": "measurement_results",
+      "columns": {
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "success": {
+          "name": "success",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "calls": {
+          "name": "calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "errors": {
+          "name": "errors",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "rejected": {
+          "name": "rejected",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "native_calls": {
+          "name": "native_calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "permission_prompts": {
+          "name": "permission_prompts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "questions": {
+          "name": "questions",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "efficiency": {
+          "name": "efficiency",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "input_tokens": {
+          "name": "input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "output_tokens": {
+          "name": "output_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "seconds": {
+          "name": "seconds",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "self_writes": {
+          "name": "self_writes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "overall": {
+          "name": "overall",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "turns": {
+          "name": "turns",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "minutes": {
+          "name": "minutes",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "run_index": {
+          "name": "run_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "record_error": {
+          "name": "record_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fixture_anchor": {
+          "name": "fixture_anchor",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "record_model": {
+          "name": "record_model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "record_model_id": {
+          "name": "record_model_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "record_harness": {
+          "name": "record_harness",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "measurement_results_attempt_id_attempts_id_fk": {
+          "name": "measurement_results_attempt_id_attempts_id_fk",
+          "tableFrom": "measurement_results",
+          "tableTo": "attempts",
+          "columnsFrom": [
+            "attempt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "measurement_results_attempt_id_type": {
+          "name": "measurement_results_attempt_id_type",
+          "value": "\"measurement_results\".\"attempt_id\" IS NULL OR typeof(\"measurement_results\".\"attempt_id\") IN ('text')"
+        },
+        "measurement_results_success_type": {
+          "name": "measurement_results_success_type",
+          "value": "\"measurement_results\".\"success\" IS NULL OR typeof(\"measurement_results\".\"success\") IN ('integer')"
+        },
+        "measurement_results_success_bounds": {
+          "name": "measurement_results_success_bounds",
+          "value": "\"measurement_results\".\"success\" IN (0, 1)"
+        },
+        "measurement_results_calls_type": {
+          "name": "measurement_results_calls_type",
+          "value": "\"measurement_results\".\"calls\" IS NULL OR typeof(\"measurement_results\".\"calls\") IN ('integer')"
+        },
+        "measurement_results_calls_bounds": {
+          "name": "measurement_results_calls_bounds",
+          "value": "\"measurement_results\".\"calls\" >= 0"
+        },
+        "measurement_results_errors_type": {
+          "name": "measurement_results_errors_type",
+          "value": "\"measurement_results\".\"errors\" IS NULL OR typeof(\"measurement_results\".\"errors\") IN ('integer')"
+        },
+        "measurement_results_errors_bounds": {
+          "name": "measurement_results_errors_bounds",
+          "value": "\"measurement_results\".\"errors\" >= 0"
+        },
+        "measurement_results_rejected_type": {
+          "name": "measurement_results_rejected_type",
+          "value": "\"measurement_results\".\"rejected\" IS NULL OR typeof(\"measurement_results\".\"rejected\") IN ('integer')"
+        },
+        "measurement_results_rejected_bounds": {
+          "name": "measurement_results_rejected_bounds",
+          "value": "\"measurement_results\".\"rejected\" >= 0"
+        },
+        "measurement_results_native_calls_type": {
+          "name": "measurement_results_native_calls_type",
+          "value": "\"measurement_results\".\"native_calls\" IS NULL OR typeof(\"measurement_results\".\"native_calls\") IN ('integer')"
+        },
+        "measurement_results_native_calls_bounds": {
+          "name": "measurement_results_native_calls_bounds",
+          "value": "\"measurement_results\".\"native_calls\" >= 0"
+        },
+        "measurement_results_permission_prompts_type": {
+          "name": "measurement_results_permission_prompts_type",
+          "value": "\"measurement_results\".\"permission_prompts\" IS NULL OR typeof(\"measurement_results\".\"permission_prompts\") IN ('integer')"
+        },
+        "measurement_results_permission_prompts_bounds": {
+          "name": "measurement_results_permission_prompts_bounds",
+          "value": "\"measurement_results\".\"permission_prompts\" >= 0"
+        },
+        "measurement_results_questions_type": {
+          "name": "measurement_results_questions_type",
+          "value": "\"measurement_results\".\"questions\" IS NULL OR typeof(\"measurement_results\".\"questions\") IN ('integer')"
+        },
+        "measurement_results_questions_bounds": {
+          "name": "measurement_results_questions_bounds",
+          "value": "\"measurement_results\".\"questions\" >= 0"
+        },
+        "measurement_results_efficiency_type": {
+          "name": "measurement_results_efficiency_type",
+          "value": "\"measurement_results\".\"efficiency\" IS NULL OR typeof(\"measurement_results\".\"efficiency\") IN ('real', 'integer')"
+        },
+        "measurement_results_efficiency_bounds": {
+          "name": "measurement_results_efficiency_bounds",
+          "value": "\"measurement_results\".\"efficiency\" >= 0"
+        },
+        "measurement_results_input_tokens_type": {
+          "name": "measurement_results_input_tokens_type",
+          "value": "\"measurement_results\".\"input_tokens\" IS NULL OR typeof(\"measurement_results\".\"input_tokens\") IN ('integer')"
+        },
+        "measurement_results_input_tokens_bounds": {
+          "name": "measurement_results_input_tokens_bounds",
+          "value": "\"measurement_results\".\"input_tokens\" >= 0"
+        },
+        "measurement_results_output_tokens_type": {
+          "name": "measurement_results_output_tokens_type",
+          "value": "\"measurement_results\".\"output_tokens\" IS NULL OR typeof(\"measurement_results\".\"output_tokens\") IN ('integer')"
+        },
+        "measurement_results_output_tokens_bounds": {
+          "name": "measurement_results_output_tokens_bounds",
+          "value": "\"measurement_results\".\"output_tokens\" >= 0"
+        },
+        "measurement_results_seconds_type": {
+          "name": "measurement_results_seconds_type",
+          "value": "\"measurement_results\".\"seconds\" IS NULL OR typeof(\"measurement_results\".\"seconds\") IN ('real', 'integer')"
+        },
+        "measurement_results_seconds_bounds": {
+          "name": "measurement_results_seconds_bounds",
+          "value": "\"measurement_results\".\"seconds\" >= 0"
+        },
+        "measurement_results_self_writes_type": {
+          "name": "measurement_results_self_writes_type",
+          "value": "\"measurement_results\".\"self_writes\" IS NULL OR typeof(\"measurement_results\".\"self_writes\") IN ('integer')"
+        },
+        "measurement_results_self_writes_bounds": {
+          "name": "measurement_results_self_writes_bounds",
+          "value": "\"measurement_results\".\"self_writes\" >= 0"
+        },
+        "measurement_results_overall_type": {
+          "name": "measurement_results_overall_type",
+          "value": "\"measurement_results\".\"overall\" IS NULL OR typeof(\"measurement_results\".\"overall\") IN ('real', 'integer')"
+        },
+        "measurement_results_overall_bounds": {
+          "name": "measurement_results_overall_bounds",
+          "value": "\"measurement_results\".\"overall\" >= 0"
+        },
+        "measurement_results_turns_type": {
+          "name": "measurement_results_turns_type",
+          "value": "\"measurement_results\".\"turns\" IS NULL OR typeof(\"measurement_results\".\"turns\") IN ('integer')"
+        },
+        "measurement_results_turns_bounds": {
+          "name": "measurement_results_turns_bounds",
+          "value": "\"measurement_results\".\"turns\" >= 0"
+        },
+        "measurement_results_minutes_type": {
+          "name": "measurement_results_minutes_type",
+          "value": "\"measurement_results\".\"minutes\" IS NULL OR typeof(\"measurement_results\".\"minutes\") IN ('real', 'integer')"
+        },
+        "measurement_results_minutes_bounds": {
+          "name": "measurement_results_minutes_bounds",
+          "value": "\"measurement_results\".\"minutes\" >= 0"
+        },
+        "measurement_results_run_index_type": {
+          "name": "measurement_results_run_index_type",
+          "value": "\"measurement_results\".\"run_index\" IS NULL OR typeof(\"measurement_results\".\"run_index\") IN ('integer')"
+        },
+        "measurement_results_run_index_bounds": {
+          "name": "measurement_results_run_index_bounds",
+          "value": "\"measurement_results\".\"run_index\" >= 0"
+        },
+        "measurement_results_error_type": {
+          "name": "measurement_results_error_type",
+          "value": "\"measurement_results\".\"error\" IS NULL OR typeof(\"measurement_results\".\"error\") IN ('text')"
+        },
+        "measurement_results_record_error_type": {
+          "name": "measurement_results_record_error_type",
+          "value": "\"measurement_results\".\"record_error\" IS NULL OR typeof(\"measurement_results\".\"record_error\") IN ('text')"
+        },
+        "measurement_results_fixture_anchor_type": {
+          "name": "measurement_results_fixture_anchor_type",
+          "value": "\"measurement_results\".\"fixture_anchor\" IS NULL OR typeof(\"measurement_results\".\"fixture_anchor\") IN ('text')"
+        },
+        "measurement_results_record_model_type": {
+          "name": "measurement_results_record_model_type",
+          "value": "\"measurement_results\".\"record_model\" IS NULL OR typeof(\"measurement_results\".\"record_model\") IN ('text')"
+        },
+        "measurement_results_record_model_id_type": {
+          "name": "measurement_results_record_model_id_type",
+          "value": "\"measurement_results\".\"record_model_id\" IS NULL OR typeof(\"measurement_results\".\"record_model_id\") IN ('text')"
+        },
+        "measurement_results_record_harness_type": {
+          "name": "measurement_results_record_harness_type",
+          "value": "\"measurement_results\".\"record_harness\" IS NULL OR typeof(\"measurement_results\".\"record_harness\") IN ('text')"
+        }
+      }
+    },
+    "measurement_skills": {
+      "name": "measurement_skills",
+      "columns": {
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "turn_position": {
+          "name": "turn_position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "skill": {
+          "name": "skill",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "started_at_ms": {
+          "name": "started_at_ms",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "invocation_index": {
+          "name": "invocation_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "measurement_skills_attempt_id_turn_position_item_id_unique": {
+          "name": "measurement_skills_attempt_id_turn_position_item_id_unique",
+          "columns": [
+            "attempt_id",
+            "turn_position",
+            "item_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "measurement_skills_attempt_id_turn_position_measurement_turns_attempt_id_position_fk": {
+          "name": "measurement_skills_attempt_id_turn_position_measurement_turns_attempt_id_position_fk",
+          "tableFrom": "measurement_skills",
+          "tableTo": "measurement_turns",
+          "columnsFrom": [
+            "attempt_id",
+            "turn_position"
+          ],
+          "columnsTo": [
+            "attempt_id",
+            "position"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "measurement_skills_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk": {
+          "name": "measurement_skills_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk",
+          "tableFrom": "measurement_skills",
+          "tableTo": "measurement_invocations",
+          "columnsFrom": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "columnsTo": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "measurement_skills_attempt_id_turn_position_position_pk": {
+          "columns": [
+            "attempt_id",
+            "turn_position",
+            "position"
+          ],
+          "name": "measurement_skills_attempt_id_turn_position_position_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "measurement_skills_item_id_nonempty": {
+          "name": "measurement_skills_item_id_nonempty",
+          "value": "length(\"measurement_skills\".\"item_id\") > 0"
+        },
+        "measurement_skills_skill_nonempty": {
+          "name": "measurement_skills_skill_nonempty",
+          "value": "length(\"measurement_skills\".\"skill\") > 0"
+        },
+        "measurement_skills_attempt_id_type": {
+          "name": "measurement_skills_attempt_id_type",
+          "value": "\"measurement_skills\".\"attempt_id\" IS NULL OR typeof(\"measurement_skills\".\"attempt_id\") IN ('text')"
+        },
+        "measurement_skills_turn_position_type": {
+          "name": "measurement_skills_turn_position_type",
+          "value": "\"measurement_skills\".\"turn_position\" IS NULL OR typeof(\"measurement_skills\".\"turn_position\") IN ('integer')"
+        },
+        "measurement_skills_turn_position_bounds": {
+          "name": "measurement_skills_turn_position_bounds",
+          "value": "\"measurement_skills\".\"turn_position\" >= 0"
+        },
+        "measurement_skills_position_type": {
+          "name": "measurement_skills_position_type",
+          "value": "\"measurement_skills\".\"position\" IS NULL OR typeof(\"measurement_skills\".\"position\") IN ('integer')"
+        },
+        "measurement_skills_position_bounds": {
+          "name": "measurement_skills_position_bounds",
+          "value": "\"measurement_skills\".\"position\" >= 0"
+        },
+        "measurement_skills_item_id_type": {
+          "name": "measurement_skills_item_id_type",
+          "value": "\"measurement_skills\".\"item_id\" IS NULL OR typeof(\"measurement_skills\".\"item_id\") IN ('text')"
+        },
+        "measurement_skills_skill_type": {
+          "name": "measurement_skills_skill_type",
+          "value": "\"measurement_skills\".\"skill\" IS NULL OR typeof(\"measurement_skills\".\"skill\") IN ('text')"
+        },
+        "measurement_skills_status_type": {
+          "name": "measurement_skills_status_type",
+          "value": "\"measurement_skills\".\"status\" IS NULL OR typeof(\"measurement_skills\".\"status\") IN ('text')"
+        },
+        "measurement_skills_started_at_ms_type": {
+          "name": "measurement_skills_started_at_ms_type",
+          "value": "\"measurement_skills\".\"started_at_ms\" IS NULL OR typeof(\"measurement_skills\".\"started_at_ms\") IN ('real', 'integer')"
+        },
+        "measurement_skills_started_at_ms_bounds": {
+          "name": "measurement_skills_started_at_ms_bounds",
+          "value": "\"measurement_skills\".\"started_at_ms\" >= 0"
+        },
+        "measurement_skills_invocation_index_type": {
+          "name": "measurement_skills_invocation_index_type",
+          "value": "\"measurement_skills\".\"invocation_index\" IS NULL OR typeof(\"measurement_skills\".\"invocation_index\") IN ('integer')"
+        },
+        "measurement_skills_invocation_index_bounds": {
+          "name": "measurement_skills_invocation_index_bounds",
+          "value": "\"measurement_skills\".\"invocation_index\" >= 0"
+        }
+      }
+    },
+    "measurement_tool_calls": {
+      "name": "measurement_tool_calls",
+      "columns": {
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "turn_position": {
+          "name": "turn_position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tool": {
+          "name": "tool",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ok": {
+          "name": "ok",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "message": {
+          "name": "message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "approved": {
+          "name": "approved",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bytes": {
+          "name": "bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ms": {
+          "name": "ms",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "started_at_ms": {
+          "name": "started_at_ms",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "invocation_index": {
+          "name": "invocation_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "turn_id": {
+          "name": "turn_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "proposal_id": {
+          "name": "proposal_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "measurement_tool_calls_attempt_id_turn_position_measurement_turns_attempt_id_position_fk": {
+          "name": "measurement_tool_calls_attempt_id_turn_position_measurement_turns_attempt_id_position_fk",
+          "tableFrom": "measurement_tool_calls",
+          "tableTo": "measurement_turns",
+          "columnsFrom": [
+            "attempt_id",
+            "turn_position"
+          ],
+          "columnsTo": [
+            "attempt_id",
+            "position"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "measurement_tool_calls_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk": {
+          "name": "measurement_tool_calls_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk",
+          "tableFrom": "measurement_tool_calls",
+          "tableTo": "measurement_invocations",
+          "columnsFrom": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "columnsTo": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "measurement_tool_calls_attempt_id_turn_position_position_pk": {
+          "columns": [
+            "attempt_id",
+            "turn_position",
+            "position"
+          ],
+          "name": "measurement_tool_calls_attempt_id_turn_position_position_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "measurement_tool_calls_attempt_id_type": {
+          "name": "measurement_tool_calls_attempt_id_type",
+          "value": "\"measurement_tool_calls\".\"attempt_id\" IS NULL OR typeof(\"measurement_tool_calls\".\"attempt_id\") IN ('text')"
+        },
+        "measurement_tool_calls_turn_position_type": {
+          "name": "measurement_tool_calls_turn_position_type",
+          "value": "\"measurement_tool_calls\".\"turn_position\" IS NULL OR typeof(\"measurement_tool_calls\".\"turn_position\") IN ('integer')"
+        },
+        "measurement_tool_calls_turn_position_bounds": {
+          "name": "measurement_tool_calls_turn_position_bounds",
+          "value": "\"measurement_tool_calls\".\"turn_position\" >= 0"
+        },
+        "measurement_tool_calls_position_type": {
+          "name": "measurement_tool_calls_position_type",
+          "value": "\"measurement_tool_calls\".\"position\" IS NULL OR typeof(\"measurement_tool_calls\".\"position\") IN ('integer')"
+        },
+        "measurement_tool_calls_position_bounds": {
+          "name": "measurement_tool_calls_position_bounds",
+          "value": "\"measurement_tool_calls\".\"position\" >= 0"
+        },
+        "measurement_tool_calls_tool_type": {
+          "name": "measurement_tool_calls_tool_type",
+          "value": "\"measurement_tool_calls\".\"tool\" IS NULL OR typeof(\"measurement_tool_calls\".\"tool\") IN ('text')"
+        },
+        "measurement_tool_calls_ok_type": {
+          "name": "measurement_tool_calls_ok_type",
+          "value": "\"measurement_tool_calls\".\"ok\" IS NULL OR typeof(\"measurement_tool_calls\".\"ok\") IN ('integer')"
+        },
+        "measurement_tool_calls_ok_bounds": {
+          "name": "measurement_tool_calls_ok_bounds",
+          "value": "\"measurement_tool_calls\".\"ok\" IN (0, 1)"
+        },
+        "measurement_tool_calls_code_type": {
+          "name": "measurement_tool_calls_code_type",
+          "value": "\"measurement_tool_calls\".\"code\" IS NULL OR typeof(\"measurement_tool_calls\".\"code\") IN ('text')"
+        },
+        "measurement_tool_calls_message_type": {
+          "name": "measurement_tool_calls_message_type",
+          "value": "\"measurement_tool_calls\".\"message\" IS NULL OR typeof(\"measurement_tool_calls\".\"message\") IN ('text')"
+        },
+        "measurement_tool_calls_approved_type": {
+          "name": "measurement_tool_calls_approved_type",
+          "value": "\"measurement_tool_calls\".\"approved\" IS NULL OR typeof(\"measurement_tool_calls\".\"approved\") IN ('integer')"
+        },
+        "measurement_tool_calls_approved_bounds": {
+          "name": "measurement_tool_calls_approved_bounds",
+          "value": "\"measurement_tool_calls\".\"approved\" IN (0, 1)"
+        },
+        "measurement_tool_calls_bytes_type": {
+          "name": "measurement_tool_calls_bytes_type",
+          "value": "\"measurement_tool_calls\".\"bytes\" IS NULL OR typeof(\"measurement_tool_calls\".\"bytes\") IN ('integer')"
+        },
+        "measurement_tool_calls_bytes_bounds": {
+          "name": "measurement_tool_calls_bytes_bounds",
+          "value": "\"measurement_tool_calls\".\"bytes\" >= 0"
+        },
+        "measurement_tool_calls_ms_type": {
+          "name": "measurement_tool_calls_ms_type",
+          "value": "\"measurement_tool_calls\".\"ms\" IS NULL OR typeof(\"measurement_tool_calls\".\"ms\") IN ('real', 'integer')"
+        },
+        "measurement_tool_calls_ms_bounds": {
+          "name": "measurement_tool_calls_ms_bounds",
+          "value": "\"measurement_tool_calls\".\"ms\" >= 0"
+        },
+        "measurement_tool_calls_started_at_ms_type": {
+          "name": "measurement_tool_calls_started_at_ms_type",
+          "value": "\"measurement_tool_calls\".\"started_at_ms\" IS NULL OR typeof(\"measurement_tool_calls\".\"started_at_ms\") IN ('real', 'integer')"
+        },
+        "measurement_tool_calls_started_at_ms_bounds": {
+          "name": "measurement_tool_calls_started_at_ms_bounds",
+          "value": "\"measurement_tool_calls\".\"started_at_ms\" >= 0"
+        },
+        "measurement_tool_calls_invocation_index_type": {
+          "name": "measurement_tool_calls_invocation_index_type",
+          "value": "\"measurement_tool_calls\".\"invocation_index\" IS NULL OR typeof(\"measurement_tool_calls\".\"invocation_index\") IN ('integer')"
+        },
+        "measurement_tool_calls_invocation_index_bounds": {
+          "name": "measurement_tool_calls_invocation_index_bounds",
+          "value": "\"measurement_tool_calls\".\"invocation_index\" >= 0"
+        },
+        "measurement_tool_calls_turn_id_type": {
+          "name": "measurement_tool_calls_turn_id_type",
+          "value": "\"measurement_tool_calls\".\"turn_id\" IS NULL OR typeof(\"measurement_tool_calls\".\"turn_id\") IN ('text')"
+        },
+        "measurement_tool_calls_session_id_type": {
+          "name": "measurement_tool_calls_session_id_type",
+          "value": "\"measurement_tool_calls\".\"session_id\" IS NULL OR typeof(\"measurement_tool_calls\".\"session_id\") IN ('text')"
+        },
+        "measurement_tool_calls_proposal_id_type": {
+          "name": "measurement_tool_calls_proposal_id_type",
+          "value": "\"measurement_tool_calls\".\"proposal_id\" IS NULL OR typeof(\"measurement_tool_calls\".\"proposal_id\") IN ('text')"
+        }
+      }
+    },
+    "measurement_turns": {
+      "name": "measurement_turns",
+      "columns": {
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ms": {
+          "name": "ms",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "has_attempt_usages": {
+          "name": "has_attempt_usages",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "has_native_items": {
+          "name": "has_native_items",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "has_native_updates": {
+          "name": "has_native_updates",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "started_at_ms": {
+          "name": "started_at_ms",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "turn_id": {
+          "name": "turn_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "session": {
+          "name": "session",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "step_index": {
+          "name": "step_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "day": {
+          "name": "day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "epoch": {
+          "name": "epoch",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attempt": {
+          "name": "attempt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "model_id": {
+          "name": "model_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "harness": {
+          "name": "harness",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "has_timeline": {
+          "name": "has_timeline",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "measurement_turns_attempt_id_measurement_results_attempt_id_fk": {
+          "name": "measurement_turns_attempt_id_measurement_results_attempt_id_fk",
+          "tableFrom": "measurement_turns",
+          "tableTo": "measurement_results",
+          "columnsFrom": [
+            "attempt_id"
+          ],
+          "columnsTo": [
+            "attempt_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "measurement_turns_attempt_id_position_pk": {
+          "columns": [
+            "attempt_id",
+            "position"
+          ],
+          "name": "measurement_turns_attempt_id_position_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "measurement_turns_attempt_id_type": {
+          "name": "measurement_turns_attempt_id_type",
+          "value": "\"measurement_turns\".\"attempt_id\" IS NULL OR typeof(\"measurement_turns\".\"attempt_id\") IN ('text')"
+        },
+        "measurement_turns_position_type": {
+          "name": "measurement_turns_position_type",
+          "value": "\"measurement_turns\".\"position\" IS NULL OR typeof(\"measurement_turns\".\"position\") IN ('integer')"
+        },
+        "measurement_turns_position_bounds": {
+          "name": "measurement_turns_position_bounds",
+          "value": "\"measurement_turns\".\"position\" >= 0"
+        },
+        "measurement_turns_ms_type": {
+          "name": "measurement_turns_ms_type",
+          "value": "\"measurement_turns\".\"ms\" IS NULL OR typeof(\"measurement_turns\".\"ms\") IN ('real', 'integer')"
+        },
+        "measurement_turns_ms_bounds": {
+          "name": "measurement_turns_ms_bounds",
+          "value": "\"measurement_turns\".\"ms\" >= 0"
+        },
+        "measurement_turns_has_attempt_usages_type": {
+          "name": "measurement_turns_has_attempt_usages_type",
+          "value": "\"measurement_turns\".\"has_attempt_usages\" IS NULL OR typeof(\"measurement_turns\".\"has_attempt_usages\") IN ('integer')"
+        },
+        "measurement_turns_has_attempt_usages_bounds": {
+          "name": "measurement_turns_has_attempt_usages_bounds",
+          "value": "\"measurement_turns\".\"has_attempt_usages\" IN (0, 1)"
+        },
+        "measurement_turns_has_native_items_type": {
+          "name": "measurement_turns_has_native_items_type",
+          "value": "\"measurement_turns\".\"has_native_items\" IS NULL OR typeof(\"measurement_turns\".\"has_native_items\") IN ('integer')"
+        },
+        "measurement_turns_has_native_items_bounds": {
+          "name": "measurement_turns_has_native_items_bounds",
+          "value": "\"measurement_turns\".\"has_native_items\" IN (0, 1)"
+        },
+        "measurement_turns_has_native_updates_type": {
+          "name": "measurement_turns_has_native_updates_type",
+          "value": "\"measurement_turns\".\"has_native_updates\" IS NULL OR typeof(\"measurement_turns\".\"has_native_updates\") IN ('integer')"
+        },
+        "measurement_turns_has_native_updates_bounds": {
+          "name": "measurement_turns_has_native_updates_bounds",
+          "value": "\"measurement_turns\".\"has_native_updates\" IN (0, 1)"
+        },
+        "measurement_turns_started_at_ms_type": {
+          "name": "measurement_turns_started_at_ms_type",
+          "value": "\"measurement_turns\".\"started_at_ms\" IS NULL OR typeof(\"measurement_turns\".\"started_at_ms\") IN ('real', 'integer')"
+        },
+        "measurement_turns_started_at_ms_bounds": {
+          "name": "measurement_turns_started_at_ms_bounds",
+          "value": "\"measurement_turns\".\"started_at_ms\" >= 0"
+        },
+        "measurement_turns_turn_id_type": {
+          "name": "measurement_turns_turn_id_type",
+          "value": "\"measurement_turns\".\"turn_id\" IS NULL OR typeof(\"measurement_turns\".\"turn_id\") IN ('text')"
+        },
+        "measurement_turns_session_id_type": {
+          "name": "measurement_turns_session_id_type",
+          "value": "\"measurement_turns\".\"session_id\" IS NULL OR typeof(\"measurement_turns\".\"session_id\") IN ('text')"
+        },
+        "measurement_turns_session_type": {
+          "name": "measurement_turns_session_type",
+          "value": "\"measurement_turns\".\"session\" IS NULL OR typeof(\"measurement_turns\".\"session\") IN ('text')"
+        },
+        "measurement_turns_step_type": {
+          "name": "measurement_turns_step_type",
+          "value": "\"measurement_turns\".\"step\" IS NULL OR typeof(\"measurement_turns\".\"step\") IN ('text')"
+        },
+        "measurement_turns_step_index_type": {
+          "name": "measurement_turns_step_index_type",
+          "value": "\"measurement_turns\".\"step_index\" IS NULL OR typeof(\"measurement_turns\".\"step_index\") IN ('integer')"
+        },
+        "measurement_turns_step_index_bounds": {
+          "name": "measurement_turns_step_index_bounds",
+          "value": "\"measurement_turns\".\"step_index\" >= 0"
+        },
+        "measurement_turns_day_type": {
+          "name": "measurement_turns_day_type",
+          "value": "\"measurement_turns\".\"day\" IS NULL OR typeof(\"measurement_turns\".\"day\") IN ('integer')"
+        },
+        "measurement_turns_day_bounds": {
+          "name": "measurement_turns_day_bounds",
+          "value": "\"measurement_turns\".\"day\" >= 0"
+        },
+        "measurement_turns_epoch_type": {
+          "name": "measurement_turns_epoch_type",
+          "value": "\"measurement_turns\".\"epoch\" IS NULL OR typeof(\"measurement_turns\".\"epoch\") IN ('integer')"
+        },
+        "measurement_turns_epoch_bounds": {
+          "name": "measurement_turns_epoch_bounds",
+          "value": "\"measurement_turns\".\"epoch\" >= 0"
+        },
+        "measurement_turns_attempt_type": {
+          "name": "measurement_turns_attempt_type",
+          "value": "\"measurement_turns\".\"attempt\" IS NULL OR typeof(\"measurement_turns\".\"attempt\") IN ('integer')"
+        },
+        "measurement_turns_attempt_bounds": {
+          "name": "measurement_turns_attempt_bounds",
+          "value": "\"measurement_turns\".\"attempt\" >= 0"
+        },
+        "measurement_turns_model_type": {
+          "name": "measurement_turns_model_type",
+          "value": "\"measurement_turns\".\"model\" IS NULL OR typeof(\"measurement_turns\".\"model\") IN ('text')"
+        },
+        "measurement_turns_model_id_type": {
+          "name": "measurement_turns_model_id_type",
+          "value": "\"measurement_turns\".\"model_id\" IS NULL OR typeof(\"measurement_turns\".\"model_id\") IN ('text')"
+        },
+        "measurement_turns_harness_type": {
+          "name": "measurement_turns_harness_type",
+          "value": "\"measurement_turns\".\"harness\" IS NULL OR typeof(\"measurement_turns\".\"harness\") IN ('text')"
+        },
+        "measurement_turns_status_type": {
+          "name": "measurement_turns_status_type",
+          "value": "\"measurement_turns\".\"status\" IS NULL OR typeof(\"measurement_turns\".\"status\") IN ('text')"
+        },
+        "measurement_turns_error_type": {
+          "name": "measurement_turns_error_type",
+          "value": "\"measurement_turns\".\"error\" IS NULL OR typeof(\"measurement_turns\".\"error\") IN ('text')"
+        },
+        "measurement_turns_has_timeline_type": {
+          "name": "measurement_turns_has_timeline_type",
+          "value": "\"measurement_turns\".\"has_timeline\" IS NULL OR typeof(\"measurement_turns\".\"has_timeline\") IN ('integer')"
+        },
+        "measurement_turns_has_timeline_bounds": {
+          "name": "measurement_turns_has_timeline_bounds",
+          "value": "\"measurement_turns\".\"has_timeline\" IN (0, 1)"
+        }
+      }
+    },
+    "measurement_usages": {
+      "name": "measurement_usages",
+      "columns": {
+        "attempt_id": {
+          "name": "attempt_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "turn_position": {
+          "name": "turn_position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "invocation_index": {
+          "name": "invocation_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "input_tokens": {
+          "name": "input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "output_tokens": {
+          "name": "output_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cached_input_tokens": {
+          "name": "cached_input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cached_write_tokens": {
+          "name": "cached_write_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reasoning_tokens": {
+          "name": "reasoning_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "total_tokens": {
+          "name": "total_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "context_used": {
+          "name": "context_used",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "context_window": {
+          "name": "context_window",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "model_id": {
+          "name": "model_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "harness": {
+          "name": "harness",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "has_model_usage": {
+          "name": "has_model_usage",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "measurement_usages_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk": {
+          "name": "measurement_usages_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk",
+          "tableFrom": "measurement_usages",
+          "tableTo": "measurement_invocations",
+          "columnsFrom": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "columnsTo": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "measurement_usages_attempt_id_turn_position_invocation_index_pk": {
+          "columns": [
+            "attempt_id",
+            "turn_position",
+            "invocation_index"
+          ],
+          "name": "measurement_usages_attempt_id_turn_position_invocation_index_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "measurement_usages_attempt_id_type": {
+          "name": "measurement_usages_attempt_id_type",
+          "value": "\"measurement_usages\".\"attempt_id\" IS NULL OR typeof(\"measurement_usages\".\"attempt_id\") IN ('text')"
+        },
+        "measurement_usages_turn_position_type": {
+          "name": "measurement_usages_turn_position_type",
+          "value": "\"measurement_usages\".\"turn_position\" IS NULL OR typeof(\"measurement_usages\".\"turn_position\") IN ('integer')"
+        },
+        "measurement_usages_turn_position_bounds": {
+          "name": "measurement_usages_turn_position_bounds",
+          "value": "\"measurement_usages\".\"turn_position\" >= 0"
+        },
+        "measurement_usages_invocation_index_type": {
+          "name": "measurement_usages_invocation_index_type",
+          "value": "\"measurement_usages\".\"invocation_index\" IS NULL OR typeof(\"measurement_usages\".\"invocation_index\") IN ('integer')"
+        },
+        "measurement_usages_invocation_index_bounds": {
+          "name": "measurement_usages_invocation_index_bounds",
+          "value": "\"measurement_usages\".\"invocation_index\" >= 0"
+        },
+        "measurement_usages_input_tokens_type": {
+          "name": "measurement_usages_input_tokens_type",
+          "value": "\"measurement_usages\".\"input_tokens\" IS NULL OR typeof(\"measurement_usages\".\"input_tokens\") IN ('integer')"
+        },
+        "measurement_usages_input_tokens_bounds": {
+          "name": "measurement_usages_input_tokens_bounds",
+          "value": "\"measurement_usages\".\"input_tokens\" >= 0"
+        },
+        "measurement_usages_output_tokens_type": {
+          "name": "measurement_usages_output_tokens_type",
+          "value": "\"measurement_usages\".\"output_tokens\" IS NULL OR typeof(\"measurement_usages\".\"output_tokens\") IN ('integer')"
+        },
+        "measurement_usages_output_tokens_bounds": {
+          "name": "measurement_usages_output_tokens_bounds",
+          "value": "\"measurement_usages\".\"output_tokens\" >= 0"
+        },
+        "measurement_usages_cached_input_tokens_type": {
+          "name": "measurement_usages_cached_input_tokens_type",
+          "value": "\"measurement_usages\".\"cached_input_tokens\" IS NULL OR typeof(\"measurement_usages\".\"cached_input_tokens\") IN ('integer')"
+        },
+        "measurement_usages_cached_input_tokens_bounds": {
+          "name": "measurement_usages_cached_input_tokens_bounds",
+          "value": "\"measurement_usages\".\"cached_input_tokens\" >= 0"
+        },
+        "measurement_usages_cached_write_tokens_type": {
+          "name": "measurement_usages_cached_write_tokens_type",
+          "value": "\"measurement_usages\".\"cached_write_tokens\" IS NULL OR typeof(\"measurement_usages\".\"cached_write_tokens\") IN ('integer')"
+        },
+        "measurement_usages_cached_write_tokens_bounds": {
+          "name": "measurement_usages_cached_write_tokens_bounds",
+          "value": "\"measurement_usages\".\"cached_write_tokens\" >= 0"
+        },
+        "measurement_usages_reasoning_tokens_type": {
+          "name": "measurement_usages_reasoning_tokens_type",
+          "value": "\"measurement_usages\".\"reasoning_tokens\" IS NULL OR typeof(\"measurement_usages\".\"reasoning_tokens\") IN ('integer')"
+        },
+        "measurement_usages_reasoning_tokens_bounds": {
+          "name": "measurement_usages_reasoning_tokens_bounds",
+          "value": "\"measurement_usages\".\"reasoning_tokens\" >= 0"
+        },
+        "measurement_usages_total_tokens_type": {
+          "name": "measurement_usages_total_tokens_type",
+          "value": "\"measurement_usages\".\"total_tokens\" IS NULL OR typeof(\"measurement_usages\".\"total_tokens\") IN ('integer')"
+        },
+        "measurement_usages_total_tokens_bounds": {
+          "name": "measurement_usages_total_tokens_bounds",
+          "value": "\"measurement_usages\".\"total_tokens\" >= 0"
+        },
+        "measurement_usages_context_used_type": {
+          "name": "measurement_usages_context_used_type",
+          "value": "\"measurement_usages\".\"context_used\" IS NULL OR typeof(\"measurement_usages\".\"context_used\") IN ('integer')"
+        },
+        "measurement_usages_context_used_bounds": {
+          "name": "measurement_usages_context_used_bounds",
+          "value": "\"measurement_usages\".\"context_used\" >= 0"
+        },
+        "measurement_usages_context_window_type": {
+          "name": "measurement_usages_context_window_type",
+          "value": "\"measurement_usages\".\"context_window\" IS NULL OR typeof(\"measurement_usages\".\"context_window\") IN ('integer')"
+        },
+        "measurement_usages_context_window_bounds": {
+          "name": "measurement_usages_context_window_bounds",
+          "value": "\"measurement_usages\".\"context_window\" >= 0"
+        },
+        "measurement_usages_model_type": {
+          "name": "measurement_usages_model_type",
+          "value": "\"measurement_usages\".\"model\" IS NULL OR typeof(\"measurement_usages\".\"model\") IN ('text')"
+        },
+        "measurement_usages_model_id_type": {
+          "name": "measurement_usages_model_id_type",
+          "value": "\"measurement_usages\".\"model_id\" IS NULL OR typeof(\"measurement_usages\".\"model_id\") IN ('text')"
+        },
+        "measurement_usages_harness_type": {
+          "name": "measurement_usages_harness_type",
+          "value": "\"measurement_usages\".\"harness\" IS NULL OR typeof(\"measurement_usages\".\"harness\") IN ('text')"
+        },
+        "measurement_usages_has_model_usage_type": {
+          "name": "measurement_usages_has_model_usage_type",
+          "value": "\"measurement_usages\".\"has_model_usage\" IS NULL OR typeof(\"measurement_usages\".\"has_model_usage\") IN ('integer')"
+        },
+        "measurement_usages_has_model_usage_bounds": {
+          "name": "measurement_usages_has_model_usage_bounds",
+          "value": "\"measurement_usages\".\"has_model_usage\" IN (0, 1)"
+        }
+      }
+    },
+    "trials": {
+      "name": "trials",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "experiment": {
+          "name": "experiment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scenario": {
+          "name": "scenario",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "harness": {
+          "name": "harness",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "model_id": {
+          "name": "model_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "repeat_index": {
+          "name": "repeat_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seed": {
+          "name": "seed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'pending'"
+        }
+      },
+      "indexes": {
+        "trials_experiment_scenario_model_repeat_index_unique": {
+          "name": "trials_experiment_scenario_model_repeat_index_unique",
+          "columns": [
+            "experiment",
+            "scenario",
+            "model",
+            "repeat_index"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "trials_experiment_experiments_label_fk": {
+          "name": "trials_experiment_experiments_label_fk",
+          "tableFrom": "trials",
+          "tableTo": "experiments",
+          "columnsFrom": [
+            "experiment"
+          ],
+          "columnsTo": [
+            "label"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

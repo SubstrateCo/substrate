@@ -6,13 +6,13 @@ import {
 import { newId } from "@substrate/contracts/ids";
 import {
   finalObjectKey,
-  previewObjectKey,
   type StorageRepository,
   type StorageScope,
 } from "@substrate/database/storage";
 
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { ObjectNotFoundError, type ObjectStorage } from "../../storage/types";
+import type { FileDeletionService } from "./deletion";
 import type { ImageCodec } from "./images/codec";
 import { normalizePicture } from "./images/policy";
 import { createHash } from "node:crypto";
@@ -87,7 +87,9 @@ export async function storeUploadedObject(
   }
 }
 
-export function createFileService(deps: FileServiceDependencies) {
+export function createFileService(
+  deps: FileServiceDependencies & { deletion: FileDeletionService },
+) {
   const { repository, storage } = deps;
   return {
     createUpload(scope: StorageScope, input: CreateUploadInput) {
@@ -161,17 +163,7 @@ export function createFileService(deps: FileServiceDependencies) {
       for (let round = 0; round < cleanupRounds; round++) {
         const candidates = await repository.cleanupCandidates(before);
         if (!candidates.length) break;
-        const removed = new Set(
-          await storage.removeMany(
-            candidates.flatMap(({ objectKey }) => [objectKey, previewObjectKey(objectKey)]),
-          ),
-        );
-        const forgotten = candidates
-          .map((candidate) => candidate.objectKey)
-          .filter(
-            (objectKey) => removed.has(objectKey) && removed.has(previewObjectKey(objectKey)),
-          );
-        await repository.forgetCandidates(forgotten);
+        const forgotten = await deps.deletion.remove(candidates.map(({ objectKey }) => objectKey));
         if (forgotten.length !== candidates.length)
           throw new Error("Storage cleanup did not remove every orphan.");
       }

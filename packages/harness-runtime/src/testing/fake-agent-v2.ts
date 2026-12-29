@@ -222,6 +222,7 @@ export function fakeAgentAppV2(
             "session/request_permission",
             {
               sessionId: entry.permission.sessionId ?? sessionId,
+              _meta: entry.permission._meta,
               title: "Run tool",
               subject: {
                 type: "tool_call",

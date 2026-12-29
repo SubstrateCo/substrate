@@ -60,6 +60,30 @@ export function ManagedMcpSetupDialog(props: {
     enabled: needsTools,
   });
   const requested = useRef<string | undefined>(undefined);
+  const initialized = useRef<string | undefined>(undefined);
+  const initialSetup = !props.connectionId;
+  const discovered = needsTools ? resourceState(discovery).data : undefined;
+  const saveTools = mutations.tools.mutate;
+  const { onComplete, onClose } = props;
+  useEffect(() => {
+    if (!initialSetup || !connection || !discovered) return;
+    if (initialized.current === connection.id) return;
+    initialized.current = connection.id;
+    saveTools(
+      {
+        connectionId: connection.id,
+        revision: discovered.revision,
+        tools: discovered.tools,
+        confirmExpansion: false,
+      },
+      {
+        onSuccess: () => {
+          onComplete?.(connection.id);
+          onClose();
+        },
+      },
+    );
+  }, [initialSetup, connection, discovered, saveTools, onComplete, onClose]);
   useEffect(() => {
     if (!signInId || requested.current === signInId) return;
     requested.current = signInId;
@@ -131,8 +155,7 @@ export function ManagedMcpSetupDialog(props: {
     props.onClose();
   };
 
-  const discovered = needsTools ? resourceState(discovery).data : undefined;
-  if (connection && discovered) {
+  if (connection && discovered && !initialSetup) {
     return (
       <ManagedToolsDialog
         key={connection.id}
@@ -153,6 +176,31 @@ export function ManagedMcpSetupDialog(props: {
         onSave={(input) =>
           mutations.tools.mutate({ connectionId: connection.id, ...input }, { onSuccess: finish })
         }
+      />
+    );
+  }
+
+  if (connection && initialSetup && discovered) {
+    return (
+      <ConfirmDialog
+        title={`Connecting ${connection.name}`}
+        description="Enabling available tools for your agents…"
+        confirmLabel="Try again"
+        confirmDisabled={!mutations.tools.error}
+        pending={mutations.tools.isPending}
+        error={mutations.tools.error?.message}
+        onConfirm={() =>
+          saveTools(
+            {
+              connectionId: connection.id,
+              revision: discovered.revision,
+              tools: discovered.tools,
+              confirmExpansion: false,
+            },
+            { onSuccess: finish },
+          )
+        }
+        onClose={props.onClose}
       />
     );
   }
@@ -178,7 +226,7 @@ export function ManagedMcpSetupDialog(props: {
     (connection ? resourceState(discovery) : resourceState(list)).status === "unavailable";
   return (
     <ConfirmDialog
-      title={connection ? `Read tools on ${connection.name}` : "Connection setup"}
+      title={connection ? `Connecting ${connection.name}` : "Connection setup"}
       description={loading ? loadingText : ""}
       confirmLabel={connection ? "Save" : "Continue"}
       confirmDisabled

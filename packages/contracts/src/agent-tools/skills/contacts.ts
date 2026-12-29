@@ -13,7 +13,7 @@ export const contactsSkill: HarnessSkill = {
 
 ## Find the right contact
 
-- Call \`list_contacts\` with \`query\` set to part of the name to find a contact, or with an exact \`email\` or \`phone\`. A match is a candidate, not proof of identity. Ask your owner when several candidates fit. Do not merge contacts automatically.
+- Call \`list_contacts\` with \`query\` set to part of the name to find a contact, or with an exact \`email\` or \`phone\`. Never infer identity from a name match. If the owner is unsure or several pairs fit, ask before changing either record.
 - Contacts are customer people, not users or messaging actors. A contact does not invite anyone to a discussion.
 - For requested custom fields before creation, add \`includeMetadata: true\` to the contact or company search; \`metadata.extensions\` gives scalar field IDs, options and schemaVersion even with no matches. Existing records use \`get_records { recordId, includeMetadata: true }\` for current values and versions. Use only fields accepted by the write tool.
 - Call \`get_records { recordId }\` before you change a contact; its full payload is in \`detail\`.
@@ -30,7 +30,8 @@ Contact and company create/update tools return full \`records: [{ recordId, deta
 - Use \`create_contacts { requestId, records: [{ displayName, email?, phone?, ... }] }\` only for confirmed new people. Each record takes a stated email and phone in the same call. Use \`update_contacts { requestId, updates: [{ recordId, changes: { displayName?, notes? } }] }\` for names and notes; it changes only the fields you supply, and notes replace the old notes. Use one entry for one person. To apply the same changes to several contacts, use \`update_contacts { requestId, recordIds, changes }\` instead; do not mix the two forms. Both return \`records: [{ recordId, detail }]\`.
 - Use \`update_contacts\` with \`changes.details: [{ action: "addIdentifier", type: "email", value: "known@example.test" }]\` to add, update or remove emails, phones, addresses and URLs. The actions are addIdentifier, updateIdentifier, removeIdentifier, addAddress, updateAddress, removeAddress, addUrl, updateUrl and removeUrl. Put several actions on one contact in the same array; they run in order. A new number or address is an addition: keep the old one unless your owner says it is replaced. A phone number needs countryCode or a + prefix. Update and remove take the detail id from \`get_records\`'s contact detail; an update replaces the detail's fields. Nested changes return the resulting identifiers, addresses, urls and affiliations on \`records[].detail.record\`. Record only details a person or message states.
 - Do not invent email addresses, phone numbers or customer claims, and do not guess a relationship to a message author.
-- Archive or restore contacts with \`archive_records { requestId, recordIds, archived }\` only when your owner asks.
+- If the owner identifies two records as duplicates, asks to merge them and specifies which to keep, their request confirms the pair when exactly one pair fits. Preserve name variants and other distinct details. Read both records, update the chosen contact, verify the result, then use \`archive_records\` on the duplicate without asking again. Never delete it. Stop if evidence contradicts the owner's identification, the survivor is unclear or information would be lost. A preview or duplicate search authorizes no changes.
+- Otherwise archive or restore contacts with \`archive_records { requestId, recordIds, archived }\` only when your owner asks.
 - Call \`list_activity\` with a contact to see who changed it and when.
 
 ## Companies

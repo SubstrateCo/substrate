@@ -8,6 +8,7 @@ export const tablesGuide: AppGuide = {
   rules: [
     "Create only on request or for many rows to keep. 'Show as a table' means reply only.",
     "Existing tables: read columns first. Use row IDs. Store 25% as 0.25; currency needs a code.",
+    "For unfamiliar workspace terms, use discover_objects with the owner's words before choosing a tracker. For a specific relationship, use list_related with group 'structure' and the matching column's fieldId. The same record can have several roles.",
     "Populate a new table with its returned ID, submitted column IDs and expectedSchemaVersion 1.",
     "No fixed table row cap. Patch only requested cells. For >100 changes, keep remaining row IDs and submit batches sequentially. Reread on conflict.",
     "Reference readable record IDs. Assign humans only; clarify ambiguous names. Neither shares nor notifies.",

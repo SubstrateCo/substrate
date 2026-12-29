@@ -28,6 +28,7 @@ import {
   quotaMeterValue,
   quotaPoolLabel,
   quotaResetPassed,
+  separateCreditBalance,
 } from "@/lib/agent-work/quota";
 import { agentLink } from "@/lib/navigation/record-links";
 import { agentStatusOptions } from "@/queries/agent-work/server";
@@ -71,10 +72,15 @@ function QuotaUsageView({
       <>
         {quota.pools.map((pool) => {
           const url = quotaManageUrl(pool.url);
+          const separate = separateCreditBalance(pool, quota);
           return (
             <RecordSection key={pool.poolId} title={quotaPoolLabel(pool)}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">{poolState(pool.state)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {separate
+                    ? "Credits are separate from your plan allowance."
+                    : poolState(pool.state)}
+                </span>
                 {url && (
                   <Button asChild variant="link" size="sm" touchTarget="coarse">
                     <a href={url} target="_blank" rel="noopener noreferrer">
@@ -91,7 +97,7 @@ function QuotaUsageView({
                   <li key={meter.meterId} className="flex flex-col gap-2 py-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-medium">{quotaMeterLabel(meter)}</span>
-                      {(meter.status === "exceeded" || meter.status === "warning") && (
+                      {!separate && (meter.status === "exceeded" || meter.status === "warning") && (
                         <Tag
                           tone="warning"
                           icon={<TriangleAlert aria-hidden="true" className="size-3" />}

@@ -41,3 +41,31 @@ test("file updates without a name or parent are rejected before calling the serv
   });
   expect(update).not.toHaveBeenCalled();
 });
+
+test("attaching returns the committed service result", async () => {
+  const services = createTestServices();
+  const fileRecordId = crypto.randomUUID();
+  const attachToRecord = mock(async () => ({
+    result: { id: "attachment", changed: true },
+    hints: [],
+  }));
+  services.library.attachToRecord = attachToRecord;
+  const response = await createLibraryRoutes(services.library, createTestEndpoints()).request(
+    "/attach",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...input, fileRecordId }),
+    },
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    success: true,
+    data: { id: "attachment", changed: true },
+  });
+  expect(attachToRecord).toHaveBeenCalledWith(
+    expect.objectContaining({ organizationId: input.organizationId }),
+    input.recordId,
+    fileRecordId,
+  );
+});

@@ -4,10 +4,7 @@ import type { TableActivityAction } from "@substrate/contracts/tables/activity";
 import { validateTableAutomation as validateDefinitions } from "@substrate/contracts/tables/automation";
 import {
   type RecordReference,
-  createTable,
-  updateTable,
   queryRows,
-  shareTable,
   type RowCells,
   type RowValues,
   type TableColumn,
@@ -43,9 +40,9 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { recordActivities, type CheckedEntity } from "../activity/activity";
 import { entityActivity } from "../activity/schema";
 import { recordSources } from "../context/source";
-import { changeResourceAccess } from "../notifications/access-changes";
 import { prepareVariant } from "../objects/variants/records";
 import { objectVariantRecords } from "../objects/variants/schema";
+import { changeResourceAccess } from "../resources/access-changes";
 import { deleteOwnedContainer, releaseDeletedRecords } from "../resources/deleted-records";
 import { planCellWrites, validateCellWrites, type CellWrite } from "./cell-writes";
 import { deleteTableDefinition } from "./deletion";
@@ -204,11 +201,15 @@ function tableOperations(ctx: RepositoryContext) {
       level: access.level,
     };
   }
-  async function get(tableId: string) {
-    const access = await ctx.requireAccess(tableId, "view", { type: "table" });
+  async function getForAccess(access: AuthorizedAccess<"view">) {
+    if (access.entity.entityType !== "table") throw new AccessDeniedError();
+    const tableId = access.entity.entityId;
     const [table] = await db.select().from(dataTables).where(tableWhere(tableId));
     if (!table) throw new AccessDeniedError();
     return describe(table, access);
+  }
+  async function get(tableId: string) {
+    return getForAccess(await ctx.requireAccess(tableId, "view", { type: "table" }));
   }
   async function list() {
     return listTables(ctx);
@@ -355,7 +356,6 @@ function tableOperations(ctx: RepositoryContext) {
     return { ...table, ...catalog };
   }
   async function query(input: QueryRows) {
-    input = queryRows.parse(input);
     const table = await structure(input.tableId);
     if (input.ruleId) {
       const rule = table.rules.find((rule) => rule.id === input.ruleId);
@@ -482,8 +482,7 @@ function tableOperations(ctx: RepositoryContext) {
   async function row(rowId: string) {
     return readRow(rowId);
   }
-  async function share(raw: ShareTable) {
-    const input = shareTable.parse(raw);
+  async function share(input: ShareTable) {
     return ctx.transaction(async (tx) => {
       const access = await tx.requireStructuralAccess(input.tableId, "owner", { type: "table" });
       const previous = await previousRequest(
@@ -546,12 +545,11 @@ function tableOperations(ctx: RepositoryContext) {
     );
   }
   async function create(
-    raw: CreateTable,
+    input: CreateTable,
     returning: "ids",
   ): Promise<{ entityId: string; schemaVersion: number }>;
-  async function create(raw: CreateTable): Promise<Awaited<ReturnType<typeof get>>>;
-  async function create(raw: CreateTable, returning?: "ids") {
-    const input = createTable.parse(raw);
+  async function create(input: CreateTable): Promise<Awaited<ReturnType<typeof get>>>;
+  async function create(input: CreateTable, returning?: "ids") {
     return ctx.transaction(async (tx) => {
       const repo = tableOperations(tx);
       await requireAppsEnabled(tx, ["tables"]);
@@ -638,8 +636,7 @@ function tableOperations(ctx: RepositoryContext) {
       );
     return table;
   }
-  async function update(raw: UpdateTable) {
-    const input = updateTable.parse(raw);
+  async function update(input: UpdateTable) {
     return ctx.transaction(async (tx) => {
       const repo = tableOperations(tx);
       const access = await tx.requireAccess(input.tableId, "owner", { type: "table" });
@@ -1329,6 +1326,7 @@ function tableOperations(ctx: RepositoryContext) {
   return {
     list,
     get,
+    getForAccess,
     query,
     getRow,
     requireRows,
@@ -1352,6 +1350,11 @@ function tableOperations(ctx: RepositoryContext) {
     mutationResult,
     hydrate,
   };
+}
+
+/** Reuses table access checked by the caller in this context, including its archive state. */
+export function tableForAccess(ctx: RepositoryContext, access: AuthorizedAccess<"view">) {
+  return tableOperations(ctx).getForAccess(access);
 }
 
 export function tablesRepository(ctx: RepositoryContext) {

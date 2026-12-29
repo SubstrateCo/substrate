@@ -80,7 +80,7 @@ export function ConnectionsManager() {
         </TabsContent>
         {deviceTarget.available && (
           <TabsContent value="desktop">
-            <McpConnections />
+            <McpConnections mobileActions={mobileActions} />
           </TabsContent>
         )}
       </PageView>

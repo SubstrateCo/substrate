@@ -1,11 +1,11 @@
 import type { AgentStatusView } from "@substrate/contracts/agent-work";
-import type { AgentConfiguration } from "@substrate/contracts/agents";
 import type { QuotaMeter, QuotaPool } from "@substrate/contracts/harness-runtime";
 
 import { UsageAccount } from "./usage-account";
 import {
   type LimitsGroup,
-  limitsGroups,
+  type LimitsStatus,
+  limitsMeterTone,
   limitsMeterWarning,
   limitsRemainingPercent,
   limitsResetLabel,
@@ -22,16 +22,23 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Heading } from "@/components/ui/heading";
 import { Progress } from "@/components/ui/progress";
 import { useNow } from "@/hooks/timing/use-now";
-import { quotaMeterLabel, quotaMeterValue, quotaPoolLabel } from "@/lib/agent-work/quota";
+import {
+  quotaMeterLabel,
+  quotaMeterValue,
+  quotaPoolLabel,
+  separateCreditBalance,
+} from "@/lib/agent-work/quota";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import type { ResourceState, ResourceStatus } from "@/lib/resource-state";
-import { ChevronRight, Gauge, Laptop, RotateCcw, TriangleAlert } from "lucide-react";
+import { cn } from "cn";
+import { ChevronRight, Gauge, Laptop, RefreshCw, RotateCcw, TriangleAlert } from "lucide-react";
 
 const percentFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
 function LimitsMeter({ meter, pool, now }: { meter: QuotaMeter; pool: QuotaPool; now: number }) {
   const remaining = limitsRemainingPercent(meter);
   const warning = limitsMeterWarning(meter, pool.state === "exhausted");
+  const tone = limitsMeterTone(meter, pool.state === "exhausted");
   const label = quotaMeterLabel(meter);
   const reset = limitsResetLabel(meter.resetsAt, now);
   const unavailable =
@@ -41,7 +48,11 @@ function LimitsMeter({ meter, pool, now }: { meter: QuotaMeter; pool: QuotaPool;
     <li className="grid grid-cols-2 items-center gap-x-4 gap-y-2 py-2 @xl:grid-cols-12">
       <span className="min-w-0 text-sm font-medium @xl:col-span-2">{label}</span>
       <span
-        className="text-right text-sm tabular-nums @xl:col-span-2 @xl:text-left"
+        className={cn(
+          "text-right text-sm tabular-nums @xl:col-span-2 @xl:text-left",
+          tone === "warning" && "text-warning-text",
+          tone === "destructive" && "text-destructive",
+        )}
         title={quotaMeterValue(meter)}
       >
         {remaining === null ? quotaMeterValue(meter) : `${percentFormat.format(remaining)}% left`}
@@ -50,7 +61,7 @@ function LimitsMeter({ meter, pool, now }: { meter: QuotaMeter; pool: QuotaPool;
         {remaining !== null ? (
           <Progress
             value={remaining}
-            tone={warning ? "warning" : "primary"}
+            tone={tone}
             aria-label={`${label} remaining`}
             aria-valuetext={`${percentFormat.format(remaining)}% left`}
           />
@@ -65,7 +76,10 @@ function LimitsMeter({ meter, pool, now }: { meter: QuotaMeter; pool: QuotaPool;
       {(warning || unavailable) && (
         <div className="col-span-2 flex flex-wrap items-center gap-2 @xl:col-span-12">
           {warning && (
-            <Tag tone="warning" icon={<TriangleAlert aria-hidden="true" className="size-3" />}>
+            <Tag
+              tone={tone === "destructive" ? "destructive" : "warning"}
+              icon={<TriangleAlert aria-hidden="true" className="size-3" />}
+            >
               {warning}
             </Tag>
           )}
@@ -81,7 +95,8 @@ function LimitsMeter({ meter, pool, now }: { meter: QuotaMeter; pool: QuotaPool;
 export interface LimitsSource {
   catalog: ResourceStatus;
   statuses: ResourceState<AgentStatusView[]>;
-  onRetry: () => void;
+  refreshing: boolean;
+  onRefresh: () => void;
 }
 
 function LimitsPool({
@@ -130,8 +145,8 @@ function LimitsReport({
   now,
 }: {
   group: LimitsGroup;
-  status: AgentStatusView | undefined;
-  singleStatus: AgentStatusView | undefined;
+  status: LimitsStatus | undefined;
+  singleStatus: LimitsStatus | undefined;
   singlePool: QuotaPool | undefined;
   now: number;
 }) {
@@ -142,9 +157,9 @@ function LimitsReport({
           {group.reports.length > 1 && (
             <span className="inline-flex items-center gap-2">
               <Laptop aria-hidden="true" className="size-3" />
-              {status?.device?.name || "Desktop unavailable"}
-              {status?.device?.online && (
-                <UsageAccount harness={group.harness} agentId={status.userAgentId} />
+              {status?.local ? "This desktop" : status?.device?.name || "Desktop unavailable"}
+              {status?.local && group.local?.accounts && (
+                <UsageAccount accounts={group.local.accounts} />
               )}
             </span>
           )}
@@ -152,9 +167,10 @@ function LimitsReport({
             {status?.device &&
               !status.device.online &&
               (status.quota ? "Desktop offline · " : "Desktop offline")}
-            {!singleStatus && status?.quota && (
+            {!singleStatus && !!status?.quota?.pools.length && (
               <>
-                Updated <Timestamp value={status.quota.receivedAt} format="relative" />
+                {status.local ? "Checked" : "Reported"}{" "}
+                <Timestamp value={status.quota.receivedAt} format="datetime" />
               </>
             )}
           </span>
@@ -162,26 +178,47 @@ function LimitsReport({
       )}
       {status?.quota?.pools.length ? (
         <div className="space-y-4">
-          {status.quota.pools.map((pool) => (
-            <LimitsPool key={pool.poolId} pool={pool} singlePool={singlePool} now={now} />
-          ))}
+          {status.quota.pools.map((pool) =>
+            separateCreditBalance(pool, status.quota!) ? (
+              <div
+                key={pool.poolId}
+                className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+              >
+                <span>{quotaMeterValue(pool.meters[0]!)}</span>
+                <span>Credits are separate from your plan allowance.</span>
+              </div>
+            ) : (
+              <LimitsPool key={pool.poolId} pool={pool} singlePool={singlePool} now={now} />
+            ),
+          )}
         </div>
       ) : (
         <ContentNotice
           variant="inline"
           align="start"
           icon={Gauge}
-          title={status ? "No allowance report" : "Status unavailable"}
+          title={status ? "No current limits from this desktop." : "Status unavailable"}
         />
       )}
     </div>
   );
 }
 
-function LimitsGroupCard({ group, now }: { group: LimitsGroup; now: number }) {
+function LimitsGroupCard({
+  group,
+  now,
+  refreshing,
+  onRefresh,
+}: {
+  group: LimitsGroup;
+  now: number;
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
   const singleStatus = group.reports.length === 1 ? group.reports[0]?.status : undefined;
   const pools = singleStatus?.quota?.pools;
   const singlePool = pools?.length === 1 ? pools[0] : undefined;
+  const hasReports = group.reports.some(({ status }) => status?.quota?.pools.length);
   return (
     <Card size="sm">
       <CardContent>
@@ -197,13 +234,14 @@ function LimitsGroupCard({ group, now }: { group: LimitsGroup; now: number }) {
                       {quotaPoolLabel(singlePool)}
                     </span>
                   )}
-                  {singleStatus?.device?.online && (
-                    <UsageAccount harness={group.harness} agentId={singleStatus.userAgentId} />
+                  {singleStatus?.local && group.local?.accounts && (
+                    <UsageAccount accounts={group.local.accounts} />
                   )}
                   <span className="ml-auto inline-flex items-center gap-3 text-xs text-muted-foreground">
-                    {singleStatus?.quota && (
+                    {!!singleStatus?.quota?.pools.length && (
                       <span>
-                        Updated <Timestamp value={singleStatus.quota.receivedAt} />
+                        {singleStatus.local ? "Checked" : "Reported"}{" "}
+                        <Timestamp value={singleStatus.quota.receivedAt} format="datetime" />
                       </span>
                     )}
                     <ChevronRight
@@ -216,16 +254,50 @@ function LimitsGroupCard({ group, now }: { group: LimitsGroup; now: number }) {
             </Heading>
             <CollapsibleContent>
               <div className="divide-y border-t pt-1">
-                {group.reports.map(({ key, status }) => (
-                  <LimitsReport
-                    key={key}
-                    group={group}
-                    status={status}
-                    singleStatus={singleStatus}
-                    singlePool={singlePool}
-                    now={now}
-                  />
-                ))}
+                {group.local && !group.local.quota && hasReports && (
+                  <div className="space-y-1 px-3 py-2 text-xs text-muted-foreground">
+                    {group.local.accounts && <UsageAccount accounts={group.local.accounts} />}
+                    <p>Couldn’t refresh local limits. Any reports below are from the server.</p>
+                  </div>
+                )}
+                {!hasReports ? (
+                  <div className="space-y-4 px-3 py-6">
+                    {group.local?.accounts && <UsageAccount accounts={group.local.accounts} />}
+                    <ContentNotice
+                      variant="compact"
+                      icon={Gauge}
+                      title="Usage limits unavailable"
+                      description={
+                        group.local
+                          ? "We couldn’t read limits from this desktop, and no saved reports are available."
+                          : "This provider hasn’t reported any usage limits yet."
+                      }
+                      action={
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={refreshing}
+                          onClick={onRefresh}
+                        >
+                          <RefreshCw aria-hidden="true" />
+                          {refreshing ? "Checking limits…" : "Try again"}
+                        </Button>
+                      }
+                    />
+                  </div>
+                ) : (
+                  group.reports.map(({ key, status }) => (
+                    <LimitsReport
+                      key={key}
+                      group={group}
+                      status={status}
+                      singleStatus={singleStatus}
+                      singlePool={singlePool}
+                      now={now}
+                    />
+                  ))
+                )}
               </div>
             </CollapsibleContent>
           </section>
@@ -236,23 +308,28 @@ function LimitsGroupCard({ group, now }: { group: LimitsGroup; now: number }) {
 }
 
 export function UsageLimits({
-  agents,
+  groups,
   catalog,
   statuses,
-  onRetry,
-}: LimitsSource & { agents: AgentConfiguration[] }) {
-  const now = useNow(Boolean(statuses.data), 60_000);
-  if (catalog === "error" || catalog === "unavailable" || (statuses.error && !statuses.data))
+  refreshing,
+  onRefresh,
+}: LimitsSource & { groups: LimitsGroup[] }) {
+  const local = groups.some((group) => group.local);
+  const now = useNow(Boolean(statuses.data) || local, 60_000);
+  if (
+    catalog === "error" ||
+    catalog === "unavailable" ||
+    (statuses.error && !statuses.data && !local)
+  )
     return (
       <ErrorState
         title="Couldn’t load provider limits"
         description="Your latest allowance reports are unavailable."
-        onRetry={onRetry}
+        onRetry={onRefresh}
       />
     );
-  if (!statuses.data || catalog === "loading")
+  if ((!statuses.data && !local) || catalog === "loading")
     return <LoadingState label="Loading provider limits" variant="table" />;
-  const groups = limitsGroups(agents, statuses.data);
   if (!groups.length)
     return (
       <ContentNotice
@@ -263,13 +340,17 @@ export function UsageLimits({
     );
   return (
     <div className="min-w-0 space-y-4">
-      {(catalog === "stale" || statuses.status === "stale") && (
-        <p className="text-sm text-muted-foreground">
-          Couldn’t refresh limits. Showing the last reports.
-        </p>
+      {(catalog === "stale" || statuses.error) && (
+        <p className="text-sm text-muted-foreground">Couldn’t refresh server reports.</p>
       )}
       {groups.map((group) => (
-        <LimitsGroupCard key={group.harness} group={group} now={now} />
+        <LimitsGroupCard
+          key={group.harness}
+          group={group}
+          now={now}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+        />
       ))}
     </div>
   );

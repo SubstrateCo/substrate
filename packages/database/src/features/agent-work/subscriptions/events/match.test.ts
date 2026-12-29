@@ -23,6 +23,46 @@ import { and, desc, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+for (const source of ["activity", "comment"] as const) {
+  test(`a ${source} source resolves writer provenance before admitting subscription work`, async () => {
+    const x = await subscriptionFixture(f);
+    const subscription = await x.subscribe({
+      scope: "record",
+      recordId: x.task.entityId,
+      instructions: "Watch the launch task.",
+    });
+    const writer = await x.sibling("Writer");
+    const eventId = crypto.randomUUID();
+    const events = [
+      {
+        entityId: x.task.entityId,
+        ...(source === "activity" ? { activityId: eventId } : { messageId: eventId }),
+      },
+    ];
+    await x.run((db) =>
+      admitSubscriptionMatches(db, f.orgA, [{ subscription, events }], undefined, {
+        writer: { kind: "agent", actorEntityId: writer.actorId },
+      }),
+    );
+    expect(await x.items()).toEqual([]);
+    expect(await x.reload(subscription)).toMatchObject({ eventsMatched: 0, eventsSkipped: 0 });
+
+    await x.run((db) =>
+      admitSubscriptionMatches(db, f.orgA, [{ subscription, events }], undefined, {
+        writer: { kind: "human", actorEntityId: f.alice },
+      }),
+    );
+    expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+      expect.objectContaining({
+        subscriptionId: subscription.id,
+        activityIds: source === "activity" ? [eventId] : [],
+        messageIds: source === "comment" ? [eventId] : [],
+      }),
+    ]);
+    expect(await x.reload(subscription)).toMatchObject({ eventsMatched: 1, eventsSkipped: 0 });
+  });
+}
+
 async function lastActivity(entityId: string, actorEntityId: string) {
   const [row] = await f.db
     .select({ id: entityActivity.id })

@@ -24,6 +24,14 @@ const workspaceKey =
  * Some keys predate this registry and keep their original names and formats.
  */
 export const preferences = {
+  releaseNotesEnabled: definePreference("substrate:release-notes:enabled", {
+    schema: z.boolean(),
+    fallback: true,
+  }),
+  releaseNotesVersion: definePreference<string | null>("substrate:release-notes:version", {
+    schema: z.string().nullable(),
+    fallback: null,
+  }),
   transcriptionProvider: definePreference("substrate:voice:transcription-provider", {
     schema: transcriptionProvider,
     fallback: "hex" as const,

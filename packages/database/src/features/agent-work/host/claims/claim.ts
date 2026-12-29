@@ -8,8 +8,6 @@ import {
 import type { HostTurn } from "@substrate/contracts/agent-work/control";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { activeActorCondition } from "../../../../core/actors/access";
-import { actors } from "../../../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../../core/devices/schema";
 import { effectsFor } from "../../../../core/effects";
@@ -18,6 +16,7 @@ import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { activeChannel } from "../../../messaging/channel-record";
 import { deliverable } from "../../admission/activity";
 import { automaticClaimCapacity } from "../../admission/device-budget";
+import { homedAgentIds } from "../../device/device";
 import { oneTaskAtATime } from "../../device/home";
 import { hintAgentWork } from "../../hints";
 import { inStates } from "../../machine-sql";
@@ -100,23 +99,6 @@ function itemOrder(a: ItemRow, b: ItemRow) {
   );
 }
 
-function homedEnabledAgents(db: DatabaseExecutor, identity: ResolvedDeviceIdentity) {
-  return db
-    .select({ id: userAgents.id })
-    .from(userAgents)
-    .innerJoin(actors, eq(actors.userAgentId, userAgents.id))
-    .where(
-      and(
-        eq(userAgents.userId, identity.userId),
-        eq(userAgents.homeDeviceId, identity.deviceId),
-        sql`${userAgents.enabled} = true`,
-        isNull(userAgents.deletedAt),
-        eq(actors.organizationId, identity.organizationId),
-        activeActorCondition(),
-      ),
-    );
-}
-
 /** An agent of the device's user without a home that has work available now. */
 export function homelessWithWork(
   db: DatabaseExecutor,
@@ -181,7 +163,7 @@ export function claimableItem(db: DatabaseExecutor, identity: ResolvedDeviceIden
   return and(
     eq(agentWorkItems.organizationId, identity.organizationId),
     eq(agentWorkItems.ownerUserId, identity.userId),
-    inArray(agentWorkItems.userAgentId, homedEnabledAgents(db, identity)),
+    inArray(agentWorkItems.userAgentId, homedAgentIds(db, identity, identity.deviceId)),
     inStates(agentWorkItems.status, claimableStatuses),
     inArray(agentWorkItems.source, startingSources),
     deliverable(db, identity.deviceId),
