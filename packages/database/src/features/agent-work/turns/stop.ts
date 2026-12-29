@@ -16,7 +16,7 @@ import { claimableStatuses, setItemStatusEffect } from "../queue/items";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRoutines } from "../routines/routines.schema";
 import { deleteAgentSubscriptions } from "../subscriptions/subscriptions";
-import { runWorkflow, step } from "../workflow";
+import { workflow, step } from "../workflow";
 import { agentTurns } from "./turns.schema";
 import { and, eq, getTableColumns, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
@@ -60,10 +60,6 @@ export const dropContinuationsEffect = Effect.fn("dropContinuations")(function* 
   );
 });
 
-export function stopTurns(...args: Parameters<typeof stopTurnsWorkflow>) {
-  return runWorkflow(stopTurnsWorkflow(...args));
-}
-
 export const stopTurnsWorkflow = Effect.fn("stopTurns")(function* (
   db: DatabaseExecutor,
   where: SQL | undefined,
@@ -105,9 +101,7 @@ export const stopTurnsWorkflow = Effect.fn("stopTurns")(function* (
   return stopped;
 });
 
-export function endAgentTurns(...args: Parameters<typeof endAgentTurnsWorkflow>) {
-  return runWorkflow(endAgentTurnsWorkflow(...args));
-}
+export const stopTurns = workflow(stopTurnsWorkflow);
 
 const endAgentTurnsWorkflow = Effect.fn("endAgentTurns")(function* (
   db: DatabaseExecutor,
@@ -141,9 +135,7 @@ const endAgentTurnsWorkflow = Effect.fn("endAgentTurns")(function* (
   return live.length;
 });
 
-export function endDeletedAgentWork(...args: Parameters<typeof endDeletedAgentWorkWorkflow>) {
-  return runWorkflow(endDeletedAgentWorkWorkflow(...args));
-}
+export const endAgentTurns = workflow(endAgentTurnsWorkflow);
 
 const endDeletedAgentWorkWorkflow = Effect.fn("endDeletedAgentWork")(function* (
   db: DatabaseExecutor,
@@ -151,20 +143,12 @@ const endDeletedAgentWorkWorkflow = Effect.fn("endDeletedAgentWork")(function* (
   now = new Date(),
 ) {
   yield* endAgentTurnsWorkflow(db, userAgentId, now);
-  const open = yield* step(() =>
-    db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.userAgentId, userAgentId),
-          inArray(agentWorkItems.status, claimableStatuses),
-        ),
-      ),
-  );
   yield* setItemStatusEffect(
     db,
-    open.map((item) => item.id),
+    and(
+      eq(agentWorkItems.userAgentId, userAgentId),
+      inArray(agentWorkItems.status, claimableStatuses),
+    ),
     "drop",
     { reason: "agent_deleted" },
   );
@@ -181,23 +165,12 @@ const endDeletedAgentWorkWorkflow = Effect.fn("endDeletedAgentWork")(function* (
       .returning({ id: agentTurns.id }),
   );
   if (attention.length) {
-    const held = yield* step(() =>
-      db
-        .select({ id: agentWorkItems.id })
-        .from(agentWorkItems)
-        .where(
-          and(
-            inArray(
-              agentWorkItems.turnId,
-              attention.map((turn) => turn.id),
-            ),
-            inArray(agentWorkItems.status, ["submitted", "uncertain"]),
-          ),
-        ),
-    );
     yield* setItemStatusEffect(
       db,
-      held.map((item) => item.id),
+      inArray(
+        agentWorkItems.turnId,
+        attention.map((turn) => turn.id),
+      ),
       "dismiss",
       { reason: "agent_deleted" },
     );
@@ -210,3 +183,5 @@ const endDeletedAgentWorkWorkflow = Effect.fn("endDeletedAgentWork")(function* (
   );
   yield* step(() => deleteAgentSubscriptions(db, userAgentId));
 });
+
+export const endDeletedAgentWork = workflow(endDeletedAgentWorkWorkflow);

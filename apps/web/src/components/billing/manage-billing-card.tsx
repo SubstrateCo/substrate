@@ -7,7 +7,6 @@ import { GroupTitle, SettingsCard, SettingsNote, SettingsRow } from "@/component
 import { Timestamp } from "@/components/time/timestamp";
 import { Skeleton } from "@/components/ui/skeleton";
 import { billingQueryOptions, useBillingPayment } from "@/queries/billing";
-import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import { ArrowUpRight } from "lucide-react";
 
 /**
@@ -16,7 +15,6 @@ import { ArrowUpRight } from "lucide-react";
  */
 export function ManageBillingCard({ organizationId }: { organizationId: string }) {
   const billing = useQuery(billingQueryOptions(organizationId));
-  const organization = useQuery(currentOrganizationQueryOptions(organizationId));
   const payment = useBillingPayment(organizationId);
   const data = billing.data;
   if (!data)
@@ -29,7 +27,7 @@ export function ManageBillingCard({ organizationId }: { organizationId: string }
     );
   if (!data.owner) return null;
   const complimentary = data.state === "complimentary";
-  const action = billingSettingsAction(data, organization.data?.billing);
+  const action = billingSettingsAction(data);
   const stateLabels = {
     complimentary: "Complimentary",
     trial: "Free trial",

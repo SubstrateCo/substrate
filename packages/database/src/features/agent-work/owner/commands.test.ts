@@ -16,7 +16,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { steerTurn } from "../host/steering/steer";
-import { sendNow } from "./commands";
+import { dismissTurn, sendNow } from "./commands";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -171,6 +171,17 @@ test("dismiss ends the turn and drops its batch", async () => {
   expect(result.turn.status).toBe("cancelled");
   const [batch] = x.claimed.items;
   expect(await x.itemRow(batch!.id)).toMatchObject({ status: "dropped", reason: "dismissed" });
+});
+
+test("dismiss drops uncertain input without reading item IDs or changing consumed input", async () => {
+  const x = await running();
+  const itemId = await x.uncertain();
+  const recorded = recordQueries();
+  await dismissTurn(recorded.db, x.identity, x.turnId);
+  expect((await x.turnRow(x.turnId)).status).toBe("cancelled");
+  expect(await x.itemRow(itemId)).toMatchObject({ status: "dropped", reason: "dismissed" });
+  expect((await x.itemRow(x.claimed.items[0]!.id)).status).toBe("consumed");
+  expect(recorded.queries.some((query) => selectsFrom(query, "agent_work_items"))).toBe(false);
 });
 
 test("start fresh resets the session and runs the turn again in the new generation", async () => {
