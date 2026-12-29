@@ -113,10 +113,7 @@ function PendingMeetingRing({
           json: { organizationId, ringId: ring.id, response: "declined" },
         }),
       ),
-    onSuccess: () => {
-      workspace?.sounds.setRing(null);
-      onResponded();
-    },
+    onSuccess: onResponded,
   });
   const answer = () => {
     logMeeting("banner-answer-click", {
@@ -210,7 +207,9 @@ function PendingMeetingRing({
               variant="outline"
               size="sm"
               disabled={respond.isPending}
-              onClick={() => respond.mutate()}
+              onClick={() =>
+                respond.mutate(undefined, { onSuccess: () => workspace?.sounds.setRing(null) })
+              }
             >
               Decline
             </Button>
