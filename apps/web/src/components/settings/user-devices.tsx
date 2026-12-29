@@ -38,7 +38,8 @@ export function UserDevices({
   const homes = new Map(
     catalog.data?.runSettings.map((item) => [item.agentId, item.homeDevice?.id]),
   );
-  const unassigned = agents?.filter((agent) => !homes.get(agent.id));
+  const byDevice = agents && Map.groupBy(agents, (agent) => homes.get(agent.id) || undefined);
+  const unassigned = byDevice?.get(undefined);
   function assignments(items: NonNullable<typeof agents>) {
     if (!organizationId) return null;
     return (
@@ -82,7 +83,7 @@ export function UserDevices({
                 )}
                 <SettingsCard divided>
                   {items.map((device) => {
-                    const assigned = agents?.filter((agent) => homes.get(agent.id) === device.id);
+                    const assigned = byDevice?.get(device.id);
                     return (
                       <SettingsRow
                         key={device.id}
@@ -100,7 +101,7 @@ export function UserDevices({
                           </Tag>
                         }
                       >
-                        {assigned && assignments(assigned)}
+                        {byDevice && assignments(assigned ?? [])}
                       </SettingsRow>
                     );
                   })}
@@ -109,7 +110,7 @@ export function UserDevices({
             )
           }
         </ResourceBoundary>
-        {unassigned && unassigned.length > 0 && (
+        {unassigned && (
           <SettingsCard title="Agents without a desktop">{assignments(unassigned)}</SettingsCard>
         )}
       </SettingsSection>
