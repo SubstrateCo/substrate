@@ -13,7 +13,7 @@ export function debouncedSearch(settled: Settled, query: string, scope: string) 
 }
 
 export function useSearchDebounce(query: string, scope: Scope) {
-  const scopeKey = typeof scope === "string" ? `string:${scope}` : hashKey(scope);
+  const scopeKey = hashKey([scope]);
   const settledQuery = useDebouncedValue(query, 200);
   const settledScope = useDebouncedValue(scopeKey, 200);
   return debouncedSearch({ query: settledQuery, scope: settledScope }, query, scopeKey);
