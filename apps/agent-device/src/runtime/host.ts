@@ -29,7 +29,6 @@ export const startAutonomousHost = Effect.fn("device.startAutonomousHost")(funct
   const call = createServerCall({
     backend: client.state().platformOrigin,
     fetchAPI: client.fetchAPI,
-    onDenied: client.fence,
   });
   const server = createAgentWorkServer({
     call,
