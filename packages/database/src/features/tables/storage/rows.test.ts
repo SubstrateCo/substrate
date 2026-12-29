@@ -173,10 +173,12 @@ test("renaming one of six columns rewrites only that definition", async () => {
   const { table, columns, repo } = await tracker();
   const versions = async () =>
     new Map(
-      (await f.db.execute<{ id: string; version: string }>(sql`
+      (
+        await f.db.execute<{ id: string; version: string }>(sql`
         SELECT id, xmin::text AS version FROM table_columns
         WHERE organization_id = ${f.orgA} AND table_entity_id = ${table.entityId}
-      `)).map(({ id, version }) => [id, version]),
+      `)
+      ).map(({ id, version }) => [id, version]),
     );
   const before = await versions();
   const renamed = { ...columns[1]!, name: "Amount" };

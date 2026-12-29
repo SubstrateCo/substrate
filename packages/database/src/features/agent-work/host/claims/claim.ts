@@ -380,7 +380,15 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     }
     const locked = yield* step(() =>
       itemsWithSessions(db)
-        .where(and(eligible, inArray(agentWorkItems.id, candidates.map((item) => item.id))))
+        .where(
+          and(
+            eligible,
+            inArray(
+              agentWorkItems.id,
+              candidates.map((item) => item.id),
+            ),
+          ),
+        )
         .orderBy(agentWorkItems.id)
         .for("update", { of: agentWorkItems, skipLocked: true }),
     );

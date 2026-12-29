@@ -9,15 +9,15 @@ import { tablesRepository } from "../repository";
 import { tableStorage } from "./rows";
 import { choice, expect, host, test } from "@anomaly/tear/mbt";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 
 const ids = [
   "00000000-0000-4000-8000-000000000001",
   "00000000-0000-4000-8000-000000000002",
   "00000000-0000-4000-8000-000000000003",
 ];
-type Field = { id: string; name: string };
 const first = { id: ids[0]!, name: "Original" };
-type State = { revision: number; fields: Field[] };
+type State = { revision: number; fields: (typeof first)[] };
 type Action = State & { op: "save" | "abort" | "stale" };
 
 async function open() {
@@ -43,7 +43,8 @@ async function open() {
   return { ctx, repo, tableId };
 }
 
-type Snapshot = State & { cells: Record<string, unknown> };
+type Snapshot = State & { cells: Record<string, string | null> };
+const textCell = z.string().nullable();
 const storage = host<Awaited<ReturnType<typeof open>>, Action, string, Snapshot>({
   open,
   async act({ ctx, tableId }, { fields, revision, op }) {
@@ -71,10 +72,15 @@ const storage = host<Awaited<ReturnType<typeof open>>, Action, string, Snapshot>
     const { columns, schemaVersion } = await repo.get(tableId);
     const { table } = tableStorage(ctx.scope.organizationId, tableId);
     const [row] = await ctx.db.execute(sql`SELECT * FROM ${table}`);
+    const cells: Snapshot["cells"] = {};
+    for (const [key, value] of Object.entries(row!)) {
+      if (!key.startsWith("f_")) continue;
+      cells[key] = textCell.parse(value);
+    }
     return {
       revision: schemaVersion,
       fields: columns.map(({ id, name }) => ({ id, name })),
-      cells: Object.fromEntries(Object.entries(row!).filter(([key]) => key.startsWith("f_"))),
+      cells,
     };
   },
 });

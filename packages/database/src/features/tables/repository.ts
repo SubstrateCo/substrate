@@ -999,14 +999,14 @@ function tableOperations(ctx: RepositoryContext) {
         const previousValues = writtenValues(before);
         const finalValues = { ...previousValues, ...supplied };
         for (const id of mutation.clear) delete finalValues[id];
-        const diff = variants
-          ? changedCells(definition, previousValues, finalValues)
-          : undefined;
+        const diff = variants ? changedCells(definition, previousValues, finalValues) : undefined;
         const prepared = variants?.prepare(mutation.rowId, {
           creating: false,
           write: mutation.variant,
           values: finalValues,
-          changedFieldIds: [...new Set([...Object.keys(diff!.before), ...Object.keys(diff!.after)])],
+          changedFieldIds: [
+            ...new Set([...Object.keys(diff!.before), ...Object.keys(diff!.after)]),
+          ],
         });
         if (prepared)
           validateCellWrites(
