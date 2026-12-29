@@ -24,6 +24,7 @@ import { Effect } from "effect";
 const leaseMs = 60 * 60_000;
 const firstRetryMs = 60_000;
 const maxRetryMs = 60 * 60_000;
+export const deletionBatchSize = 5;
 
 export type DeletionResult = "busy" | "not_due" | "notified" | "purged" | "failed";
 
@@ -175,13 +176,14 @@ export function createOrganizationDeletion(deps: {
   }
 
   return {
-    /** Organizations whose next step is due at `now`, and when the next later step is due. */
+    /** One batch and a lookahead to distinguish an immediate rerun from a later deadline. */
     async due(now: number, horizonMs: number) {
-      const schedule = await deletionSchedule(db, new Date(now), horizonMs);
+      const schedule = await deletionSchedule(db, new Date(now), horizonMs, deletionBatchSize + 1);
       const due = schedule.filter(({ step }) => step.at.getTime() <= now);
       const later = schedule.find(({ step }) => step.at.getTime() > now);
-      const found = new Set(due.map(({ organizationId }) => organizationId));
-      retries.prune(now, found);
+      // A full page can hide due retries. Preserve their backoff until the backlog drains.
+      if (due.length <= deletionBatchSize)
+        retries.prune(now, new Set(due.map(({ organizationId }) => organizationId)));
       return {
         organizationIds: due.map(({ organizationId }) => organizationId),
         next: later?.step.at.getTime(),

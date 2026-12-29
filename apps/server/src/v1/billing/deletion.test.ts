@@ -425,6 +425,27 @@ test("a failing purge does not hold up another organization, and is retried", as
   expect(await exists()).toBe(false);
 });
 
+test("a retry beyond the first page keeps its backoff while the loop drains earlier notices", async () => {
+  await warned(f.orgA, at(-7 * day));
+  await using h = await harness({ failPurge: new Set([f.orgA]) });
+  expect(await h.deletion.process(f.orgA)).toBe("failed");
+  await h.clock.advance(minute);
+  const ids = Array.from({ length: 6 }, (_, i) => `earlier-${i}`);
+  await f.db.insert(organization).values(ids.map((id) => ({ id, name: id, slug: id })));
+  await f.db.insert(member).values(
+    ids.map((id) => ({ id, organizationId: id, userId: "alice", role: "owner" })),
+  );
+  await f.db.insert(organizationBilling).values(
+    ids.map((organizationId) => ({ organizationId, trialEndsAt: at(-day) })),
+  );
+  const stop = await h.start();
+  expect(h.sent).toHaveLength(5);
+  await h.clock.advance(1_000);
+  expect(h.sent).toHaveLength(6);
+  expect((await billing())!.deletionLeaseUntil).toEqual(at(3 * minute + 1_000));
+  await stop();
+});
+
 test("with the kill switch off, nothing is mailed or purged and the database is not read", async () => {
   await warned(f.orgA, at(-7 * day));
   await using h = await harness({ enabled: false });
