@@ -4,7 +4,11 @@ import {
   marketplaceTemplates,
   type MarketplaceTemplate,
 } from "@substrate/contracts/agents/marketplace";
-import { harnessKinds, type HarnessKind } from "@substrate/contracts/harness-runtime";
+import {
+  harnessKinds,
+  type HarnessKind,
+  type McpConnectionView,
+} from "@substrate/contracts/harness-runtime";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
@@ -64,6 +68,7 @@ afterEach(() => {
   listManagedMcp.mockReset();
   listManagedMcp.mockImplementation(async () => ({ connections: [], canPublish: true }));
   assign.mockClear();
+  assign.mockImplementation(async () => {});
   assignedConnections.length = 0;
 });
 
@@ -222,7 +227,7 @@ function capabilityBridge() {
     resetDefaults: mock(async () => {}),
     scanConfiguration: async () => ({ skills: [], mcpServers: [], workspace: null }),
     installSkillPackage: mock(async () => {}),
-    mcp: { list: async () => [], setAgent: mock(async () => {}) },
+    mcp: { list: async (): Promise<McpConnectionView[]> => [], setAgent: mock(async () => {}) },
   };
 }
 
@@ -415,3 +420,136 @@ test("does not suggest disconnected workspace connections and requires a compati
     view.client.clear();
   }
 });
+
+test.each(["managed", "desktop", "skip", "before-assignment", "partial"] as const)(
+  "refreshes only written connection sources after marketplace setup: %s",
+  async (scenario) => {
+    const research = marketplaceTemplates.find((entry) => entry.id === "research-analyst")!;
+    const requirement = research.requirements[0]!;
+    const template = {
+      ...research,
+      requirements:
+        scenario === "partial"
+          ? [requirement, { ...requirement, id: "second", name: "Second connection" }]
+          : [requirement],
+    };
+    const remote = managedConnection("remote", "workspace");
+    const desktop: McpConnectionView = {
+      connection: {
+        id: "desktop",
+        name: "Desktop Exa",
+        transport: "http",
+        url: remote.endpoint,
+        headers: {},
+        secretHeaders: [],
+        auth: { type: "none" },
+      },
+      agentIds: [],
+      signIn: "not-required",
+      storedSecrets: [],
+      icon: null,
+      updatedAt: 0,
+    };
+    let managedReads = 0;
+    let desktopReads = 0;
+    const bridge = {
+      ...capabilityBridge(),
+      mcp: {
+        list: async () => {
+          desktopReads++;
+          return [{ ...desktop, agentIds: [...desktop.agentIds] }];
+        },
+        test: async () => ({
+          status: "connected" as const,
+          tools: remote.tools.map((name) => ({ name })),
+        }),
+        setAgent: mock(async () => {
+          desktop.agentIds.push("agent-installed");
+          if (scenario === "partial") throw new Error("Assignment response lost.");
+        }),
+      },
+    };
+    listManagedMcp.mockImplementation(async () => {
+      managedReads++;
+      return {
+        connections: [{ ...remote, agentIds: [...remote.agentIds] }],
+        canPublish: true,
+      };
+    });
+    assign.mockImplementation(async () => {
+      remote.agentIds.push("agent-installed");
+    });
+    saveAgent.mockImplementation(async () => ({ id: "agent-installed" }));
+    updateAgent.mockImplementation(async () => {});
+    if (scenario === "before-assignment")
+      bridge.installSkillPackage.mockImplementation(async () => {
+        throw new Error("Skill install failed.");
+      });
+    const view = renderCapabilities(template, bridge);
+    const localKey = queryKeys.localAgentConfiguration("user", "org", "existing", "claude");
+    const unrelatedKeys = [
+      queryKeys.managedMcpConnections("user", "other-org"),
+      queryKeys.mcpConnections("user", "other-org"),
+      queryKeys.localAgentConfiguration("user", "other-org", "existing", "claude"),
+      queryKeys.managedMcpConnections("other-user", "org"),
+    ];
+    view.client.setQueryData(localKey, { skills: [] });
+    for (const key of unrelatedKeys) view.client.setQueryData(key, {});
+    try {
+      const button = view.getByRole("button", { name: "Add agent" });
+      await waitFor(() => expect(button).toHaveProperty("disabled", false));
+      const initialManagedReads = managedReads;
+      const initialDesktopReads = desktopReads;
+      if (scenario === "desktop" || scenario === "skip" || scenario === "partial") {
+        const picker = view.getByRole("combobox", {
+          name: scenario === "partial" ? /Second connection/ : /Public web research with Exa/,
+        });
+        fireEvent.keyDown(picker, { key: "ArrowDown" });
+        fireEvent.click(
+          await view.findByRole("option", {
+            name: scenario === "skip" ? "Skip for now" : "Desktop Exa · This desktop",
+          }),
+        );
+      }
+      await act(async () => {
+        fireEvent.submit(button.closest("form")!);
+      });
+      const failed = scenario === "partial" || scenario === "before-assignment";
+      if (failed)
+        await waitFor(() =>
+          expect(view.getByRole("button", { name: "Retry setup" })).toHaveProperty(
+            "disabled",
+            false,
+          ),
+        );
+      else await waitFor(() => expect(view.installed).toHaveBeenCalledWith("agent-installed"));
+      const managedWritten = scenario === "managed" || scenario === "partial";
+      const desktopWritten = scenario === "desktop" || scenario === "partial";
+      const managedValidated = managedWritten || scenario === "before-assignment";
+      await waitFor(() => {
+        expect(
+          view.client.getQueryData<{ connections: ManagedConnection[] }>(
+            queryKeys.managedMcpConnections("user", "org"),
+          )?.connections[0]?.agentIds,
+        ).toEqual(managedWritten ? ["agent-installed"] : []);
+        expect(
+          view.client.getQueryData<McpConnectionView[]>(
+            queryKeys.mcpConnections("user", "org"),
+          )?.[0]?.agentIds,
+        ).toEqual(desktopWritten ? ["agent-installed"] : []);
+        expect(view.client.getQueryState(localKey)?.isInvalidated).toBe(desktopWritten);
+      });
+      expect(assign).toHaveBeenCalledTimes(managedWritten ? 1 : 0);
+      expect(bridge.mcp.setAgent).toHaveBeenCalledTimes(desktopWritten ? 1 : 0);
+      expect(managedReads - initialManagedReads).toBe(
+        Number(managedValidated) + Number(managedWritten),
+      );
+      expect(desktopReads - initialDesktopReads).toBe(desktopWritten ? 2 : 0);
+      for (const key of unrelatedKeys)
+        expect(view.client.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      cleanup();
+      view.client.clear();
+    }
+  },
+);

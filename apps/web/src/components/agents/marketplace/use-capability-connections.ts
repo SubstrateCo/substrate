@@ -11,9 +11,9 @@ import { useState } from "react";
 import { blueprintManagedConnections } from "@/lib/agents/blueprint-connections";
 import type { BlueprintRequirementSelection } from "@/lib/agents/install-blueprint";
 import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
-import { managedMcpOptions } from "@/queries/agents/managed-mcp";
+import { managedMcpOptions, useManagedMcpAssignment } from "@/queries/agents/managed-mcp";
 import { marketplaceConnectionsOptions } from "@/queries/agents/marketplace";
-import { mcpConnectionsOptions } from "@/queries/agents/mcp-connections";
+import { mcpConnectionsOptions, useMcpAssignment } from "@/queries/agents/mcp-connections";
 
 export const connectionOptionValue = (candidate: { tier: string; id: string }) =>
   `${candidate.tier === "desktop" ? "desktop" : "managed"}:${candidate.id}`;
@@ -25,7 +25,11 @@ export function useCapabilityConnections(
 ) {
   const enabled = requirements.length > 0;
   const controller = desktopMcpConnections(organizationId);
-  const managedPort = blueprintManagedConnections(organizationId);
+  const managedAssignment = useManagedMcpAssignment(userId, organizationId);
+  const desktopAssignment = useMcpAssignment(userId, organizationId, controller);
+  const managedPort = blueprintManagedConnections(organizationId, async (connectionId, agentId) => {
+    await managedAssignment.mutateAsync({ connectionId, agentId, enabled: true });
+  });
   const managed = useQuery({ ...managedMcpOptions(userId, organizationId), enabled });
   const desktop = useQuery({
     ...mcpConnectionsOptions(userId, organizationId, controller),
@@ -94,6 +98,7 @@ export function useCapabilityConnections(
     loading: enabled && (!sourcesReady || candidates.isPending),
     error: managed.error ?? desktop.error ?? candidates.error,
     managedPort,
+    desktopPort: controller && { ...controller, setAgent: desktopAssignment.mutateAsync },
     refresh: async () => {
       await Promise.all([managed.refetch(), controller ? desktop.refetch() : undefined]);
     },

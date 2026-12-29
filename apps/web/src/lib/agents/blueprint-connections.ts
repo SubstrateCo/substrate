@@ -6,7 +6,7 @@ import {
 import type { McpConnectionView } from "@substrate/contracts/harness-runtime";
 import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
-import { listManagedMcp, managedMcpConnection } from "@/api/agents/managed-mcp";
+import { listManagedMcp } from "@/api/agents/managed-mcp";
 import type { McpConnectionsController } from "@/lib/desktop/agents/mcp-connections";
 
 /** The adapter must list only connections visible in the current authenticated organization. */
@@ -22,12 +22,11 @@ export interface BlueprintConnectionCandidate extends MarketplaceConnectionCandi
 
 export function blueprintManagedConnections(
   organizationId: string,
+  assign: BlueprintManagedConnectionsPort["assign"],
 ): BlueprintManagedConnectionsPort {
   return {
     list: async () => (await listManagedMcp(organizationId)).connections,
-    assign: async (connectionId, agentId) => {
-      await managedMcpConnection(connectionId).assign(agentId, true);
-    },
+    assign,
   };
 }
 

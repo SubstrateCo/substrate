@@ -28,7 +28,6 @@ import {
   type ManagedMcpPreset,
 } from "@/lib/agents/mcp/managed-presets";
 import { desktopLocalConfiguration } from "@/lib/desktop/agents/local-configuration";
-import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { invalidateAgents } from "@/queries/agents/mutations";
 import { skillPackageController } from "@/queries/agents/skill-catalog";
@@ -86,7 +85,7 @@ export function MarketplaceInstallDialog({
       }
       const local = desktopLocalConfiguration(agent.harness, agent.id);
       const packages = skillPackageController(agent.id, agent.harness, true);
-      const mcp = desktopMcpConnections(organizationId);
+      const mcp = connections.desktopPort;
       if (!local || !packages || !mcp)
         throw new Error("Finish setup on this agent's home desktop.");
       await setUpBlueprint(template, agent.id, { ...local, installSkill: packages.install }, mcp, {
