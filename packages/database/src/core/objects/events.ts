@@ -10,6 +10,7 @@ import type { EntityType, VariantObjectKey } from "@substrate/contracts/records"
 
 import { ValidationError } from "../../errors";
 import type { ObjectChange as FieldChange, ObjectDefinition, ObjectRecord } from "./api";
+import { equalCellValues } from "./changes";
 import { sql, type SQLWrapper } from "drizzle-orm";
 import { z } from "zod";
 
@@ -123,7 +124,7 @@ export function objectActivityHistory(event: Pick<ObjectActivity, "action" | "ch
 
 export function changedObjectEventFields(before: ObjectEventValues, after: ObjectEventValues) {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
-    (id) => JSON.stringify(before[id] ?? null) !== JSON.stringify(after[id] ?? null),
+    (id) => !equalCellValues(before[id] ?? null, after[id] ?? null),
   );
 }
 

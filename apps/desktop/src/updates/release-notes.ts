@@ -2,6 +2,7 @@ import { releaseHighlightsSchema } from "@substrate/contracts/desktop/release-no
 import type { DesktopReleaseNotes } from "@substrate/contracts/desktop/updates-ipc";
 
 import type { ReleaseRepository } from "./release-repository.ts";
+import { MutableHashSet, Order } from "effect";
 import { z } from "zod";
 
 const releaseSchema = z.object({
@@ -17,13 +18,7 @@ function versionParts(version: string) {
   return parts.every(Number.isSafeInteger) ? parts : undefined;
 }
 
-function compare(a: number[], b: number[]) {
-  for (const index of [0, 1, 2]) {
-    const difference = a[index]! - b[index]!;
-    if (difference) return difference;
-  }
-  return 0;
-}
+const compare = Order.Array(Order.Number);
 
 export function selectReleaseNotes(
   releases: z.infer<typeof releaseSchema>[],
@@ -37,24 +32,23 @@ export function selectReleaseNotes(
   const selected = releases.flatMap((release) => {
     const parts = versionParts(release.tag_name);
     if (!parts || release.draft || release.prerelease) return [];
-    if (compare(parts, installed) > 0) return [];
-    // A first launch gets only the installed release, not every old announcement.
-    if (checkpoint ? compare(parts, checkpoint) <= 0 : compare(parts, installed) !== 0) return [];
+    const relative = compare(parts, installed);
+    if (relative > 0 || (checkpoint ? compare(parts, checkpoint) <= 0 : relative !== 0)) return [];
     const metadata = release.body?.match(/<!-- substrate:release-notes\n([\s\S]*?)\n-->/)?.[1];
     if (!metadata) return [];
     const highlights = releaseHighlightsSchema.parse(JSON.parse(metadata));
     return [{ version: release.tag_name.replace(/^v/, ""), highlights, parts }];
   });
-  const seen = new Set<string>();
+  const seen = MutableHashSet.empty<readonly (string | undefined)[]>();
   return selected
     .sort((a, b) => compare(b.parts, a.parts))
     .flatMap(({ version, highlights }) =>
       highlights.map((highlight) => ({ ...highlight, version })),
     )
     .filter(({ title, description, media }) => {
-      const key = JSON.stringify([title, description, media?.type, media?.src]);
-      if (seen.has(key)) return false;
-      seen.add(key);
+      const key = [title, description, media?.type, media?.src];
+      if (MutableHashSet.has(seen, key)) return false;
+      MutableHashSet.add(seen, key);
       return true;
     })
     .slice(0, 5);

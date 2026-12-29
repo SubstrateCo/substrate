@@ -1,3 +1,5 @@
+import { hashKey } from "@tanstack/react-query";
+
 import type { RealtimeQueryTarget } from "../domain-policy";
 
 export interface BatchedChanges {
@@ -8,9 +10,9 @@ export interface BatchedChanges {
 }
 
 function targetKey(target: RealtimeQueryTarget) {
-  return JSON.stringify(
-    target.recordIds ? { ...target, recordIds: [...target.recordIds].map(String).sort() } : target,
-  );
+  const { recordIds } = target;
+  if (!recordIds) return hashKey([target]);
+  return hashKey([{ ...target, recordIds: Array.from(recordIds, String).sort() }]);
 }
 
 export function createChangeBatch() {

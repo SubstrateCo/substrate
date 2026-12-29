@@ -149,7 +149,7 @@ export function createHarnessReadiness(options: {
         entry.controller.abort();
         catalogs.delete(key);
       }
-      const key = JSON.stringify([harness, directory]);
+      const key = `${harness}:${directory}`;
       const previous = catalogs.get(key);
       if (previous) return yield* result(previous);
       const entry: Catalog = {

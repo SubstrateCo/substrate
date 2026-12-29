@@ -26,8 +26,7 @@ export function syncFailure(error: CalendarProviderError): SyncFailure {
   return { outcome: "retry", errorCode: error.errorCode };
 }
 
-type PersistenceFailure = CalendarSyncPersistenceError | ValidationError;
-type WriteFailure = PersistenceFailure | CalendarSyncPublicationError;
+type WriteFailure = CalendarSyncPersistenceError | ValidationError | CalendarSyncPublicationError;
 
 export interface CalendarSyncDependencies<Claim> {
   claim(): Effect.Effect<Claim | null, WriteFailure>;
@@ -43,33 +42,25 @@ export function createCalendarSyncWorker<Claim>(
   dependencies: CalendarSyncDependencies<Claim>,
 ): Effect.Effect<void> {
   const reportFailure = (message: string) => Effect.sync(() => dependencies.reportFailure(message));
+  const save = (write: Effect.Effect<void, WriteFailure>, subject: string) =>
+    Effect.catchTag(write, "CalendarSyncPublicationError", () =>
+      reportFailure(
+        `${subject} was saved but changes could not be published; delivery will be retried.`,
+      ),
+    );
 
   const syncCalendars = Effect.gen(function* () {
     for (let i = 0; i < calendarSyncBatch; i++) {
       const claim = yield* dependencies.claim();
       if (!claim) return;
-      const result = yield* Effect.result(
-        dependencies.fetch(claim).pipe(Effect.mapError(syncFailure)),
-      );
+      const result = yield* Effect.result(dependencies.fetch(claim));
       if (Result.isFailure(result)) {
-        yield* reportFailure(`Calendar sync failed: ${result.failure.errorCode}.`);
-        yield* dependencies
-          .fail(claim, result.failure)
-          .pipe(
-            Effect.catchTag("CalendarSyncPublicationError", () =>
-              reportFailure(
-                "Calendar sync failure was saved but changes could not be published; delivery will be retried.",
-              ),
-            ),
-          );
+        const failure = syncFailure(result.failure);
+        yield* reportFailure(`Calendar sync failed: ${failure.errorCode}.`);
+        yield* save(dependencies.fail(claim, failure), "Calendar sync failure");
         continue;
       }
-      yield* dependencies.commit(claim, result.success).pipe(
-        Effect.catchTag("CalendarSyncPublicationError", () =>
-          reportFailure(
-            "Calendar sync was saved but changes could not be published; delivery will be retried.",
-          ),
-        ),
+      yield* save(dependencies.commit(claim, result.success), "Calendar sync").pipe(
         Effect.catch(() => reportFailure("Calendar sync could not be saved; it will be retried.")),
       );
     }

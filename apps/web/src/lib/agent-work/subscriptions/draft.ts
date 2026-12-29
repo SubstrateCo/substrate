@@ -10,6 +10,8 @@ import type { EntityType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
+import { deepEqual } from "@tanstack/react-router";
+
 import { z } from "zod";
 
 export type CreatedScope = OwnerCreateSubscriptionInput["scope"];
@@ -177,9 +179,7 @@ export function subscriptionChanges(
     changes.instructions = draft.instructions.trim();
   if (Boolean(draft.standing) !== Boolean(subscription.standing))
     changes.standing = Boolean(draft.standing);
-  if (
-    JSON.stringify(draft.taskVariant ?? null) !== JSON.stringify(subscription.taskVariant ?? null)
-  )
+  if (!deepEqual(draft.taskVariant ?? null, subscription.taskVariant ?? null))
     changes.taskVariant = draft.taskVariant;
   return changes;
 }
