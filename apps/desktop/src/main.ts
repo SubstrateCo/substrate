@@ -411,7 +411,7 @@ function main() {
         [
           () => dictation?.cancel(),
           () => services?.shutdown(),
-          () => localDevice?.shutdown(),
+          () => localDevice?.shutdown({ forUpdate: updating }),
           () => workspaceCache?.close(),
         ],
         console.error,
@@ -424,6 +424,8 @@ function main() {
     // The update installer replaces the app as soon as it quits. Finish the same shutdown first,
     // so before-quit does not hold the old version open while the installer runs.
     async function shutdownForUpdate() {
+      // Fail before closing workspace services if a verified owned task cannot be drained.
+      await localDevice?.prepareUpdate();
       quitting = true;
       updating = true;
       await finishShutdown();

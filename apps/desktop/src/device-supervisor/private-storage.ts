@@ -28,7 +28,7 @@ export async function verifyWindowsAccess(path: string) {
     }
   `,
     ],
-    { windowsHide: true },
+    { windowsHide: true, timeout: 5000 },
   );
 }
 

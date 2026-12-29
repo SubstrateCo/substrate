@@ -99,6 +99,14 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
     (sessions) => Effect.sync(sessions.revokeAll),
   );
   const accountsDirectory = join(options.dataDir, "accounts");
+  const nativePreview = options.capturePreview;
+  let previewEnabled = !!nativePreview;
+  const capturePreview: PreviewCapture | undefined =
+    nativePreview &&
+    (async (input) => {
+      if (!previewEnabled) throw new Error("Native preview capture unavailable.");
+      return nativePreview(input);
+    });
   const directory = join(accountsDirectory, accountKey(initial.platformOrigin, initial.userId));
   yield* io(() => mkdir(directory, { recursive: true, mode: 0o700 }));
   const migrationsDirectory = yield* io(() => materializeMigrations(options.dataDir));
@@ -125,7 +133,7 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
         accountsDirectory,
         fetchAPI: client.fetchAPI,
         authority,
-        capturePreview: options.capturePreview,
+        capturePreview,
         mcpServers: { forAgent: (org, agent) => host.store.mcpConnections.forAgent(org, agent) },
         workspaces: {
           get: (org, agent) => host.store.workspaces.get(org, agent),
@@ -257,11 +265,50 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
     deviceKind: bootstrapToken ? "desktop_bundled" : "standalone_daemon",
     capabilities: {
       harnesses: [...harnessKinds],
-      interfacePreview: !!options.capturePreview,
+      interfacePreview: previewEnabled,
       filesystemBrowse: true,
     },
     ready: ready && client.active(),
   });
+  const manifest = join(options.dataDir, "runtime.json");
+  let manifestWrites = Promise.resolve();
+  const writeManifest = (origin: string) => {
+    const result = manifestWrites.then(() =>
+      atomicWrite(
+        manifest,
+        JSON.stringify({
+          url: origin,
+          pid: process.pid,
+          installationId: identity.installationId,
+          platformOrigin: initial.platformOrigin,
+          userId: initial.userId,
+          bootstrapToken: bootstrapToken ?? null,
+          ...descriptor(),
+        }),
+      ),
+    );
+    manifestWrites = result.catch(() => {});
+    return result;
+  };
+  let localOrigin: string | undefined;
+  const report = io(() =>
+    client.call("/devices/me/capabilities", z.object({}), {
+      protocolVersion: deviceApiVersion,
+      runtimeVersion: "0.1.0",
+      capabilities: descriptor().capabilities,
+      directEndpoints: [
+        {
+          url: localOrigin!,
+          kind: ["127.0.0.1", "localhost", "::1"].includes(options.host) ? "loopback" : "lan",
+        },
+      ],
+    }),
+  ).pipe(Effect.catch(() => Effect.logWarning("Could not report device capabilities.")));
+  const runPromise = Effect.runPromiseWith(yield* Effect.context());
+  const authenticateLocal = (token: string) =>
+    !!bootstrapToken &&
+    Buffer.byteLength(token) === Buffer.byteLength(bootstrapToken) &&
+    timingSafeEqual(Buffer.from(token), Buffer.from(bootstrapToken));
   const hosts: string[] = [];
   const app = createDeviceApi({
     descriptor,
@@ -278,10 +325,17 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
       usagePrices,
       dataDirectory: options.dataDir,
     }),
-    stopLocal: (token) => {
-      if (!bootstrapToken || Buffer.byteLength(token) !== Buffer.byteLength(bootstrapToken))
+    detachLocal: async (token) => {
+      const active = ready && !shutdown.signal.aborted;
+      if (!authenticateLocal(token) || !localOrigin || !active)
         return false;
-      if (!timingSafeEqual(Buffer.from(token), Buffer.from(bootstrapToken))) return false;
+      previewEnabled = false;
+      await writeManifest(localOrigin);
+      await runPromise(report.pipe(Effect.timeoutOption("1 second")));
+      return true;
+    },
+    stopLocal: (token) => {
+      if (!authenticateLocal(token)) return false;
       // Let the acknowledgement leave the socket before closing API, host leases and storage.
       setTimeout(() => shutdown.abort(), 0);
       return true;
@@ -308,6 +362,7 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
       }),
   );
   const url = new URL(server.url);
+  localOrigin = url.origin;
   hosts.push(url.host);
   if (options.host === "127.0.0.1") hosts.push(`localhost:${server.port}`);
   if (options.tunnel !== false)
@@ -315,37 +370,15 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
       fetch: app.fetch,
       origin: url.origin,
     }).pipe(Effect.forkScoped);
-  const manifest = join(options.dataDir, "runtime.json");
   yield* Effect.acquireRelease(
-    io(() =>
-      atomicWrite(
-        manifest,
-        JSON.stringify({
-          url: url.origin,
-          pid: process.pid,
-          installationId: identity.installationId,
-          platformOrigin: initial.platformOrigin,
-          userId: initial.userId,
-          bootstrapToken: bootstrapToken ?? null,
-          ...descriptor(),
-        }),
-      ),
-    ),
-    () => Effect.promise(() => rm(manifest, { force: true })),
+    io(() => writeManifest(url.origin)),
+    () =>
+      Effect.promise(async () => {
+        ready = false;
+        await manifestWrites;
+        await rm(manifest, { force: true });
+      }),
   );
-  const report = io(() =>
-    client.call("/devices/me/capabilities", z.object({}), {
-      protocolVersion: deviceApiVersion,
-      runtimeVersion: "0.1.0",
-      capabilities: descriptor().capabilities,
-      directEndpoints: [
-        {
-          url: url.origin,
-          kind: ["127.0.0.1", "localhost", "::1"].includes(options.host) ? "loopback" : "lan",
-        },
-      ],
-    }),
-  ).pipe(Effect.catch(() => Effect.logWarning("Could not report device capabilities.")));
   yield* report.pipe(Effect.repeat(Schedule.spaced("1 minute")), Effect.forkScoped);
   yield* Effect.logInfo(`Substrate device listening at ${url.origin}`);
   yield* Effect.callback<void>((resume) => {
