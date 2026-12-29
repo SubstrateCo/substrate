@@ -1,10 +1,23 @@
 import "@/components/test-support";
+import { StrictMode } from "react";
+
 import { AudioPlayer } from "./audio-player";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
 afterEach(cleanup);
+
+test("audio keeps its source when React reattaches the player", () => {
+  const view = render(
+    <StrictMode>
+      <TooltipProvider>
+        <AudioPlayer src="/note.wav" filename="note.wav" onError={() => {}} />
+      </TooltipProvider>
+    </StrictMode>,
+  );
+  expect(view.container.querySelector("audio")?.getAttribute("src")).toBe("/note.wav");
+});
 
 test("themed audio controls play, pause and seek the actual media element and release it on removal", async () => {
   const view = render(

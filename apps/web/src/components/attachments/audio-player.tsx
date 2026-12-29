@@ -38,16 +38,21 @@ export function AudioPlayer({
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [speed, setSpeed] = useState(1);
-  const attach = useCallback((element: HTMLAudioElement | null) => {
-    audio.current = element;
-    if (!element) return;
-    return () => {
-      audio.current = null;
-      element.pause();
-      element.removeAttribute("src");
-      element.load();
-    };
-  }, []);
+  const attach = useCallback(
+    (element: HTMLAudioElement | null) => {
+      audio.current = element;
+      if (!element) return;
+      if (!element.hasAttribute("src")) element.src = src;
+      return () => {
+        audio.current = null;
+        discoveringDuration.current = false;
+        element.pause();
+        element.removeAttribute("src");
+        element.load();
+      };
+    },
+    [src],
+  );
   const readTime = (element: HTMLAudioElement) => {
     if (discoveringDuration.current) return;
     setPosition(element.currentTime);
@@ -85,9 +90,8 @@ export function AudioPlayer({
     } catch {
       if (audio.current === element)
         toast.error("Could not play this audio. Try again or download the file.");
-    } finally {
-      if (audio.current === element) setWaiting(false);
     }
+    if (audio.current === element) setWaiting(false);
   }
   let playIcon: ReactNode;
   if (waiting) playIcon = <Spinner />;
