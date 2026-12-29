@@ -42,12 +42,7 @@ describe("message references", () => {
         conversationName: null,
       },
     ];
-    const references = messageReferences("org", () => true, {
-      data,
-      loading: false,
-      error: null,
-      onRetry: () => {},
-    });
+    const references = messageReferences("org", () => true, { data, error: null });
     expect(references[0]?.link).toMatchObject({
       to: "/messages",
       search: { workspaceId: "org", conversationId: "dm", messageId: "reply", messageView: "auto" },
@@ -58,9 +53,7 @@ describe("message references", () => {
     expect(
       messageReferences("org", () => true, {
         data: row("message"),
-        loading: false,
         error: Object.assign(new Error("Denied"), { status: 403 }),
-        onRetry: () => {},
       }),
     ).toEqual([]);
   });
@@ -68,9 +61,7 @@ describe("message references", () => {
   test("a failed refresh keeps the references of the cached context", () => {
     const references = messageReferences("org", () => true, {
       data: row("message"),
-      loading: false,
       error: new Error("Couldn't refresh"),
-      onRetry: () => {},
     });
     expect(references.map(({ id, label }) => [id, label])).toEqual([
       ["task-message", "Launch plan"],
@@ -81,9 +72,7 @@ describe("message references", () => {
   test("records of disabled apps are left out", () => {
     const references = messageReferences("org", () => false, {
       data: row("message"),
-      loading: false,
       error: null,
-      onRetry: () => {},
     });
     expect(references.map(({ id }) => id)).toEqual(["ada"]);
   });

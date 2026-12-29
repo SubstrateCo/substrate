@@ -23,34 +23,18 @@ export function useNavigationPrefetch(
   useEffect(() => () => intent?.dispose(), [intent]);
 
   const handlers = useMemo(() => {
-    let hovered = false;
-    let focused = false;
-    let selected = false;
-    const update = () => {
-      if (hovered || focused || selected) intent?.enter();
+    const active = { hovered: false, focused: false, selected: false };
+    const update = (source: keyof typeof active, value: boolean) => {
+      active[source] = value;
+      if (active.hovered || active.focused || active.selected) intent?.enter();
       else intent?.leave();
     };
     return {
-      select: (value: boolean) => {
-        selected = value;
-        update();
-      },
-      onMouseEnter: () => {
-        hovered = true;
-        update();
-      },
-      onMouseLeave: () => {
-        hovered = false;
-        update();
-      },
-      onFocus: () => {
-        focused = true;
-        update();
-      },
-      onBlur: () => {
-        focused = false;
-        update();
-      },
+      select: (value: boolean) => update("selected", value),
+      onMouseEnter: () => update("hovered", true),
+      onMouseLeave: () => update("hovered", false),
+      onFocus: () => update("focused", true),
+      onBlur: () => update("focused", false),
       onClick: () => intent?.commit(),
       // Router's route-wide intent preload would bypass this budget and cancellation.
       preload: false as const,

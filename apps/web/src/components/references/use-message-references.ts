@@ -43,11 +43,11 @@ export function pageMessageContext(
 export function messageReferences(
   organizationId: string,
   entityEnabled: (type: EntityType) => boolean,
-  context: MessageContextState,
+  { data, error }: Pick<MessageContextState, "data" | "error">,
 ): WorkspaceReference[] {
-  if (isAccessFailure(context.error)) return [];
+  if (!data || isAccessFailure(error)) return [];
   return [
-    ...(context.data?.messaging ?? []).map((reference) => ({
+    ...data.messaging.map((reference) => ({
       id: reference.id,
       kind: reference.kind,
       label: reference.title,
@@ -59,7 +59,7 @@ export function messageReferences(
         reference.kind === "message" ? "auto" : undefined,
       ),
     })),
-    ...(context.data?.links ?? [])
+    ...data.links
       .filter((link) => entityEnabled(link.entityType))
       .map((link) => ({
         id: link.entityId,
@@ -72,12 +72,12 @@ export function messageReferences(
         link: recordLink(organizationId, link),
         intent: recordIntent(organizationId, link),
       })),
-    ...(context.data?.people ?? []).map((person) => ({
+    ...data.people.map((person) => ({
       id: person.id,
       kind: "person" as const,
       label: person.name,
     })),
-    ...(context.data?.agents ?? []).map((agent) => ({
+    ...data.agents.map((agent) => ({
       id: agent.id,
       kind: "agent" as const,
       label: agent.name,
@@ -90,13 +90,7 @@ export function useMessageReferences(context: MessageContextState): WorkspaceRef
   const apps = useOrganizationApps();
   const { data, error } = context;
   return useMemo(
-    () =>
-      messageReferences(organizationId, apps.entityEnabled, {
-        data,
-        error,
-        loading: false,
-        onRetry: () => {},
-      }),
+    () => messageReferences(organizationId, apps.entityEnabled, { data, error }),
     [organizationId, apps.entityEnabled, data, error],
   );
 }

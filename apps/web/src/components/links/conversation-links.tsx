@@ -44,11 +44,11 @@ export function ConversationLinksProvider({ children }: { children: ReactNode })
   );
 }
 
-export function ConversationLinks({ conversationId, onMessage }: LinksTarget) {
+export function ConversationLinks(target: LinksTarget) {
   const openLinks = useContext(OpenLinks);
   const [open, setOpen] = useState(false);
   const show = () => {
-    if (openLinks) openLinks({ conversationId, onMessage });
+    if (openLinks) openLinks(target);
     else setOpen(true);
   };
   return (
@@ -56,14 +56,7 @@ export function ConversationLinks({ conversationId, onMessage }: LinksTarget) {
       <IconAction label="Shared links" onClick={show}>
         <Link2 />
       </IconAction>
-      {!openLinks && (
-        <ConversationLinksSheet
-          conversationId={conversationId}
-          onMessage={onMessage}
-          open={open}
-          onOpenChange={setOpen}
-        />
-      )}
+      {!openLinks && <ConversationLinksSheet {...target} open={open} onOpenChange={setOpen} />}
     </>
   );
 }
@@ -74,9 +67,7 @@ export function ConversationLinksSheet({
   onMessage,
   open,
   onOpenChange: setOpen,
-}: {
-  conversationId: string;
-  onMessage: (messageId: string) => void;
+}: LinksTarget & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -99,20 +90,11 @@ export function ConversationLinksSheet({
   );
 }
 
-function ConversationLinksContent({
-  conversationId,
-  onMessage,
-}: {
-  conversationId: string;
-  onMessage: (messageId: string) => void;
-}) {
+function ConversationLinksContent({ conversationId, onMessage }: LinksTarget) {
   const { organizationId } = useWorkspaceScope();
   const pages = useCursorPages<string>();
   const query = useQuery(conversationLinksOptions(organizationId, conversationId, pages.cursor));
   const { status, data } = resourceState(query);
-  const cursor = data?.nextCursor;
-  const items = data?.items ?? [];
-  const onRetry = () => void query.refetch();
   if (status === "loading") return <LoadingState label="Loading links" rows={3} />;
   if (status === "unavailable")
     return (
@@ -121,7 +103,8 @@ function ConversationLinksContent({
         description="This conversation was removed or you no longer have access."
       />
     );
-  if (status === "error") return <ErrorState title="Couldn’t load links" onRetry={onRetry} />;
+  if (!data) return <ErrorState title="Couldn’t load links" onRetry={() => void query.refetch()} />;
+  const { items, nextCursor: cursor } = data;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       {!items.length && (
