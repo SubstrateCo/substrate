@@ -87,7 +87,10 @@ export function ShareDestination({
   );
   const switchWorkspace = useMutation({
     mutationFn: async () => {
-      if (!locked) await shareDrafts.saveBody(draft.id, userId, body);
+      if (!locked) {
+        await shareDrafts.saveBody(draft.id, userId, body);
+        setPersistedBody(body);
+      }
       return activate.mutateAsync(workspaceId);
     },
   });

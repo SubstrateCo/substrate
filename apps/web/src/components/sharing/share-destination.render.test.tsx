@@ -5,12 +5,14 @@ import type { ShareDraft } from "@/lib/sharing/store";
 import { expect, mock, test, vi } from "bun:test";
 const { act, fireEvent, render } = await import("@testing-library/react");
 const { Textarea } = await import("@/components/ui/textarea");
+const { Button } = await import("@/components/ui/button");
 const saved = mock(async (_id: string, _userId: string, _body: string) => {});
 await mock.module("@/lib/sharing/browser-store", () => ({ shareDrafts: { saveBody: saved } }));
 const router = await import("@tanstack/react-router");
 await mock.module("@tanstack/react-router", () => ({ ...router, useNavigate: () => () => {} }));
+const activate = mock(async () => {});
 await mock.module("@/queries/organizations/selection-mutations", () => ({
-  useActivateOrganization: () => ({ mutateAsync: async () => {} }),
+  useActivateOrganization: () => ({ mutateAsync: activate }),
 }));
 await mock.module("@/queries/organizations/options", () => ({
   organizationsQueryOptions: () => ({
@@ -25,12 +27,25 @@ await mock.module("@/queries/sharing/options", () => ({
 }));
 const { organizationsQueryOptions } = await import("@/queries/organizations/options");
 await mock.module("./share-form", () => ({
-  ShareForm: ({ body, onBodyChange }: { body: string; onBodyChange: (value: string) => void }) => (
-    <Textarea
-      aria-label="Body"
-      value={body}
-      onChange={(event) => onBodyChange(event.target.value)}
-    />
+  ShareForm: ({
+    body,
+    onBodyChange,
+    onSwitch,
+    pending,
+    error,
+  }: React.ComponentProps<typeof import("./share-form").ShareForm>) => (
+    <>
+      <Textarea
+        aria-label="Body"
+        value={body}
+        disabled={pending}
+        onChange={(event) => onBodyChange(event.target.value)}
+      />
+      <Button disabled={pending} onClick={onSwitch}>
+        Switch
+      </Button>
+      {error?.message}
+    </>
   ),
 }));
 const { ShareDestination } = await import("./share-destination");
@@ -42,6 +57,31 @@ const draft: ShareDraft = {
   submission: null,
   receipt: null,
 };
+
+test("reverting after a failed workspace switch replaces the body saved before activation", async () => {
+  saved.mockClear();
+  activate.mockRejectedValueOnce(new Error("Switch failed"));
+  const { Providers, client } = await appProviders();
+  const view = render(
+    <Providers>
+      <ShareDestination draft={draft} userId="user" />
+    </Providers>,
+  );
+  try {
+    const input = await view.findByRole("textbox", { name: "Body" });
+    fireEvent.change(input, { target: { value: "B" } });
+    fireEvent.click(view.getByRole("button", { name: "Switch" }));
+    await view.findByText("Switch failed");
+    vi.useFakeTimers();
+    fireEvent.change(input, { target: { value: "A" } });
+    await act(() => advanceTimersAsync(300));
+    expect(saved.mock.calls.map((call) => call[2])).toEqual(["B", "A"]);
+  } finally {
+    view.unmount();
+    client.clear();
+    vi.useRealTimers();
+  }
+});
 
 test("reverting to the initial share body autosaves after an earlier autosave without blur", async () => {
   saved.mockClear();
