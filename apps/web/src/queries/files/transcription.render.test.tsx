@@ -8,6 +8,7 @@ const downloadError = new Error("Download failed");
 const download = mock(async () => {
   throw downloadError;
 });
+const claim = mock(async () => Response.json({ success: true, data: { started: true } }));
 const release = mock(async () => Response.json({ success: true, data: null }));
 await mock.module("@/api/client", () => ({
   api: {
@@ -15,7 +16,7 @@ await mock.module("@/api/client", () => ({
       attachments: {
         messages: {
           transcription: {
-            $post: async () => Response.json({ success: true, data: { started: true } }),
+            $post: claim,
             $put: release,
           },
           content: { $get: download },
@@ -26,8 +27,8 @@ await mock.module("@/api/client", () => ({
 }));
 const { useTranscribeAttachment } = await import("./transcription");
 
-test.each(["released", "release failed", "cancel failed"] as const)(
-  "keeps the download outcome when cleaning up a transcription: %s",
+test.each(["released", "release failed", "cancel failed", "unmounted before start"] as const)(
+  "preserves the transcription outcome during cleanup: %s",
   async (outcome) => {
     const target = {
       organizationId: "org",
@@ -58,6 +59,14 @@ test.each(["released", "release failed", "cancel failed"] as const)(
       ),
     });
     try {
+      if (outcome === "unmounted before start") {
+        claim.mockClear();
+        const pending = hook.result.current.mutateAsync();
+        hook.unmount();
+        await pending;
+        expect(claim).not.toHaveBeenCalled();
+        return;
+      }
       await act(async () => {
         if (outcome === "cancel failed") {
           cancel.mockRejectedValueOnce(new Error("private details"));

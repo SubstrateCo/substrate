@@ -5,7 +5,7 @@ import { readResult } from "@substrate/contracts/http-result";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { api } from "@/api/client";
 import { preferences } from "@/lib/device-preferences";
@@ -21,18 +21,20 @@ export function useTranscribeAttachment(
   size: number,
 ) {
   const client = useQueryClient();
-  const [operations] = useState(() => new Map<string, AbortController>());
-  useEffect(
-    () => () => {
+  const active = useRef<Map<string, AbortController> | null>(null);
+  useLayoutEffect(() => {
+    const operations = new Map<string, AbortController>();
+    active.current = operations;
+    return () => {
+      active.current = null;
       for (const [id, controller] of operations) {
         controller.abort();
         void bridge.cancel({ id }).catch(() => {
           console.warn("Could not cancel the desktop transcription.");
         });
       }
-    },
-    [bridge, operations],
-  );
+    };
+  }, [bridge]);
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({ queryKey: queryKeys.messaging(target.organizationId) }),
@@ -41,58 +43,69 @@ export function useTranscribeAttachment(
   return useMutation({
     meta: { errorMessage: "Couldn’t transcribe this audio." },
     mutationFn: async () => {
+      const operations = active.current;
+      if (!operations) return;
       if (size > MAX_TRANSCRIPTION_BYTES)
         throw new Error("Choose audio under 64 MB to transcribe with Hex.");
-      const requestId = crypto.randomUUID();
-      const controller = new AbortController();
-      operations.set(requestId, controller);
-      let started = false;
-      try {
-        const claimed = await readResult(
-          api.files.attachments.messages.transcription.$post(
-            {
-              json: { ...target, provider: preferences.transcriptionProvider.read(), requestId },
-            },
-            { init: { signal: controller.signal } },
-          ),
-        );
-        started = claimed.started;
-        if (!started) return;
-        void refresh();
-        const response = await api.files.attachments.messages.content.$get(
-          { query: target },
-          { init: { signal: controller.signal } },
-        );
-        if (!response.ok) throw new Error("This audio is no longer available.");
-        const bytes = await response.arrayBuffer();
-        if (bytes.byteLength > MAX_TRANSCRIPTION_BYTES)
-          throw new Error("Choose audio under 64 MB to transcribe with Hex.");
-        const wav = await audioToWav(bytes);
-        controller.signal.throwIfAborted();
-        const text = await bridge.transcribe({ id: requestId, audio: wav });
-        controller.signal.throwIfAborted();
-        await readResult(
-          api.files.attachments.messages.transcription.$put(
-            {
-              json: { ...target, requestId, text },
-            },
-            { init: { signal: controller.signal } },
-          ),
-        );
-      } catch (error) {
-        if (started)
-          await readResult(
-            api.files.attachments.messages.transcription.$put({
-              json: { ...target, requestId, text: null },
-            }),
-          ).catch(() => {
-            console.warn("Could not release the transcription claim.");
-          });
-        if (!controller.signal.aborted) throw error;
-      } finally {
-        operations.delete(requestId);
-        await refresh();
-      }
+      await transcribeAttachment(target, bridge, operations, refresh);
     },
   });
+}
+
+async function transcribeAttachment(
+  target: TranscriptionTarget,
+  bridge: DictationAPI,
+  operations: Map<string, AbortController>,
+  refresh: () => Promise<void[]>,
+) {
+  const requestId = crypto.randomUUID();
+  const controller = new AbortController();
+  operations.set(requestId, controller);
+  let started = false;
+  try {
+    const claimed = await readResult(
+      api.files.attachments.messages.transcription.$post(
+        {
+          json: { ...target, provider: preferences.transcriptionProvider.read(), requestId },
+        },
+        { init: { signal: controller.signal } },
+      ),
+    );
+    started = claimed.started;
+    if (!started) return;
+    void refresh();
+    const response = await api.files.attachments.messages.content.$get(
+      { query: target },
+      { init: { signal: controller.signal } },
+    );
+    if (!response.ok) throw new Error("This audio is no longer available.");
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength > MAX_TRANSCRIPTION_BYTES)
+      throw new Error("Choose audio under 64 MB to transcribe with Hex.");
+    const wav = await audioToWav(bytes);
+    controller.signal.throwIfAborted();
+    const text = await bridge.transcribe({ id: requestId, audio: wav });
+    controller.signal.throwIfAborted();
+    await readResult(
+      api.files.attachments.messages.transcription.$put(
+        {
+          json: { ...target, requestId, text },
+        },
+        { init: { signal: controller.signal } },
+      ),
+    );
+  } catch (error) {
+    if (started)
+      await readResult(
+        api.files.attachments.messages.transcription.$put({
+          json: { ...target, requestId, text: null },
+        }),
+      ).catch(() => {
+        console.warn("Could not release the transcription claim.");
+      });
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    operations.delete(requestId);
+    await refresh();
+  }
 }
