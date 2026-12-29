@@ -1,4 +1,8 @@
-import { presenceWatchLimit, type PresenceState } from "@substrate/contracts/presence";
+import {
+  presenceReconnectGraceMs,
+  presenceWatchLimit,
+  type PresenceState,
+} from "@substrate/contracts/presence";
 import type { RealtimeAPI, RealtimeUpdate } from "@substrate/contracts/realtime";
 
 import type { QueryClient } from "@tanstack/react-query";
@@ -46,7 +50,13 @@ export function createPresenceSubscription({
   let watched: string[] = [];
   let failed = false;
   let generation = 0;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  const cancelExpiry = () => {
+    clearTimeout(expiry);
+    expiry = undefined;
+  };
   const clear = () => {
+    cancelExpiry();
     queryClient.setQueryData<PresenceSnapshot>(key, {});
   };
 
@@ -65,7 +75,7 @@ export function createPresenceSubscription({
     failed = false;
     watched = next;
     const attempt = ++generation;
-    if (force) clear();
+    if (force && expiry === undefined) clear();
     else {
       queryClient.setQueryData<PresenceSnapshot>(key, (previous = {}) =>
         selectActorPresence(previous, next),
@@ -134,10 +144,13 @@ export function createPresenceSubscription({
       if (disposed) return;
       if (event.type === "ready") {
         ready = true;
-        replace(true);
+        if (event.replay?.changes.some((change) => change.domain === "access")) clear();
+        replace(true, expiry !== undefined);
       } else if (event.type === "status" && event.status !== "connected") {
         ready = false;
-        clear();
+        if (event.status === "forbidden") clear();
+        else if (expiry === undefined && watched.length)
+          expiry = setTimeout(clear, presenceReconnectGraceMs);
       } else if (
         event.type === "change" &&
         event.domain === "access" &&
@@ -151,7 +164,12 @@ export function createPresenceSubscription({
       ) {
         if (failed) return;
         const previous = queryClient.getQueryData<PresenceSnapshot>(key);
+        // The first watch on a new socket returns all authorized actors, including unchanged ones.
         let next: Partial<Record<string, PresenceState>> | undefined;
+        if (expiry !== undefined) {
+          cancelExpiry();
+          next = {};
+        }
         for (const [actorId, state] of event.entries) {
           if (!watched.includes(actorId)) continue;
           if ((next ?? previous)?.[actorId] !== state) {

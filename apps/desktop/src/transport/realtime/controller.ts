@@ -20,6 +20,7 @@ interface RealtimeSocket {
   on(event: "close", callback: (code: number) => void): void;
   on(event: "error", callback: () => void): void;
   terminate(): void;
+  close(code: number): void;
   send(text: string): void;
 }
 
@@ -78,7 +79,10 @@ export function createRealtimeController({
         end();
         socket.terminate();
       });
-      return { close: () => socket.terminate(), send: (text) => socket.send(text) };
+      return {
+        close: (code) => (code === 1000 ? socket.close(code) : socket.terminate()),
+        send: (text) => socket.send(text),
+      };
     },
   });
   return connection;

@@ -10,7 +10,9 @@ import { eq } from "drizzle-orm";
 
 async function open() {
   const f = await freshDatabase();
-  const { id } = await f.messaging("alice").createConversation({ kind: "channel", name: "Cleanup" });
+  const { id } = await f
+    .messaging("alice")
+    .createConversation({ kind: "channel", name: "Cleanup" });
   const meetings = createMeetingRepository(f.db, { userId: "alice", organizationId: f.orgA });
   const joined = await meetings.join(id);
   const [connection] = await f.db

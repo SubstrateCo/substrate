@@ -1,9 +1,5 @@
 import { wakeEvent } from "@substrate/contracts/external-assistants";
-import {
-  claimWakes,
-  finishWake,
-  loadWake,
-} from "@substrate/database/external-assistants";
+import { claimWakes, finishWake, loadWake } from "@substrate/database/external-assistants";
 
 import { assistantDm } from "../../../../../../packages/database/src/features/external-assistants/inbox/test-support";
 import {

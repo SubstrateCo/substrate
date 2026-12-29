@@ -7,6 +7,7 @@ import { agentRequests, entities, entityGrants, member } from "../../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
@@ -111,6 +112,29 @@ test("a proposed project share grants access only after approval", async () => {
     result: { recordId: project.entityId, actorId: f.bob, level: "edit" },
   });
   expect(await grants()).toEqual([{ level: "edit" }]);
+});
+
+test("approval binds four tasks in one guarded entity update and deletes all four", async () => {
+  const { propose, owner } = await proposals();
+  const repos = f.forActor(f.alice);
+  const project = await repos.projects.create({ name: "Work" });
+  const recordIds: string[] = [];
+  for (const title of ["A", "B", "C", "D"]) {
+    const task = await repos.tasks.create({ projectEntityId: project.entityId, title });
+    recordIds.push(task.entityId);
+  }
+  const id = await propose("delete_records", { recordType: "task", recordIds });
+  const { db, queries } = recordQueries();
+  const work = await ownerAgentWork(db, owner);
+  expect((await work.approveProposal(id)).result.outcome).toMatchObject({
+    status: "executed",
+    result: { recordIds },
+  });
+  for (const taskId of recordIds) expect(await deletedAt(taskId)).not.toBeNull();
+  const bindings = queries.filter(
+    (query) => query.includes('update "entities"') && query.includes("date_trunc"),
+  );
+  expect(bindings).toHaveLength(1);
 });
 
 test("an approval fails when the task changed after it was proposed", async () => {

@@ -439,93 +439,87 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
   return basis;
 });
 
-const bindTarget = Effect.fn("bindTarget")(function* (write: Promise<unknown[]>) {
-  if (!(yield* step(() => write)).length)
+const bindBatch = Effect.fn("bindBatch")(function* (expected: number, write: Promise<unknown[]>) {
+  if ((yield* step(() => write)).length !== expected)
     return yield* failWork(new ConflictError(staleProposalError));
 });
-
-function bindWork(ctx: RepositoryContext, entityId: string, updatedAt: string) {
-  return bindTarget(
-    ctx.db
-      .update(entities)
-      .set({ updatedAt: sql`${entities.updatedAt}` })
-      .where(
-        and(
-          eq(entities.organizationId, ctx.scope.organizationId),
-          eq(entities.entityId, entityId),
-          // The basis keeps milliseconds, as JavaScript dates do.
-          sql`date_trunc('milliseconds', ${entities.updatedAt}) = ${updatedAt}::timestamptz`,
-        ),
-      )
-      .returning({ entityId: entities.entityId }),
-  );
-}
-
-function bindConversation(
-  ctx: RepositoryContext,
-  id: string,
-  audience: ProposalTargetBasis["conversations"][string],
-) {
-  return bindTarget(
-    ctx.db
-      .update(messagingConversations)
-      .set({ version: sql`${messagingConversations.version}` })
-      .where(
-        and(
-          eq(messagingConversations.id, id),
-          eq(messagingConversations.kind, audience.kind),
-          eq(messagingConversations.private, audience.private),
-          eq(messagingConversations.version, audience.version),
-        ),
-      )
-      .returning({ id: messagingConversations.id }),
-  );
-}
-
-function bindMessage(
-  ctx: RepositoryContext,
-  id: string,
-  threadId: string | null,
-  conversationId: string | undefined,
-  editedAt: string | null | undefined,
-) {
-  return bindTarget(
-    ctx.db
-      .update(messagingMessages)
-      .set({ threadId: sql`${messagingMessages.threadId}` })
-      .where(
-        and(
-          eq(messagingMessages.id, id),
-          isNull(messagingMessages.deletedAt),
-          editedAt == null
-            ? isNull(messagingMessages.editedAt)
-            : sql`date_trunc('milliseconds', ${messagingMessages.editedAt}) = ${editedAt}::timestamptz`,
-          threadId === null
-            ? isNull(messagingMessages.threadId)
-            : eq(messagingMessages.threadId, threadId),
-          conversationId === undefined
-            ? undefined
-            : eq(messagingMessages.conversationId, conversationId),
-        ),
-      )
-      .returning({ id: messagingMessages.id }),
-  );
-}
 
 const bindTargets = Effect.fn("bindTargets")(function* (
   ctx: RepositoryContext,
   basis: ProposalTargetBasis,
 ) {
-  for (const [id, version] of Object.entries(basis.entities)) yield* bindWork(ctx, id, version);
-  for (const [id, audience] of Object.entries(basis.conversations))
-    yield* bindConversation(ctx, id, audience);
-  for (const [id, threadId] of Object.entries(basis.messages ?? {}))
-    yield* bindMessage(
-      ctx,
-      id,
-      threadId,
-      basis.messageConversations?.[id],
-      basis.messageEdits?.[id],
+  // Keep table and input order stable across overlapping approvals. PostgreSQL chooses the join plan.
+  const records = Object.keys(basis.entities)
+    .sort()
+    .map((id) => sql`(${id}::uuid, ${basis.entities[id]}::timestamptz)`);
+  if (records.length)
+    yield* bindBatch(
+      records.length,
+      ctx.db
+        .update(entities)
+        .set({ updatedAt: sql`${entities.updatedAt}` })
+        .from(sql`(values ${sql.join(records, sql`, `)}) as target(record_id, stamp)`)
+        .where(
+          and(
+            eq(entities.organizationId, ctx.scope.organizationId),
+            eq(entities.entityId, sql`target.record_id`),
+            // The basis keeps milliseconds, as JavaScript dates do.
+            sql`date_trunc('milliseconds', ${entities.updatedAt}) = target.stamp`,
+          ),
+        )
+        .returning({ entityId: entities.entityId }),
+    );
+  const audiences = Object.keys(basis.conversations)
+    .sort()
+    .map((id) => {
+      const audience = basis.conversations[id]!;
+      return sql`(${id}::uuid, ${audience.kind}::text, ${audience.private}::boolean, ${audience.version}::integer)`;
+    });
+  if (audiences.length)
+    yield* bindBatch(
+      audiences.length,
+      ctx.db
+        .update(messagingConversations)
+        .set({ version: sql`${messagingConversations.version}` })
+        .from(
+          sql`(values ${sql.join(audiences, sql`, `)}) as target(conversation_id, kind, private, version)`,
+        )
+        .where(
+          and(
+            eq(messagingConversations.id, sql`target.conversation_id`),
+            eq(messagingConversations.kind, sql`target.kind`),
+            eq(messagingConversations.private, sql`target.private`),
+            eq(messagingConversations.version, sql`target.version`),
+          ),
+        )
+        .returning({ id: messagingConversations.id }),
+    );
+  const threads = basis.messages ?? {};
+  const messages = Object.keys(threads)
+    .sort()
+    .map(
+      (id) => sql`(${id}::uuid, ${threads[id]}::uuid,
+        ${basis.messageConversations?.[id] ?? null}::uuid, ${basis.messageEdits?.[id] ?? null}::timestamptz)`,
+    );
+  if (messages.length)
+    yield* bindBatch(
+      messages.length,
+      ctx.db
+        .update(messagingMessages)
+        .set({ threadId: sql`${messagingMessages.threadId}` })
+        .from(
+          sql`(values ${sql.join(messages, sql`, `)}) as target(message_id, thread_id, conversation_id, edited_at)`,
+        )
+        .where(
+          and(
+            eq(messagingMessages.id, sql`target.message_id`),
+            isNull(messagingMessages.deletedAt),
+            sql`date_trunc('milliseconds', ${messagingMessages.editedAt}) is not distinct from target.edited_at`,
+            sql`${messagingMessages.threadId} is not distinct from target.thread_id`,
+            sql`(target.conversation_id is null or ${messagingMessages.conversationId} = target.conversation_id)`,
+          ),
+        )
+        .returning({ id: messagingMessages.id }),
     );
 });
 
