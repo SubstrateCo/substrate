@@ -109,7 +109,13 @@ export function organizationOwnerRows(db: DatabaseExecutor, organizationId: stri
   return db
     .select({ name: organization.name, email: user.email })
     .from(organization)
-    .leftJoin(member, and(eq(member.organizationId, organization.id), eq(member.role, "owner")))
+    .leftJoin(
+      member,
+      and(
+        eq(member.organizationId, organization.id),
+        sql`${member.role} ~ '(^|,)[[:space:]]*owner[[:space:]]*(,|$)'`,
+      ),
+    )
     .leftJoin(user, eq(user.id, member.userId))
     .where(eq(organization.id, organizationId))
     .orderBy(asc(member.createdAt));

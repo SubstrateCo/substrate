@@ -1,4 +1,5 @@
 import {
+  billingAccess,
   billingReturnPath,
   canManageBilling,
   type BillingSessionView,
@@ -80,18 +81,23 @@ export function createBillingService(deps: {
         if (!deps.stripe)
           throw new ServiceError("CONFLICT", "Payments are not set up on this server.");
         const { client, work } = deps.stripe;
-        if (!canManageBilling(view))
-          throw new ServiceError(
-            "CONFLICT",
-            "This workspace is complimentary; it has nothing to pay.",
-          );
-        const { organizationId } = scope;
-        const refresh = async (customerId: string) => {
-          await work.syncCustomer(customerId);
-          return readOrganizationBilling(deps.db, organizationId);
+        const requireEligible = (state: typeof view.state) => {
+          if (!canManageBilling({ owner: view.owner, state }))
+            throw new ServiceError(
+              "CONFLICT",
+              "This workspace is complimentary; it has nothing to pay.",
+            );
         };
-        let row = await readOrganizationBilling(deps.db, organizationId);
-        if (row?.stripeCustomerId) row = await refresh(row.stripeCustomerId);
+        requireEligible(view.state);
+        const { organizationId } = scope;
+        const readBilling = async (customerId?: string) => {
+          if (customerId) await work.syncCustomer(customerId);
+          const billing = await readOrganizationBilling(deps.db, organizationId);
+          if (billing) requireEligible(billingAccess(billing, new Date()).state);
+          return billing;
+        };
+        let row = await readBilling();
+        if (row?.stripeCustomerId) row = await readBilling(row.stripeCustomerId);
         if (!row) throw new Error("The organization has no billing row.");
         const returnURL = desktopHandoffURL(billingReturnPath, deps.apiURL);
         const portal = async (customerId: string): Promise<BillingSessionView> => ({
@@ -114,7 +120,7 @@ export function createBillingService(deps: {
           return { kind: "checkout", url };
         } catch (error) {
           if (!(error instanceof StripeCheckoutPendingError)) throw error;
-          const refreshed = await refresh(customerId);
+          const refreshed = await readBilling(customerId);
           if (refreshed && portalStatuses.has(refreshed.subscriptionStatus))
             return portal(customerId);
           throw new ServiceError("CONFLICT", "Billing setup is changing. Please try again.");
