@@ -348,8 +348,33 @@ function PersonCard({
         }
       />
     );
-  const provider = profile.agent?.provider;
   const assistant = profile.agent?.assistant;
+  const ownerName = profile.agent?.ownerName;
+  return (
+    <div className="space-y-3">
+      <ProfileHeader profile={profile} action={action} />
+      {(ownerName || assistant) && (
+        <div className="space-y-1">
+          {ownerName && (
+            // A no-break space keeps "Owned by" with the name's first word; at most two lines.
+            <p
+              className="line-clamp-2 text-xs wrap-break-word text-muted-foreground"
+              title={`Owned by ${ownerName}`}
+            >
+              {"Owned by "}
+              <span className="font-medium text-foreground">{ownerName}</span>
+            </p>
+          )}
+          {assistant && <AssistantStatusLine assistantId={assistant.id} />}
+        </div>
+      )}
+      {assistant && action}
+    </div>
+  );
+}
+
+function ProfileHeader({ profile, action }: { profile: PersonCardProfile; action: ReactNode }) {
+  const provider = profile.agent?.provider;
   const actor = actorIdentity({
     type: profile.type,
     name: profile.name,
@@ -361,50 +386,19 @@ function PersonCard({
     <p className="text-xs wrap-anywhere text-muted-foreground">{profile.email}</p>
   );
   if (profile.agent)
-    secondary = provider ? assistantLine(assistant?.label) : agentLine(profile.agent);
-  const tags = [
-    profile.role && (
-      <Tag key="role" size="sm">
-        {roleLabel(profile.role)}
-      </Tag>
-    ),
-    profile.external && (
-      <Tag key="external" size="sm">
-        External
-      </Tag>
-    ),
-  ].filter(Boolean);
-  let badge: ReactNode = null;
+    secondary = provider ? assistantLine(profile.agent.assistant?.label) : agentLine(profile.agent);
+  const tags = (
+    <>
+      {profile.role && <Tag size="sm">{roleLabel(profile.role)}</Tag>}
+      {profile.external && <Tag size="sm">External</Tag>}
+    </>
+  );
+  let badge = action;
   if (actor.kind === "agent")
     badge = provider ? (
       <ActorKindTag actor={actor} />
     ) : (
       <Tag icon={<Bot aria-hidden="true" className="size-3" />}>Agent</Tag>
     );
-  return (
-    <div className="space-y-3">
-      <Header
-        actor={actor}
-        tags={tags.length ? tags : undefined}
-        badge={actor.kind === "person" ? action : badge}
-        secondary={secondary}
-      />
-      {(profile.agent?.ownerName || assistant) && (
-        <div className="space-y-1">
-          {profile.agent?.ownerName && (
-            // A no-break space keeps "Owned by" with the name's first word; at most two lines.
-            <p
-              className="line-clamp-2 text-xs wrap-break-word text-muted-foreground"
-              title={`Owned by ${profile.agent.ownerName}`}
-            >
-              {"Owned by "}
-              <span className="font-medium text-foreground">{profile.agent.ownerName}</span>
-            </p>
-          )}
-          {assistant && <AssistantStatusLine assistantId={assistant.id} />}
-        </div>
-      )}
-      {assistant && action}
-    </div>
-  );
+  return <Header actor={actor} tags={tags} badge={badge} secondary={secondary} />;
 }

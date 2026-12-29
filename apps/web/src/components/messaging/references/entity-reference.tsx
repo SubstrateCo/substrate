@@ -32,6 +32,24 @@ const referenceClass =
 // Table cells size columns from their content, so a truncated label would claim its full width.
 const labelClass = "truncate in-[td]:whitespace-normal";
 
+function ReferencePlaceholder({ loading }: { loading: boolean }) {
+  if (loading)
+    return (
+      <span className={referenceClass} role="status" aria-label="Loading reference">
+        <span className="flex shrink-0 self-center">
+          <Spinner aria-hidden="true" />
+        </span>
+        <span className="truncate">Loading reference</span>
+      </span>
+    );
+  return (
+    <span className={referenceClass}>
+      <LockKeyhole aria-hidden="true" className="size-3.5 shrink-0 self-center opacity-70" />
+      <span className="truncate">Unavailable reference</span>
+    </span>
+  );
+}
+
 export function EntityReference({
   reference,
   loading = false,
@@ -41,39 +59,22 @@ export function EntityReference({
 }) {
   const hasPersonCard = useHasPersonCard();
   const display = useTaskPreviewFields();
-  if (!reference) {
-    if (loading)
-      return (
-        <span className={referenceClass} role="status" aria-label="Loading reference">
-          <span className="flex shrink-0 self-center">
-            <Spinner aria-hidden="true" />
-          </span>
-          <span className="truncate">Loading reference</span>
-        </span>
-      );
-    return (
-      <span className={referenceClass}>
-        <LockKeyhole aria-hidden="true" className="size-3.5 shrink-0 self-center opacity-70" />
-        <span className="truncate">Unavailable reference</span>
-      </span>
-    );
-  }
+  if (!reference) return <ReferencePlaceholder loading={loading} />;
   const label = plainReferenceText(reference.label);
   const { link } = reference;
   const status = display.status ? reference.status : undefined;
   const Icon = reference.kind === "person" ? AtSign : entityKinds[reference.kind].icon;
-  const content = status ? (
+  const content = (
     <>
-      <span className="flex shrink-0 self-center [&>svg]:size-3.5">
-        <TaskStatusIcon status={status.value} />
-      </span>
+      {status ? (
+        <span className="flex shrink-0 self-center [&>svg]:size-3.5">
+          <TaskStatusIcon status={status.value} />
+        </span>
+      ) : (
+        <Icon aria-hidden="true" className="size-3.5 shrink-0 self-center opacity-70" />
+      )}
       <span className={labelClass}>{label}</span>
-      <span className="sr-only">, {status.label}</span>
-    </>
-  ) : (
-    <>
-      <Icon aria-hidden="true" className="size-3.5 shrink-0 self-center opacity-70" />
-      <span className={labelClass}>{label}</span>
+      {status && <span className="sr-only">, {status.label}</span>}
     </>
   );
   const tooltip = status ? `${label} · ${status.label}` : label;

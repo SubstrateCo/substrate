@@ -96,6 +96,18 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
   );
 }
 
+const copySource = {
+  size: "icon-xs",
+  label: "Copy source",
+  successMessage: "Source copied",
+} as const;
+const copyCode = {
+  size: "xs",
+  labelled: true,
+  label: "Copy code",
+  successMessage: "Code copied",
+} as const;
+
 export function MarkdownCodeBlock({
   code,
   language,
@@ -134,10 +146,7 @@ export function MarkdownCodeBlock({
           )}
           <CopyButton
             touchTarget="coarse"
-            size={language ? "icon-xs" : "xs"}
-            labelled={!language}
-            label={language ? "Copy source" : "Copy code"}
-            successMessage={language ? "Source copied" : "Code copied"}
+            {...(language ? copySource : copyCode)}
             onCopy={() => navigator.clipboard.writeText(code)}
           />
         </div>

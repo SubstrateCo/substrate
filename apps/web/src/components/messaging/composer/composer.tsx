@@ -37,53 +37,29 @@ export function Composer(props: ComposerProps) {
     <DestinationComposer
       key={`${userId}:${organizationId}:${props.conversationId}:${props.threadId ?? ""}`}
       {...props}
+      organizationId={organizationId}
     />
   );
 }
 
-function DestinationComposer({
+function useDestinationSend({
+  organizationId,
   conversationId,
   threadId,
-  label,
   replyToMessageId,
   onReplySent,
-}: ComposerProps) {
-  const { organizationId } = useWorkspaceScope();
+}: ComposerProps & { organizationId: string }) {
   const uploadLimit = useUploadLimit(organizationId);
   const uploads = useAttachmentUploads(uploadLimit);
-  const prefetchReferences = usePrefetchReferences(conversationId, threadId);
   const { drafts, requests, persist } = useComposerDrafts();
   if (!drafts || !requests || !persist) throw new Error("Composer requires ComposerDraftProvider");
   const draftKey = composerDraftKey(organizationId, conversationId, threadId);
   const send = useSendMessage(organizationId, conversationId, threadId, () => uploads.clear());
-  const [submission, setSubmission] = useState<
-    | {
-        file: File;
-        replyToMessageId?: string;
-        body: string;
-        onSuccess: () => void;
-      }
-    | "saving"
-    | null
-  >(null);
+  type VoiceSend = ReturnType<typeof captureVoiceDraft> & { file: File; replyToMessageId?: string };
+  const [submission, setSubmission] = useState<VoiceSend | "saving" | null>(null);
   const voiceSend = submission === "saving" ? null : submission;
   const [draftError, setDraftError] = useState<Error | null>(null);
   const submitting = useRef(false);
-  const mobilePwa = useMobilePwa();
-  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const voice = useVoiceRecording({
-    maxBytes: uploadLimit.bytes,
-    mobilePwa,
-    metering: mobilePwa && !reducedMotion,
-    onRecorded: (file, intent) => {
-      uploads.add([file]);
-      if (intent === "send")
-        setSubmission({ file, replyToMessageId, ...captureVoiceDraft(drafts, draftKey) });
-    },
-  });
-  const recording = voice.phase !== "idle";
-  const mobileRecording = recording && mobilePwa;
-  const pending = send.isPending || submission !== null;
   const submitDraft = (body: string, onSuccess: () => void, replyId?: string) => {
     if (submitting.current) return;
     submitting.current = true;
@@ -105,24 +81,56 @@ function DestinationComposer({
         onSuccess();
       },
     })
-      .catch((error: Error) => {
-        setDraftError(error);
-      })
+      .catch(setDraftError)
       .finally(() => {
         submitting.current = false;
         setSubmission(null);
       });
   };
-  const submitVoice = useEffectEvent((intent: NonNullable<typeof voiceSend>) =>
+  const submitVoice = useEffectEvent((intent: VoiceSend) =>
     submitDraft(intent.body, intent.onSuccess, intent.replyToMessageId),
   );
-  const voiceItem = voiceSend && uploads.items.find((item) => item.file === voiceSend.file);
   const uploadFailed = uploads.items.some((item) => item.status === "failed");
-  if (voiceSend && (!voiceItem || uploadFailed || uploads.error)) setSubmission(null);
+  if (
+    voiceSend &&
+    (uploadFailed || uploads.error || !uploads.items.some((item) => item.file === voiceSend.file))
+  )
+    setSubmission(null);
   useEffect(() => {
     if (!voiceSend || !uploads.ready) return;
     submitVoice(voiceSend);
   }, [voiceSend, uploads.ready]);
+  return {
+    draftKey,
+    uploads,
+    maxBytes: uploadLimit.bytes,
+    pending: send.isPending || submission !== null,
+    error: draftError ?? send.error,
+    canSendVoice: () => (drafts.get(draftKey)?.length ?? 0) <= messageMaxLength && !uploadFailed,
+    queueVoice: (file: File) =>
+      setSubmission({ file, replyToMessageId, ...captureVoiceDraft(drafts, draftKey) }),
+    onSend: (body: string, onSuccess: () => void) => submitDraft(body, onSuccess, replyToMessageId),
+  };
+}
+
+function DestinationComposer(props: ComposerProps & { organizationId: string }) {
+  const { conversationId, threadId, label } = props;
+  const prefetchReferences = usePrefetchReferences(conversationId, threadId);
+  const { uploads, maxBytes, pending, draftKey, canSendVoice, queueVoice, error, onSend } =
+    useDestinationSend(props);
+  const mobilePwa = useMobilePwa();
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const voice = useVoiceRecording({
+    maxBytes,
+    mobilePwa,
+    metering: mobilePwa && !reducedMotion,
+    onRecorded: (file, intent) => {
+      uploads.add([file]);
+      if (intent === "send") queueVoice(file);
+    },
+  });
+  const recording = voice.phase !== "idle";
+  const hasAttachments = uploads.items.length > 0;
   return (
     <div className="shrink-0" onKeyDownCapture={prefetchReferences}>
       <FileDropZone
@@ -132,7 +140,7 @@ function DestinationComposer({
         className="relative z-10"
       >
         <UnsavedChangesGuard
-          dirty={uploads.items.length > 0 || recording}
+          dirty={hasAttachments || recording}
           name="Message attachments"
           description="Your selected files haven’t been sent."
         />
@@ -141,18 +149,11 @@ function DestinationComposer({
           conversationId={conversationId}
           threadId={threadId}
           label={label}
-          hasAttachments={uploads.items.length > 0}
-          attachmentsReady={!recording && (!uploads.items.length || uploads.ready)}
+          hasAttachments={hasAttachments}
+          attachmentsReady={!recording && (!hasAttachments || uploads.ready)}
           recordingControls={
-            mobileRecording ? (
-              <VoiceRecordingBar
-                recording={voice}
-                canSend={
-                  !pending &&
-                  (drafts.get(draftKey)?.length ?? 0) <= messageMaxLength &&
-                  !uploadFailed
-                }
-              />
+            recording && mobilePwa ? (
+              <VoiceRecordingBar recording={voice} canSend={!pending && canSendVoice()} />
             ) : undefined
           }
           attachmentControls={
@@ -167,8 +168,8 @@ function DestinationComposer({
           attachmentDrafts={<AttachmentDraftList uploads={uploads} disabled={pending} compact />}
           onPasteFiles={recording ? undefined : uploads.add}
           pending={pending}
-          error={draftError ?? send.error}
-          onSend={(body, onSuccess) => submitDraft(body, onSuccess, replyToMessageId)}
+          error={error}
+          onSend={onSend}
         />
       </FileDropZone>
     </div>

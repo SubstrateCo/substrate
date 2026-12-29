@@ -40,16 +40,29 @@ export function SharingSettings({
   const conversations = useQuery(sharingConversationOptions(organizationId));
   const action = useConnectionAction(organizationId);
   const dialog = useStateDialog<
-    | { kind: "manage"; id: string }
-    | { kind: "invite" }
-    | { kind: "confirm"; confirmation: ConnectionConfirmation }
+    { kind: "manage"; id: string } | { kind: "invite" } | ConnectionConfirmation
   >();
   const blocked = [connections, conversations].some((q) => isAccessFailure(q.error));
   if (blocked && dialog.value) dialog.close();
   const admin = !!connections.data?.admin;
   const invitations = collaborationInvitations(connections.data?.invitations ?? []);
-  const manageId = dialog.value?.kind === "manage" ? dialog.value.id : undefined;
-  const selected = manageId && conversations.data?.find((row) => row.id === manageId);
+  const current = dialog.value;
+  const selected =
+    current?.kind === "manage"
+      ? conversations.data?.find((row) => row.id === current.id)
+      : undefined;
+  const dialogState = {
+    pending: action.isPending,
+    error: action.error,
+    onClose: dialog.close,
+    onRestoreFocus: dialog.restoreFocus,
+  };
+  const connectionState = {
+    loading: connections.isPending,
+    error: connections.error,
+    onRetry: () => void connections.refetch(),
+    pending: action.isPending,
+  };
 
   return (
     <SettingsPanel
@@ -95,17 +108,9 @@ export function SharingSettings({
                 </p>
                 <ConnectionTable
                   connections={connections.data?.connections ?? []}
-                  loading={connections.isPending}
-                  error={connections.error}
-                  onRetry={() => void connections.refetch()}
+                  {...connectionState}
                   canDisconnect={admin}
-                  pending={action.isPending}
-                  onDisconnect={(row) =>
-                    dialog.open({
-                      kind: "confirm",
-                      confirmation: { kind: "disconnect", id: row.id, name: row.name },
-                    })
-                  }
+                  onDisconnect={({ id, name }) => dialog.open({ kind: "disconnect", id, name })}
                 />
               </div>
             </TabsContent>
@@ -124,50 +129,35 @@ export function SharingSettings({
               <div className="pt-4">
                 <CollaborationInvitationTable
                   invitations={invitations}
-                  loading={connections.isPending}
-                  error={connections.error}
-                  onRetry={() => void connections.refetch()}
-                  pending={action.isPending}
-                  onRevoke={(row) =>
-                    dialog.open({
-                      kind: "confirm",
-                      confirmation: { kind: "revoke", id: row.id, name: row.name },
-                    })
-                  }
+                  {...connectionState}
+                  onRevoke={({ id, name }) => dialog.open({ kind: "revoke", id, name })}
                 />
               </div>
             </TabsContent>
           </Tabs>
-          {manageId !== undefined && (
+          {current?.kind === "manage" && (
             <SharingManager
               organizationId={organizationId}
-              conversationId={manageId}
+              conversationId={current.id}
               name={selected && sharedConversationName(selected)}
               onClose={dialog.close}
               onRestoreFocus={dialog.restoreFocus}
             />
           )}
-          {dialog.value?.kind === "invite" && (
+          {current?.kind === "invite" && (
             <ConnectOrganizationDialog
-              pending={action.isPending}
-              error={action.error}
-              onClose={dialog.close}
-              onRestoreFocus={dialog.restoreFocus}
+              {...dialogState}
               onInvite={(email) =>
                 action.mutate({ kind: "invite", email }, { onSuccess: dialog.close })
               }
             />
           )}
-          {dialog.value?.kind === "confirm" && (
+          {(current?.kind === "disconnect" || current?.kind === "revoke") && (
             <ConnectionConfirmDialog
-              confirmation={dialog.value.confirmation}
-              pending={action.isPending}
-              error={action.error}
-              onClose={dialog.close}
-              onRestoreFocus={dialog.restoreFocus}
+              {...dialogState}
+              confirmation={current}
               onConfirm={() => {
-                if (dialog.value?.kind !== "confirm") return;
-                const { kind, id } = dialog.value.confirmation;
+                const { kind, id } = current;
                 action.mutate({ kind, id }, { onSuccess: dialog.close });
               }}
             />

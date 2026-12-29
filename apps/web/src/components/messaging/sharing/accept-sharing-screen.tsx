@@ -45,12 +45,7 @@ const unavailableCopy = {
     "It may have expired or been sent to another email. Sign in with the invited email, or ask the sender for a new invitation.",
 };
 
-export function AcceptSharingScreen({ invitationId }: { invitationId: string }) {
-  const invite = useQuery(sharingInvitationOptions(invitationId));
-  const organizations = useQuery(organizationsQueryOptions());
-  const [selected, setSelected] = useState("");
-  const now = useExpiryTime(invite.data ? [invite.data.expiresAt] : undefined);
-  const organizationId = invite.data?.targetOrganizationId ?? selected;
+function useInvitationActions(invitationId: string, organizationId: string) {
   const activate = useActivateSharingOrganization();
   const router = useRouter();
   const accept = useAcceptSharingInvitation(invitationId, organizationId);
@@ -70,15 +65,37 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
     });
   };
 
+  return {
+    result: accept.data,
+    declined: decline.isSuccess,
+    error: accept.error ?? decline.error ?? activate.error,
+    busy: accept.isPending || decline.isPending || activate.isPending,
+    opening: activate.isPending,
+    activateShared,
+    connect: () =>
+      accept.mutate(undefined, {
+        onSuccess: (result) => {
+          if (result.status === "accepted") activateShared(result);
+        },
+      }),
+    decline: () => decline.mutate(),
+  };
+}
+
+export function AcceptSharingScreen({ invitationId }: { invitationId: string }) {
+  const invite = useQuery(sharingInvitationOptions(invitationId));
+  const organizations = useQuery(organizationsQueryOptions());
+  const [selected, setSelected] = useState("");
+  const now = useExpiryTime(invite.data ? [invite.data.expiresAt] : undefined);
+  const organizationId = invite.data?.targetOrganizationId ?? selected;
+  const actions = useInvitationActions(invitationId, organizationId);
   const outcome = invitationOutcome({
     invitation: invite.data,
-    result: accept.data,
+    result: actions.result,
     now,
-    declined: decline.isSuccess,
+    declined: actions.declined,
     error: invite.error,
   });
-  const mutationError = accept.error ?? decline.error ?? activate.error;
-  const busy = accept.isPending || decline.isPending || activate.isPending;
   const invitation = outcome.kind === "respond" ? outcome.invitation : undefined;
   const retry = () => void invite.refetch();
   const copy =
@@ -151,7 +168,7 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
             <OptionSelect
               value={organizationId}
               onChange={setSelected}
-              disabled={busy || !!invitation.targetOrganizationId}
+              disabled={actions.busy || !!invitation.targetOrganizationId}
               options={(organizations.data ?? [])
                 .filter((org) => org.id !== invitation.hostOrganizationId)
                 .map((org) => ({ value: org.id, label: org.name }))}
@@ -159,36 +176,32 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
               placeholder="Choose your workspace"
             />
           </Field>
-          <FormMessage error={mutationError} />
+          <FormMessage error={actions.error} />
           <div className="flex flex-col gap-2">
             <PendingButton
               size="lg"
-              pending={busy}
+              pending={actions.busy}
               disabled={!organizationId}
-              onClick={() =>
-                accept.mutate(undefined, {
-                  onSuccess: (result) => {
-                    if (result.status === "accepted") activateShared(result);
-                  },
-                })
-              }
+              onClick={actions.connect}
             >
               Connect organizations
             </PendingButton>
-            <Button variant="outline" size="lg" disabled={busy} onClick={() => decline.mutate()}>
+            <Button variant="outline" size="lg" disabled={actions.busy} onClick={actions.decline}>
               Decline invitation
             </Button>
           </div>
         </div>
       ) : (
-        <InvitationOutcomeView
-          outcome={outcome}
-          opening={activate.isPending}
-          onOpen={activateShared}
-          onCheckApproval={retry}
-        />
+        <>
+          <InvitationOutcomeView
+            outcome={outcome}
+            opening={actions.opening}
+            onOpen={actions.activateShared}
+            onCheckApproval={retry}
+          />
+          <FormMessage error={actions.error} />
+        </>
       )}
-      {outcome.kind !== "respond" && <FormMessage error={mutationError} />}
     </AuthFrame>
   );
 }

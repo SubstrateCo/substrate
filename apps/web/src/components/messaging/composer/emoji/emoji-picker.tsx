@@ -108,22 +108,23 @@ export function EmojiPopover({
 
 function EmojiPanel({ onPick: pick }: { onPick: (emoji: string) => void }) {
   const [query, setQuery] = useState("");
-  const [recent] = useState(recentEmojis);
+  const [browse] = useState(() => {
+    const recent = recentEmojis();
+    return recent.length
+      ? [{ name: "Recent", emojis: recent }, ...emojiCategories]
+      : emojiCategories;
+  });
   const [active, setActive] = useState(0);
   const [preview, setPreview] = useState<Emoji | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const search = query.trim().toLowerCase();
   const matches = search ? allEmojis.filter((item) => item.name.includes(search)) : [];
   const results = matches.length ? [{ name: "Results", emojis: matches }] : [];
-  const browse = [
-    ...(recent.length ? [{ name: "Recent", emojis: recent }] : []),
-    ...emojiCategories,
-  ];
   const groups = search ? results : browse;
   const offsets = groups.map((_, index) =>
     groups.slice(0, index).reduce((sum, group) => sum + group.emojis.length, 0),
   );
-  const shown = preview ?? (search ? matches[0] : undefined);
+  const shown = preview ?? matches[0];
   const focusOption = (index: number) => {
     const buttons = list.current?.querySelectorAll<HTMLButtonElement>("[data-emoji-option]");
     if (!buttons?.length) return;
