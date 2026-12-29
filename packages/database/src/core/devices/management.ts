@@ -14,6 +14,11 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 export interface DeviceLifecycle {
   revoked(db: DatabaseExecutor, deviceId: string): Promise<void>;
   moved(db: DatabaseExecutor, agentId: string, deviceId: string): Promise<void>;
+  organizationsRemoved(
+    db: DatabaseExecutor,
+    deviceId: string,
+    organizationIds: string[],
+  ): Promise<void>;
 }
 
 export async function ownedManagedDevice(db: DatabaseExecutor, userId: string, deviceId: string) {
