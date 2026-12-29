@@ -120,22 +120,36 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
     queue = result.then(() => {});
     return result;
   };
+  async function uninstallService(owner: DeviceOwner) {
+    if (
+      serviceOwner &&
+      (serviceOwner.userId !== owner.userId || serviceOwner.platformOrigin !== owner.platformOrigin)
+    )
+      throw new Error("Another account owns this background device.");
+    await ports.service(owner, "uninstall");
+    serviceOwner = undefined;
+  }
+  async function enterRemoteOnly() {
+    const generation = sessionGeneration;
+    if (status.backgroundPersistence) {
+      const owner = await ports.owner();
+      if (!currentGeneration(generation)) return;
+      if (!owner) throw new Error("Sign in to stop the background device.");
+      await uninstallService(owner);
+    }
+    await stopOwned();
+    if (!currentGeneration(generation)) return;
+    const changed = status.mode !== "remote_only" || status.backgroundPersistence;
+    clear();
+    if (changed) {
+      update({ mode: "remote_only", backgroundPersistence: false });
+      await ports.saveSettings(settings());
+    }
+  }
   async function reconcile(adoptAgents = false) {
     const generation = sessionGeneration;
     const current = () => currentGeneration(generation);
-    if (status.mode === "remote_only") {
-      await stopOwned();
-      if (status.backgroundPersistence) {
-        const owner = serviceOwner ?? (await ports.owner());
-        if (!owner) throw new Error("Sign in to stop the background device.");
-        await ports.service(owner, "uninstall");
-        serviceOwner = undefined;
-        update({ backgroundPersistence: false });
-        await ports.saveSettings(settings());
-      }
-      clear();
-      return;
-    }
+    if (status.mode === "remote_only") return enterRemoteOnly();
     const owner = await ports.owner();
     if (!current()) return;
     const key = owner && JSON.stringify([owner.platformOrigin, owner.userId]);
@@ -293,15 +307,14 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
       return updatePreparation;
     },
     suspend: (stopBackground = false) => {
-      sessionGeneration++;
+      const generation = ++sessionGeneration;
       const stopped = stopOwned(!stopBackground && status.backgroundPersistence);
       clear();
       return transition(async () => {
         await stopped;
         if (stopBackground && status.backgroundPersistence) {
-          const owner = serviceOwner ?? (await ports.owner());
-          if (owner) await ports.service(owner, "uninstall");
-          serviceOwner = undefined;
+          const owner = await ports.owner();
+          if (owner && currentGeneration(generation)) await uninstallService(owner);
         }
         principal = undefined;
       });
@@ -309,6 +322,7 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
     getStatus: () => transition(() => reconcile()),
     setMode: (mode: LocalDeviceMode) =>
       transition(async () => {
+        if (mode === "remote_only") return enterRemoteOnly();
         if (mode !== status.mode) {
           await stopOwned();
           update({ mode });
@@ -324,18 +338,20 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
     setBackgroundPersistence: (enabled: boolean) =>
       transition(async () => {
         if (enabled === status.backgroundPersistence) return;
+        const generation = sessionGeneration;
         const owner = await ports.owner();
+        if (!currentGeneration(generation)) return;
         if (!owner) throw new Error("Sign in to change this device.");
         if (enabled) {
           if (status.mode !== "bundled_local" || status.ownership !== "bundled")
             throw new Error("Only the bundled device can be installed as a service.");
           await stopOwned();
+          if (!currentGeneration(generation)) return;
           await ports.service(owner, "install");
           serviceOwner = owner;
         } else {
           // Uninstall only the service explicitly installed by this shell/account.
-          await ports.service(serviceOwner ?? owner, "uninstall");
-          serviceOwner = undefined;
+          await uninstallService(owner);
         }
         update({ backgroundPersistence: enabled });
         await ports.saveSettings(settings());

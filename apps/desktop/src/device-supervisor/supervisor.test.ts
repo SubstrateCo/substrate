@@ -271,6 +271,35 @@ test("offline update preparation does not request a backend session", async () =
 });
 
 for (const action of ["disable", "remote_only"] as const) {
+  test(`account B requesting ${action} leaves account A's service installed`, async () => {
+    let serviceOwner: string | undefined;
+    const otherRuntime = { ...runtime, deviceId: crypto.randomUUID(), bootstrapToken: null };
+    const f = fixture({
+      discover: async ({ userId }) => {
+        if (userId === "other") return otherRuntime;
+        return userId === serviceOwner ? runtime : null;
+      },
+      service: async (owner, operation) => {
+        if (operation === "install") serviceOwner = owner?.userId;
+        if (operation === "uninstall" && owner?.userId === serviceOwner) serviceOwner = undefined;
+      },
+    });
+    await f.supervisor.getStatus();
+    await f.supervisor.setBackgroundPersistence(true);
+    expect(serviceOwner).toBe("owner");
+    await f.supervisor.suspend();
+    f.ports.owner = async () => ({
+      userId: "other",
+      platformOrigin: "https://api.example",
+      organizationIds: ["other-org"],
+    });
+    expect(await f.supervisor.getStatus()).toMatchObject(otherRuntime);
+    if (action === "disable") await f.supervisor.setBackgroundPersistence(false);
+    else await f.supervisor.setMode("remote_only");
+    await f.supervisor.shutdown();
+    expect(serviceOwner).toBe("owner");
+  });
+
   test(`service fallback permits ${action} without keeping a detached child`, async () => {
     const f = fixture({
       settings: async () => ({ mode: "bundled_local", backgroundPersistence: true }),
