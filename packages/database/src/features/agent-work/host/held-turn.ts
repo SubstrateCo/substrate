@@ -53,14 +53,17 @@ export function heldTurnCondition(
   );
 }
 
-export function holds(turn: TurnRow, deviceId: string, attempt: number, now = new Date()) {
+export function hasLiveLease(turn: TurnRow, deviceId: string, now: Date) {
   return (
     liveStatuses.includes(turn.status) &&
     turn.leaseDeviceId === deviceId &&
     turn.leaseExpiresAt !== null &&
-    turn.leaseExpiresAt > now &&
-    turn.attempt === attempt
+    turn.leaseExpiresAt > now
   );
+}
+
+export function holds(turn: TurnRow, deviceId: string, attempt: number, now = new Date()) {
+  return hasLiveLease(turn, deviceId, now) && turn.attempt === attempt;
 }
 
 function requireLease(turn: TurnRow, deviceId: string, attempt: number, now: Date) {

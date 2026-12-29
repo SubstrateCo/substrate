@@ -16,7 +16,7 @@ import { objectBindingLive } from "../subscriptions/object-binding-live";
 import { subscriptionPolicySql } from "../subscriptions/policy-sql";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { runWorkflow, step } from "../workflow";
+import { workflow, step } from "../workflow";
 import { collaborationHeld, collaborationLive, liveDelegation } from "./collaboration";
 import { exhausted } from "./goal-budget";
 import { currentTaskScope } from "./task-scope";
@@ -64,9 +64,7 @@ const discardObservationsEffect = Effect.fn("discardObservationsEffect")(functio
   );
 });
 
-export function discardObservations(...args: Parameters<typeof discardObservationsEffect>) {
-  return runWorkflow(discardObservationsEffect(...args));
-}
+export const discardObservations = workflow(discardObservationsEffect);
 
 const inferredReplyPredicate = and(
   inArray(agentWorkItems.source, ["owner_message", "agent_message"]),
