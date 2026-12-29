@@ -18,6 +18,7 @@ await mock.module("@/components/auth/sign-out/sign-out-button", () => ({
 let state: BillingView["state"] = "locked";
 const read = mock(async () => ({
   state,
+  billingSetUp: state === "active",
   trialEndsAt: null,
   complimentaryUntil: null,
   lockedAt: null,
