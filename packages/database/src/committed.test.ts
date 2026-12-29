@@ -170,6 +170,23 @@ test("messaging collects send, reaction, membership and removal effects", async 
   expect(await repositories.messaging.listConversations()).toEqual([]);
 });
 
+test("a nested invitation returns hints and mail at both levels and an outbox only on commit", async () => {
+  const repositories = await f.forSession("alice");
+  const outer = await repositories.transaction((tx) =>
+    tx.transaction((nested) => nested.connections.invite("outside@example.com")),
+  );
+  const hints: RealtimeHint[] = [
+    { audience: realtimeKeys.actor(f.orgA, f.alice), domain: "access" },
+    { audience: realtimeKeys.user("outsider"), domain: "access" },
+  ];
+  for (const committed of [outer.result, outer]) {
+    expect(committed.hints).toEqual(hints);
+    expect(committed.mail).toEqual(["sharing"]);
+  }
+  expect(outer.result.outbox).toBeUndefined();
+  expect(outer.outbox?.changes).toEqual(hints.map((hint) => ({ ...hint, id: expect.any(String) })));
+});
+
 test("connection mail is collected only for queued invitations and survives no failed savepoint", async () => {
   const repositories = await f.forSession("alice");
   const failure = new Error("rollback sharing");

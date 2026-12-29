@@ -21,7 +21,7 @@ import { requireOpenAccess } from "./entities/archive";
 import { accessContainerOn } from "./entities/header";
 import { rootEntityValues } from "./entities/identity";
 import { entities } from "./entities/schema";
-import type { DatabaseExecutor } from "./executor";
+import { isInTransaction, type DatabaseExecutor } from "./executor";
 import { isUuid } from "./ids";
 import { entityAppsEnabled } from "./permissions/app-visibility";
 import { entityGrants } from "./permissions/schema";
@@ -34,8 +34,8 @@ import {
   readableCondition,
 } from "./permissions/visibility";
 import type { WorkspaceScope } from "./session/identity";
-import { and, eq, exists, inArray, is, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
-import { alias, PgTransaction } from "drizzle-orm/pg-core";
+import { and, eq, exists, inArray, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 export interface ActorScope {
   organizationId: string;
@@ -144,9 +144,9 @@ export class RepositoryContext {
   }
 
   async transaction<T>(work: (context: RepositoryContext) => Promise<T>) {
-    if (is(this.db, PgTransaction)) return work(this);
+    if (isInTransaction(this.db)) return work(this);
     return this.db.transaction((tx) =>
-      work(new RepositoryContext(tx, this.scope, this.collector === null ? null : effectsFor(tx))),
+      work(new RepositoryContext(tx, this.scope, this.collector === null ? null : undefined)),
     );
   }
 

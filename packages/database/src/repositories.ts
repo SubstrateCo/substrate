@@ -15,6 +15,7 @@ import {
   collectedEffects,
   commit,
   commitWrites,
+  effectExecutor,
   effectsFor,
 } from "./core/effects";
 import type { Committed } from "./core/effects";
@@ -113,13 +114,13 @@ function lazy<T extends Record<string, () => object>>(factories: T): Lazy<T> {
 
 async function runTransaction<T>(
   db: DatabaseExecutor,
-  work: (tx: DatabaseExecutor, effects?: RepositoryEffects) => Promise<T>,
+  work: (tx: DatabaseExecutor) => Promise<T>,
 ): Promise<Committed<T>> {
   if (!isInTransaction(db)) return commit(db, work);
-  const effects = new RepositoryEffects();
-  const result = await db.transaction((tx) => work(tx, effects));
-  collectedEffects(db)?.merge(effects);
-  return effects.committed(result);
+  return db.transaction(async (tx) => {
+    const effects = collectedEffects(tx) ?? new RepositoryEffects();
+    return effects.committed(await work(effectExecutor(tx, effects)));
+  });
 }
 
 function actorDomainFactories(context: RepositoryContext) {
@@ -146,11 +147,8 @@ function actorDomainFactories(context: RepositoryContext) {
   };
 }
 
-function workspaceDomainFactories(
-  context: RepositoryContext,
-  identity: SessionIdentity,
-  resolved: ResolvedWorkspace,
-) {
+function workspaceDomainFactories(identity: SessionIdentity, resolved: ResolvedWorkspace) {
+  const { context } = resolved;
   return {
     ...actorDomainFactories(context),
     messaging: () => createMessagingRepository(context.db, identity, resolved),
@@ -193,23 +191,17 @@ type WorkspaceRepositories = Lazy<ReturnType<typeof workspaceDomainFactories>> &
   ) => Promise<Committed<T>>;
 };
 
-function workspaceRepositories(
-  context: RepositoryContext,
+async function workspaceRepositories(
+  db: DatabaseExecutor,
   identity: SessionIdentity,
-  resolved: ResolvedWorkspace,
-): WorkspaceRepositories {
+): Promise<WorkspaceRepositories> {
+  const resolved = await workspaceContext(db, identity);
   return lazy({
-    ...workspaceDomainFactories(context, identity, resolved),
+    ...workspaceDomainFactories(identity, resolved),
     transaction:
       () =>
       <T>(work: (repositories: WorkspaceRepositories) => Promise<T>) =>
-        runTransaction(context.db, async (tx, effects) => {
-          const next = await workspaceContext(tx, identity);
-          const txContext = effects
-            ? new RepositoryContext(tx, next.context.scope, effects)
-            : next.context;
-          return work(workspaceRepositories(txContext, identity, next));
-        }),
+        runTransaction(db, async (tx) => work(await workspaceRepositories(tx, identity))),
   });
 }
 
@@ -342,22 +334,19 @@ export class ActorRepositories {
   }
 
   transaction<T>(work: (repositories: ActorRepositories) => Promise<T>): Promise<Committed<T>> {
-    return runTransaction(this.repositoryContext.db, (tx, effects) =>
-      work(new ActorRepositories(tx, this.repositoryContext.scope, effects)),
+    return runTransaction(this.repositoryContext.db, (tx) =>
+      work(new ActorRepositories(tx, this.repositoryContext.scope)),
     );
   }
 }
 
 function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: ResolvedWorkspace) {
-  const repositories = workspaceRepositories(resolved.context, identity, resolved);
+  const repositories = lazy(workspaceDomainFactories(identity, resolved));
   const transaction = <T>(work: (repositories: WorkspaceRepositories) => Promise<T>) =>
-    commit(db, async (tx) => {
-      const current = await workspaceContext(tx, identity);
-      return work(workspaceRepositories(current.context, identity, current));
-    });
+    commit(db, async (tx) => work(await workspaceRepositories(tx, identity)));
   function domain<
-    K extends Exclude<keyof WorkspaceRepositories, "transaction" | "contactFromMessage">,
-    R extends keyof WorkspaceRepositories[K],
+    K extends Exclude<keyof typeof repositories, "contactFromMessage">,
+    R extends keyof (typeof repositories)[K],
   >(key: K, reads: readonly R[]) {
     return () =>
       commitWrites(repositories[key], reads, (work) => transaction((tx) => work(tx[key])));
