@@ -1,5 +1,4 @@
 import type { TurnEventView } from "@substrate/contracts/agent-work";
-import { turnEventsPageSize } from "@substrate/contracts/agent-work/desktop";
 
 import { queryOptions, skipToken } from "@tanstack/react-query";
 
@@ -24,8 +23,6 @@ export const localWorkEnabled = (
     ? deviceWorkAvailable(organizationId, deviceId, agentId)
     : !!getDeviceRuntime().devices.length);
 
-const localRead = (userId: string) => ({ enabled: localWorkEnabled(userId), retry: false });
-
 export const usageOptions = (
   userId: string,
   organizationId: string,
@@ -47,7 +44,7 @@ export const homedAgentsOptions = (userId: string, organizationId: string, devic
   queryOptions({
     queryKey: queryKeys.agentWorkHomed(userId, organizationId, deviceId),
     queryFn: () => readHomedAgents(organizationId, deviceId),
-    ...localRead(userId),
+    retry: false,
     enabled: localWorkEnabled(userId, organizationId, deviceId),
   });
 
@@ -61,26 +58,9 @@ export const turnRunsOptions = (
   queryOptions({
     queryKey: queryKeys.agentWorkTurnRuns(userId, organizationId, turnId, deviceId, agentId),
     queryFn: () => readDeviceRuns(organizationId, turnId, agentId, deviceId),
-    ...localRead(userId),
+    retry: false,
     enabled: localWorkEnabled(userId, organizationId, deviceId, agentId),
   });
-
-export async function loadTurnEvents(
-  read: (after: number) => Promise<TurnEventView[]>,
-  cached: TurnEventView[] = [],
-  signal?: AbortSignal,
-) {
-  let events = cached;
-  for (;;) {
-    signal?.throwIfAborted();
-    const page = await read(events.at(-1)?.seq ?? 0);
-    signal?.throwIfAborted();
-    if (!page.length) return events;
-    if (events === cached) events = cached.concat(page);
-    else events.push(...page);
-    if (page.length < turnEventsPageSize) return events;
-  }
-}
 
 export const turnEventsOptions = (
   userId: string,
@@ -110,6 +90,6 @@ export const turnEventsOptions = (
             client.getQueryData<TurnEventView[]>(queryKey),
           )
       : skipToken,
-    ...localRead(userId),
+    retry: false,
     enabled: localWorkEnabled(userId, organizationId, deviceId, agentId),
   });
