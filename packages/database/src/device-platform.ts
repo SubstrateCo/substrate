@@ -17,6 +17,9 @@ export function createDevicePlatformRepository(db: DatabaseExecutor) {
     moved: async (tx, agentId, deviceId) => {
       await runWorkflow(endMovedLeasesEffect(tx, agentId, deviceId));
     },
+    organizationsRemoved: async (tx, deviceId, organizationIds) => {
+      await endDeviceLeases(tx, deviceId, new Date(), organizationIds);
+    },
   };
   return {
     list: (userId: string) => devices.listManagedDevices(db, userId),

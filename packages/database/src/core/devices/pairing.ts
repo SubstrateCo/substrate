@@ -5,16 +5,21 @@ import type {
 } from "@substrate/contracts/device-api";
 
 import { AccessDeniedError } from "../../errors";
-import { userAgents } from "../actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../actors/user-agents.schema";
 import { user } from "../authentication/schema";
 import { inTransaction, type DatabaseExecutor } from "../executor";
 import { issueDeviceCredential } from "./credentials";
 import { deviceCredentials } from "./credentials.schema";
-import { ownedManagedDevice, replaceGrants, type DeviceLifecycle } from "./management";
+import {
+  deviceOrganizationIds,
+  ownedManagedDevice,
+  replaceGrants,
+  type DeviceLifecycle,
+} from "./management";
 import { devicePairingRequests } from "./pairing.schema";
 import { desktopDevices } from "./schema";
 import { deviceSecret, deviceSecretHash } from "./secrets";
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, notExists, notInArray, or, sql } from "drizzle-orm";
 
 async function pair(
   db: DatabaseExecutor,
@@ -28,6 +33,9 @@ async function pair(
     .from(user)
     .where(and(eq(user.id, userId), eq(user.emailVerified, true), sql`${user.banned} is not true`));
   if (!owner) throw new AccessDeniedError();
+  const source = approval.adoptAgentsFromDeviceId
+    ? await ownedManagedDevice(db, userId, approval.adoptAgentsFromDeviceId)
+    : null;
   const values = {
     name: input.name,
     platform: input.platform,
@@ -62,9 +70,37 @@ async function pair(
     .update(deviceCredentials)
     .set({ revokedAt: new Date() })
     .where(eq(deviceCredentials.deviceId, device.id));
+  const previousOrganizations = await deviceOrganizationIds(db, device.id);
   await replaceGrants(db, userId, device!.id, approval.organizationIds);
-  if (approval.adoptAgentsFromDeviceId) {
-    await ownedManagedDevice(db, userId, approval.adoptAgentsFromDeviceId);
+  const removedOrganizations = previousOrganizations.filter(
+    (id) => !approval.organizationIds.includes(id),
+  );
+  if (removedOrganizations.length)
+    await lifecycle.organizationsRemoved(db, device.id, removedOrganizations);
+  if (source) {
+    // A verified replacement of the sole legacy desktop also carries its homeless agents.
+    const homeless =
+      source.deviceKind === "desktop_bundled" &&
+      source.publicKeyThumbprint === null &&
+      source.revokedAt === null &&
+      device.deviceKind === "desktop_bundled"
+        ? and(
+            harnessAgent,
+            isNull(userAgents.homeDeviceId),
+            notExists(
+              db
+                .select({ id: desktopDevices.id })
+                .from(desktopDevices)
+                .where(
+                  and(
+                    eq(desktopDevices.userId, userId),
+                    isNull(desktopDevices.revokedAt),
+                    notInArray(desktopDevices.id, [source.id, device.id]),
+                  ),
+                ),
+            ),
+          )
+        : undefined;
     const moved = approval.organizationIds.length
       ? await db
           .update(userAgents)
@@ -72,7 +108,7 @@ async function pair(
           .where(
             and(
               eq(userAgents.userId, userId),
-              eq(userAgents.homeDeviceId, approval.adoptAgentsFromDeviceId),
+              or(eq(userAgents.homeDeviceId, source.id), homeless),
               inArray(userAgents.organizationId, approval.organizationIds),
               isNull(userAgents.deletedAt),
             ),
