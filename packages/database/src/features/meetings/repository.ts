@@ -33,6 +33,7 @@ import {
 import { demanded, receives } from "./demand";
 import {
   hasAnyPendingMeetingRings,
+  needsRingReconciliation,
   reconcileMeetingRings,
   ringMeetingMembers,
 } from "./rings/rings";
@@ -353,6 +354,23 @@ async function retireConnection(
   );
 }
 
+type Members = Awaited<ReturnType<typeof meetingMembers>>;
+
+function endpointExpired(endpoint: Endpoint, members: Members) {
+  return (
+    endpoint.heartbeatAt.getTime() < Date.now() - meetingHeartbeatLifetimeMs ||
+    !members.some((m) => m.actorId === endpoint.actorEntityId)
+  );
+}
+
+function operationExpired(connection: Connection) {
+  return (
+    !connection.retiredAt &&
+    connection.operationUntil &&
+    connection.operationUntil.getTime() < Date.now()
+  );
+}
+
 /** Called under a call-version claim. State is fenced before any provider cleanup. */
 export async function reconcileCall(
   db: DatabaseExecutor,
@@ -383,18 +401,13 @@ export async function reconcileCall(
   let retired = false;
   for (const endpoint of endpoints) {
     if (endpoint.endedAt) continue;
-    const expired = endpoint.heartbeatAt.getTime() < Date.now() - meetingHeartbeatLifetimeMs;
-    if (call.endedAt || expired || !members.some((m) => m.actorId === endpoint.actorEntityId)) {
+    if (call.endedAt || endpointExpired(endpoint, members)) {
       await retireEndpoint(db, endpoint, false, call);
       retired = true;
     }
   }
   for (const connection of connections) {
-    if (
-      !connection.retiredAt &&
-      connection.operationUntil &&
-      connection.operationUntil.getTime() < Date.now()
-    ) {
+    if (operationExpired(connection)) {
       await retireConnection(db, connection, call);
       retired = true;
     }
@@ -406,30 +419,7 @@ export async function reconcileCall(
       options?.closedTracks,
     ));
   const live = endpoints.filter((e) => !e.endedAt);
-  const closing: string[] = [];
-  for (const track of tracks) {
-    if (track.state !== "active" && track.state !== "pending") continue;
-    const endpoint = live.find((e) => e.id === track.endpointId);
-    const source = track.sourceTrackId ? tracks.find((t) => t.id === track.sourceTrackId) : track;
-    if (!endpoint || !source) {
-      closing.push(track.id);
-      continue;
-    }
-    const hasDemand = demanded(
-      live,
-      demands,
-      source.endpointId,
-      source.kind,
-      track.sourceTrackId ? endpoint.id : undefined,
-    );
-    // The SDK consumes demand changes and negotiates its own track teardown.
-    // Invalidating a pending negotiation here poisons its otherwise healthy peer.
-    const sdkTrack = connections.some(
-      (connection) => connection.id === track.connectionId && connection.direction === "duplex",
-    );
-    if ((track.sourceTrackId && source.state !== "active") || (!hasDemand && !sdkTrack))
-      closing.push(track.id);
-  }
+  const closing = tracksToClose(live, { tracks, demands, connections });
   await closeTracks(db, closing);
   let ended = false;
   const timedOut = call.endsAt !== null && call.endsAt.getTime() <= Date.now();
@@ -464,6 +454,37 @@ export async function reconcileCall(
     demands,
     connections,
   };
+}
+
+function tracksToClose(
+  live: Endpoint[],
+  { tracks, demands, connections }: Omit<Awaited<ReturnType<typeof callState>>, "endpoints">,
+) {
+  const closing: string[] = [];
+  for (const track of tracks) {
+    if (track.state !== "active" && track.state !== "pending") continue;
+    const endpoint = live.find((e) => e.id === track.endpointId);
+    const source = track.sourceTrackId ? tracks.find((t) => t.id === track.sourceTrackId) : track;
+    if (!endpoint || !source) {
+      closing.push(track.id);
+      continue;
+    }
+    const hasDemand = demanded(
+      live,
+      demands,
+      source.endpointId,
+      source.kind,
+      track.sourceTrackId ? endpoint.id : undefined,
+    );
+    // The SDK consumes demand changes and negotiates its own track teardown.
+    // Invalidating a pending negotiation here poisons its otherwise healthy peer.
+    const sdkTrack = connections.some(
+      (connection) => connection.id === track.connectionId && connection.direction === "duplex",
+    );
+    if ((track.sourceTrackId && source.state !== "active") || (!hasDemand && !sdkTrack))
+      closing.push(track.id);
+  }
+  return closing;
 }
 
 async function snapshotOf(
@@ -1617,11 +1638,27 @@ function meetingRepository(
   };
 }
 
+// Read-only probe. Recheck all state under the call claim before making changes.
+async function needsSweep(db: DatabaseExecutor, call: Call) {
+  if (!call.conversationId || (call.endsAt && call.endsAt.getTime() <= Date.now())) return true;
+  const members = await meetingMembers(db, call.conversationId, { callId: call.id });
+  if (!members.some((m) => m.actorId === call.hostActorEntityId)) return true;
+  const state = await callState(db, call);
+  const live = state.endpoints.filter((e) => !e.endedAt);
+  if (!live.length || live.some((e) => endpointExpired(e, members))) return true;
+  if (state.connections.some(operationExpired) || tracksToClose(live, state).length) return true;
+  return needsRingReconciliation(db, { call, members, endpoints: state.endpoints });
+}
+
 export async function* sweepMeetingState(db: DatabaseExecutor) {
   const calls = await db.select().from(meetingCalls).where(isNull(meetingCalls.endedAt));
   const swept = new Set<string>();
   for (const call of calls) {
     try {
+      if (!(await needsSweep(db, call))) {
+        swept.add(call.id);
+        continue;
+      }
       yield await commit(db, async (tx) => {
         const current = await claimCall(tx, call);
         if (!current.endedAt) {
