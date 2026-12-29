@@ -1,6 +1,6 @@
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 
-import { appendActionPrompt, defaultPromptAgent, recordPrompt } from "./action-prompt";
+import { appendActionPrompt, resolvePromptAgent, recordPrompt } from "./action-prompt";
 import { expect, test } from "bun:test";
 
 const agent = {
@@ -13,27 +13,33 @@ const agent = {
 
 test("external assistants cannot receive default agent actions", () => {
   const assistant = { ...agent, kind: "external" as const, id: "assistant" };
-  expect(defaultPromptAgent([assistant, agent], { body: "Create" }).id).toBe("default");
-  expect(() => defaultPromptAgent([assistant], { body: "Create" })).toThrow("Choose a default");
+  expect(resolvePromptAgent([assistant, agent], { body: "Create" }).id).toBe("default");
+  expect(() => resolvePromptAgent([assistant], { body: "Create" })).toThrow("Choose a default");
 });
 
 test("actions use the chosen default, not the first available agent", () => {
   expect(
-    defaultPromptAgent([{ ...agent, id: "first", isDefault: false }, agent], { body: "Create" }).id,
+    resolvePromptAgent([{ ...agent, id: "first", isDefault: false }, agent], { body: "Create" }).id,
   ).toBe("default");
-  expect(() => defaultPromptAgent([], { body: "Create" })).toThrow("Choose a default");
-  expect(() => defaultPromptAgent([{ ...agent, enabled: false }], { body: "Create" })).toThrow(
+  expect(() => resolvePromptAgent([], { body: "Create" })).toThrow("Choose a default");
+  expect(() => resolvePromptAgent([{ ...agent, enabled: false }], { body: "Create" })).toThrow(
     "Turn on",
   );
 });
 
-test("actions cannot silently switch agents to bypass tool or own-work limits", () => {
+test("routine actions target their owner even when a different agent is default or no default exists", () => {
+  const owner = { ...agent, id: "owner", isDefault: false };
+  const prompt = { body: "Edit routine", ownAgentId: owner.id };
+  expect(resolvePromptAgent([agent, owner], prompt).id).toBe(owner.id);
+  expect(resolvePromptAgent([owner], prompt).id).toBe(owner.id);
+  expect(() => resolvePromptAgent([agent], prompt)).toThrow("unavailable");
+  expect(() => resolvePromptAgent([agent, { ...owner, enabled: false }], prompt)).toThrow("Turn on");
+});
+
+test("actions cannot silently switch agents to bypass tool limits", () => {
   expect(() =>
-    defaultPromptAgent([{ ...agent, disabledApps: ["tasks"] }], { body: "Task", app: "tasks" }),
+    resolvePromptAgent([{ ...agent, disabledApps: ["tasks"] }], { body: "Task", app: "tasks" }),
   ).toThrow("Enable tasks");
-  expect(() => defaultPromptAgent([agent], { body: "Edit routine", ownAgentId: "other" })).toThrow(
-    "another agent",
-  );
 });
 
 test("inserting a contextual request preserves the unsent draft and its chips", () => {

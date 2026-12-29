@@ -236,7 +236,7 @@ export function Routines({
     onEdit: (routine) =>
       askAgent(
         {
-          ownAgentId: agentId,
+          ownAgentId: routine.userAgentId,
           body: `Update your routine ${JSON.stringify(routine.name)} (routine ID: ${routine.id}). Keep other settings unchanged. Changes: `,
         },
         () => crud.editor.open(routine.id),

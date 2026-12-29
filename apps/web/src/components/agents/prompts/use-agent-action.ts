@@ -15,7 +15,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import {
   appendActionPrompt,
   ActionPromptError,
-  defaultPromptAgent,
+  resolvePromptAgent,
   type ActionPrompt,
 } from "@/lib/agents/action-prompt";
 import { messageLink } from "@/lib/navigation/record-links";
@@ -23,7 +23,7 @@ import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { toast } from "sonner";
 
-/** Opens an unsent request in the default agent's DM; old forms remain a failure fallback. */
+/** Opens an unsent request in the specified agent's DM or uses the default when unspecified. */
 export function useAgentAction() {
   const { userId, organizationId } = useWorkspaceScope();
   const client = useQueryClient();
@@ -51,7 +51,7 @@ export function useAgentAction() {
       // A default changed on another device must apply before this draft is routed.
       const catalog = await client.query({ ...agentCatalogQueryOptions(userId), staleTime: 0 });
       if (!stillHere()) return;
-      const agent = defaultPromptAgent(catalog.agents, prompt);
+      const agent = resolvePromptAgent(catalog.agents, prompt);
       const conversation = await direct.mutateAsync({ agentIds: [agent.id] });
       // A cold start may still be restoring this DM's older unsent draft.
       await restoreDrafts?.();

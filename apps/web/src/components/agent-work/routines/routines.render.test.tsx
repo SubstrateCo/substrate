@@ -18,8 +18,9 @@ await mock.module("@/queries/agent-work/mutations", () => ({
   useRoutineActions: () => actions,
   useUpdateRoutine: () => ({ isPending: false, mutate: mock() }),
 }));
+const askAgent = mock((_: ActionPrompt, fallback: () => void) => fallback());
 await mock.module("@/components/agents/prompts/use-agent-action", () => ({
-  useAgentAction: () => (_: ActionPrompt, fallback: () => void) => fallback(),
+  useAgentAction: () => askAgent,
 }));
 const router = await import("@tanstack/react-router");
 await mock.module("@tanstack/react-router", () => ({
@@ -99,6 +100,7 @@ test("a remotely deleted routine keeps edit identity and cannot be created from 
   );
   try {
     fireEvent.click(view.getByRole("button", { name: "Edit Digest" }));
+    expect(askAgent.mock.calls[0]?.[0].ownAgentId).toBe(routine.userAgentId);
     fireEvent.change(view.getByRole("textbox", { name: "Name" }), {
       target: { value: "Local digest" },
     });

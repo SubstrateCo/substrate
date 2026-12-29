@@ -25,21 +25,21 @@ type PromptAgent = Pick<
   "kind" | "id" | "isDefault" | "enabled" | "disabledApps"
 >;
 
-export function defaultPromptAgent(
+export function resolvePromptAgent(
   agents: readonly (PromptAgent | { kind: "external" })[],
   prompt: ActionPrompt,
 ) {
+  const { ownAgentId } = prompt;
   const agent = agents.find(
-    (agent): agent is PromptAgent => agent.kind === "harness" && agent.isDefault,
+    (agent): agent is PromptAgent =>
+      agent.kind === "harness" && (ownAgentId === undefined ? agent.isDefault : agent.id === ownAgentId),
   );
+  if (!agent && ownAgentId !== undefined) throw new ActionPromptError("This agent is unavailable.");
   if (!agent) throw new ActionPromptError("Choose a default agent in Agents first.");
-  if (!agent.enabled) throw new ActionPromptError("Turn on your default agent first.");
+  const target = ownAgentId === undefined ? "your default agent" : "this agent";
+  if (!agent.enabled) throw new ActionPromptError(`Turn on ${target} first.`);
   if (prompt.app && agent.disabledApps.includes(prompt.app))
-    throw new ActionPromptError(`Enable ${prompt.app} for your default agent first.`);
-  if (prompt.ownAgentId && prompt.ownAgentId !== agent.id)
-    throw new ActionPromptError(
-      "Your default agent cannot edit another agent’s routines. Use this form instead.",
-    );
+    throw new ActionPromptError(`Enable ${prompt.app} for ${target} first.`);
   return agent;
 }
 
