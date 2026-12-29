@@ -89,6 +89,51 @@ test("reconnect uses the supplied schedule and revocation aborts SSE and clears 
   }
 });
 
+test("resync waits for authenticated SSE so reads cover commits during admission", async () => {
+  const fixture = deviceFixture();
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  const resynced = deferred<string>();
+  let admitted = false;
+  const manager = new DeviceConnectionManager({
+    transport: () =>
+      createDeviceTransport({
+        origin: fixture.transport.origin,
+        fetch: async (request) => {
+          if (!request.url.endsWith("/v1/events")) return fixture.app.fetch(request);
+          entered.resolve();
+          await release.promise;
+          const response = await fixture.app.fetch(request);
+          admitted = response.ok;
+          return response;
+        },
+      }),
+    connectGrant: async ({ clientPublicKeyThumbprint }) => ({
+      grant: fixture.issue({ clientPublicKeyThumbprint }),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    }),
+  });
+  try {
+    const connection = manager.connection(fixture.target);
+    const admissions: boolean[] = [];
+    connection.subscribeEvents((event) => {
+      if (event.type !== "resync") return;
+      admissions.push(admitted);
+      resynced.resolve(event.organizationId);
+    });
+    connection.start();
+    await entered.promise;
+    expect(admissions).toEqual([]);
+    release.resolve();
+    expect(await resynced.promise).toBe("org-a");
+    expect(admissions).toEqual([true]);
+  } finally {
+    manager.disconnectAll();
+    release.resolve();
+    fixture.close();
+  }
+});
+
 test("device A events never reach B and an offline remote B never reads A", async () => {
   const a = deviceFixture();
   const b = deviceFixture();

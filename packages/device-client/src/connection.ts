@@ -8,7 +8,7 @@ import { DeviceClient, type DeviceSession } from "./client";
 import { deviceError, DeviceClientError } from "./errors";
 import { generateClientIdentity, type DeviceClientIdentity } from "./identity";
 import { createDeviceTransport, type DeviceTransport } from "./transport";
-import { DateTime, Effect, Schedule, Stream } from "effect";
+import { DateTime, Effect, Equal, Schedule, Stream } from "effect";
 
 export interface DeviceConnectionScope {
   platformOrigin: string;
@@ -261,13 +261,11 @@ export class DeviceConnection {
     if (this.watching || this.abort.signal.aborted) return;
     this.watching = true;
     const watch = Effect.gen({ self: this }, function* () {
-      yield* this.ensure();
-      // Events may be missed during a disconnect; observers refresh only this connection's grants.
-      for (const organizationId of this.target.organizationIds)
-        this.publish({ version: 1, id: "reconnected", type: "resync", organizationId });
-      yield* Stream.runForEach(this.client.events(this.abort.signal), (event) =>
-        Effect.sync(() => this.publish(event)),
-      );
+      const events = this.client.events(this.abort.signal, () => {
+        for (const organizationId of this.target.organizationIds)
+          this.publish({ version: 1, id: "reconnected", type: "resync", organizationId });
+      });
+      yield* Stream.runForEach(events, (event) => Effect.sync(() => this.publish(event)));
       this.session = undefined;
       return yield* new DeviceClientError({
         code: "offline",
@@ -312,6 +310,22 @@ export class DeviceConnection {
   }
 }
 
+function sameGrants(current: readonly string[], next: readonly string[]) {
+  return (
+    current.length === next.length &&
+    current.every((id) => next.includes(id)) &&
+    next.every((id) => current.includes(id))
+  );
+}
+
+function sameRoutes(current: DeviceConnectionTarget, next: DeviceConnectionTarget) {
+  return (
+    current.endpoint === next.endpoint &&
+    current.bootstrapToken === next.bootstrapToken &&
+    Equal.equals(current.routes, next.routes)
+  );
+}
+
 export class DeviceConnectionManager {
   private readonly connections = new Map<string, DeviceConnection>();
   private principal: string | undefined;
@@ -323,28 +337,27 @@ export class DeviceConnectionManager {
     this.principal = principal;
   }
 
+  reconcile(target: DeviceConnectionScope | DeviceConnectionTarget): DeviceConnection | undefined {
+    const connection = this.get(target);
+    if (!connection || connection.getSnapshot().status === "revoked") return connection;
+    if (connection.isClosed) return undefined;
+    const current = connection.target;
+    if (
+      "endpoint" in target &&
+      sameRoutes(current, target) &&
+      sameGrants(current.organizationIds, target.organizationIds)
+    )
+      return connection;
+    connection.close();
+    return undefined;
+  }
+
   connection(target: DeviceConnectionTarget): DeviceConnection {
     this.setIdentity(target.platformOrigin, target.userId);
-    const key = deviceConnectionKey(target);
-    let connection = this.connections.get(key);
-    if (connection?.getSnapshot().status === "revoked") return connection;
-    if (
-      connection &&
-      (connection.isClosed ||
-        connection.target.endpoint !== target.endpoint ||
-        connection.target.bootstrapToken !== target.bootstrapToken ||
-        JSON.stringify(connection.target.routes) !== JSON.stringify(target.routes) ||
-        JSON.stringify(connection.target.organizationIds) !==
-          JSON.stringify(target.organizationIds))
-    ) {
-      connection.close();
-      this.connections.delete(key);
-      connection = undefined;
-    }
-    if (!connection) {
-      connection = new DeviceConnection(target, this.options);
-      this.connections.set(key, connection);
-    }
+    const existing = this.reconcile(target);
+    if (existing) return existing;
+    const connection = new DeviceConnection(target, this.options);
+    this.connections.set(deviceConnectionKey(target), connection);
     return connection;
   }
 

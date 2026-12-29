@@ -5,6 +5,7 @@ import {
   DeviceConnectionManager,
   type DeviceConnection,
   type DeviceConnectionRoute,
+  type DeviceConnectionTarget,
 } from "@substrate/device-client";
 
 import { mintDeviceConnectGrant } from "../devices/requests";
@@ -92,6 +93,41 @@ export function setDeviceIdentity(userId: string, organizationId = "") {
   emit();
 }
 
+function deviceTarget(
+  device: ManagedDeviceView,
+  local = runtime.localDevice,
+): DeviceConnectionScope | DeviceConnectionTarget {
+  const scope = {
+    platformOrigin: platformOrigin(),
+    userId: runtime.userId,
+    deviceId: device.deviceId,
+  };
+  const routes: DeviceConnectionRoute[] = [];
+  if (local?.deviceId === device.deviceId && local.state === "running" && local.endpoint)
+    routes.push({
+      kind: "local",
+      endpoint: local.endpoint,
+      bootstrapToken: local.bootstrapToken ?? undefined,
+    });
+  for (const candidate of device.directEndpoints) {
+    if (candidate.kind !== "loopback") routes.push({ kind: "direct", endpoint: candidate.url });
+  }
+  if (device.relayConnected)
+    routes.push({
+      kind: "relay",
+      endpoint: `${platformOrigin()}/api/v1/devices/${device.deviceId}/relay`,
+    });
+  const first = routes[0];
+  if (!first) return scope;
+  return {
+    ...scope,
+    endpoint: first.endpoint,
+    bootstrapToken: first.bootstrapToken,
+    routes,
+    organizationIds: device.organizationIds,
+  };
+}
+
 export function syncManagedDevices(userId: string, devices: readonly ManagedDeviceView[]) {
   if (runtime.userId !== userId) return;
   for (const previous of runtime.devices) {
@@ -99,6 +135,7 @@ export function syncManagedDevices(userId: string, devices: readonly ManagedDevi
     const scope = { platformOrigin: platformOrigin(), userId, deviceId: previous.deviceId };
     if (!next || next.revokedAt) deviceConnections.revoke(scope);
     else if (next.runtimeEpoch !== previous.runtimeEpoch) deviceConnections.get(scope)?.close();
+    else deviceConnections.reconcile(deviceTarget(next));
   }
   runtime = { ...runtime, devices };
   emit();
@@ -106,16 +143,10 @@ export function syncManagedDevices(userId: string, devices: readonly ManagedDevi
 
 export function syncLocalDeviceStatus(userId: string, status: LocalDeviceStatus) {
   if (runtime.userId !== userId) return;
-  const previous = runtime.localDevice;
-  if (
-    previous?.deviceId &&
-    (previous.deviceId !== status.deviceId ||
-      previous.bootstrapToken !== status.bootstrapToken ||
-      status.state !== "running")
-  )
-    deviceConnections
-      .get({ platformOrigin: platformOrigin(), userId, deviceId: previous.deviceId })
-      ?.close();
+  for (const device of runtime.devices) {
+    if (device.deviceId === runtime.localDeviceId || device.deviceId === status.deviceId)
+      deviceConnections.reconcile(deviceTarget(device, status));
+  }
   runtime = { ...runtime, localDevice: status, localDeviceId: status.deviceId ?? undefined };
   emit();
 }
@@ -194,11 +225,8 @@ export function resolveDevice(
       message: "Choose a connected device in Settings to open this content.",
     };
   const name = device.customName ?? device.reportedName;
-  const current = deviceConnections.get({
-    platformOrigin: platformOrigin(),
-    userId: runtime.userId,
-    deviceId: id,
-  });
+  const target = deviceTarget(device);
+  const current = deviceConnections.get(target);
   const status = current?.getSnapshot().status;
   if (status === "revoked" || status === "unauthorized")
     return {
@@ -212,37 +240,13 @@ export function resolveDevice(
       device,
       message: `${name} does not have access to this workspace.`,
     };
-  const local =
-    runtime.localDevice?.deviceId === id && runtime.localDevice.state === "running"
-      ? runtime.localDevice
-      : undefined;
-  const routes: DeviceConnectionRoute[] = [];
-  if (local?.endpoint)
-    routes.push({
-      kind: "local",
-      endpoint: local.endpoint,
-      bootstrapToken: local.bootstrapToken ?? undefined,
-    });
-  for (const candidate of device.directEndpoints) {
-    if (candidate.kind !== "loopback") routes.push({ kind: "direct", endpoint: candidate.url });
-  }
-  if (device.relayConnected)
-    routes.push({ kind: "relay", endpoint: `${platformOrigin()}/api/v1/devices/${id}/relay` });
-  if (!routes.length)
+  if (!("endpoint" in target))
     return {
       kind: "unavailable",
       device,
       message: `${name} is offline or cannot be reached from here. Open Substrate on that device and check its connection.`,
     };
-  const connection = deviceConnections.connection({
-    platformOrigin: platformOrigin(),
-    userId: runtime.userId,
-    deviceId: id,
-    endpoint: routes[0]!.endpoint,
-    bootstrapToken: local?.bootstrapToken ?? undefined,
-    routes,
-    organizationIds: device.organizationIds,
-  });
+  const connection = deviceConnections.connection(target);
   return { kind: "device", connection, device };
 }
 

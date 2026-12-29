@@ -141,7 +141,7 @@ export class DeviceClient {
     signal?: AbortSignal,
   ) => Effect.runPromise(this.effect.operation(operation, input, signal));
 
-  events(signal?: AbortSignal) {
+  events(signal?: AbortSignal, onOpen?: () => void) {
     return Stream.unwrap(
       Effect.gen({ self: this }, function* () {
         if (this.authorize) yield* this.authorize(signal);
@@ -176,6 +176,7 @@ export class DeviceClient {
             code: "protocol",
             message: "The device did not provide an event stream.",
           });
+        onOpen?.();
         return Stream.fromAsyncIterable(decodeDeviceEvents(response.body), deviceError);
       }),
     );

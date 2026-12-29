@@ -11,7 +11,7 @@ import {
   syncLocalDeviceStatus,
 } from "./runtime";
 import { createDeviceSkillPackages } from "./skills";
-import { deviceA, deviceB, managedDevice } from "./test-support";
+import { deviceA, deviceB, installHarnessDeviceFixture, managedDevice } from "./test-support";
 import { afterEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
@@ -133,6 +133,29 @@ test("unknown, ungranted, revoked, and remote loopback-only targets cannot use l
   }
   expect(resolveDevice("org", crypto.randomUUID()).kind).toBe("unavailable");
   expect(localReads()).toBe(0);
+});
+
+test("removing the last workspace grant closes the active session at the same runtime epoch", async () => {
+  setup();
+  const client = installHarnessDeviceFixture({});
+  const target = resolveDevice("org", deviceA);
+  if (target.kind !== "device") throw new Error("Expected local device.");
+  client.descriptor = async () => ({ ...target.device, runtimeVersion: "test", ready: true });
+  client.redeem = async () => ({
+    token: "active-session",
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  });
+  globalThis.fetch = Object.assign(async () => Response.json([]), {
+    preconnect: originalFetch.preconnect,
+  });
+  await client.homedAgents({ organizationId: "org" });
+  expect(target.connection.activeSession).toBeDefined();
+
+  syncManagedDevices("user", [{ ...target.device, organizationIds: [] }]);
+
+  expect(target.connection.isClosed).toBe(true);
+  expect(target.connection.activeSession).toBeUndefined();
+  await rejects(client.homedAgents({ organizationId: "org" }));
 });
 
 test("sign-out clears device selection and a new account cannot reuse the previous home's connection", () => {
