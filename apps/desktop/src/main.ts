@@ -24,7 +24,7 @@ import { sessionTokenCookie } from "./auth/session-token.ts";
 import { createCacheRecovery } from "./cache/recovery.ts";
 import { openThreadedWorkspaceCache } from "./cache/threaded-store.ts";
 import { registerDictationBridge } from "./dictation/bridge.ts";
-import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
+import { HarnessCommandError } from "./harness/controller/command-runtime.ts";
 import { createPreviewCapture } from "./harness/mcp/interface-preview.ts";
 import { createNativeAttentionBadge } from "./notifications/attention/native-badge.ts";
 import { createAttentionSession } from "./notifications/attention/session.ts";

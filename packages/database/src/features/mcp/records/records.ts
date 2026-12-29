@@ -13,7 +13,7 @@ import { displayTitleOf } from "../../../core/entities/header";
 import { linkRepository } from "../../../core/links/repository";
 import type { AuthorizedAccess, RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { AccessDeniedError, ValidationError } from "../../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { accessRequestRepository } from "../../access-requests/repository";
 import { listActivity } from "../../activity/activity";
 import { calendarRepository } from "../../calendar/repository";
@@ -62,6 +62,7 @@ export async function requireDeletableRecords(
   ctx: RepositoryContext,
   recordType: McpInput<"delete_records">["recordType"],
   recordIds: readonly string[],
+  phase: "proposal" | "execution" = "proposal",
 ) {
   const ids = [...new Set(recordIds)];
   const visible = await ctx.requireAccessAll(ids, "view");
@@ -69,12 +70,23 @@ export async function requireDeletableRecords(
     if (entity.entityType !== recordType)
       throw new ValidationError(`Every record ID must be a ${recordType}.`);
   }
-  const accesses =
-    recordType === "task" || recordType === "project"
-      ? await ctx.requireAccessAll(ids, recordType === "task" ? "edit" : "owner", {
-          type: recordType,
-        })
-      : await ctx.requireStructuralAccessAll(ids, "owner", { type: recordType });
+  // Approval binds individual targets before dispatch. Claim batches in container order
+  // and inherited containers before their children. A single root is itself bound.
+  const orderedClaim =
+    phase === "proposal" &&
+    recordType !== "task" &&
+    recordType !== "project" &&
+    (ids.length > 1 || visible.some(({ entity }) => entity.accessEntityId !== entity.entityId));
+  const accesses = orderedClaim
+    ? await ctx.requireStructuralAccessAll(ids, "owner", { type: recordType })
+    : await ctx.requireAccessAll(ids, recordType === "task" ? "edit" : "owner", {
+        type: recordType,
+      });
+  if (
+    (recordType === "file" || recordType === "file_folder") &&
+    accesses.some(({ entity }, i) => entity.accessEntityId !== visible[i]!.entity.accessEntityId)
+  )
+    throw new ConflictError("This item moved. Reload it before deleting.");
   if (recordType === "project" && accesses.some(({ entity }) => !entity.archivedAt))
     throw new ValidationError("Archive the project first.");
   if (recordType === "file_folder" && ids.length) {
@@ -302,7 +314,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
     },
     async delete({ recordType, recordIds }: McpInput<"delete_records">) {
       return ctx.transaction(async (tx) => {
-        const accesses = await requireDeletableRecords(tx, recordType, recordIds);
+        const accesses = await requireDeletableRecords(tx, recordType, recordIds, "execution");
         const tasks = taskRepository(tx);
         let roots = recordIds;
         if (recordType === "task" && recordIds.length) {
