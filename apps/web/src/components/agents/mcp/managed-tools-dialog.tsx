@@ -47,7 +47,9 @@ export function ManagedToolsDialog(props: {
   const { connection, tools, descriptions } = props;
   const label = connection.googleAccount ? "Tools" : "Read tools";
   const id = useId();
-  const [choices, setSelected] = useState(connection.tools.filter((tool) => tools.includes(tool)));
+  const [choices, setSelected] = useState(() =>
+    connection.tools.filter((tool) => tools.includes(tool)),
+  );
   const selected = choices.filter((tool) => tools.includes(tool));
   const [confirm, setConfirm] = useState(false);
   const [search, setSearch] = useState("");
