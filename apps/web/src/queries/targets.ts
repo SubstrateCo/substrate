@@ -87,25 +87,13 @@ const cachedShowsMemo = new WeakMap<object, CachedShows>();
 /** What a loaded query shows, as declared beside its options. Undeclared queries show nothing. */
 function cachedShows(query: Query): CachedShows {
   const data = query.state.data;
-  if (data !== null && data !== undefined && Object(data) === data) {
-    // SAFETY: Object(data) === data holds only for non-null objects and functions.
-    const key = data as object;
-    const cached = cachedShowsMemo.get(key);
-    if (cached) return cached;
-    const computed = cachedQueries.find((entry) => entry.owns(query.queryKey))?.shows(query) ?? {};
-    cachedShowsMemo.set(key, computed);
-    return computed;
-  }
-  return cachedQueries.find((cached) => cached.owns(query.queryKey))?.shows(query) ?? {};
-}
-
-/** Every matcher also matches a query that has not loaded: its first read may show the change. */
-function loaded(query: Query) {
-  return query.state.data !== undefined;
-}
-
-function showsLinks(query: Query) {
-  return !loaded(query) || !!cachedShows(query).links?.length;
+  // SAFETY: Object(data) === data holds only for non-null objects and functions.
+  const key = Object(data) === data ? (data as object) : undefined;
+  const cached = key && cachedShowsMemo.get(key);
+  if (cached) return cached;
+  const shows = cachedQueries.find((entry) => entry.owns(query.queryKey))?.shows(query) ?? {};
+  if (key) cachedShowsMemo.set(key, shows);
+  return shows;
 }
 
 function entityIdMatcher(ids: readonly string[]): (id: string) => boolean {
@@ -117,17 +105,10 @@ function entityIdMatcher(ids: readonly string[]): (id: string) => boolean {
   return (id) => set.has(id);
 }
 
-function linksWork(query: Query, matchesId: (id: string) => boolean) {
-  return !loaded(query) || !!cachedShows(query).links?.some(matchesId);
-}
-
 function showsConversation(query: Query, conversationId: string, threadId?: string) {
-  return (
-    !loaded(query) ||
-    !!cachedShows(query).threads?.some(
-      (thread) =>
-        thread.conversationId === conversationId && (!threadId || thread.rootId === threadId),
-    )
+  return !!cachedShows(query).threads?.some(
+    (thread) =>
+      thread.conversationId === conversationId && (!threadId || thread.rootId === threadId),
   );
 }
 
@@ -136,13 +117,10 @@ function discussesWork(
   projectId: string,
   matchesTask: ((id: string) => boolean) | undefined,
 ) {
-  return (
-    !loaded(query) ||
-    !!cachedShows(query).subjects?.some((subject) =>
-      matchesTask
-        ? matchesTask(subject.entityId)
-        : (subject.location ?? subject.entityId) === projectId,
-    )
+  return !!cachedShows(query).subjects?.some((subject) =>
+    matchesTask
+      ? matchesTask(subject.entityId)
+      : (subject.location ?? subject.entityId) === projectId,
   );
 }
 
@@ -168,7 +146,7 @@ function searchesMessages(query: Query, prefixLength: number) {
 }
 
 function showsReactionMessage(query: Query, messageId: string) {
-  if (!loaded(query) || query.state.fetchStatus !== "idle") return true;
+  if (query.state.fetchStatus !== "idle") return true;
   return !!cachedShows(query).messages?.includes(messageId);
 }
 
@@ -178,7 +156,6 @@ function observedInCall(query: Query) {
 }
 
 function showsRows(query: Query, rowIds: readonly string[]) {
-  if (!loaded(query)) return true;
   const detail = tableRowCache.read(query);
   if (detail) return rowIds.includes(detail.entityId);
   const page = tableRowsCache.read(query);
@@ -215,27 +192,32 @@ export function queryTargetFilter(
   } = target;
   const matchesLink = linksTo && entityIdMatcher(linksTo);
   const matchesTask = work?.taskIds && entityIdMatcher(work.taskIds);
+  const prefixLength = filter.queryKey.length;
   return {
     ...filter,
-    predicate: (query: Query) =>
-      predicate(query) &&
-      (!withLinks || showsLinks(query)) &&
-      (!withMessage || queryKeys.messagePageIds(query.queryKey).includes(withMessage)) &&
-      (!withLabel || matchesLabelBatch(query.queryKey, filter.queryKey.length, withLabel)) &&
-      (!withReactionMessage || showsReactionMessage(query, withReactionMessage)) &&
-      (!inConversation || showsConversation(query, inConversation, inThread)) &&
-      (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
-      (!exceptChild || query.queryKey[filter.queryKey.length] !== exceptChild) &&
-      (!recordIds || recordIds.has(query.queryKey[filter.queryKey.length])) &&
-      (!inTable || !loaded(query) || tableRowCache.read(query)?.tableEntityId === inTable) &&
-      (!withRows || showsRows(query, withRows)) &&
-      (!lookupTarget ||
-        !loaded(query) ||
-        matchesLookup(cachedShows(query).lookups ?? [], lookupTarget)) &&
-      (!matchesLink || linksWork(query, matchesLink)) &&
-      (!work || discussesWork(query, work.projectId, matchesTask)) &&
-      (!messagesOnly || searchesMessages(query, filter.queryKey.length)) &&
-      (!inCall || observedInCall(query)),
+    predicate: (query: Query) => {
+      const key = query.queryKey;
+      if (!predicate(query)) return false;
+      if (withMessage && !queryKeys.messagePageIds(key).includes(withMessage)) return false;
+      if (withLabel && !matchesLabelBatch(key, prefixLength, withLabel)) return false;
+      if (withId && !key.includes(withId, prefixLength)) return false;
+      if (exceptChild && key[prefixLength] === exceptChild) return false;
+      if (recordIds && !recordIds.has(key[prefixLength])) return false;
+      if (messagesOnly && !searchesMessages(query, prefixLength)) return false;
+      if (inCall && !observedInCall(query)) return false;
+
+      // The first read may show the change. Only narrow by content once data has loaded.
+      if (query.state.data === undefined) return true;
+      if (withLinks && !cachedShows(query).links?.length) return false;
+      if (withReactionMessage && !showsReactionMessage(query, withReactionMessage)) return false;
+      if (inConversation && !showsConversation(query, inConversation, inThread)) return false;
+      if (inTable && tableRowCache.read(query)?.tableEntityId !== inTable) return false;
+      if (withRows && !showsRows(query, withRows)) return false;
+      if (lookupTarget && !matchesLookup(cachedShows(query).lookups ?? [], lookupTarget))
+        return false;
+      if (matchesLink && !cachedShows(query).links?.some(matchesLink)) return false;
+      return !work || discussesWork(query, work.projectId, matchesTask);
+    },
   };
 }
 
