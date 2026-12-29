@@ -86,7 +86,7 @@ export function useMeetingLifecycle({
   const [present, setPresent] = useState<MeetingSnapshot>();
   if (presence === "present" && present !== snapshot.data) setPresent(snapshot.data);
   const view =
-    presence === "unproven" && !confirmedAbsent ? (present ?? snapshot.data) : snapshot.data;
+    presence === "unproven" && !confirmedAbsent ? (present ?? joined?.snapshot) : snapshot.data;
   const call = view?.call;
   const missing = presence === "absent" || (presence === "unproven" && confirmedAbsent);
   const accessLost = !!joined && isAccessFailure(snapshot.error);

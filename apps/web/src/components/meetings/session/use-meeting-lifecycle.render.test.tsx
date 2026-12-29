@@ -118,6 +118,29 @@ test("a stale pre-join snapshot cannot end membership before the fresh read comp
   }
 });
 
+test("an expired previous call cannot time out the joined call during confirmation", async () => {
+  const pending = Promise.withResolvers<MeetingSnapshot>();
+  read.mockImplementationOnce(() => pending.promise);
+  const session = fixture({
+    ...joined.snapshot,
+    call: {
+      ...joined.snapshot.call!,
+      id: "previous",
+      endsAt: new Date(Date.now() - 1_000).toISOString(),
+    },
+  });
+  try {
+    expect(session.leave).not.toHaveBeenCalled();
+    expect(session.current().call?.id).toBe("call");
+    pending.resolve(joined.snapshot);
+    await waitFor(() => expect(session.current().presence).toBe("present"));
+    expect(session.current().ended).toBe(false);
+  } finally {
+    session.view.unmount();
+    session.client.clear();
+  }
+});
+
 test("a failed refresh in the same millisecond as a stale snapshot cannot confirm absence", async () => {
   setSystemTime(new Date());
   read.mockRejectedValueOnce(new Error("offline"));
