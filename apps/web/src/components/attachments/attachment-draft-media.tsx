@@ -44,7 +44,6 @@ export function AttachmentDraftMedia({ file, compact }: { file: File; compact: b
       <ItemMedia variant="icon">
         <MediaPreviewLink
           href={src}
-          playbackHref={src}
           filename={file.name}
           contentType={file.type}
           aria-label={`Play ${file.name}`}

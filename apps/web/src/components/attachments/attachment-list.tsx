@@ -21,10 +21,10 @@ import { Download, File, FileImage, FileText, Play } from "lucide-react";
 
 function attachmentKind(attachment: Attachment) {
   const media = fileMediaKind(attachment.contentType);
-  if (media) return { label: media === "audio" ? "Audio" : "Video", icon: Play };
+  if (media) return { label: media === "audio" ? "Audio" : "Video", icon: Play, media };
   if (attachment.contentType.startsWith("image/")) return { label: "Image", icon: FileImage };
   if (isMarkdownFile(attachment.contentType, attachment.filename))
-    return { label: "Markdown", icon: FileText };
+    return { label: "Markdown", icon: FileText, markdown: true };
   if (attachment.contentType === "application/pdf") return { label: "PDF", icon: FileText };
   if (attachment.contentType.startsWith("text/")) return { label: "Text", icon: FileText };
   return { label: "File", icon: File };
@@ -52,17 +52,16 @@ export function AttachmentList({
       className={cn("my-2", compact ? "flex flex-wrap gap-1" : "grid max-w-md gap-2")}
     >
       {attachments.map((attachment) => {
-        const media = fileMediaKind(attachment.contentType);
-        const markdown =
-          isMarkdownFile(attachment.contentType, attachment.filename) && !!loadTextPreview;
+        const { label, icon: Icon, media, markdown } = attachmentKind(attachment);
+        const preview = markdown && loadTextPreview;
+        const download = !media && !preview;
         let action = "Download";
         if (media) action = "Play";
-        else if (markdown) action = "Preview";
-        const { label, icon: Icon } = attachmentKind(attachment);
+        else if (preview) action = "Preview";
         const subtype = attachment.contentType.split("/")[1];
         const linkProps = {
           href: href(attachment),
-          download: media || markdown ? undefined : attachment.filename,
+          download: download ? attachment.filename : undefined,
           "aria-label": `${action} ${attachment.filename}`,
           className:
             "flex min-w-0 flex-1 items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
@@ -91,7 +90,7 @@ export function AttachmentList({
                 {formatFileSize(attachment.size)}
               </ItemDescription>
             </ItemContent>
-            {!media && !markdown && (
+            {download && (
               <ItemActions>
                 <Download aria-hidden="true" className="size-4 text-muted-foreground" />
               </ItemActions>
@@ -110,12 +109,12 @@ export function AttachmentList({
               {body}
             </MediaPreviewLink>
           );
-        else if (markdown)
+        else if (preview)
           link = (
             <MarkdownPreviewLink
               {...linkProps}
               filename={attachment.filename}
-              loadPreview={(signal) => loadTextPreview(attachment, signal)}
+              loadPreview={(signal) => preview(attachment, signal)}
             >
               {body}
             </MarkdownPreviewLink>
@@ -132,10 +131,10 @@ export function AttachmentList({
           >
             <li className={cn("group/row min-w-0", compact && "w-full max-w-md")}>
               {link}
-              {(media || markdown) && (
+              {!download && (
                 <ItemActions>
                   <IconAction label={`Download ${attachment.filename}`} asChild>
-                    <a href={href(attachment)} download={attachment.filename}>
+                    <a href={linkProps.href} download={attachment.filename}>
                       <Download aria-hidden="true" />
                     </a>
                   </IconAction>

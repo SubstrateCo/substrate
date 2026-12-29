@@ -24,10 +24,7 @@ export function MarkdownPreview({ text, truncated }: TextPreview) {
 }
 
 export function MarkdownPreviewLink({
-  filename,
-  href,
   loadPreview,
-  children,
   ...props
 }: ComponentProps<"a"> & {
   filename: string;
@@ -37,12 +34,8 @@ export function MarkdownPreviewLink({
   return (
     <AttachmentPreviewLink
       {...props}
-      href={href}
-      filename={filename}
-      renderPreview={() => <MarkdownPreviewContent href={href} loadPreview={loadPreview} />}
-    >
-      {children}
-    </AttachmentPreviewLink>
+      renderPreview={() => <MarkdownPreviewContent href={props.href} loadPreview={loadPreview} />}
+    />
   );
 }
 

@@ -149,6 +149,7 @@ export function AttachmentDraftList({
         >
           {uploads.items.map((item) => {
             const status = uploadStatus(item);
+            const audio = item.file.type.startsWith("audio/");
             let mediaSize: "default" | "compact" | "preview" = "default";
             if (compact) mediaSize = "compact";
             else if (imagePreviewType(item.file.type, item.file.name)) mediaSize = "preview";
@@ -158,7 +159,7 @@ export function AttachmentDraftList({
                 className={cn(
                   "min-w-0",
                   compact && "max-w-full shrink-0",
-                  compact && (item.file.type.startsWith("audio/") ? "w-96" : "w-64"),
+                  compact && (audio ? "w-96" : "w-64"),
                 )}
               >
                 <Item variant="outline" size="xs" wrap="never" mediaSize={mediaSize}>
@@ -174,7 +175,7 @@ export function AttachmentDraftList({
                     <ItemDescription role="status">
                       {compact ? <span className="block truncate">{status}</span> : status}
                     </ItemDescription>
-                    {item.file.type.startsWith("audio/") && <AudioDraftPreview file={item.file} />}
+                    {audio && <AudioDraftPreview file={item.file} />}
                   </ItemContent>
                   <ControlTarget asChild mode="phone-icons">
                     <ItemActions>

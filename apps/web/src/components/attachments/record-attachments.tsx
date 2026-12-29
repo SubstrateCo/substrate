@@ -63,13 +63,15 @@ export function RecordAttachments({
   const { add, remove } = useRecordAttachmentMutations(target);
   const canAttach = canEdit && query.isSuccess;
   const canPick = canAttach && !add.isPending;
-  const empty = query.isSuccess && !query.data.length && !uploads.items.length && !add.error;
+  const hasDrafts = uploads.items.length > 0;
+  const empty = query.isSuccess && !query.data.length && !hasDrafts && !add.error;
+  const accessFailure = isAccessFailure(query.error);
   usePanelFileDrop(empty && canPick ? uploads.add : null);
 
   const emptyNotice = !canEdit ? (
     <ContentNotice variant="inline" title="No attachments" />
   ) : (
-    !uploads.items.length && (
+    !hasDrafts && (
       <SettingsNote>
         {`Drop files here, or choose Attach files. Up to ${MAX_ATTACHMENTS} files, ${uploads.limitLabel} each.`}
       </SettingsNote>
@@ -78,7 +80,7 @@ export function RecordAttachments({
   return (
     <>
       <UnsavedChangesGuard
-        dirty={uploads.items.length > 0}
+        dirty={hasDrafts}
         name={`${label} attachments`}
         description="Your selected files haven’t been attached."
       />
@@ -135,14 +137,12 @@ export function RecordAttachments({
                   variant="inline"
                   title="Couldn’t load attachments"
                   description={
-                    isAccessFailure(query.error)
+                    accessFailure
                       ? "These attachments are no longer available."
                       : "Check your connection and try again."
                   }
                   onRetry={
-                    isAccessFailure(query.error) || query.isFetching
-                      ? undefined
-                      : () => void query.refetch()
+                    accessFailure || query.isFetching ? undefined : () => void query.refetch()
                   }
                 />
               }
@@ -176,7 +176,7 @@ export function RecordAttachments({
               )}
             </ListBody>
             <AttachmentDraftList uploads={uploads} disabled={add.isPending} />
-            {!!uploads.items.length && (
+            {hasDrafts && (
               <div className="flex flex-wrap justify-end gap-2">
                 <Button
                   variant="outline"

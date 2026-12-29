@@ -4,10 +4,8 @@ import { AttachmentPreviewLink } from "./attachment-viewer";
 import { MediaPlayer } from "./media-player";
 
 export function MediaPreviewLink({
-  filename,
-  contentType,
-  children,
-  href,
+  filename = "Media",
+  contentType = "",
   playbackHref,
   autoPlay,
   ...props
@@ -21,23 +19,20 @@ export function MediaPreviewLink({
   return (
     <AttachmentPreviewLink
       {...props}
-      href={href}
-      filename={filename ?? "Media"}
+      filename={filename}
       renderPreview={() => (
         <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto px-6 py-4">
           <div className="flex h-full w-full min-w-0 items-center">
             <MediaPlayer
-              src={playbackHref ?? href}
+              src={playbackHref ?? props.href}
               autoPlay={autoPlay}
-              filename={filename ?? "Media"}
-              contentType={contentType ?? ""}
+              filename={filename}
+              contentType={contentType}
               fill
             />
           </div>
         </div>
       )}
-    >
-      {children}
-    </AttachmentPreviewLink>
+    />
   );
 }
