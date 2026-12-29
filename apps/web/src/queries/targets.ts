@@ -310,6 +310,20 @@ function changedMessageTargets(
   ];
 }
 
+/** Keep both patch candidates and ordinary invalidations in their original order. */
+export function partitionTargets<T extends QueryTarget>(
+  targets: T[],
+  matches: (target: T) => boolean,
+) {
+  const selected: T[] = [];
+  const remaining: T[] = [];
+  for (const target of targets) {
+    if (matches(target)) selected.push(target);
+    else remaining.push(target);
+  }
+  return { selected, remaining };
+}
+
 export function reactionTargets(
   organizationId: string,
   conversationId: string,

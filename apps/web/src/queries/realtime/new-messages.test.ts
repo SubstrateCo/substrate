@@ -7,7 +7,7 @@ import { messagesQueryOptions } from "../messaging/options";
 import { testRealtimeCache } from "./test-support";
 import type { getMessagePage } from "@/api/context/links";
 import type { listMessages, Message } from "@/api/messaging/requests";
-import { afterEach, beforeEach, expect, vi, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -433,6 +433,7 @@ function reactionFixture(responses: (() => Promise<Reactions>)[]) {
   const reactions = () =>
     observer.getCurrentResult().data?.find((message) => message.id === "message")?.reactions;
   return {
+    client,
     react,
     reactions,
     targetReads,
@@ -450,14 +451,19 @@ const thumbs = (count: number): Reactions => [{ emoji: "👍", count, reacted: f
 
 test("a reaction patches the one message in its loaded page instead of reading the page", async () => {
   const f = reactionFixture([async () => thumbs(1)]);
+  const scans = spyOn(f.client.getQueryCache(), "getAll");
   try {
     await f.loaded();
+    scans.mockClear();
     await f.react();
+    const initialScans = scans.mock.calls.length;
     await advanceTimersAsync(10);
     expect(f.pageReads()).toBe(1);
     expect(f.targetReads).toEqual(["message"]);
     expect(f.reactions()).toEqual(thumbs(1));
+    expect(initialScans).toBeLessThanOrEqual(1);
   } finally {
+    scans.mockRestore();
     f.close();
   }
 });

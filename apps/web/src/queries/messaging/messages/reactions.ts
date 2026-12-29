@@ -18,6 +18,7 @@ import { queryKeys } from "@/queries/keys";
 import { messageHistoryCache } from "@/queries/messaging/options";
 import {
   invalidateTargets,
+  partitionTargets,
   queryTargetFilter,
   reactionTargets,
   type QueryTarget,
@@ -29,6 +30,10 @@ export const reactionChangeKey = (
   conversationId: string,
   messageId: string,
 ) => [...queryKeys.messages(organizationId, conversationId), "reactions", messageId] as const;
+
+export function isReactionHistory(target: QueryTarget) {
+  return !!target.withReactionMessage && messageHistoryCache.owns(target.queryKey);
+}
 
 export function reactionMutationOptions(
   client: QueryClient,
@@ -45,17 +50,12 @@ export function reactionMutationOptions(
     /** The toggle returns the message's reactions, so the pages showing it need no read. */
     onSuccess: ({ reactions }: { reactions: Message["reactions"] }) => {
       const targets = reactionTargets(organizationId, conversationId, { messageId });
-      const pages = targets.filter(
-        (target) => !!target.withReactionMessage && messageHistoryCache.owns(target.queryKey),
-      );
-      const matched = reactionPages(client, pages);
+      const { selected, remaining } = partitionTargets(targets, isReactionHistory);
+      const matched = reactionPages(client, selected);
       // An overlapping summary has no revision. Discard it and reread the pages.
       const written = !reactionReads.get(client)?.delete(messageId) && settled(matched);
       if (written) writeReactions(client, messageId, matched, reactions);
-      return invalidateTargets(
-        client,
-        written ? targets.filter((target) => !pages.includes(target)) : targets,
-      );
+      return invalidateTargets(client, written ? remaining : targets);
     },
   };
 }
@@ -68,11 +68,6 @@ export function useToggleReaction(
   return useMutation(
     reactionMutationOptions(useQueryClient(), organizationId, conversationId, messageId),
   );
-}
-
-/** Whether every history page a reaction target matches is loaded and settled, so a patch can update it. */
-export function canPatchReactions(client: QueryClient, pages: QueryTarget[]) {
-  return settled(reactionPages(client, pages));
 }
 
 function reactionPages(client: QueryClient, pages: QueryTarget[]) {
@@ -101,9 +96,21 @@ let reactionRead = 0;
 /**
  * Reads one message's reactions and writes them into the history pages that show it, instead of
  * reading those pages again. Only the newest read for a message applies, so an older response
- * cannot undo a newer one. Resolves false when the read fails or is not applied.
+ * cannot undo a newer one. Returns undefined for unsettled pages so the caller can invalidate
+ * them immediately. Resolves false when the read fails or is not applied.
  */
-export async function patchMessageReactions(
+export function patchMessageReactions(
+  client: QueryClient,
+  location: Record<"organizationId" | "conversationId" | "messageId", string>,
+  pages: QueryTarget[],
+  options: { load: typeof loadMessageSummary; shouldApply?: () => boolean },
+) {
+  const matched = reactionPages(client, pages);
+  if (!settled(matched)) return;
+  return readReactions(client, location, pages, options, matched);
+}
+
+async function readReactions(
   client: QueryClient,
   {
     organizationId,
@@ -115,8 +122,8 @@ export async function patchMessageReactions(
     load,
     shouldApply = () => true,
   }: { load: typeof loadMessageSummary; shouldApply?: () => boolean },
+  matched: Query[],
 ): Promise<boolean> {
-  const matched = reactionPages(client, pages);
   if (!matched.some((query) => query.isActive())) return false;
   const reads = reactionReads.get(client) ?? new Map<string, number>();
   reactionReads.set(client, reads);

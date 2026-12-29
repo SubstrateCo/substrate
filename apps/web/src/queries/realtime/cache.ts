@@ -31,12 +31,11 @@ import {
   type MessageLocation,
 } from "../messaging/messages/new-messages";
 import {
-  canPatchReactions,
+  isReactionHistory,
   patchMessageReactions,
   reactionChangeKey,
 } from "../messaging/messages/reactions";
 import { createReplyCountPatcher } from "../messaging/messages/reply-count-patcher";
-import { messageHistoryCache } from "../messaging/options";
 import {
   canPatchUnread,
   conversationReadKey,
@@ -44,7 +43,7 @@ import {
   unreadCounts,
 } from "../messaging/unread/read-state";
 import { writtenAlongBy } from "../organizations/options";
-import { queryTargetFilter } from "../targets";
+import { partitionTargets, queryTargetFilter } from "../targets";
 import { canPatchProject, createProjectPatcher } from "../tasks/realtime-patch";
 import { forgetWorkspaceCache } from "../workspace-cache";
 import { privateQueries, recheckPrivate, resetPrivate } from "./access/private-access";
@@ -752,8 +751,11 @@ export function createRealtimeCache({
     const epoch = trust;
     const contextOrg = event.domain === "context" ? organizationId : null;
     if (contextOrg && event.messageId && event.conversationId) {
-      const pages = targets.filter((target) => target.withMessage === event.messageId);
-      targets = targets.filter((target) => !pages.includes(target));
+      const { selected: pages, remaining } = partitionTargets(
+        targets,
+        (target) => target.withMessage === event.messageId,
+      );
+      targets = remaining;
       contextPatcher.patch(
         {
           organizationId: contextOrg,
@@ -776,8 +778,11 @@ export function createRealtimeCache({
     ) => {
       const { organizationId: org, conversationId } = location!;
       const history = hashKey(queryKeys.messages(org, conversationId, threadId));
-      const taken = targets.filter((target) => hashKey(target.queryKey) === history);
-      targets = targets.filter((target) => !taken.includes(target));
+      const { selected: taken, remaining } = partitionTargets(
+        targets,
+        (target) => hashKey(target.queryKey) === history,
+      );
+      targets = remaining;
       void read?.(() => trusted(epoch)).then((current) => {
         if (current || !trusted(epoch)) return;
         batch.add(taken, at);
@@ -793,28 +798,28 @@ export function createRealtimeCache({
         }),
       );
     const reaction = reactionMessage(event);
-    const reactionPages =
-      reaction &&
-      targets.filter(
-        (target) => !!target.withReactionMessage && messageHistoryCache.owns(target.queryKey),
-      );
-    if (reaction && reactionPages && canPatchReactions(queryClient, reactionPages)) {
-      targets = targets.filter((target) => !reactionPages.includes(target));
-      void patchMessageReactions(queryClient, reaction, reactionPages, {
+    if (reaction) {
+      const { selected, remaining } = partitionTargets(targets, isReactionHistory);
+      const patch = patchMessageReactions(queryClient, reaction, selected, {
         load: loadSummary,
         shouldApply: () => trusted(epoch),
-      }).then((applied) => {
+      });
+      if (patch) targets = remaining;
+      void patch?.then((applied) => {
         if (applied || !trusted(epoch)) return;
-        batch.add(reactionPages, at);
+        batch.add(selected, at);
         schedule();
       });
     }
     const unread = unreadConversation(event);
     if (unread && canPatchUnread(queryClient, unread.organizationId)) {
       const unreadKey = hashKey(queryKeys.messageUnread(unread.organizationId));
-      const unreadTargets = targets.filter((target) => hashKey(target.queryKey) === unreadKey);
+      const { selected: unreadTargets, remaining } = partitionTargets(
+        targets,
+        (target) => hashKey(target.queryKey) === unreadKey,
+      );
       if (unreadTargets.length && !holds.holders().has(unreadKey)) {
-        targets = targets.filter((target) => !unreadTargets.includes(target));
+        targets = remaining;
         unreadPatcher.patch(unread, {
           shouldApply: () => trusted(epoch),
           fallback: () => {
@@ -826,32 +831,36 @@ export function createRealtimeCache({
     }
     const member = membershipChange(event);
     const listKey = member && hashKey(queryKeys.conversationList(member.organizationId));
-    const listTargets =
-      member && targets.filter((target) => target.exact && hashKey(target.queryKey) === listKey);
+    const list =
+      member &&
+      partitionTargets(targets, (target) => !!target.exact && hashKey(target.queryKey) === listKey);
     if (
       member &&
-      listTargets?.length &&
+      list?.selected.length &&
       canPatchConversationList(queryClient, member.organizationId)
     ) {
-      targets = targets.filter((target) => !listTargets.includes(target));
+      targets = list.remaining;
       void patchListedConversation(queryClient, member, {
         load: loadConversations,
         shouldApply: () => trusted(epoch),
       }).then((applied) => {
         if (applied || !trusted(epoch)) return;
-        batch.add(listTargets, at);
+        batch.add(list.selected, at);
         schedule();
       });
     }
     const work = changedWork(event);
     if (work && projects) {
       const projectKey = hashKey(queryKeys.project(work.organizationId, work.projectId));
-      const projectTargets = targets.filter((target) => hashKey(target.queryKey) === projectKey);
+      const { selected: projectTargets, remaining } = partitionTargets(
+        targets,
+        (target) => hashKey(target.queryKey) === projectKey,
+      );
       if (
         projectTargets.length &&
         canPatchProject(queryClient, work.organizationId, work.projectId)
       ) {
-        targets = targets.filter((target) => !projectTargets.includes(target));
+        targets = remaining;
         void projects.patch(work.projectId, work.taskIds, at).then((applied) => {
           if (applied || !trusted(epoch)) return;
           batch.add(projectTargets, at);
@@ -863,8 +872,11 @@ export function createRealtimeCache({
     if (replyUpdate === "none") narrow(undefined);
     if (location && replyUpdate === "root") {
       const root = hashKey(queryKeys.messages(location.organizationId, location.conversationId));
-      const taken = targets.filter((target) => hashKey(target.queryKey) === root);
-      targets = targets.filter((target) => !taken.includes(target));
+      const { selected: taken, remaining } = partitionTargets(
+        targets,
+        (target) => hashKey(target.queryKey) === root,
+      );
+      targets = remaining;
       replyPatcher.patch(location, {
         shouldApply: () => trusted(epoch),
         fallback: () => {
