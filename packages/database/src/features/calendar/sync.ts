@@ -486,16 +486,19 @@ async function writeCalendarSync(
     changed ||= written.length > 0;
   }
 
-  const attendees = [...incoming.values()].flatMap((event) =>
-    attendeeValues(organizationId, entityIds.get(event.providerEventId)!, event.attendees),
-  );
-  for (const ids of chunks([...entityIds.values()])) {
-    const chunk = new Set(ids);
-    const kept = attendees.flatMap((row) =>
-      chunk.has(row.eventEntityId)
-        ? [{ event: row.eventEntityId, email: row.normalizedEmail }]
-        : [],
-    );
+  const attendeesFor = ([providerId, entityId]: readonly [string, string]) =>
+    attendeeValues(organizationId, entityId, incoming.get(providerId)!.attendees);
+  const attendees = created.flatMap(attendeesFor);
+  // Only existing events can have stale attendees. Collect their keys one batch at a time.
+  for (const batch of chunks([...existing])) {
+    const ids = batch.map(([, id]) => id);
+    const kept = [];
+    for (const entry of batch) {
+      for (const row of attendeesFor(entry)) {
+        attendees.push(row);
+        kept.push({ event: row.eventEntityId, email: row.normalizedEmail });
+      }
+    }
     const removed = await db
       .delete(calendarEventAttendees)
       .where(

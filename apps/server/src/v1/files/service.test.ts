@@ -5,7 +5,7 @@ import { memoryStorage } from "../mcp/test-support";
 import { createFileDeletionService } from "./deletion";
 import { createSharpImageCodec } from "./images/image";
 import { createFileService } from "./service";
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import sharp from "sharp";
 
@@ -183,10 +183,8 @@ describe("file workflow", () => {
     f.candidates.add("another");
     f.candidates.add("third");
     f.expiredUploads.set("old-upload", { id: "old-upload", temporaryKey: "old-temporary" });
-    const candidates = mock(f.repository.cleanupCandidates);
-    const uploads = mock(f.repository.expiredUploads);
-    f.repository.cleanupCandidates = candidates;
-    f.repository.expiredUploads = uploads;
+    const candidates = spyOn(f.repository, "cleanupCandidates");
+    const uploads = spyOn(f.repository, "expiredUploads");
     await f.service.cleanup();
     expect(candidates).toHaveBeenCalledTimes(1);
     expect(uploads).toHaveBeenCalledTimes(1);

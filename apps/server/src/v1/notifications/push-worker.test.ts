@@ -11,6 +11,7 @@ import { Deferred, Effect, Fiber } from "effect";
 
 const claimed: ClaimedPush = {
   kind: "notification",
+  leaseUntil: "2026-12-01T00:05:00Z",
   id: "n1",
   attempt: 1,
   organizationId: "org",

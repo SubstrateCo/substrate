@@ -144,14 +144,14 @@ test("issuing a key binds it and ends the previous key in the same commit", asyn
   };
   expect(await authenticateExternalKey(f.db, first.key)).toEqual({
     ...identity,
-    credential: { apiKeyId: await boundKeyOf(id) },
+    credential: { apiKeyId: (await boundKeyOf(id))! },
     firstContact: true,
   });
   const second = await issueTestKey(f.db, alice(), id);
   expect(await authenticateExternalKey(f.db, first.key)).toBeNull();
   expect(await authenticateExternalKey(f.db, second.key)).toEqual({
     ...identity,
-    credential: { apiKeyId: await boundKeyOf(id) },
+    credential: { apiKeyId: (await boundKeyOf(id))! },
     firstContact: true,
   });
   // The old key row is gone; the plugin's table holds only the new key's hash and start.

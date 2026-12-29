@@ -31,7 +31,9 @@ test("an archived channel rejects fresh sends without claiming the conversation"
   const { db, queries } = recordQueries();
   const chat = createMessagingService(db, { userId: "alice", organizationId: fixture.orgA });
   expect(await rejection(chat.sendMessage(channel.id, "late"))).toBeInstanceOf(ValidationError);
-  expect(queries.filter((query) => query.startsWith('update "messaging_conversations"'))).toEqual([]);
+  expect(queries.filter((query) => query.startsWith('update "messaging_conversations"'))).toEqual(
+    [],
+  );
 });
 
 test("a channel send that wins against archive remains readable and replayable", async () => {

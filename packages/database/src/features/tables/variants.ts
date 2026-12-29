@@ -65,7 +65,7 @@ export async function tableVariantBatch(
   const { revision } = configured;
   const catalog = activeVariantCatalog(
     configured.catalog,
-    columns.filter((column) => column.retired).map((column) => column.id),
+    columns.flatMap((column) => (column.retired ? [column.id] : [])),
   );
   const records = objectVariantRecords;
   const where = and(
