@@ -73,7 +73,11 @@ type EgressDependencies = {
 };
 
 export function createSafeFetch(dependencies: EgressDependencies) {
-  return async function fetchPinned(endpoint: string, init: RequestInit): Promise<Response> {
+  return async function fetchPinned(
+    endpoint: string,
+    init: RequestInit,
+    interactive = false,
+  ): Promise<Response> {
     const url = validateEndpoint(endpoint);
     const method = init.method ?? "GET";
     if (!["GET", "POST", "DELETE"].includes(method)) {
@@ -92,8 +96,9 @@ export function createSafeFetch(dependencies: EgressDependencies) {
     }
     if (activeRequests >= 32) throw new ManagedMcpTransportError("concurrency");
     activeRequests++;
+    const slot = { streaming: false };
     const signal = AbortSignal.any([
-      AbortSignal.timeout(TIMEOUT_MS),
+      AbortSignal.timeout(interactive ? 50_000 : TIMEOUT_MS),
       ...(init.signal ? [init.signal] : []),
     ]);
     try {
@@ -138,6 +143,52 @@ export function createSafeFetch(dependencies: EgressDependencies) {
               reject(new ManagedMcpTransportError("response_size"));
               return;
             }
+            const resultHeaders = new Headers();
+            for (const [name, value] of Object.entries(response.headers)) {
+              if (value !== undefined)
+                resultHeaders.set(name, Array.isArray(value) ? value.join(", ") : value);
+            }
+            // A reverse request must reach the SDK while the POST is still open.
+            if (
+              interactive &&
+              status === 200 &&
+              resultHeaders.get("content-type")?.startsWith("text/event-stream")
+            ) {
+              slot.streaming = true;
+              let closed = false;
+              const finish = () => {
+                if (closed) return false;
+                closed = true;
+                activeRequests--;
+                return true;
+              };
+              const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                  let bytes = 0;
+                  const fail = () => {
+                    if (!finish()) return;
+                    controller.error(new ManagedMcpTransportError("stream"));
+                    response.destroy();
+                  };
+                  response.on("data", (chunk) => {
+                    bytes += chunk.length;
+                    if (bytes > MAX_BYTES) fail();
+                    else if (!closed) controller.enqueue(chunk);
+                  });
+                  response.on("error", fail);
+                  response.on("end", () => {
+                    if (finish()) controller.close();
+                  });
+                  signal.addEventListener("abort", fail, { once: true });
+                  if (signal.aborted) fail();
+                },
+                cancel() {
+                  if (finish()) response.destroy();
+                },
+              });
+              resolve(new Response(stream, { status, headers: resultHeaders }));
+              return;
+            }
             const chunks: Buffer[] = [];
             let bytes = 0;
             response.on("data", (chunk: Buffer) => {
@@ -151,11 +202,6 @@ export function createSafeFetch(dependencies: EgressDependencies) {
             });
             response.on("error", () => reject(new ManagedMcpTransportError("network")));
             response.on("end", () => {
-              const resultHeaders = new Headers();
-              for (const [name, value] of Object.entries(response.headers)) {
-                if (value !== undefined)
-                  resultHeaders.set(name, Array.isArray(value) ? value.join(", ") : value);
-              }
               resolve(
                 new Response(status === 204 || status === 205 ? null : Buffer.concat(chunks), {
                   status,
@@ -172,7 +218,7 @@ export function createSafeFetch(dependencies: EgressDependencies) {
       if (error instanceof ManagedMcpTransportError) throw error;
       throw new ManagedMcpTransportError("network");
     } finally {
-      activeRequests--;
+      if (!slot.streaming) activeRequests--;
     }
   };
 }

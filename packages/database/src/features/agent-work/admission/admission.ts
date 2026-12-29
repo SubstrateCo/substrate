@@ -567,23 +567,31 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
   }
 }
 
-const agentOf = (agent: {
-  organizationId: string;
-  userAgentId: string;
-  ownerUserId: string;
-  actorId?: string;
-  agentActorEntityId?: string;
-}): AgentRef => ({
-  organizationId: agent.organizationId,
-  userAgentId: agent.userAgentId,
-  ownerUserId: agent.ownerUserId,
-  agentActorEntityId: agent.agentActorEntityId ?? agent.actorId!,
-});
+function agentOf(input: AdmissionInput): AgentRef {
+  switch (input.type) {
+    case "message":
+    case "record": {
+      const { actorId, organizationId, userAgentId, ownerUserId } = input.facts.agent;
+      return { agentActorEntityId: actorId, organizationId, userAgentId, ownerUserId };
+    }
+    case "request":
+      return input.trigger.request;
+    case "host":
+    case "wake":
+      return input.trigger.session;
+    case "subscription":
+      return input.trigger.subscription;
+    case "reflect":
+    case "routine":
+    case "review":
+      return input.trigger.agent;
+  }
+}
 
 const inputsFor = Effect.fn("inputsFor")(function* (
   db: DatabaseExecutor,
   trigger: AdmissionTrigger,
-): Effect.fn.Return<{ agent: AgentRef; input: AdmissionInput }[], WorkFailure> {
+): Effect.fn.Return<AdmissionInput[], WorkFailure> {
   switch (trigger.type) {
     case "reflect": {
       const homeDeviceId = yield* step(() => homeDeviceOf(db, trigger.agent.userAgentId));
@@ -602,65 +610,46 @@ const inputsFor = Effect.fn("inputsFor")(function* (
       );
       return [
         {
-          agent: trigger.agent,
-          input: {
-            type: "reflect",
-            trigger,
-            facts: {
-              homeDeviceId,
-              pending: previous.some(
-                ({ item, turnStatus }) =>
-                  openStatuses.includes(item.status) ||
-                  (turnStatus !== null && liveTurnStatuses.includes(turnStatus)),
-              ),
-              covered: previous.some(
-                ({ item, turnStatus }) =>
-                  item.sourceRef.source === "reflect" &&
-                  item.sourceRef.through === trigger.through &&
-                  turnStatus === "completed",
-              ),
-              previous: previous.filter(
-                ({ item }) =>
-                  item.sourceRef.source === "reflect" && item.sourceRef.through === trigger.through,
-              ).length,
-            },
+          type: "reflect",
+          trigger,
+          facts: {
+            homeDeviceId,
+            pending: previous.some(
+              ({ item, turnStatus }) =>
+                openStatuses.includes(item.status) ||
+                (turnStatus !== null && liveTurnStatuses.includes(turnStatus)),
+            ),
+            covered: previous.some(
+              ({ item, turnStatus }) =>
+                item.sourceRef.source === "reflect" &&
+                item.sourceRef.through === trigger.through &&
+                turnStatus === "completed",
+            ),
+            previous: previous.filter(
+              ({ item }) =>
+                item.sourceRef.source === "reflect" && item.sourceRef.through === trigger.through,
+            ).length,
           },
         },
       ];
     }
     case "message":
-      return (yield* messageInputsEffect(db, trigger)).map((input) => ({
-        agent: agentOf(input.facts.agent),
-        input,
-      }));
-    case "request":
-      return [
-        {
-          agent: agentOf(trigger.request),
-          input: { type: "request", trigger, facts: { place: requestPlace(trigger) } },
-        },
-      ];
-    case "routine":
-      return [{ agent: trigger.agent, input: { type: "routine", trigger } }];
-    case "wake":
-      return [{ agent: agentOf(trigger.session), input: { type: "wake", trigger } }];
-    case "review":
-      return [{ agent: trigger.agent, input: { type: "review", trigger } }];
-    case "subscription":
-      return [{ agent: agentOf(trigger.subscription), input: { type: "subscription", trigger } }];
+      return yield* messageInputsEffect(db, trigger);
     case "record":
-      return (yield* recordInputsEffect(db, trigger)).map((input) => ({
-        agent: agentOf(input.facts.agent),
-        input,
-      }));
+      return yield* recordInputsEffect(db, trigger);
+    case "request":
+      return [{ type: "request", trigger, facts: { place: requestPlace(trigger) } }];
+    case "routine":
+      return [{ type: "routine", trigger }];
+    case "wake":
+      return [{ type: "wake", trigger }];
+    case "review":
+      return [{ type: "review", trigger }];
+    case "subscription":
+      return [{ type: "subscription", trigger }];
     case "host": {
       const homeDeviceId = yield* step(() => homeDeviceOf(db, trigger.session.userAgentId));
-      return [
-        {
-          agent: agentOf(trigger.session),
-          input: { type: "host", trigger, facts: { homeDeviceId } },
-        },
-      ];
+      return [{ type: "host", trigger, facts: { homeDeviceId } }];
     }
   }
 });
@@ -724,7 +713,8 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
   const now = at ?? (yield* DateTime.nowAsDate);
   const locked = sharedLocks ?? workspaceLocks(db, now);
   for (const trigger of triggers)
-    for (const { agent, input } of yield* inputsFor(db, trigger)) {
+    for (const input of yield* inputsFor(db, trigger)) {
+      const agent = agentOf(input);
       const decision = decideAdmission({
         ...input,
         locked: yield* locked(agent.organizationId),
@@ -737,18 +727,13 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
       const item = yield* enqueueEffect(
         db,
         {
+          ...decision,
           session,
           parentTurnId:
             trigger.type === "message" && decision.source === "agent_message"
               ? (trigger.message.originTurnId ?? undefined)
               : parentOf(trigger),
           followThreadId: continuationThread(trigger),
-          source: decision.source,
-          sourceRef: decision.sourceRef,
-          dedupeKey: decision.dedupeKey,
-          body: decision.body,
-          availableAt: decision.availableAt,
-          batch: decision.batch,
         },
         now,
       );

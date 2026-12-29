@@ -1,5 +1,9 @@
 import { excelOAuthTenant } from "./excel";
-import { selectedGoogleWorkspaceServices } from "./google";
+import {
+  selectedGoogleWorkspaceServices,
+  type GoogleAccount,
+  type GoogleSelection,
+} from "./google";
 import { z } from "zod";
 
 const id = z.string().min(1).max(200);
@@ -136,6 +140,9 @@ export const createManagedConnection = z
 
 export type CreateManagedConnection = z.infer<typeof createManagedConnection>;
 export type ManagedConnection = Omit<CreateManagedConnection, "secret"> & {
+  googleAccount?: Omit<GoogleAccount, "tools" | "sub">;
+  googleLimit?: GoogleSelection;
+  googleRevision?: number;
   id: string;
   agentIds: string[];
   connected: boolean;

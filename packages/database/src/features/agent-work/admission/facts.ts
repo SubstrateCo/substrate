@@ -27,6 +27,8 @@ import { and, asc, eq, exists, inArray, isNull, ne, sql, type SQLWrapper } from 
 import { alias } from "drizzle-orm/pg-core";
 import { DateTime, Effect } from "effect";
 
+const noMentions: ReadonlySet<string> = new Set();
+
 const passiveThread = (trigger: MessageTrigger) =>
   trigger.message.threadId !== null && !isDirectConversation(trigger.conversationKind);
 
@@ -71,12 +73,9 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
   trigger: RoutedMessage,
 ): Effect.fn.Return<Extract<AdmissionInput, { type: "message" }>[], WorkFailure> {
   const { author, message } = trigger;
-  const passive = passiveThread(trigger);
-  const mentioned = trigger.resolvedAgent ? null : mentionedAgents(message.body);
-  const resolveDelegation =
-    author.kind === "agent" && !trigger.resolvedPeer && (mentioned?.size ?? 0) > 0;
+  const mentioned = trigger.resolvedAgent ? noMentions : mentionedAgents(message.body);
   let origin = trigger.resolvedPeer ?? null;
-  if (resolveDelegation) {
+  if (author.kind === "agent" && !origin && mentioned.size) {
     const now = yield* DateTime.nowAsDate;
     origin = yield* step(() =>
       delegationOrigin(
@@ -106,15 +105,16 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
       },
     ];
   }
+  const passive = passiveThread(trigger);
+  if (author.kind === "agent" && !passive && !delegation) return [];
   const owner = author.kind === "human" ? author.userId : delegation?.ownerUserId;
-  if (trigger.ownerMentionOnly && (!owner || !mentioned!.size)) return [];
-  const hasRoute = passive || delegation;
-  if (author.kind === "agent" && !hasRoute) return [];
+  if (trigger.ownerMentionOnly && (!owner || !mentioned.size)) return [];
+  const restrictOwner =
+    trigger.ownerMentionOnly || (author.kind === "human" && (!passive || mentioned.size > 0));
   const restrictHumanMentions =
     author.kind === "human" &&
-    !trigger.ownerMentionOnly &&
     !trigger.implicitActorId &&
-    mentioned!.size > 0 &&
+    mentioned.size > 0 &&
     !isDirectConversation(trigger.conversationKind);
   const rows = yield* step(() =>
     db
@@ -133,10 +133,10 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
           activeActorCondition(actors),
           trigger.inferred ? eq(userAgents.proactiveEnabled, true) : undefined,
           trigger.implicitActorId ? eq(actors.entityId, trigger.implicitActorId) : undefined,
-          trigger.ownerMentionOnly
-            ? and(eq(userAgents.userId, owner!), inArray(actors.entityId, [...mentioned!]))
+          restrictOwner && owner !== undefined ? eq(userAgents.userId, owner) : undefined,
+          trigger.ownerMentionOnly || restrictHumanMentions
+            ? inArray(actors.entityId, [...mentioned])
             : undefined,
-          restrictHumanMentions ? inArray(actors.entityId, [...mentioned!]) : undefined,
           trigger.conversationKind === "discussion" || message.threadId
             ? exists(
                 db
@@ -155,9 +155,6 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
             : undefined,
           eq(actors.organizationId, trigger.organizationId),
           author.kind === "agent" ? ne(actors.entityId, author.actorEntityId) : undefined,
-          author.kind === "human" && (!passive || mentioned!.size > 0) && !trigger.ownerMentionOnly
-            ? eq(userAgents.userId, author.userId)
-            : undefined,
         ),
       ),
   );
@@ -167,7 +164,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
     message.threadId &&
     !trigger.ownerMentionOnly &&
     !trigger.implicitActorId &&
-    !(author.kind === "human" && mentioned!.size)
+    !(author.kind === "human" && mentioned.size)
       ? yield* threadTurns(
           db,
           message.threadId,
@@ -180,7 +177,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
     facts: {
       agent,
       delegation,
-      mentioned: mentioned!.has(agent.actorId) || trigger.implicitActorId === agent.actorId,
+      mentioned: mentioned.has(agent.actorId) || trigger.implicitActorId === agent.actorId,
       disabled: [],
       threadTurn: turns.get(agent.userAgentId) ?? null,
     },
