@@ -1,12 +1,11 @@
 import type {
-  AgentQueuedWorkView,
   AgentRequestView,
   AgentStatusView,
   AgentWorkItemView,
   AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
-import { hiddenConversation, parseSessionKey, wakeReason } from "@substrate/contracts/agent-work";
+import { hiddenConversation, parseSessionKey } from "@substrate/contracts/agent-work";
 
 import { Link } from "@tanstack/react-router";
 
@@ -30,6 +29,7 @@ import { outputLabel, outputLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { interruptibleTurn, turnLabel, turnTone } from "@/lib/agent-work/status";
 import {
+  queuedSources,
   queueReasons,
   queueStatus,
   workSubject,
@@ -143,24 +143,6 @@ function waitNote(
 }
 
 type SourceMessage = { messageId: string; conversationId: string };
-
-export function queuedSources(queue: AgentQueuedWorkView) {
-  const sourceMessages: SourceMessage[] = [];
-  const subscriptions = new Set<string>();
-  const reasons = new Set<string>();
-  for (const { sourceRef, source } of queue.items) {
-    if (!sourceRef) continue;
-    if (sourceRef.source === "owner_message") sourceMessages.push(sourceRef);
-    if (sourceRef.source === "subscription_event") subscriptions.add(sourceRef.subscriptionId);
-    if (!queue.wakeReasons && source !== "thread_context") reasons.add(wakeReason(sourceRef));
-  }
-  return {
-    sourceMessages,
-    matchedMessages: queue.matchedMessages,
-    subscriptionIds: [...subscriptions],
-    wakeReasons: queue.wakeReasons ?? [...reasons],
-  };
-}
 
 function WorkSources({
   organizationId,

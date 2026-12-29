@@ -5,7 +5,7 @@ import type {
   AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
-import { hiddenConversation } from "@substrate/contracts/agent-work";
+import { hiddenConversation, wakeReason } from "@substrate/contracts/agent-work";
 
 import { isOpenRequest } from "./requests/requests";
 import { type WorkStatus } from "./status";
@@ -56,6 +56,24 @@ export function turnEntry(
     turn,
     subject: turn.placeVisible ? workSubject(subject, session) : hiddenConversation,
     group,
+  };
+}
+
+export function queuedSources(queue: AgentQueuedWorkView) {
+  const sourceMessages: { messageId: string; conversationId: string }[] = [];
+  const subscriptions = new Set<string>();
+  const reasons = new Set<string>();
+  for (const { sourceRef, source } of queue.items) {
+    if (!sourceRef) continue;
+    if (sourceRef.source === "owner_message") sourceMessages.push(sourceRef);
+    if (sourceRef.source === "subscription_event") subscriptions.add(sourceRef.subscriptionId);
+    if (!queue.wakeReasons && source !== "thread_context") reasons.add(wakeReason(sourceRef));
+  }
+  return {
+    sourceMessages,
+    matchedMessages: queue.matchedMessages,
+    subscriptionIds: [...subscriptions],
+    wakeReasons: queue.wakeReasons ?? [...reasons],
   };
 }
 

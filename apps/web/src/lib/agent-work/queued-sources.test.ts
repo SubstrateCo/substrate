@@ -1,5 +1,5 @@
-import { queuedSources } from "./work-detail";
-import { item } from "@/lib/agent-work/test-support";
+import { item } from "./test-support";
+import { queuedSources } from "./work-console";
 import { expect, test } from "bun:test";
 
 test("queued work groups subscription events and respects withheld sources and reasons", () => {
