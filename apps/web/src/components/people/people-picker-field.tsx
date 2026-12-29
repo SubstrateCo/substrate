@@ -34,13 +34,11 @@ export function PeoplePickerField({
       invalid={invalid}
       errors={errors}
       errorMessage={message && (unfinishedMessage ?? message)}
-      renderControl={({ id: controlId, invalid: isInvalid, describedBy }) => (
+      renderControl={(control) => (
         <PeoplePicker
           {...picker}
-          id={controlId}
+          {...control}
           limitText={limitText}
-          invalid={isInvalid}
-          describedBy={describedBy}
           onPendingTextChange={onPendingTextChange}
         />
       )}

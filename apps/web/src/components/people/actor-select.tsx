@@ -6,12 +6,11 @@ import {
   type SearchableSelectTriggerProps,
 } from "@/components/forms/searchable-select";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { actorGroups } from "@/components/people/actor-groups";
 import { CommandGroup } from "@/components/ui/command";
 import { actorIdentity, actorLabel, type TypedActor } from "@/lib/actors/identity";
 
 export type SelectableActor = TypedActor & { entityId: string; email?: string | null };
-type Option = { value: string | null; label: string; actor?: SelectableActor };
-type Group = { value: string; label?: string; items: Option[] };
 
 /**
  * Chooses one person or agent, such as an assignee or a new owner. People and agents are listed in
@@ -43,20 +42,10 @@ export function ActorSelect({
   status?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const option = (actor: SelectableActor): Option => ({
-    value: actor.entityId,
-    label: actor.name,
-    actor,
-  });
-  const empty: Option = { value: null, label: unassigned || "" };
-  const sorted = actors.toSorted((a, b) => a.name.localeCompare(b.name));
-  const people = sorted.filter((actor) => actor.type !== "agent").map(option);
-  const agents = sorted.filter((actor) => actor.type === "agent").map(option);
-  const groups: Group[] = [
-    { value: "unassigned", items: unassigned ? [empty] : [] },
-    { value: "people", label: "People", items: people },
-    { value: "agents", label: "Agents", items: agents },
-  ].filter((group) => group.items.length > 0);
+  const select = (next: string | null) => {
+    if (next !== value) onChange(next);
+    setOpen(false);
+  };
   return (
     <SearchableSelect
       open={open}
@@ -71,17 +60,20 @@ export function ActorSelect({
       shouldFilter={!onQueryChange}
       status={status}
     >
-      {groups.map((group) => (
-        <CommandGroup key={group.value} heading={group.label}>
-          {group.items.map((item) => (
+      {unassigned && (
+        <CommandGroup>
+          <ActorOption label={unassigned} selected={value === null} onSelect={() => select(null)} />
+        </CommandGroup>
+      )}
+      {actorGroups(actors).map(({ label, items }) => (
+        <CommandGroup key={label} heading={label}>
+          {items.map((item) => (
             <ActorOption
-              key={item.value ?? "unassigned"}
+              key={item.entityId}
+              label={item.name}
               item={item}
-              selected={item.value === value}
-              onSelect={() => {
-                if (item.value !== value) onChange(item.value);
-                setOpen(false);
-              }}
+              selected={item.entityId === value}
+              onSelect={() => select(item.entityId)}
             />
           ))}
         </CommandGroup>
@@ -91,21 +83,23 @@ export function ActorSelect({
 }
 
 function ActorOption({
+  label,
   item,
   selected,
   onSelect,
 }: {
-  item: Option;
+  label: string;
+  item?: SelectableActor;
   selected: boolean;
   onSelect: () => void;
 }) {
-  const actor = item.actor && actorIdentity(item.actor);
+  const actor = item && actorIdentity(item);
   return (
     <SearchableSelectItem
-      value={item.label}
-      keywords={item.actor?.email ? [item.actor.email] : undefined}
+      value={label}
+      keywords={item?.email ? [item.email] : undefined}
       selected={selected}
-      aria-label={actorLabel(actor, item.label)}
+      aria-label={actorLabel(actor, label)}
       onSelect={onSelect}
     >
       <ActorAvatar actor={actor} size="xs" />
@@ -113,14 +107,14 @@ function ActorOption({
         {/* The group heading says "Agents"; only an external assistant adds its provider tag. */}
         {actor?.kind === "agent" && actor.provider ? (
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate">{item.label}</span>
+            <span className="truncate">{label}</span>
             <ActorKindTag actor={actor} size="sm" className="shrink-0" />
           </span>
         ) : (
-          <span className="truncate">{item.label}</span>
+          <span className="truncate">{label}</span>
         )}
-        {item.actor?.email && (
-          <span className="truncate text-xs text-muted-foreground">{item.actor.email}</span>
+        {item?.email && (
+          <span className="truncate text-xs text-muted-foreground">{item.email}</span>
         )}
       </span>
     </SearchableSelectItem>
