@@ -187,10 +187,24 @@ export function ConfiguredTaskList({
         })),
     });
   const board = view === "board";
+  const actorsById = new Map<string, ProjectDetail["actors"][number]>();
+  if (display.assignee && tasks.some((task) => task.assigneeActorEntityId)) {
+    for (const actor of detail.actors) {
+      if (!actorsById.has(actor.entityId)) actorsById.set(actor.entityId, actor);
+    }
+  }
+  const parentTitles = new Map<string, string>();
+  if (!board && display.parent && tasks.some((task) => task.parentTaskEntityId)) {
+    for (const parent of detail.tasks) {
+      if (!parentTitles.has(parent.entityId)) parentTitles.set(parent.entityId, parent.title);
+    }
+  }
   const item = (task: Task) => {
     const onChange = canEdit && display.status && taskState(task) ? changeState : undefined;
     const dragDisabled = groupBy !== "state" || update.isPending;
-    const assignee = detail.actors.find((actor) => actor.entityId === task.assigneeActorEntityId);
+    const assignee = task.assigneeActorEntityId
+      ? actorsById.get(task.assigneeActorEntityId)
+      : undefined;
     const pending = update.isPending;
     if (!board)
       return (
@@ -200,7 +214,7 @@ export function ConfiguredTaskList({
           task={task}
           assignee={assignee}
           parentTitle={
-            detail.tasks.find((parent) => parent.entityId === task.parentTaskEntityId)?.title
+            task.parentTaskEntityId ? parentTitles.get(task.parentTaskEntityId) : undefined
           }
           labels={detail.project.taskLabels}
           blocked={blocked.has(task.entityId)}
