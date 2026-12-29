@@ -6,7 +6,7 @@ import {
   type Database,
 } from "@substrate/database/trusted";
 
-import { BackgroundWorkError } from "../../shared/background-work-error";
+import { tryBackgroundWork } from "../../shared/background-work-error";
 import type { CommittedPublisher } from "../../shared/committed";
 import { createWakeLoop } from "../../shared/wake-loop";
 import { Clock, Effect } from "effect";
@@ -28,19 +28,16 @@ export const createLeaseSweeper = Effect.fn("createLeaseSweeper")(function* (dep
   const clock = yield* Clock.Clock;
   let devicesSweptAt = new Date(clock.currentTimeMillisUnsafe());
   const loop = yield* createWakeLoop(
-    Effect.tryPromise({
-      try: async () => {
-        const now = new Date(clock.currentTimeMillisUnsafe());
-        const { next, lease, devices } = await nextAgentSweepAt(db, devicesSweptAt);
-        if (!next || next > now) return next?.getTime();
-        if (lease && lease <= now) await publish(await sweepAgentLeases(db, now));
-        if (devices && devices <= now) {
-          await publish(await sweepOfflineDevices(db, devicesSweptAt, now));
-          devicesSweptAt = now;
-        }
-        return (await nextAgentSweepAt(db, devicesSweptAt)).next?.getTime();
-      },
-      catch: (cause) => new BackgroundWorkError({ cause }),
+    tryBackgroundWork(async () => {
+      const now = new Date(clock.currentTimeMillisUnsafe());
+      const { next, lease, devices } = await nextAgentSweepAt(db, devicesSweptAt);
+      if (!next || next > now) return next?.getTime();
+      if (lease && lease <= now) await publish(await sweepAgentLeases(db, now));
+      if (devices && devices <= now) {
+        await publish(await sweepOfflineDevices(db, devicesSweptAt, now));
+        devicesSweptAt = now;
+      }
+      return (await nextAgentSweepAt(db, devicesSweptAt)).next?.getTime();
     }),
     {
       backstopMs: leaseBackstopMs,

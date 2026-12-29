@@ -1,3 +1,5 @@
+import { googleConsent, type GoogleConsent } from "@substrate/contracts/mcp-connections/google";
+
 import type { AuthSession } from "../../shared/scope/types";
 import { digest, nonce } from "../../shared/security/oauth";
 import type { AuthContext } from "better-auth";
@@ -8,6 +10,7 @@ type Callback = { state: string; code?: string; error?: string; issuer?: string 
 type Auth = { $context: Promise<Pick<AuthContext, "internalAdapter">> };
 const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const stored = z.object({
+  google: googleConsent.optional(),
   organizationId: z.string().min(1),
   userId: z.string().min(1),
   connectionId: z.string().min(1),
@@ -27,7 +30,9 @@ export function createMcpBrowserHandoff(
   options: {
     apiURL: string;
     authorize(identity: Identity): Promise<void>;
-    start(identity: Identity & { redirectUri: string }): Promise<{ url: string }>;
+    start(
+      identity: Identity & { redirectUri: string; google?: GoogleConsent },
+    ): Promise<{ url: string }>;
     complete(input: Identity & Callback & { redirectUri: string }): Promise<void>;
   },
 ) {
@@ -72,9 +77,15 @@ export function createMcpBrowserHandoff(
     return true;
   }
   return {
-    async create(session: AuthSession["session"], organizationId: string, connectionId: string) {
+    async create(
+      session: AuthSession["session"],
+      organizationId: string,
+      connectionId: string,
+      google?: GoogleConsent,
+    ) {
       const ticket = nonce();
       await save("start", ticket, {
+        google,
         organizationId,
         connectionId,
         userId: session.userId,

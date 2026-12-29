@@ -16,7 +16,20 @@ export type RemoteTool = {
   description?: string;
   inputSchema: JsonSchemaType;
   readOnly: boolean;
+  reviewedWrite?: boolean;
 };
+
+export function isManagedTool(tool: RemoteTool) {
+  return tool.readOnly || tool.reviewedWrite === true;
+}
+
+// Only server-reviewed product endpoints may opt in. Never copy flags from tools/list.
+export const providerWrites: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  Object.entries(googleWorkspaceProducts).map(([service, product]) => [
+    product.endpoint,
+    new Set(product.writes.flatMap((name) => [name, `${service}.${name}`])),
+  ]),
+);
 
 export type ToolArguments = NonNullable<CallToolRequest["params"]["arguments"]>;
 
@@ -32,6 +45,9 @@ const providerReads = new Map([
     ]),
   ],
 ]);
+const googleHosts = new Set(
+  Object.values(googleWorkspaceProducts).map((product) => new URL(product.endpoint).hostname),
+);
 
 for (const [service, product] of Object.entries(googleWorkspaceProducts)) {
   providerReads.set(
@@ -50,6 +66,8 @@ export function isReadOnlyTool(
   if (!tool.name || tool.name.length > 200) return false;
   const reviewed = providerReads.get(endpoint);
   if (reviewed) return reviewed.has(tool.name);
+  // A custom URL with different casing or path must not fall back to provider hints.
+  if (googleHosts.has(new URL(endpoint).hostname)) return false;
   // Generic dispatch and code execution cannot be classified by an outer read-only hint.
   if (
     /(^|[_./-])(execute|eval|run|proxy|dispatch|request|batch|call|script|sql|shell|code|http|fetch)([_./-]|$)/i.test(
@@ -119,6 +137,12 @@ export function assertSchemaUnchanged(
 }
 
 export function validateToolArguments(schema: JsonSchemaType, args: ToolArguments): void {
+  if (
+    ["requestState", "inputResponses", "inputRequests", "_meta"].some((key) =>
+      Object.hasOwn(args, key),
+    )
+  )
+    throw new ManagedMcpTransportError("reserved_arguments");
   if (schema.type !== "object") throw new ManagedMcpTransportError("schema");
   if (Buffer.byteLength(JSON.stringify(args)) > 65_536) {
     throw new ManagedMcpTransportError("arguments_size");

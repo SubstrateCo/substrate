@@ -1,6 +1,6 @@
 import { outboxClaimLimit, type OutboxBatch } from "@substrate/database/trusted";
 
-import { BackgroundWorkError } from "../../../shared/background-work-error";
+import { tryBackgroundWork } from "../../../shared/background-work-error";
 import { createWakeLoop } from "../../../shared/wake-loop";
 import { Clock, Effect } from "effect";
 
@@ -66,10 +66,7 @@ export const createOutboxRelay = Effect.fn("createOutboxRelay")(function* (
     return Math.min(...retries);
   }
   const loop = yield* createWakeLoop(
-    Effect.tryPromise({
-      try: flush,
-      catch: (cause) => new BackgroundWorkError({ cause }),
-    }).pipe(
+    tryBackgroundWork(flush).pipe(
       Effect.catch(() => {
         dependencies.reportFailure("Realtime relay is unavailable; it will retry.");
         schedule(outboxRetryMs);

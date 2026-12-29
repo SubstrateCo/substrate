@@ -1,4 +1,5 @@
 import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
+import type { GoogleAccount } from "@substrate/contracts/mcp-connections/google";
 
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
@@ -54,6 +55,7 @@ export const managedMcpGrants = pgTable(
     connectionId: text("connection_id").notNull(),
     userId: text("user_id").notNull(),
     encryptedGrant: text("encrypted_grant"),
+    googleAccount: jsonb("google_account").$type<GoogleAccount>(),
     version: integer("version").default(1).notNull(),
     refreshLeaseId: text("refresh_lease_id"),
     refreshLeaseExpiresAt: timestamp("refresh_lease_expires_at", { withTimezone: true }),
