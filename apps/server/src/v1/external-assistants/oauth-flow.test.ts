@@ -76,6 +76,7 @@ function fixture() {
     },
     publish,
     realtime: createAuthPublisher(f.db, publish),
+    invalidateDevice: () => {},
     calendarSync: { trigger: () => {} },
     fetchClientMetadata: async (input) => {
       fetched.push(new Request(input).url);

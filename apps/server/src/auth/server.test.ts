@@ -45,6 +45,7 @@ async function fixture(
       ...mail,
     },
     publish,
+    invalidateDevice: () => {},
     realtime: {
       ...createAuthPublisher(db, publish),
       publishInvitationChange: async ({ invitation }) => {

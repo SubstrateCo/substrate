@@ -186,6 +186,7 @@ const program = runServer(
         mail,
         publish,
         realtime: createAuthPublisher(db, publish),
+        invalidateDevice: (deviceId) => relayHub.invalidate(deviceId),
         calendarSync: { trigger: () => runSync(calendarSync.trigger) },
         organizationPurge: {
           purge: (organizationId) => services.organizationPurge.purge(organizationId),

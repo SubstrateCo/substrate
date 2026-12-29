@@ -26,6 +26,7 @@ export function testAuth(
     },
     publish,
     realtime: createAuthPublisher(db, publish),
+    invalidateDevice: () => {},
     calendarSync: { trigger: () => {} },
     ...overrides,
   });

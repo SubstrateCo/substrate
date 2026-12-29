@@ -227,6 +227,42 @@ for (const change of ["revoke", "organizations"]) {
   });
 }
 
+test("removing a workspace member aborts their active device relay stream", async ({
+  actors: { owner, member },
+  apiURL,
+}) => {
+  const fixture = await pairedRelay(member, apiURL);
+  try {
+    await fixture.connection.client.homedAgents({ organizationId: member.organizationId });
+    const response = await Effect.runPromise(
+      fixture.connection.client.transport.request("/v1/events", {
+        headers: { authorization: `Bearer ${fixture.connection.activeSession!.token}` },
+      }),
+    );
+    const reader = response.body!.getReader();
+    expect((await reader.read()).done).toBe(false);
+    const ended = reader.read().then(
+      () => false,
+      () => true,
+    );
+    const removed = await owner.request.post("/api/auth/organization/remove-member", {
+      headers: { origin: appOrigin },
+      data: { organizationId: owner.organizationId, memberIdOrEmail: member.email },
+    });
+    expect(removed.ok()).toBe(true);
+    fixture.device.events.publish({
+      version: 1,
+      id: "after-removal",
+      organizationId: member.organizationId,
+      type: "mcp",
+    });
+    expect(await ended).toBe(true);
+    await fixture.aborted;
+  } finally {
+    await fixture.close();
+  }
+});
+
 test("managed MCP OAuth callback crosses the owner relay and rejects wrong state and another owner", async ({
   account,
   actors,
