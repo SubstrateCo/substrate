@@ -41,7 +41,6 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
   const updateLogin = useDesktopSettingsUpdate(bridge);
   const updateReminders = useMeetingRemindersUpdate(bridge);
   const reminders = settings.data?.meetingReminders;
-  const saveReminders = (next: MeetingReminderSettings) => updateReminders.mutate(next);
   return (
     <SettingsSection title="Desktop">
       {settings.isError ? (
@@ -62,7 +61,7 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
                   id="desktop-launch-at-login"
                   checked={settings.data.launchAtLogin}
                   disabled={updateLogin.isPending}
-                  onCheckedChange={(enabled) => updateLogin.mutate(enabled)}
+                  onCheckedChange={updateLogin.mutate}
                 />
               ) : (
                 switchLoading
@@ -79,7 +78,7 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
                   id="desktop-meeting-reminders"
                   checked={reminders.enabled}
                   disabled={updateReminders.isPending}
-                  onCheckedChange={(enabled) => saveReminders({ ...reminders, enabled })}
+                  onCheckedChange={(enabled) => updateReminders.mutate({ ...reminders, enabled })}
                 />
               ) : (
                 switchLoading
@@ -98,7 +97,8 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
                     options={leadOptions}
                     onChange={(value) => {
                       const leadMinutes = Number(value);
-                      if (isLead(leadMinutes)) saveReminders({ ...reminders, leadMinutes });
+                      if (isLead(leadMinutes))
+                        updateReminders.mutate({ ...reminders, leadMinutes });
                     }}
                     trigger={{ id: "desktop-meeting-reminder-lead", width: "fill" }}
                   />

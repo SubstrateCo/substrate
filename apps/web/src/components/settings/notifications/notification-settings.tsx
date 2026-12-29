@@ -1,5 +1,3 @@
-import type { AccountNotificationPreferences } from "@substrate/contracts/notifications/preferences";
-
 import { useQuery } from "@tanstack/react-query";
 
 import {
@@ -40,7 +38,6 @@ export function NotificationSettings({
     errorMessage: "We couldn’t change this setting. Try again.",
   });
   const state = resourceState(account);
-  const save = (change: Partial<AccountNotificationPreferences>) => update.mutate(change);
   return (
     <SettingsPanel title="Notifications">
       <ResourceBoundary
@@ -51,11 +48,15 @@ export function NotificationSettings({
       >
         {(preferences) => (
           <>
-            <AlertSettings preferences={preferences} pending={update.isPending} onChange={save} />
+            <AlertSettings
+              preferences={preferences}
+              pending={update.isPending}
+              onChange={update.mutate}
+            />
             <AlertAppearanceSettings
               preferences={preferences}
               pending={update.isPending}
-              onChange={save}
+              onChange={update.mutate}
             />
           </>
         )}
@@ -125,7 +126,7 @@ function WorkspaceNotificationSettings({
         <WorkspaceAlertSettings
           preferences={preferences}
           pending={update.isPending}
-          onChange={(change) => update.mutate(change)}
+          onChange={update.mutate}
         />
       )}
     </ResourceBoundary>

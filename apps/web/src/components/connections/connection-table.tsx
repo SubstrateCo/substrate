@@ -16,11 +16,11 @@ const columns = column.columns([
       </span>
     ),
   }),
-  column.accessor((row) => connectionStatus(row), {
+  column.accessor(connectionStatus, {
     id: "status",
     header: "Status",
     meta: { width: "w-36" },
-    cell: ({ row }) => <Tag>{connectionStatus(row.original)}</Tag>,
+    cell: ({ getValue }) => <Tag>{getValue()}</Tag>,
   }),
 ]);
 
