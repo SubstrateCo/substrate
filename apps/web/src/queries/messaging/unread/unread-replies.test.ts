@@ -48,7 +48,7 @@ test("merges unread counts in order with one pass over opened threads", () => {
     ...opening
       .slice(50, 99)
       .filter((id) => id !== "thread-90")
-      .map((id) => [id, 1]),
+      .map((id): [string, number] => [id, 1]),
   ]);
   expect(reads()).toBeLessThanOrEqual(opened.length);
 });
