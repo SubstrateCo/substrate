@@ -5,6 +5,7 @@ interface StageParticipant {
 }
 export interface StageRoster {
   ids: string[];
+  selectedIds: ReadonlySet<string>;
   activity: Record<string, number>;
   speaking: string[];
 }
@@ -38,12 +39,10 @@ export function updateStageRoster(
     })
     .slice(0, limit)
     .map((p) => p.id);
-  return {
-    ids: [
-      ...previous.ids.filter((id) => selected.includes(id)),
-      ...selected.filter((id) => !previous.ids.includes(id)),
-    ],
-    activity,
-    speaking,
-  };
+  const selectedIds = new Set(selected);
+  const ids = previous.ids.filter((id) => selectedIds.has(id));
+  for (const id of selected) {
+    if (!previous.selectedIds.has(id)) ids.push(id);
+  }
+  return { ids, selectedIds, activity, speaking };
 }

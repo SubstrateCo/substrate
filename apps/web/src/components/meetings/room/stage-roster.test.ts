@@ -1,7 +1,7 @@
 import { stageLimit, updateStageRoster, type StageRoster } from "./stage-roster";
 import { expect, test } from "bun:test";
 
-const empty: StageRoster = { ids: [], activity: {}, speaking: [] };
+const empty: StageRoster = { ids: [], selectedIds: new Set(), activity: {}, speaking: [] };
 const participants = Array.from({ length: 12 }, (_, index) => ({
   id: `person-${index}`,
   local: index === 0,
@@ -34,6 +34,22 @@ test("continued speech does not reshuffle the stage and departed participants le
   expect(departed.ids).not.toContain("person-11");
   expect(departed.activity["person-11"]).toBeUndefined();
   expect(departed.ids).toHaveLength(5);
+});
+
+test("speaker changes read the prior stage once and retain tile order", () => {
+  const before = updateStageRoster(empty, participants, 9, null);
+  let reads = 0;
+  const ids = new Proxy(before.ids, {
+    get(target, key) {
+      if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+      return Reflect.get(target, key);
+    },
+  });
+  const speaking = participants.map((p) => ({ ...p, speaking: p.id === "person-11" }));
+  const after = updateStageRoster({ ...before, ids }, speaking, 9, null);
+  expect(after.ids).toEqual([...before.ids.slice(0, 8), "person-11"]);
+  expect(after.selectedIds).toEqual(new Set(after.ids));
+  expect(reads).toBeLessThanOrEqual(ids.length);
 });
 
 test("stage limits match Meet and ordinary desktop audio-first groups remain fully staged", () => {

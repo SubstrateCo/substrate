@@ -1,6 +1,8 @@
 import type { DesktopMediaAPI } from "@substrate/contracts/desktop/media-ipc";
 import type { MeetingSourceState } from "@substrate/contracts/meetings";
 
+import { deepEqual } from "@tanstack/react-router";
+
 import { sourceKinds } from "./demand";
 import { meetingMediaError, screenCaptureError } from "./errors";
 import { createMeetingFallback, type MeetingFallback } from "./fallback";
@@ -26,7 +28,6 @@ import {
   resolveMediaDeviceId,
   type MediaDevicePreferences,
 } from "@/lib/device-preferences/media";
-import { deepEqual } from "@tanstack/react-router";
 import { BehaviorSubject, Subscription, of } from "rxjs";
 
 type DeviceSource = Exclude<MediaSource, "screen">;
@@ -870,6 +871,7 @@ export class MeetingMediaController {
     );
   }
   private closingPending(connection: Connection) {
+    if (!connection.closing.length) return false;
     const live = connection.pc?.getTransceivers() ?? [];
     connection.closing = connection.closing.filter(
       (t) => t.currentDirection !== "stopped" && live.includes(t),

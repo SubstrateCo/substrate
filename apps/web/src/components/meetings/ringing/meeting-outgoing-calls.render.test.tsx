@@ -113,6 +113,38 @@ test("group call status counts invitations without searching members for each na
   expect(reads).toBeLessThanOrEqual(group.length * 8);
 });
 
+test.each([8, 32])(
+  "group retries list %i failed members with linear member reads",
+  async (size) => {
+    let reads = 0;
+    let peak = 0;
+    const group = Array.from({ length: size }, (_, i) => ({
+      get actorId() {
+        peak = Math.max(peak, ++reads);
+        return `actor-${i}`;
+      },
+      name: `Member ${i}`,
+      type: "human",
+      image: null,
+    }));
+    for (const member of group) failures.add(member.actorId);
+    const original = members.getMockImplementation()!;
+    members.mockImplementation(() => {
+      reads = 0;
+      return group;
+    });
+    try {
+      const { view } = renderCalls();
+      fireEvent.click(view.getByRole("button", { name: "Call again" }));
+      await view.findByText(`Couldn’t confirm: ${group.map((m) => m.name).join(", ")}.`);
+      expect(view.getAllByRole("button", { name: /^Retry Member/ })).toHaveLength(size);
+      expect(peak).toBeLessThanOrEqual(size * 8);
+    } finally {
+      members.mockImplementation(original);
+    }
+  },
+);
+
 test("mixed invitations name the failed member and retry only their original request", async () => {
   failures.add("target");
   list.mockResolvedValueOnce(ringList(pendingRing("other")));

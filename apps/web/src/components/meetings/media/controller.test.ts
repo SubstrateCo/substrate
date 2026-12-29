@@ -134,6 +134,7 @@ function fixture(joined = true) {
       closed: boolean;
       configuration: RTCConfiguration;
       getSenders(): RTCRtpSender[];
+      getTransceivers(): FakeTransceiver[];
     };
     /** Emits a replacement peer, as the SDK does after an ICE failure. */
     renew?: (replacement?: Pick<RTCPeerConnection, "getSenders" | "getStats">) => void;
@@ -555,11 +556,14 @@ test.each([8, 32])("reconciles %i ordered pulls with linear subscription reads",
     source: "camera",
   }));
   await f.controller.setSubscriptions(demand, publications);
+  const peer = f.instances[0]!.pc;
+  const transceivers = jest.spyOn(peer, "getTransceivers");
   await f.controller.setSubscriptions(demand, publications);
   expect(f.instances[0]!.pulls.map((pull) => pull.metadata)).toEqual(
     publications.map((p) => p.media),
   );
   expect(reads).toBeLessThanOrEqual(size * 12);
+  expect(transceivers).not.toHaveBeenCalled();
 });
 
 test("speaking samples match live microphones without rescanning receiver tracks", async () => {

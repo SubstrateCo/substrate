@@ -161,7 +161,9 @@ export function MeetingStage(props: { participants?: MeetingParticipantView[] })
       roster: updateStageRoster(previous, rosterList, limit, focusedId),
     };
   };
-  const [stage, setStage] = useState(() => nextStage({ ids: [], activity: {}, speaking: [] }));
+  const [stage, setStage] = useState(() =>
+    nextStage({ ids: [], selectedIds: new Set(), activity: {}, speaking: [] }),
+  );
   const inputsChanged =
     stage.allParticipants !== allParticipants ||
     stage.limit !== limit ||
@@ -215,7 +217,7 @@ export function MeetingStage(props: { participants?: MeetingParticipantView[] })
 
   const layout = computeGridLayout(participants.length, bounds);
   const qualityPairs = visibleIds
-    .filter((id) => stage.roster.ids.includes(id))
+    .filter((id) => stage.roster.selectedIds.has(id))
     .map((id) => `${id}:${cameraQuality(id, focused?.id ?? null, sharing, layout.tileWidth)}`)
     .join(",");
   useEffect(() => {

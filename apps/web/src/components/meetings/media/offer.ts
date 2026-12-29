@@ -7,16 +7,24 @@ export function normalizeOfferExtensions(sdp: string, negotiated = "") {
     ids.set(match[3]!, match[1]!);
     used.add(match[1]!);
   }
-  for (const match of sdp.matchAll(extension)) used.add(match[1]!);
+  let assigned: Set<string> | undefined;
+  let available = 0;
   for (const match of sdp.matchAll(extension)) {
     const [, id, , uri] = match;
     if (ids.has(uri!)) continue;
-    if ([...ids.values()].includes(id!)) {
-      let available = 1;
+    assigned ??= new Set(ids.values());
+    let next = id!;
+    if (assigned.has(next)) {
+      // Only a collision needs to reserve IDs from the rest of the offer.
+      if (!available) {
+        for (const entry of sdp.matchAll(extension)) used.add(entry[1]!);
+        available = 1;
+      }
       while (used.has(String(available))) available++;
-      ids.set(uri!, String(available));
-      used.add(String(available));
-    } else ids.set(uri!, id!);
+      next = String(available++);
+    }
+    ids.set(uri!, next);
+    assigned.add(next);
   }
   return sdp.replace(
     extension,
