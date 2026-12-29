@@ -1,6 +1,7 @@
 import "@/components/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { queryKeys } from "@/queries/keys";
 import { act, renderHook } from "@testing-library/react";
 import { expect, mock, spyOn, test } from "bun:test";
 
@@ -53,6 +54,11 @@ test.each(["released", "release failed", "cancel failed", "unmounted before star
     if (outcome === "release failed") release.mockRejectedValueOnce(new Error("private details"));
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     const client = new QueryClient();
+    const source = queryKeys.taskSourceAttachments("org", "project", "task");
+    const foreign = queryKeys.taskSourceAttachments("other", "project", "task");
+    const unrelated = queryKeys.taskSourceAttachments("org", "project", "other");
+    for (const key of [source, foreign, unrelated])
+      client.setQueryData(key, { source: { messageId: key === unrelated ? "other" : "m" } });
     const hook = renderHook(() => useTranscribeAttachment(target, bridge, 1), {
       wrapper: ({ children }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -83,6 +89,9 @@ test.each(["released", "release failed", "cancel failed", "unmounted before star
         }
       });
       expect(release).toHaveBeenCalledTimes(1);
+      expect(client.getQueryState(source)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(foreign)?.isInvalidated).toBe(false);
+      expect(client.getQueryState(unrelated)?.isInvalidated).toBe(false);
       expect(release).toHaveBeenCalledWith({
         json: { ...target, requestId: expect.any(String), text: null },
       });

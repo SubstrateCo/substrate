@@ -8,12 +8,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef } from "react";
 
 import { api } from "@/api/client";
+import type { listTaskSourceAttachments } from "@/api/files/attachments";
 import { preferences } from "@/lib/device-preferences";
 import { audioToWav } from "@/lib/voice/audio-wav";
 import { queryKeys } from "@/queries/keys";
 import type { z } from "zod";
 
 export type TranscriptionTarget = z.output<typeof messageAttachmentRequest>;
+type TaskSourceAttachments = Awaited<ReturnType<typeof listTaskSourceAttachments>>;
 
 export function useTranscribeAttachment(
   target: TranscriptionTarget,
@@ -39,6 +41,15 @@ export function useTranscribeAttachment(
     Promise.all([
       client.invalidateQueries({ queryKey: queryKeys.messaging(target.organizationId) }),
       client.invalidateQueries({ queryKey: queryKeys.tasks(target.organizationId) }),
+      client.invalidateQueries({
+        queryKey: queryKeys.recordAttachments(target.organizationId),
+        predicate: ({ queryKey, state }) => {
+          if (queryKey.at(-2) !== "source") return false;
+          // SAFETY: only taskSourceAttachmentsOptions uses the source suffix under record attachments.
+          const data = state.data as TaskSourceAttachments | undefined;
+          return data?.source?.messageId === target.messageId;
+        },
+      }),
     ]);
   return useMutation({
     meta: { errorMessage: "Couldn’t transcribe this audio." },
