@@ -46,11 +46,11 @@ interface Peer {
 const isClosed = (peer: Peer) => peer.closed;
 
 /** A person as a watcher sees them: hidden unless they share with the watcher's workspace. */
-function statusFor(person: WatchedPerson, organizationId: string, state: PresenceState) {
-  const visible =
+function visibleTo(person: WatchedPerson, organizationId: string) {
+  return (
     person.preferences.sharing &&
-    (person.organizationId === organizationId || person.preferences.partnerSharing);
-  return visible ? state : "offline";
+    (person.organizationId === organizationId || person.preferences.partnerSharing)
+  );
 }
 
 function presenceEvent(organizationId: string, entries: [string, PresenceState][]): PresenceEvent {
@@ -282,7 +282,9 @@ export function createPresenceRealtime(
       (person) => full || (userId ? person.userId === userId : !!added?.has(person.actorId)),
     );
     const reads = new Map<string, WatchedPerson>();
-    for (const person of shown) if (!reads.has(person.userId)) reads.set(person.userId, person);
+    for (const person of shown)
+      if (visibleTo(person, organizationId) && !reads.has(person.userId))
+        reads.set(person.userId, person);
     const globalStates = new Map(
       yield* Effect.forEach(
         reads,
@@ -294,7 +296,7 @@ export function createPresenceRealtime(
       ),
     );
     for (const person of shown) {
-      const status = statusFor(person, organizationId, globalStates.get(person.userId)!);
+      const status = visibleTo(person, organizationId) ? globalStates.get(person.userId)! : "offline";
       if (force || peer.states.get(person.actorId) !== status)
         updates.push([person.actorId, status]);
       peer.states.set(person.actorId, status);
@@ -473,7 +475,9 @@ export function createPresenceRealtime(
             }
             const updates: [string, PresenceState][] = [];
             for (const person of people) {
-              const status = statusFor(person, peer.person.organizationId, publication.state);
+              const status = visibleTo(person, peer.person.organizationId)
+                ? publication.state
+                : "offline";
               if (peer.states.get(person.actorId) !== status)
                 updates.push([person.actorId, status]);
               peer.states.set(person.actorId, status);

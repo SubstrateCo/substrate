@@ -288,6 +288,17 @@ test("an abandoned billing setup leaves the trial open until its end, then locke
   });
 });
 
+test("scheduled deletion leaves a newly active Stripe subscription intact before webhook sync", async () => {
+  const { fixture, customerId } = await setUp();
+  const { stripe, work } = fixture;
+  const paid = stripe.addSubscription({ customerId, seats: 2, status: "active", trialEnd: null });
+  await expect(work.releaseBillingForPurge(f.orgA, "scheduled")).rejects.toThrow(
+    "Stripe subscription is still live",
+  );
+  expect(stripe.callsOf("cancel")).toEqual([]);
+  expect(stripe.subscriptions.get(paid.id)?.status).toBe("active");
+});
+
 test("releasing billing for a purge cancels live subscriptions and keeps the customer", async () => {
   const { fixture, customerId } = await setUp();
   const { stripe, work } = fixture;

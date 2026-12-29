@@ -25,7 +25,7 @@ test("idle push delivery reads at start and every 5 minutes, not every 30 s", as
         yield* TestClock.adjust(5 * 60_000);
         yield* push.idle;
       }
-      expect(reads).toEqual([0, 300_000, 600_000].flatMap((at) => [at, at, at, at]));
+      expect(reads).toEqual([0, 300_000, 600_000].flatMap((at) => [at, at]));
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 });

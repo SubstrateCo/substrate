@@ -16,17 +16,21 @@ import { adminRoleCondition } from "../organizations/roles";
 import { member, organization } from "../organizations/schema";
 import { createStorageCleanup } from "./cleanup";
 import { temporaryObjectKey } from "./object-keys";
-import { chargeStorage, releaseStorage, requireStorage, storageUsage } from "./quota";
+import {
+  chargeStorage,
+  releaseStorage,
+  requireStorage,
+  requireUploadCapacity,
+  storageUsage,
+} from "./quota";
 import { fileUploads, storedFiles, storageCandidates } from "./schema";
 import {
   and,
   eq,
-  gt,
   inArray,
   isNotNull,
   isNull,
   not,
-  notExists,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -83,38 +87,14 @@ export async function createFileUpload(
   id: string,
   expiresAt: Date,
 ) {
-  let pendingBytes = 0;
   if (input.purpose === "file") {
     // Serialize admissions across this uploader's organizations before taking the count snapshot.
     await tx.update(user).set({ updatedAt: user.updatedAt }).where(eq(user.id, scope.userId));
-    const outstanding = await tx
-      .select({ size: fileUploads.size, organizationId: fileUploads.organizationId })
-      .from(fileUploads)
-      .where(
-        and(
-          eq(fileUploads.uploadedBy, scope.userId),
-          eq(fileUploads.purpose, "file"),
-          gt(fileUploads.expiresAt, new Date()),
-          isNull(fileUploads.deletedAt),
-          notExists(
-            tx
-              .select({ id: storedFiles.id })
-              .from(storedFiles)
-              .where(eq(storedFiles.id, fileUploads.id)),
-          ),
-        ),
-      )
-      .limit(20);
-    if (outstanding.length >= 20)
-      throw new ConflictError("Too many uploads are in progress. Finish them or try again later.");
-    pendingBytes = outstanding.reduce(
-      (sum, upload) => (upload.organizationId === scope.organizationId ? sum + upload.size : sum),
-      0,
-    );
   }
   await requireScope(tx, scope, input.purpose, true, input.size);
-  if (input.purpose !== "avatar")
-    await requireStorage(tx, scope.organizationId!, input.size, pendingBytes);
+  if (input.purpose === "file")
+    await requireUploadCapacity(tx, scope.organizationId!, scope.userId, input.size);
+  else if (input.purpose !== "avatar") await requireStorage(tx, scope.organizationId!, input.size);
   const [upload] = await tx
     .insert(fileUploads)
     .values({
@@ -259,8 +239,6 @@ export function createStorageRepository(
           })
           .onConflictDoNothing()
           .returning();
-        // Only the insert that creates the file counts it; a replay finds the earlier one.
-        if (file?.organizationId) await chargeStorage(tx, file.organizationId, file.size);
         const [completed] = file ? [file] : await stored();
         const [current] = await tx
           .select({ deletedAt: fileUploads.deletedAt })
@@ -269,6 +247,8 @@ export function createStorageRepository(
         if (!current) throw new AccessDeniedError();
         if (current.deletedAt || !completed)
           throw new ConflictError("File was deleted. Start a new upload.");
+        // Charge only the winning insert and hold the counter row through commit.
+        if (file?.organizationId) await chargeStorage(tx, file.organizationId, file.size);
         return completed;
       });
     },

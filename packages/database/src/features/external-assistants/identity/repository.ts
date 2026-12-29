@@ -145,10 +145,11 @@ export async function updateExternalConnection(
   id: string,
   change: { label?: string | null; enabled?: boolean },
 ) {
-  if (change.label !== undefined)
+  // Serialize disable with new callback admission, even when the label stays the same.
+  if (change.label !== undefined || change.enabled === false)
     await tx
       .update(externalAssistants)
-      .set({ label: change.label })
+      .set({ label: change.label === undefined ? sql`${externalAssistants.label}` : change.label })
       .where(eq(externalAssistants.userAgentId, id));
   // Its client subscribed with a credential that stops working now.
   if (change.enabled === false) await endEventSubscriptions(tx, id, "revoked");
@@ -162,6 +163,10 @@ export async function endExternalConnection(
   tx: DatabaseExecutor,
   agent: { id: string; userId: string; organizationId: string },
 ) {
+  await tx
+    .update(externalAssistants)
+    .set({ oauthConnectedAt: null })
+    .where(eq(externalAssistants.userAgentId, agent.id));
   // Deleting the key row also clears `api_key_id` (ON DELETE SET NULL).
   await deleteAssistantKeys(tx, agent.userId, agent.id);
   await removeExternalOAuthConnection(tx, agent.userId, agent.id);
@@ -284,6 +289,8 @@ export function createExternalAssistantRepository(
 }
 
 export interface ExternalAssistantIdentity {
+  /** Server-only credential binding captured at authentication, before callback verification. */
+  credential?: { apiKeyId: string } | { oauthConnectedAt: Date };
   assistantId: string;
   userId: string;
   organizationId: string;

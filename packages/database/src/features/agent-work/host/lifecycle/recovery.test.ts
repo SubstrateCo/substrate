@@ -1,4 +1,5 @@
 import { ConflictError } from "../../../../errors";
+import { measureDatabaseWork } from "../../../../measurement";
 import { agentTurns, agentWorkItems } from "../../../../schema";
 import { hostWork } from "../../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../../testing/agent-work/host";
@@ -6,6 +7,7 @@ import { setupDatabase } from "../../../../testing/database/database";
 import { rejection } from "../../../../testing/rejection";
 import { stopTurn } from "../../owner/commands";
 import { runWorkflow } from "../../workflow";
+import { requireHeldTurnWithSession } from "../held-turn";
 import { maxAutoRecoveries, recoverTurnEffect } from "./recovery";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -27,7 +29,9 @@ async function claimed(start = true, name = "Research") {
 
 test("a turn that never started puts its batch back", async () => {
   const x = await claimed(false);
-  expect(await x.recover(1)).toEqual({ action: "requeued" });
+  const recovery = await measureDatabaseWork(() => x.recover(1));
+  expect(recovery.result).toEqual({ action: "requeued" });
+  expect(recovery.statements).toBeLessThanOrEqual(7);
   expect((await x.turnRow(x.turn.turn.id)).status).toBe("cancelled");
   expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
 });
@@ -71,12 +75,12 @@ test("recovery charges the interrupted attempt once and starts a fresh usage sam
 test("a delayed requeue cannot cancel a replacement assigned attempt", async () => {
   const x = await claimed(false);
   const id = x.turn.turn.id;
-  const old = await x.turnRow(id);
+  const { turn, session } = await requireHeldTurnWithSession(f.db, x.identity, id, 1);
   await x.host.start(id, { attempt: 1, droppedItemIds: [] });
   await x.recover(1);
   const late = x.run((tx) =>
     runWorkflow(
-      recoverTurnEffect(tx, old, { unfinishedTool: false }, x.identity.deviceId, new Date()),
+      recoverTurnEffect(tx, turn, session, { unfinishedTool: false }, x.identity.deviceId, new Date()),
     ),
   );
   expect(await rejection(late)).toBeInstanceOf(ConflictError);
@@ -87,13 +91,13 @@ test("a delayed requeue cannot cancel a replacement assigned attempt", async () 
 test("late recovery evidence from an old attempt cannot interrupt its replacement", async () => {
   const x = await claimed();
   const id = x.turn.turn.id;
-  const old = await x.turnRow(id);
+  const { turn, session } = await requireHeldTurnWithSession(f.db, x.identity, id, 1);
   await x.recover(1);
   await x.host.start(id, { attempt: 2, droppedItemIds: [] });
   // Another request had already read attempt one before the first recovery committed.
   const late = x.run((tx) =>
     runWorkflow(
-      recoverTurnEffect(tx, old, { unfinishedTool: true }, x.identity.deviceId, new Date()),
+      recoverTurnEffect(tx, turn, session, { unfinishedTool: true }, x.identity.deviceId, new Date()),
     ),
   );
   expect(await rejection(late)).toBeInstanceOf(ConflictError);
