@@ -94,6 +94,34 @@ function fixture(
   };
 }
 
+test("presence distinguishes a transport retry from an intentional disconnect", async () => {
+  const closes = Promise.withResolvers<void>();
+  const lost: boolean[] = [];
+  const f = fixture(
+    {},
+    {
+      open: async () => {},
+      close: async (_id, disconnected) => {
+        lost.push(disconnected === true);
+        if (lost.length === 2) closes.resolve();
+      },
+      pong: async () => {},
+      message: async () => {},
+      receive: async () => {},
+      reauthorize: async () => {},
+      preferencesChanged: async () => {},
+    },
+  );
+  for (const code of [4001, 1000]) {
+    const peer = f.connect("?organizationId=org&presence=1");
+    await peer.next();
+    peer.socket.close(code);
+    await peer.closed;
+  }
+  await closes.promise;
+  expect(lost).toEqual([true, false]);
+});
+
 test("presence socket validates untrusted payloads before the typed presence port", async () => {
   const received = Promise.withResolvers<PresenceClientMessage>();
   let messages = 0;

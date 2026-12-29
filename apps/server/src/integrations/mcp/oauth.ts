@@ -64,10 +64,10 @@ const tokenSchema = z.object({
 });
 type Grant = z.infer<typeof grantSchema>;
 
-// Registered clients are explicit trust configuration; no DCR or token-endpoint discovery.
-type Connection = Awaited<ReturnType<typeof managedMcp.resolve>>;
+type Credential = Awaited<ReturnType<typeof managedMcp.resolveCredential>>;
 
-function oauthRegistration(connection: Connection, google?: GoogleConsent) {
+// Registered clients are explicit trust configuration; no DCR or token-endpoint discovery.
+function oauthRegistration(connection: Credential, google?: GoogleConsent) {
   let excelTenant: string | undefined;
   let googleWorkspace = false;
   try {
@@ -147,7 +147,7 @@ function decodeGrant(identity: Identity, ciphertext: string): Grant {
 
 type OAuthRepository = Pick<
   typeof managedMcp,
-  | "resolve"
+  | "resolveCredential"
   | "createOAuthState"
   | "consumeOAuthState"
   | "saveGrant"
@@ -249,7 +249,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
   }
 
   async function startOAuth(db: Database, input: BrowserIdentity): Promise<{ url: string }> {
-    const connection = await repository.resolve(db, input);
+    const connection = await repository.resolveCredential(db, input);
     if (connection.auth !== "oauth") throw new ManagedOAuthError("oauth_unavailable");
     const config = oauthRegistration(connection, input.google);
     if (config.googleWorkspace && !input.google) throw new ManagedOAuthError("invalid_oauth_state");
@@ -338,7 +338,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     if (state.expiresAt <= Date.now() || browserMismatch)
       throw new ManagedOAuthError("invalid_oauth_state");
     if (input.error || !input.code) throw new ManagedOAuthError("invalid_oauth_state");
-    const connection = await repository.resolve(db, identity);
+    const connection = await repository.resolveCredential(db, identity);
     if (
       connection.auth !== "oauth" ||
       connection.revision !== state.revision ||
@@ -396,8 +396,9 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     });
   }
 
-  async function oauthHeaders(db: Database, input: Identity) {
-    const connection = await repository.resolve(db, input);
+  const pending = new WeakMap<Database, Map<string, ReturnType<typeof refresh>>>();
+
+  function readGrant(input: Identity, connection: Credential) {
     if (connection.auth !== "oauth" || !connection.encryptedGrant) {
       throw new ManagedOAuthError("reconnect_required");
     }
@@ -411,25 +412,66 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     if (requiredScopes(config).some((scope) => !grant.scopes.includes(scope))) {
       throw new ManagedOAuthError("insufficient_scope");
     }
-    if (grant.expiresAt > Date.now() + 60_000) {
-      return {
-        headers: { Authorization: `Bearer ${grant.accessToken}` },
-        grantVersion: connection.grantVersion,
-      };
+    return { config, grant };
+  }
+
+  function bearer(grant: Grant, grantVersion: number) {
+    return { headers: { Authorization: `Bearer ${grant.accessToken}` }, grantVersion };
+  }
+
+  async function oauthHeaders(db: Database, input: Identity) {
+    const connection = await repository.resolveCredential(db, input);
+    const { config, grant } = readGrant(input, connection);
+    if (grant.expiresAt > Date.now() + 60_000) return bearer(grant, connection.grantVersion);
+    const key = JSON.stringify([
+      input.organizationId,
+      input.userId,
+      input.connectionId,
+      connection.revision,
+      connection.grantVersion,
+      connection.encryptedGrant,
+    ]);
+    let active = pending.get(db);
+    if (!active) {
+      active = new Map<string, ReturnType<typeof refresh>>();
+      pending.set(db, active);
     }
+    const existing = active.get(key);
+    if (existing) return existing;
+    const work = refresh(db, input, connection, config, grant);
+    active.set(key, work);
+    try {
+      return await work;
+    } finally {
+      active.delete(key);
+    }
+  }
+
+  async function refresh(
+    db: Database,
+    input: Identity,
+    connection: Credential,
+    config: Registration,
+    grant: Grant,
+  ) {
     if (!grant.refreshToken) throw new ManagedOAuthError("reconnect_required");
-    const leaseId = nonce();
-    const version = {
+    const lease = {
       ...input,
       revision: connection.revision,
       grantVersion: connection.grantVersion,
+      leaseId: nonce(),
     };
-    const claimed = await repository.claimGrantRefresh(db, {
-      ...version,
-      leaseId,
-      expiresAt: new Date(Date.now() + 120_000),
-    });
-    if (!claimed) throw new ManagedOAuthError("oauth_unavailable");
+    if (!(await repository.claimGrantRefresh(db, lease))) {
+      // Another process may have committed between the initial read and the claim.
+      const current = await repository.resolveCredential(db, input);
+      if (current.revision !== lease.revision || current.grantVersion !== lease.grantVersion + 1)
+        throw new ManagedOAuthError("oauth_unavailable");
+      const { grant: winner } = readGrant(input, current);
+      if (winner.expiresAt <= Date.now()) throw new ManagedOAuthError("oauth_unavailable");
+      return bearer(winner, current.grantVersion);
+    }
+    let refreshed: Grant;
+    let encryptedGrant: string;
     try {
       const body = new URLSearchParams({
         grant_type: "refresh_token",
@@ -437,30 +479,23 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
       });
       setTokenAudience(body, config, connection.endpoint);
       const token = await exchange(config, body, clientSecret(input, connection.encryptedSecret));
-      const refreshed = makeGrant(token, config, grant);
-      const encryptedGrant = encodeGrant(input, refreshed);
-      await repository.saveGrant(db, {
-        ...version,
-        leaseId,
-        encryptedGrant,
-      });
-      // Do not release an access token if disconnect or membership loss won the race.
-      const current = await repository.resolve(db, input);
-      if (current.encryptedGrant !== encryptedGrant || current.revision !== connection.revision) {
-        throw new ManagedOAuthError("reconnect_required");
-      }
-      return {
-        headers: { Authorization: `Bearer ${refreshed.accessToken}` },
-        grantVersion: current.grantVersion,
-      };
+      refreshed = makeGrant(token, config, grant);
+      encryptedGrant = encodeGrant(input, refreshed);
+      await repository.saveGrant(db, { ...lease, encryptedGrant });
     } catch (error) {
-      if (error instanceof ManagedOAuthError && error.code === "reconnect_required") {
-        await repository.invalidateGrant(db, version);
+      try {
+        if (error instanceof ManagedOAuthError && error.code === "reconnect_required")
+          await repository.invalidateGrant(db, lease);
+      } finally {
+        await repository.releaseGrantRefresh(db, lease);
       }
       throw error;
-    } finally {
-      await repository.releaseGrantRefresh(db, { ...input, leaseId });
     }
+    // Do not release an access token if disconnect or membership loss won the race.
+    const current = await repository.resolveCredential(db, input);
+    if (current.encryptedGrant !== encryptedGrant || current.revision !== connection.revision)
+      throw new ManagedOAuthError("reconnect_required");
+    return bearer(refreshed, current.grantVersion);
   }
 
   return { startOAuth, completeOAuth, oauthHeaders };

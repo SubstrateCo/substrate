@@ -4,6 +4,30 @@ import { rejects } from "node:assert/strict";
 
 const sha = "0123456789012345678901234567890123456789";
 
+test("a late NOSCRIPT from the same flush reuses the completed reload", async () => {
+  const delayed = Promise.withResolvers<string>();
+  const started = Promise.withResolvers<void>();
+  let loads = 0;
+  const run = createPresenceScriptRunner(async (command, args) => {
+    if (command === "SCRIPT") {
+      loads++;
+      return sha;
+    }
+    if (loads > 1) return args[1]!;
+    if (args[1] === "read") {
+      started.resolve();
+      return delayed.promise;
+    }
+    throw new Error("NOSCRIPT");
+  });
+  const read = run(["read"]);
+  await started.promise;
+  expect(await run(["renew"])).toBe("renew");
+  delayed.reject(new Error("NOSCRIPT"));
+  expect(await read).toBe("read");
+  expect(loads).toBe(2);
+});
+
 test("presence sends the script once then uses SHA for repeated reads and renewals", async () => {
   let loads = 0;
   const evaluations: string[][] = [];

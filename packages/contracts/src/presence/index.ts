@@ -3,6 +3,7 @@ import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
 export const presenceWatchLimit = 100;
+export const presenceReconnectGraceMs = 5_000;
 const presenceActivity = z.enum(["active", "away"]);
 export const presenceState = z.enum(["active", "away", "offline"]);
 const presenceMode = z.enum(["automatic", "away", "offline"]);

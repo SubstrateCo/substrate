@@ -7,8 +7,8 @@ import type {
 
 import { pageSize, RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
-import { taskCompletions } from "../attention/task-completions";
 import { excerptText } from "../context/message-references/message-excerpt";
+import { taskCompletions } from "../tasks/completions";
 import {
   inboxSources,
   inboxTaskItems,

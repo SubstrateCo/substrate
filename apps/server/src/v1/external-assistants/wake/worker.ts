@@ -6,14 +6,17 @@ import { wakeOutcomeOf, type WakeRequest } from "./request";
 import { Clock, Effect } from "effect";
 
 interface Dependencies {
-  claim: () => Promise<ClaimedWake[]>;
+  claim: () => Promise<{ claimed: ClaimedWake[]; delay: number | null }>;
   /** The wake as it stands now; null when it is no longer needed. */
   load: (claimed: ClaimedWake) => Promise<WakeToSend | null>;
   build: (claimed: ClaimedWake, wake: WakeToSend) => Promise<WakeRequest>;
   /** Sends one wake and returns the HTTP status. Throws when the receiver cannot be reached. */
   send: (request: WakeRequest) => Promise<number>;
-  finish: (claimed: ClaimedWake, outcome: WakeOutcome) => Promise<void>;
-  retryDelayMs: (attempt: number) => number | null;
+  finish: (
+    claimed: ClaimedWake,
+    outcome: WakeOutcome,
+    subscriptionRevision?: number,
+  ) => Promise<void>;
   /** A fixed message: never a URL, a key or a body. */
   reportFailure: (message: string) => void;
 }
@@ -24,18 +27,12 @@ interface Dependencies {
  */
 export const createWakeWorker = Effect.fn("createWakeWorker")(function* (deps: Dependencies) {
   const clock = yield* Clock.Clock;
-  // A commit can wake the loop before a retry is due. Keep pending deadlines across runs.
-  const retries = new Set<number>();
   async function flush() {
-    const now = clock.currentTimeMillisUnsafe();
-    for (const at of retries) if (at <= now) retries.delete(at);
     for (let batch = 0; batch < 10; batch++) {
-      const claimed = await deps.claim();
-      if (!claimed.length) {
-        let next = Infinity;
-        for (const at of retries) next = Math.min(next, at);
-        return next;
-      }
+      const { claimed, delay } = await deps.claim();
+      // The queue retains retry and lease deadlines across restarts and intervening commits.
+      if (!claimed.length)
+        return delay === null ? Infinity : clock.currentTimeMillisUnsafe() + delay;
       for (const wake of claimed) await deliver(wake);
     }
     // More work may be waiting beyond the batch limit.
@@ -44,22 +41,20 @@ export const createWakeWorker = Effect.fn("createWakeWorker")(function* (deps: D
 
   async function deliver(claimed: ClaimedWake) {
     let outcome: WakeOutcome;
+    let wake: WakeToSend | null = null;
     try {
-      outcome = await attempt(claimed);
+      wake = await deps.load(claimed);
+      outcome = wake ? wakeOutcomeOf(await deps.send(await deps.build(claimed, wake))) : "skipped";
     } catch {
       outcome = "retry";
     }
     if (outcome === "retry") deps.reportFailure("An assistant wake failed; it will be retried.");
-    await deps.finish(claimed, outcome);
-    const delay = outcome === "retry" ? deps.retryDelayMs(claimed.attempt) : null;
-    if (delay !== null) retries.add(clock.currentTimeMillisUnsafe() + delay);
-  }
-
-  async function attempt(claimed: ClaimedWake): Promise<WakeOutcome> {
-    const wake = await deps.load(claimed);
-    if (!wake) return "skipped";
-    const request = await deps.build(claimed, wake);
-    return wakeOutcomeOf(await deps.send(request));
+    try {
+      await deps.finish(claimed, outcome, wake?.item.revision);
+    } catch {
+      // A failed finish keeps its lease. A failed hint may follow a committed finish.
+      deps.reportFailure("An assistant wake completion failed.");
+    }
   }
 
   return yield* createWakeLoop(

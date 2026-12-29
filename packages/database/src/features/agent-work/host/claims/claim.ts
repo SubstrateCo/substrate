@@ -8,8 +8,6 @@ import {
 import type { HostTurn } from "@substrate/contracts/agent-work/control";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { activeActorCondition } from "../../../../core/actors/access";
-import { actors } from "../../../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
@@ -17,6 +15,7 @@ import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { activeChannel } from "../../../messaging/channel-record";
 import { deliverable } from "../../admission/activity";
 import { automaticClaimCapacity } from "../../admission/device-budget";
+import { homedAgentIds } from "../../device/device";
 import { oneTaskAtATime } from "../../device/home";
 import { hintAgentWork } from "../../hints";
 import { inStates } from "../../machine-sql";
@@ -44,9 +43,20 @@ import {
   loadClaimSubscriptionsEffect,
   prepareSessionClaimEffect,
   refreshWeeklyReviewForClaimEffect,
-  type SessionClaimGroup,
 } from "./prepare";
-import { and, eq, exists, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { Effect } from "effect";
 
 export function backgroundSlot(slot: number, limit: number | null) {
@@ -72,14 +82,25 @@ function takeBurst(now: Date) {
     + (CASE ${agentSubscriptions.scope} ${sql.raw(refill)} END) * interval '1 millisecond'`;
 }
 
-function effectiveLane(item: ItemRow, now: Date) {
+const candidateColumns = {
+  id: agentWorkItems.id,
+  lane: agentWorkItems.lane,
+  status: agentWorkItems.status,
+  sourceRef: agentWorkItems.sourceRef,
+  deadlineAt: agentWorkItems.deadlineAt,
+  availableAt: agentWorkItems.availableAt,
+  createdAt: agentWorkItems.createdAt,
+};
+type Candidate = Pick<ItemRow, keyof typeof candidateColumns>;
+
+function effectiveLane(item: Candidate, now: Date) {
   const lane = inboxLanes.indexOf(item.lane);
   if (item.lane !== "background") return lane;
   const waited = Math.max(0, now.getTime() - item.availableAt.getTime());
   return Math.max(0, lane - Math.floor(waited / inboxLaneAgingMs));
 }
 
-function itemOrder(a: ItemRow, b: ItemRow) {
+function itemOrder(a: Candidate, b: Candidate) {
   const front =
     Number(b.status === "confirmed_unconsumed") - Number(a.status === "confirmed_unconsumed");
   const aTime =
@@ -97,23 +118,6 @@ function itemOrder(a: ItemRow, b: ItemRow) {
     a.createdAt.getTime() - b.createdAt.getTime() ||
     a.id.localeCompare(b.id)
   );
-}
-
-function homedEnabledAgents(db: DatabaseExecutor, identity: ResolvedDeviceIdentity) {
-  return db
-    .select({ id: userAgents.id })
-    .from(userAgents)
-    .innerJoin(actors, eq(actors.userAgentId, userAgents.id))
-    .where(
-      and(
-        eq(userAgents.userId, identity.userId),
-        eq(userAgents.homeDeviceId, identity.deviceId),
-        sql`${userAgents.enabled} = true`,
-        isNull(userAgents.deletedAt),
-        eq(actors.organizationId, identity.organizationId),
-        activeActorCondition(),
-      ),
-    );
 }
 
 /** An agent of the device's user without a home that has work available now. */
@@ -165,7 +169,7 @@ export function claimableItem(db: DatabaseExecutor, identity: ResolvedDeviceIden
   return and(
     eq(agentWorkItems.organizationId, identity.organizationId),
     eq(agentWorkItems.ownerUserId, identity.userId),
-    inArray(agentWorkItems.userAgentId, homedEnabledAgents(db, identity)),
+    inArray(agentWorkItems.userAgentId, homedAgentIds(db, identity, identity.deviceId)),
     inStates(agentWorkItems.status, claimableStatuses),
     inArray(agentWorkItems.source, startingSources),
     deliverable(db, identity.deviceId),
@@ -296,68 +300,115 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
   // Let existing work drain. The partial unique index handles racing claims and retries.
   if (exclusiveDevice && live.some((turn) => turn.leaseDeviceId === identity.deviceId))
     return done();
-  const busy = new Set([...live.map((turn) => turn.sessionId), ...(options.busySessionIds ?? [])]);
+  const busy = [...live.map((turn) => turn.sessionId), ...(options.busySessionIds ?? [])];
+  const eligible = and(
+    claimableItem(db, identity, now),
+    busy.length ? notInArray(sql`${agentSessions.id}::text`, busy) : undefined,
+    or(
+      eq(agentSessions.kind, "memory"),
+      notExists(
+        db
+          .select({ id: agentTurns.id })
+          .from(agentTurns)
+          .where(
+            and(
+              eq(agentTurns.sessionId, agentSessions.id),
+              sql`${agentTurns.status} = 'needs_attention'`,
+            ),
+          ),
+      ),
+    ),
+  );
+  // Rank all eligible sessions before taking locks. A row limit here could hide older
+  // background work or a direct request behind a large backlog in another session.
   const rows = yield* step(() =>
-    itemsWithSessions(db)
-      .where(claimableItem(db, identity, now))
-      .for("update", { of: agentWorkItems, skipLocked: true }),
+    db
+      .select({
+        item: candidateColumns,
+        sessionId: agentSessions.id,
+        kind: agentSessions.kind,
+        agentId: userAgents.id,
+        agentLimit: userAgents.maxConcurrentTurns,
+      })
+      .from(agentWorkItems)
+      .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
+      .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId))
+      .where(eligible),
   );
   if (!rows.length) return done();
-  const subscriptions = yield* loadClaimSubscriptionsEffect(db, rows);
-  const blocked = new Set(
-    (yield* step(() =>
-      db
-        .select({ sessionId: agentTurns.sessionId })
-        .from(agentTurns)
-        .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-        .where(
-          and(
-            sql`${agentTurns.status} = 'needs_attention'`,
-            ne(agentSessions.kind, "memory"),
-            inArray(agentTurns.sessionId, [...new Set(rows.map((row) => row.session.id))]),
-          ),
-        ),
-    )).map((row) => row.sessionId),
-  );
-  const groups = new Map<string, SessionClaimGroup>();
-  for (const row of rows) {
-    if (blocked.has(row.session.id)) continue;
-    const group = groups.get(row.session.id) ?? {
-      session: row.session,
-      items: [],
-      agentLimit: row.agentLimit,
-    };
-    group.items.push(row.item);
-    groups.set(row.session.id, group);
-  }
+  const groups = Map.groupBy(rows, (row) => row.sessionId);
   const ranked = [...groups.values()].map((group) => {
-    group.items.sort(itemOrder);
-    const best = group.items.reduce((a, b) =>
+    const row = group[0]!;
+    const items = group.map(({ item }) => item).sort(itemOrder);
+    const best = items.reduce((a, b) =>
       (effectiveLane(a, now) - effectiveLane(b, now) || itemOrder(a, b)) <= 0 ? a : b,
     );
     return {
-      ...group,
+      row,
+      items,
       best,
       lane: effectiveLane(best, now),
-      rank: Number(group.session.kind === "memory"),
+      rank: Number(row.kind === "memory"),
     };
   });
   ranked.sort((a, b) => a.lane - b.lane || a.rank - b.rank || itemOrder(a.best, b.best));
   let capacity: number | undefined;
-  for (const group of ranked) {
-    if (busy.has(group.session.id)) continue;
-    const prepared = yield* prepareSessionClaimEffect(db, group, subscriptions, limit, now);
-    if (!prepared) continue;
-    if (prepared.automatic) {
+  for (const { row, items } of ranked) {
+    const occupied = live.flatMap((other) =>
+      other.userAgentId === row.agentId ? [{ slot: other.executionSlot }] : [],
+    );
+    const slots = availableSlots(occupied, row.agentLimit);
+    if (!slots.length) continue;
+    const requested = items.filter(requestedInput);
+    const rotation = items.find((item) => item.sourceRef.source === "epoch");
+    const automatic = !!rotation || !requested.length;
+    if (automatic) {
+      if (!slots.some((slot) => backgroundSlot(slot, row.agentLimit))) continue;
       capacity ??= yield* automaticClaimCapacity(db, identity.deviceId, now);
       if (!capacity) continue;
     }
-    const agentSlots = availableSlots(
-      live.flatMap((other) =>
-        other.userAgentId === group.session.userAgentId ? [{ slot: other.executionSlot }] : [],
-      ),
-      group.agentLimit,
-    ).filter((slot) => !prepared.automatic || backgroundSlot(slot, group.agentLimit));
+    const subscription = items.some((item) => item.sourceRef.source === "subscription_event");
+    // Subscription preparation can drop or defer a whole group. Other sessions only
+    // need the leading batch and any epoch marker that must run before it.
+    let candidates = items;
+    if (!subscription) {
+      const work = requested.length
+        ? requested
+        : items.filter((item) => item.sourceRef.source !== "epoch");
+      candidates = work.slice(0, work[0]?.sourceRef.source === "routine" ? 1 : limit);
+      if (rotation) candidates.push(rotation);
+    }
+    const locked = yield* step(() =>
+      itemsWithSessions(db)
+        .where(
+          and(
+            eligible,
+            inArray(
+              agentWorkItems.id,
+              candidates.map((item) => item.id),
+            ),
+          ),
+        )
+        .orderBy(agentWorkItems.id)
+        .for("update", { of: agentWorkItems, skipLocked: true }),
+    );
+    // Never let a partial claim bypass a locked epoch or a higher-priority input.
+    if (!locked.length || locked.length !== candidates.length) {
+      // A competing claim may already be using one of the device's remaining starts.
+      if (automatic && capacity !== undefined) capacity--;
+      continue;
+    }
+    const group = {
+      session: locked[0]!.session,
+      agentLimit: locked[0]!.agentLimit,
+      items: locked.map(({ item }) => item).sort(itemOrder),
+    };
+    const subscriptions = yield* loadClaimSubscriptionsEffect(db, locked);
+    const prepared = yield* prepareSessionClaimEffect(db, group, subscriptions, limit, now);
+    if (!prepared) continue;
+    const agentSlots = availableSlots(occupied, group.agentLimit).filter(
+      (slot) => !prepared.automatic || backgroundSlot(slot, group.agentLimit),
+    );
     if (!agentSlots.length) continue;
     const reviewReady = yield* refreshWeeklyReviewForClaimEffect(
       db,
@@ -401,7 +452,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
       );
       if (turn) break;
     }
-    busy.add(group.session.id);
     if (!turn) continue;
     if (prepared.automatic && capacity !== undefined) capacity--;
     live.push({

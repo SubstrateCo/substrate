@@ -42,7 +42,7 @@ function tokenResponse(token: { access_token: string; refresh_token?: string; sc
 
 function fixture(excel = false) {
   type Repository = Parameters<typeof createManagedOAuth>[0];
-  type Connection = Awaited<ReturnType<NonNullable<Repository>["resolve"]>>;
+  type Connection = Awaited<ReturnType<NonNullable<Repository>["resolveCredential"]>>;
   const connection: Connection = {
     id: identity.connectionId,
     name: "Sheets",
@@ -53,7 +53,6 @@ function fixture(excel = false) {
     endpoint: "https://example.com/mcp",
     auth: "oauth",
     tools: ["read"],
-    agentIds: [],
     connected: false,
     canManage: false,
     revision: 1,
@@ -73,6 +72,7 @@ function fixture(excel = false) {
   let leased = false;
   let calls = 0;
   let invalidated = 0;
+  let releases = 0;
   let exchangeBody = new URLSearchParams();
   let exchangeUrl = "";
   const requested = Promise.withResolvers<void>();
@@ -85,7 +85,7 @@ function fixture(excel = false) {
       }),
     );
   const repository: NonNullable<Repository> = {
-    resolve: async () => ({ ...connection }),
+    resolveCredential: async () => ({ ...connection }),
     createOAuthState: async (_, input) => {
       pending = { ...input };
     },
@@ -109,6 +109,7 @@ function fixture(excel = false) {
         connection.tools = input.googleAccount.tools;
       }
       connection.grantVersion++;
+      leased = false;
     },
     claimGrantRefresh: async () => {
       if (leased) return false;
@@ -116,6 +117,7 @@ function fixture(excel = false) {
       return true;
     },
     releaseGrantRefresh: async () => {
+      releases++;
       leased = false;
     },
     invalidateGrant: async () => {
@@ -149,12 +151,16 @@ function fixture(excel = false) {
   }
   return {
     client,
+    repository,
     connection,
     expired,
     requested: requested.promise,
     profile,
     get calls() {
       return calls;
+    },
+    get releases() {
+      return releases;
     },
     get invalidated() {
       return invalidated;
@@ -442,9 +448,7 @@ test("concurrent refresh sends one request and persists the rotated refresh toke
   f.respond(() => gate.promise);
   const first = f.client.oauthHeaders(db, identity);
   await f.requested;
-  expect(await failure(f.client.oauthHeaders(db, identity))).toMatchObject({
-    code: "oauth_unavailable",
-  });
+  const second = f.client.oauthHeaders(db, identity);
   gate.resolve(
     tokenResponse({
       access_token: "fresh",
@@ -452,12 +456,63 @@ test("concurrent refresh sends one request and persists the rotated refresh toke
     }),
   );
   expect(await first).toEqual({ headers: { Authorization: "Bearer fresh" }, grantVersion: 2 });
+  expect(await second).toEqual(await first);
+  expect(f.releases).toBe(0);
   const saved = JSON.parse(
     openSecret("org", JSON.stringify(["sheets", "maya"]), "grant", f.connection.encryptedGrant!),
   );
   expect(saved.refreshToken).toBe("rotated");
   expect(saved.scopes).toEqual(["sheets.read"]);
   expect(f.calls).toBe(1);
+});
+
+test("a lost claim reuses only a committed successor without a second exchange", async () => {
+  const f = fixture();
+  f.expired();
+  f.repository.claimGrantRefresh = async () => false;
+  expect(await failure(f.client.oauthHeaders(db, identity))).toMatchObject({
+    code: "oauth_unavailable",
+  });
+  f.repository.claimGrantRefresh = async () => {
+    f.connection.grantVersion++;
+    f.connection.encryptedGrant = sealSecret(
+      identity.organizationId,
+      JSON.stringify([identity.connectionId, identity.userId]),
+      "grant",
+      JSON.stringify({
+        userId: identity.userId,
+        accessToken: "winner",
+        expiresAt: Date.now() + 120_000,
+        scopes: ["sheets.read"],
+      }),
+    );
+    return false;
+  };
+  expect(await f.client.oauthHeaders(db, identity)).toEqual({
+    headers: { Authorization: "Bearer winner" },
+    grantVersion: 2,
+  });
+  expect(f.calls).toBe(0);
+  expect(f.releases).toBe(0);
+});
+
+test("a shared outage releases the lease and permits a later refresh", async () => {
+  const f = fixture();
+  f.expired();
+  const gate = Promise.withResolvers<Response>();
+  f.respond(() => gate.promise);
+  const first = failure(f.client.oauthHeaders(db, identity));
+  await f.requested;
+  const second = failure(f.client.oauthHeaders(db, identity));
+  gate.resolve(Response.json({}, { status: 503 }));
+  for (const error of await Promise.all([first, second]))
+    expect(error).toMatchObject({ code: "oauth_unavailable" });
+  expect(f.releases).toBe(1);
+  f.respond(async () => tokenResponse({ access_token: "retry" }));
+  expect(await f.client.oauthHeaders(db, identity)).toMatchObject({
+    headers: { Authorization: "Bearer retry" },
+  });
+  expect(f.calls).toBe(2);
 });
 
 test("transient failures preserve consent, but explicit invalid_grant requires reconnect", async () => {

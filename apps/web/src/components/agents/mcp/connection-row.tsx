@@ -74,7 +74,6 @@ export function ManagedConnectionRow({
   const canDisconnect = connection.auth === "oauth" && connection.connected;
   const canRotate = connection.canManage && connection.auth !== "none";
   const signIn = connection.auth === "oauth" && !connection.connected;
-  const toolsLabel = connection.tools.length ? "Tools" : "Choose tools";
   return (
     <ConnectionRow
       picture={<ConnectionBadge entry={entry} transport="http" icon={entry && logos?.[entry.id]} />}
@@ -105,7 +104,7 @@ export function ManagedConnectionRow({
               aria-label={google ? undefined : `Tools for ${connection.name}`}
               onClick={openSetup}
             >
-              {google ? "Manage access" : toolsLabel}
+              {google ? "Manage access" : "Configure tools"}
             </Button>
           )
         )

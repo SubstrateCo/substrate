@@ -2,9 +2,10 @@ import { previewObjectKey, type StorageRepository } from "@substrate/database/st
 
 import type { ObjectStorage } from "../../storage/types";
 import { memoryStorage } from "../mcp/test-support";
+import { createFileDeletionService } from "./deletion";
 import { createSharpImageCodec } from "./images/image";
 import { createFileService } from "./service";
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import sharp from "sharp";
 
@@ -95,6 +96,7 @@ function fixture() {
     removePrefix: () => Promise.reject(new Error("Not used by the file service.")),
   };
   const service = createFileService({
+    deletion: createFileDeletionService({ storage, repository }),
     repository,
     storage,
     images: createSharpImageCodec(),
@@ -181,7 +183,11 @@ describe("file workflow", () => {
     f.candidates.add("another");
     f.candidates.add("third");
     f.expiredUploads.set("old-upload", { id: "old-upload", temporaryKey: "old-temporary" });
+    const candidates = spyOn(f.repository, "cleanupCandidates");
+    const uploads = spyOn(f.repository, "expiredUploads");
     await f.service.cleanup();
+    expect(candidates).toHaveBeenCalledTimes(1);
+    expect(uploads).toHaveBeenCalledTimes(1);
     expect(f.forgottenCandidates).toEqual([["orphan", "another", "third"]]);
     expect(f.forgottenUploads).toEqual([[f.id, "old-upload"]]);
     expect(f.removedBatches).toEqual([
@@ -206,7 +212,7 @@ describe("file workflow", () => {
     const f = fixture();
     f.candidates.clear();
     f.expiredUploads.clear();
-    for (let index = 0; index < 21; index++) {
+    for (let index = 0; index < 2001; index++) {
       f.candidates.add(`orphan-${index}`);
       f.expiredUploads.set(`upload-${index}`, {
         id: `upload-${index}`,
@@ -214,15 +220,13 @@ describe("file workflow", () => {
       });
     }
     f.repository.cleanupCandidates = async () =>
-      [...f.candidates].slice(0, 1).map((objectKey) => ({ objectKey }));
-    f.repository.expiredUploads = async () => [...f.expiredUploads.values()].slice(0, 1);
+      [...f.candidates].slice(0, 100).map((objectKey) => ({ objectKey }));
+    f.repository.expiredUploads = async () => [...f.expiredUploads.values()].slice(0, 100);
     await f.service.cleanup();
     expect(f.forgottenCandidates).toHaveLength(20);
     expect(f.forgottenUploads).toHaveLength(20);
-    expect(f.forgottenCandidates.slice(0, 2)).toEqual([["orphan-0"], ["orphan-1"]]);
-    expect(f.forgottenUploads.slice(0, 2)).toEqual([["upload-0"], ["upload-1"]]);
-    expect([...f.candidates]).toEqual(["orphan-20"]);
-    expect([...f.expiredUploads.keys()]).toEqual(["upload-20"]);
+    expect([...f.candidates]).toEqual(["orphan-2000"]);
+    expect([...f.expiredUploads.keys()]).toEqual(["upload-2000"]);
     await f.service.cleanup();
     expect(f.candidates.size).toBe(0);
     expect(f.expiredUploads.size).toBe(0);
@@ -232,10 +236,21 @@ describe("file workflow", () => {
     const f = fixture();
     f.candidates.add("failed");
     f.candidates.add("unprocessed");
-    f.storage.removeMany = async () => ["orphan", previewObjectKey("orphan"), "failed"];
+    f.storage.removeMany = async (keys) =>
+      keys.includes("orphan") ? ["orphan", previewObjectKey("orphan"), "failed"] : keys;
     await rejects(f.service.cleanup(), { message: "Storage cleanup did not remove every orphan." });
     expect([...f.candidates]).toEqual(["failed", "unprocessed"]);
     expect(f.forgottenCandidates).toEqual([["orphan"]]);
+    expect(f.forgottenUploads).toEqual([[f.id]]);
+  });
+  test("a failed prune leaves both object queues able to make progress", async () => {
+    const f = fixture();
+    f.repository.pruneUnusedFiles = async () => {
+      throw new Error("Prune failed");
+    };
+    await rejects(f.service.cleanup(), { message: "Prune failed" });
+    expect(f.forgottenCandidates).toEqual([["orphan"]]);
+    expect(f.forgottenUploads).toEqual([[f.id]]);
   });
   test("partial temporary cleanup acknowledges upload IDs only for deleted keys", async () => {
     const f = fixture();

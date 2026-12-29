@@ -9,7 +9,7 @@ import { agentTurns, agentWorkItems, desktopDevices, user, userAgents } from "..
 import { hostFixture } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
 import { rejection } from "../../../../testing/rejection";
-import { renewLeases, sweepExpiredLeases } from "./lease";
+import { heartbeatDevice, sweepExpiredLeases } from "./lease";
 import { leaseGraceMs, leaseMs } from "./lease-time";
 import { nextAgentSweepAt, sweepAgentLeases, sweepOfflineDevices } from "./sweep";
 import { expect, test } from "bun:test";
@@ -70,6 +70,15 @@ test("a started turn whose host is gone ends interrupted and resumes in the next
   expect((await recoveryItems(x.claimed.turn.id)).map((item) => item.body)).toEqual([
     interruptionNote("app"),
   ]);
+});
+
+test("competing sweeps count and hint a lost assignment only once", async () => {
+  const x = await claimedTurn();
+  const gone = new Date(Date.now() + leaseMs + leaseGraceMs + 60_000);
+  const sweeps = await Promise.all([sweepAgentLeases(f.db, gone), sweepAgentLeases(f.db, gone)]);
+  expect(sweeps.map((sweep) => sweep.result).sort((a, b) => a - b)).toEqual([0, 1]);
+  expect(sweeps.find((sweep) => !sweep.result)?.hints).toEqual([]);
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
 });
 
 test("a lost turn with an unconfirmed steered item needs the owner", async () => {
@@ -169,7 +178,17 @@ test("a heartbeat renews the leases of the device's live turns", async () => {
   );
   const { leaseExpiresAt } = await x.turnRow(x.claimed.turn.id);
   expect(leaseExpiresAt!.getTime()).toBeGreaterThan(Date.now() + leaseMs - 10_000);
-  expect(measured.statements).toBeLessThanOrEqual(5);
+  // One guarded statement plus BEGIN and COMMIT.
+  expect(measured.statements).toBeLessThanOrEqual(3);
+});
+
+test("an unknown installation cannot refresh the owner's live turns", async () => {
+  const x = await claimedTurn();
+  const id = x.claimed.turn.id;
+  const expiry = (await x.turnRow(id)).leaseExpiresAt;
+  const devices = createRepositories(f.db).forOwnerDevices(x.agent.identity);
+  expect(await rejection(devices.touch(crypto.randomUUID()))).toBeInstanceOf(AccessDeniedError);
+  expect((await x.turnRow(id)).leaseExpiresAt).toEqual(expiry);
 });
 
 test("a heartbeat cannot revive a lease after the grace period", async () => {
@@ -177,7 +196,7 @@ test("a heartbeat cannot revive a lease after the grace period", async () => {
   const id = x.claimed.turn.id;
   const expiry = (await x.turnRow(id)).leaseExpiresAt!;
   const now = new Date(expiry.getTime() + leaseGraceMs);
-  await renewLeases(f.db, x.identity.deviceId, now);
+  await heartbeatDevice(f.db, x.identity.userId, x.identity.installationId, now);
   expect((await x.turnRow(id)).leaseExpiresAt).toEqual(expiry);
   expect(await x.run((tx) => sweepExpiredLeases(tx, now))).toBe(1);
 });
@@ -190,7 +209,8 @@ test("a heartbeat from the previous home cannot extend a lease during grace", as
     .update(userAgents)
     .set({ homeDeviceId: null })
     .where(eq(userAgents.id, x.agent.agentId));
-  await renewLeases(f.db, x.identity.deviceId, new Date(expiry.getTime() + 1));
+  const now = new Date(expiry.getTime() + 1);
+  await heartbeatDevice(f.db, x.identity.userId, x.identity.installationId, now);
   expect((await x.turnRow(id)).leaseExpiresAt).toEqual(expiry);
 });
 
@@ -247,11 +267,11 @@ test("the next sweep is due when a lease counts as expired or a desktop leaves i
     .update(agentTurns)
     .set({ leaseExpiresAt: leaseEnd })
     .where(eq(agentTurns.id, x.claimed.turn.id));
-  expect(await nextAgentSweepAt(f.db, later)).toEqual(new Date(leaseEnd.getTime() + leaseGraceMs));
+  const lease = new Date(leaseEnd.getTime() + leaseGraceMs);
+  expect(await nextAgentSweepAt(f.db, later)).toEqual({ lease, devices: null, next: lease });
   const seen = new Date(Date.now() - 30_000);
   await f.db.update(desktopDevices).set({ lastSeenAt: seen });
-  expect(await nextAgentSweepAt(f.db, new Date())).toEqual(new Date(seen.getTime() + 90_000));
-  expect(await nextAgentSweepAt(f.db, new Date(seen.getTime() + 90_000))).toEqual(
-    new Date(leaseEnd.getTime() + leaseGraceMs),
-  );
+  const devices = new Date(seen.getTime() + 90_000);
+  expect(await nextAgentSweepAt(f.db, new Date())).toEqual({ lease, devices, next: devices });
+  expect(await nextAgentSweepAt(f.db, devices)).toEqual({ lease, devices: null, next: lease });
 });

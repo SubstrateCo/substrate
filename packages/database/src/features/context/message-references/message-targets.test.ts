@@ -326,7 +326,7 @@ test("linked message targets classify root and reply authors by current viewer m
   );
 });
 
-test("message targets hydrate replies via primary-key lookups with constant SQL shape at scale", async () => {
+test("message targets hydrate replies via indexed ID lookups with constant SQL shape at scale", async () => {
   const { chat, conversation, root, reply } = await setup();
   const secondChannel = await chat.createConversation({ kind: "channel", name: "Large archive" });
   const secondRoot = await chat.sendMessage(secondChannel.id, "Second root");
@@ -357,7 +357,7 @@ test("message targets hydrate replies via primary-key lookups with constant SQL 
     return { query: recorded.queries[index]!, parameters: recorded.parameters[index]! };
   };
 
-  // Hydrating 3 reply targets must use PK index lookups on messaging_messages, never scanning the 1,200 background rows.
+  // PostgreSQL can use the primary key or a unique index on conversation and message IDs.
   recorded.queries.length = 0;
   recorded.parameters.length = 0;
   const threeReplies = [
@@ -385,7 +385,7 @@ test("message targets hydrate replies via primary-key lookups with constant SQL 
   const outerScan = messageScans.find((scan) => scan.Alias === "messaging_messages");
   expect(outerScan).toBeDefined();
   expect(outerScan!["Node Type"]).toBe("Index Scan");
-  expect(outerScan!["Index Name"]).toBe("messaging_messages_pkey");
+  expect(outerScan!["Index Cond"]).toMatch(/\bid\s*=/);
   expect(rowsVisited(plan, (node) => node["Relation Name"] === "messaging_messages")).toBeLessThan(
     20,
   );

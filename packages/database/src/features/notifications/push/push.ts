@@ -50,6 +50,7 @@ export function pushSubscriptionRepository(db: DatabaseExecutor, userId: string)
 export type ClaimedPush =
   | {
       kind: "notification";
+      leaseUntil: string;
       id: string;
       attempt: number;
       organizationId: string;
@@ -57,6 +58,7 @@ export type ClaimedPush =
     }
   | {
       kind: "agent";
+      leaseUntil: string;
       id: string;
       attempt: number;
       organizationId: string;
@@ -72,10 +74,25 @@ export async function claimPushes(db: DatabaseExecutor, limit = 30): Promise<Cla
 }
 
 function claimRows(table: typeof notifications | typeof agentPushes, limit: number) {
+  const stale = sql`(${table.createdAt} < now() - ${`${pushLifetimeMs} milliseconds`}::interval
+    OR ${table.pushAttempts} >= ${pushAttemptLimit}
+    ${table === notifications ? sql`OR ${notifications.readAt} IS NOT NULL` : sql``})`;
+  // Inspect only the front of the queue for cleanup. Stale rows must not consume send slots.
   return sql`
-    WITH candidate AS (
+    WITH front AS (
       SELECT ${table.id} AS id FROM ${table}
       WHERE ${table.pushDueAt} <= now()
+      ORDER BY ${table.pushDueAt}
+      LIMIT ${limit}
+    ), expired AS (
+      SELECT ${table.id} AS id FROM ${table}
+      WHERE ${table.id} IN (SELECT id FROM front) AND ${table.pushDueAt} <= now() AND ${stale}
+      FOR UPDATE SKIP LOCKED
+    ), retired AS (
+      UPDATE ${table} SET push_due_at = NULL FROM expired WHERE ${table.id} = expired.id
+    ), candidate AS (
+      SELECT ${table.id} AS id FROM ${table}
+      WHERE ${table.pushDueAt} <= now() AND NOT ${stale}
       ORDER BY ${table.pushDueAt}
       FOR UPDATE SKIP LOCKED LIMIT ${limit}
     )
@@ -86,20 +103,10 @@ function claimRows(table: typeof notifications | typeof agentPushes, limit: numb
 }
 
 async function claimNotificationPushes(db: DatabaseExecutor, limit: number) {
-  await db
-    .update(notifications)
-    .set({ pushDueAt: null })
-    .where(
-      and(
-        sql`${notifications.pushDueAt} IS NOT NULL`,
-        sql`(${notifications.readAt} IS NOT NULL
-          OR ${notifications.createdAt} < now() - ${`${pushLifetimeMs} milliseconds`}::interval
-          OR ${notifications.pushAttempts} >= ${pushAttemptLimit})`,
-      ),
-    );
   const claimed = await db.execute<Extract<ClaimedPush, { kind: "notification" }>>(sql`
     ${claimRows(notifications, limit)}
     RETURNING 'notification' AS kind, ${notifications.id} AS id,
+      ${notifications.pushDueAt}::text AS "leaseUntil",
       ${notifications.pushAttempts} AS attempt,
       ${notifications.organizationId} AS "organizationId",
       (SELECT ${actors.userId} FROM ${actors}
@@ -111,19 +118,10 @@ async function claimNotificationPushes(db: DatabaseExecutor, limit: number) {
 
 /** Claims due agent pushes the same way: stale and spent rows stop waiting first. */
 async function claimAgentPushes(db: DatabaseExecutor, limit: number) {
-  await db
-    .update(agentPushes)
-    .set({ pushDueAt: null })
-    .where(
-      and(
-        sql`${agentPushes.pushDueAt} IS NOT NULL`,
-        sql`(${agentPushes.createdAt} < now() - ${`${pushLifetimeMs} milliseconds`}::interval
-          OR ${agentPushes.pushAttempts} >= ${pushAttemptLimit})`,
-      ),
-    );
   const claimed = await db.execute<Extract<ClaimedPush, { kind: "agent" }>>(sql`
     ${claimRows(agentPushes, limit)}
     RETURNING 'agent' AS kind, ${agentPushes.id} AS id, ${agentPushes.pushAttempts} AS attempt,
+      ${agentPushes.pushDueAt}::text AS "leaseUntil",
       ${agentPushes.organizationId} AS "organizationId", ${agentPushes.userId} AS "userId",
       ${agentPushes.key} AS key
   `);
@@ -138,7 +136,7 @@ export interface PushDelivery {
 }
 
 /** Requeue without consuming an attempt. Anchor the grace period to creation so it cannot repeat. */
-export async function deferDesktopMessage(db: DatabaseExecutor, id: string) {
+export async function deferDesktopMessage(db: DatabaseExecutor, claimed: ClaimedPush) {
   // The scheduler uses milliseconds. Store the same precision so it never wakes just before due.
   const due = sql`date_trunc('milliseconds', ${notifications.createdAt}) + interval '8 seconds'`;
   const [row] = await db
@@ -146,8 +144,9 @@ export async function deferDesktopMessage(db: DatabaseExecutor, id: string) {
     .set({ pushDueAt: due, pushAttempts: 0 })
     .where(
       and(
-        eq(notifications.id, id),
+        eq(notifications.id, claimed.id),
         eq(notifications.pushAttempts, 1),
+        sql`${notifications.pushDueAt} = ${claimed.leaseUntil}::timestamptz`,
         sql`${notifications.readAt} IS NULL AND ${due} > now()`,
       ),
     )
@@ -186,17 +185,26 @@ export const pushRetryDelayMs = (attempt: number) =>
 /** Ends a claimed attempt. A retry waits longer after each failure, up to the attempt limit. */
 export async function finishPush(
   db: DatabaseExecutor,
-  claimed: Pick<ClaimedPush, "kind" | "id" | "attempt">,
+  claimed: ClaimedPush,
   retry: boolean,
   now = new Date(),
 ) {
   const delay = retry ? pushRetryDelayMs(claimed.attempt) : null;
   const pushDueAt = delay === null ? null : new Date(now.getTime() + delay);
   const table = claimed.kind === "agent" ? agentPushes : notifications;
-  await db
+  const [finished] = await db
     .update(table)
     .set({ pushDueAt })
-    .where(and(eq(table.id, claimed.id), eq(table.pushAttempts, claimed.attempt)));
+    .where(
+      and(
+        eq(table.id, claimed.id),
+        eq(table.pushAttempts, claimed.attempt),
+        // Desktop deferral reuses attempt one. Match the original PostgreSQL precision.
+        sql`${table.pushDueAt} = ${claimed.leaseUntil}::timestamptz`,
+      ),
+    )
+    .returning({ due: table.pushDueAt });
+  return finished?.due?.getTime();
 }
 
 /** Removes a subscription that its push service reports as gone. */

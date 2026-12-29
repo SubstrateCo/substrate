@@ -29,6 +29,18 @@ function recordedService() {
   };
 }
 
+test("reopening a visible DM needs one conversation lookup and no participant write", async () => {
+  const { chat, queries } = recordedService();
+  const input = { kind: "dm" as const, emails: ["bob@example.com"] };
+  const dm = await chat.createConversation(input);
+  queries.length = 0;
+  expect((await chat.createConversation(input)).id).toBe(dm.id);
+  expect(queries.filter((query) => query.includes('"messaging_conversations"'))).toHaveLength(1);
+  expect(queries.filter((query) => query.startsWith('update "messaging_participants"'))).toEqual(
+    [],
+  );
+});
+
 test("the most recipients use one lookup for creation and member addition", async () => {
   const recipients = Array.from({ length: messagingLimits.recipients }, (_, index) => ({
     id: `recipient-${index}`,

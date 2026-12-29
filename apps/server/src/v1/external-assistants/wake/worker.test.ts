@@ -1,10 +1,5 @@
 import { wakeEvent } from "@substrate/contracts/external-assistants";
-import {
-  claimWakes,
-  finishWake,
-  loadWake,
-  wakeRetryDelayMs,
-} from "@substrate/database/external-assistants";
+import { claimWakes, finishWake, loadWake } from "@substrate/database/external-assistants";
 
 import { assistantDm } from "../../../../../../packages/database/src/features/external-assistants/inbox/test-support";
 import {
@@ -37,7 +32,6 @@ async function hooked(statuses: (number | "down")[], secretCiphertext?: string) 
   const outcomes: string[] = [];
   const worker = createWakeWorker({
     claim: () => claimWakes(f.db),
-    retryDelayMs: wakeRetryDelayMs,
     load: (claimed) => loadWake(f.db, claimed),
     build: async (claimed, wake) =>
       wakeRequest(wake, await box.open(wake.secretCiphertext), apiURL, claimed),
@@ -47,9 +41,9 @@ async function hooked(statuses: (number | "down")[], secretCiphertext?: string) 
       if (status === "down") throw new Error("unreachable");
       return status;
     },
-    async finish(claimed, outcome) {
+    async finish(claimed, outcome, subscriptionRevision) {
       outcomes.push(outcome);
-      await finishWake(f.db, claimed, outcome);
+      await finishWake(f.db, claimed, outcome, subscriptionRevision);
     },
     reportFailure: (message) => failures.push(message),
   });

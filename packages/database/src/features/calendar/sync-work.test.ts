@@ -1,8 +1,9 @@
 import type { ProviderSyncResult } from "@substrate/contracts/calendar";
 
-import { calendarEvents, calendars } from "../../schema";
+import { calendarEventAttendees, calendarEvents, calendars } from "../../schema";
 import { connectCalendar, providerAttendee, providerEvent } from "../../testing/calendar";
 import { setupDatabase } from "../../testing/database/database";
+import { recordQueries } from "../../testing/queries";
 import { claimCalendarSync, commitCalendarSync, failCalendarSync } from "./sync";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
@@ -59,6 +60,39 @@ test("a scheduled sync that changes nothing writes no event and refreshes no vie
   const asked = await run(new Date(later.getTime() + minute));
   expect(asked.scheduled).toBe(false);
   expect(asked.hints).toHaveLength(2);
+});
+
+test("501 new events add no attendee cleanup statements to one existing event", async () => {
+  await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
+  const existing = providerEvent({
+    providerEventId: "existing",
+    attendees: [providerAttendee("stale@example.com"), providerAttendee("keep@example.com")],
+  });
+  const start = new Date(Date.now() + minute);
+  await run(start, { fullSync: true, events: [existing] });
+  const now = new Date(+start + 5 * minute);
+  const { result: claim } = await claimCalendarSync(f.db, { leaseMs: minute, now });
+  const events = Array.from({ length: 501 }, (_, i) =>
+    providerEvent({
+      providerEventId: `new-${i}`,
+      attendees: [providerAttendee(`${i}@example.com`)],
+    }),
+  );
+  events.push({ ...existing, attendees: [providerAttendee("keep@example.com")] });
+  const { db, queries } = recordQueries();
+  const saved = await commitCalendarSync(db, {
+    claim: claim!,
+    now,
+    result: { fullSync: false, events, cancelledEventIds: [], nextCursor: "updated" },
+  });
+  expect(saved.result.committed).toBe(true);
+  const rows = await f.db
+    .select({ email: calendarEventAttendees.email })
+    .from(calendarEventAttendees);
+  expect(rows.map((row) => row.email).sort()).toEqual(
+    events.map((e) => e.attendees[0]!.email).sort(),
+  );
+  expect(queries.filter((q) => /delete from "calendar_event_attendees"/i.test(q))).toHaveLength(1);
 });
 
 test("a sync with one changed event writes only that event's rows", async () => {

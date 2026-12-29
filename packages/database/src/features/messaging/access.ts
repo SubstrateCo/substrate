@@ -722,15 +722,26 @@ export async function loadConversation(
   return conversation;
 }
 
+export function joinedConversation(actorId: string, organizationId: string) {
+  return sql<boolean>`exists (select 1 from ${messagingParticipants} p
+    where p.conversation_id = ${messagingConversations.id}
+      and p.actor_entity_id = ${actorId}
+      and p.left_at is null
+      and (p.consented_at is not null
+        or ${organizationId}::text = ${messagingConversations.organizationId}))`;
+}
+
 export async function requireMessage(
   db: DatabaseExecutor,
   scope: SessionIdentity,
   messageId: string,
+  reactorId?: string,
 ) {
   const [row] = await db
     .select({
       message: messagingMessages,
       conversation: messagingConversations,
+      ...(reactorId && { joined: joinedConversation(reactorId, scope.organizationId) }),
       archivedAt: channelArchivedAt(),
       hasThreadDiscussions: hasThreadDiscussions(),
     })
@@ -743,6 +754,7 @@ export async function requireMessage(
   if (!row) throw new AccessDeniedError();
   return {
     message: row.message,
+    ...(reactorId && { joined: row.joined }),
     conversation: {
       ...row.conversation,
       archivedAt: row.archivedAt,

@@ -12,12 +12,13 @@ import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
+import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
 import { messageEntityReferences } from "../context/schema";
 import { objectsRepository } from "../objects/discovery";
 import { resourceRepository } from "../resources/repository";
-import { interfaceRepository } from "./repository";
+import { interfaceRepository, requireSources } from "./repository";
 import { interfaceVersions, interfaces } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
@@ -71,6 +72,82 @@ const versions = (interfaceId: string) =>
     .from(interfaceVersions)
     .where(eq(interfaceVersions.interfaceEntityId, interfaceId))
     .orderBy(interfaceVersions.version);
+
+test("authoring reads each source's authorization once and still rejects archived sources", async () => {
+  const dependency = await source();
+  const recorded = recordQueries();
+  const reader = new RepositoryContext(recorded.db, ctx().scope);
+  await requireSources(reader, definition([dependency]));
+  const accesses = recorded.queries.filter(
+    (query) => /^\s*select/i.test(query) && query.includes('"access_container"'),
+  );
+  expect(accesses).toHaveLength(1);
+  await f.forActor(f.alice).tables.archive(dependency.tableId, true);
+  expect(await rejection(requireSources(reader, definition([dependency])))).toMatchObject({
+    message: "Restore the table first.",
+  });
+});
+
+test("sharing reuses the checked interface while retaining the final owner claim", async () => {
+  const first = await repo().create(input());
+  const [before] = await f.db
+    .select({ accessVersion: entities.accessVersion })
+    .from(entities)
+    .where(eq(entities.entityId, first.interfaceId));
+  const recorded = recordQueries();
+  const measured = interfaceRepository(new RepositoryContext(recorded.db, ctx().scope));
+  expect(await measured.previewShare(first.interfaceId, f.bob)).toEqual({
+    ready: true,
+    missing: [],
+  });
+  const accessReads = () =>
+    recorded.queries.filter(
+      (query) => /^\s*select/i.test(query) && query.includes('"access_container"'),
+    ).length;
+  expect(accessReads()).toBe(1);
+  recorded.queries.length = 0;
+  const share = {
+    requestId: crypto.randomUUID(),
+    interfaceId: first.interfaceId,
+    actorEntityId: f.bob,
+    level: "view" as const,
+  };
+  expect(await measured.share(share)).toEqual({ interfaceId: first.interfaceId });
+  expect(accessReads()).toBe(2);
+  expect((await repo(f.bob).get(first.interfaceId)).name).toBe(first.name);
+  expect(
+    (await f.db.select().from(entities).where(eq(entities.entityId, first.interfaceId)))[0]!
+      .accessVersion,
+  ).toBe(before!.accessVersion + 1);
+  await measured.share(share);
+  expect(
+    (
+      await f.db.select().from(entityActivity).where(eq(entityActivity.entityId, first.interfaceId))
+    ).filter((event) => event.action === "shared"),
+  ).toHaveLength(1);
+});
+
+test("updating an interface reuses its edit authorization and retains the version claim", async () => {
+  const first = await repo().create(input());
+  const recorded = recordQueries();
+  const measured = interfaceRepository(new RepositoryContext(recorded.db, ctx().scope));
+  const update = updateInterface.parse({
+    requestId: crypto.randomUUID(),
+    interfaceId: first.interfaceId,
+    expectedVersion: first.version,
+    name: "Updated",
+  });
+  expect(await measured.update(update)).toMatchObject({ name: "Updated", version: 2 });
+  expect(
+    recorded.queries.filter(
+      (query) => /^\s*select/i.test(query) && query.includes('"access_container"'),
+    ),
+  ).toHaveLength(1);
+  expect(
+    await rejection(measured.update({ ...update, requestId: crypto.randomUUID() })),
+  ).toBeInstanceOf(ConflictError);
+  expect(await versions(first.interfaceId)).toHaveLength(2);
+});
 
 test("Interfaces are private core records; create/update retries publish once and preserve immutable definitions", async () => {
   const create = input();

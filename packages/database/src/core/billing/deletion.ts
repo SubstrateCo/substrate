@@ -1,14 +1,15 @@
 import {
   billingAccess,
+  billingLockDays,
+  openSubscriptionStatuses,
   type BillingAccess,
-  type SubscriptionStatus,
 } from "@substrate/contracts/billing";
 
 import type { DatabaseExecutor } from "../executor";
 import { billingFactColumns } from "./access";
 import { organizationOwnerRows } from "./repository";
 import { organizationBilling } from "./schema";
-import { and, eq, isNull, lte, notInArray, or } from "drizzle-orm";
+import { and, eq, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 
 const minute = 60_000;
 /**
@@ -18,9 +19,6 @@ const minute = 60_000;
 export const lockNoticeDelayMs = 60 * minute;
 /** The final warning goes out this long before deletion, and no purge comes sooner after it. */
 export const finalWarningLeadMs = 2 * 24 * 60 * minute;
-
-/** Statuses that keep a workspace open (`billingAccess`). Such a row has no deletion schedule. */
-const openStatuses: SubscriptionStatus[] = ["active", "past_due"];
 
 const deletionColumns = {
   ...billingFactColumns,
@@ -79,11 +77,83 @@ export function deletionStep(row: DeletionRow, now: Date): DeletionStep | null {
   return { ...step, at: lease ? later(step.at, lease) : step.at, access };
 }
 
-/**
- * One read selects locked organizations and trials ending by `now + horizonMs`.
- * Steps are sorted by deadline, which can fall after the horizon.
- */
-export async function deletionSchedule(db: DatabaseExecutor, now: Date, horizonMs: number) {
+export interface ScheduledPurge {
+  leaseUntil: Date;
+  lockedAt: Date;
+  now: () => number;
+}
+
+export class PurgeStopped extends Error {
+  constructor(readonly result: "busy" | "not_due") {
+    super(result);
+  }
+}
+
+/** A scheduled deletion must still belong to the same worker and the same unpaid period. */
+export function checkScheduledPurge(row: DeletionRow | null, scheduled: ScheduledPurge) {
+  if (row?.deletionLeaseUntil?.getTime() !== scheduled.leaseUntil.getTime())
+    throw new PurgeStopped("busy");
+  requirePurgeDue(row, scheduled);
+}
+
+/** Consume the lease just before the organization delete, in the same transaction. */
+export async function consumePurgeLease(
+  db: DatabaseExecutor,
+  organizationId: string,
+  scheduled: ScheduledPurge,
+) {
+  const [current] = await db
+    .update(organizationBilling)
+    .set({ deletionLeaseUntil: null })
+    .where(
+      and(
+        eq(organizationBilling.organizationId, organizationId),
+        eq(organizationBilling.deletionLeaseUntil, scheduled.leaseUntil),
+      ),
+    )
+    .returning(deletionColumns);
+  if (!current) throw new PurgeStopped("busy");
+  requirePurgeDue(current, scheduled);
+}
+
+function requirePurgeDue(row: DeletionRow, scheduled: ScheduledPurge) {
+  const now = new Date(scheduled.now());
+  if (now >= scheduled.leaseUntil) throw new PurgeStopped("busy");
+  const step = deletionStep({ ...row, deletionLeaseUntil: null }, now);
+  if (step?.kind !== "purge" || step.at > now || step.access.state !== "deletion_due")
+    throw new PurgeStopped("not_due");
+  if (step.access.lockedAt?.getTime() !== scheduled.lockedAt.getTime())
+    throw new PurgeStopped("not_due");
+}
+
+// Rank only non-complimentary, closed subscriptions and trials. Match deletionStep's
+// millisecond precision and elapsed hours even across daylight saving changes.
+function deletionDeadline(now: Date) {
+  const b = organizationBilling;
+  const time = sql`${now.toISOString()}::timestamptz`;
+  const trial = sql`date_trunc('milliseconds', ${b.trialEndsAt})`;
+  const lock = sql`date_trunc('milliseconds', greatest(${b.trialEndsAt}, ${b.subscriptionEndedAt}))`;
+  const delay = sql`${lockNoticeDelayMs} * interval '1 millisecond'`;
+  const lead = sql`${finalWarningLeadMs} * interval '1 millisecond'`;
+  const due = sql`${lock} + (case when ${b.everPaid} then ${billingLockDays.paid}::int
+    else ${billingLockDays.neverPaid}::int end) * interval '24 hours'`;
+  return sql`greatest(date_trunc('milliseconds', ${b.deletionLeaseUntil}), case
+    when ${trial} > ${time} then ${trial} + ${delay}
+    when date_trunc('milliseconds', ${b.notifiedLockAt}) is distinct from ${lock}
+      and ${time} < ${due} - ${lead} then ${lock} + ${delay}
+    when date_trunc('milliseconds', ${b.notifiedLockAt}) is distinct from ${lock}
+      or ${b.finalWarningSentAt} is null then ${due} - ${lead}
+    else greatest(${due}, date_trunc('milliseconds', ${b.finalWarningSentAt}) + ${lead})
+  end)`;
+}
+
+/** Select the earliest steps, including trials ending by `now + horizonMs`. */
+export async function deletionSchedule(
+  db: DatabaseExecutor,
+  now: Date,
+  horizonMs: number,
+  limit: number,
+) {
   const rows = await db
     .select(deletionColumns)
     .from(organizationBilling)
@@ -92,17 +162,17 @@ export async function deletionSchedule(db: DatabaseExecutor, now: Date, horizonM
         eq(organizationBilling.complimentary, false),
         or(
           isNull(organizationBilling.subscriptionStatus),
-          notInArray(organizationBilling.subscriptionStatus, openStatuses),
+          notInArray(organizationBilling.subscriptionStatus, openSubscriptionStatuses),
         ),
         lte(organizationBilling.trialEndsAt, plus(now, horizonMs)),
       ),
-    );
-  return rows
-    .flatMap((row) => {
-      const step = deletionStep(row, now);
-      return step ? [{ organizationId: row.organizationId, step }] : [];
-    })
-    .toSorted((a, b) => a.step.at.getTime() - b.step.at.getTime());
+    )
+    .orderBy(deletionDeadline(now), organizationBilling.organizationId)
+    .limit(limit);
+  return rows.flatMap((row) => {
+    const step = deletionStep(row, now);
+    return step ? [{ organizationId: row.organizationId, step }] : [];
+  });
 }
 
 /**

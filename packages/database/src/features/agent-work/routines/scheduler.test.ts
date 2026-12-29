@@ -4,6 +4,7 @@ import { measureDatabaseWork } from "../../../measurement";
 import { agentRoutines, agentSessions, userAgents } from "../../../schema";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { recoverHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
 import { createRoutine, updateRoutine, type NewRoutine } from "./routines";
 import { fireDueRoutines, fireRoutines, nextRoutineFireAt } from "./scheduler";
@@ -78,6 +79,27 @@ test("an idle scheduler tick is one read, and a due tick still fires", async () 
   const due = await measureDatabaseWork(() => fireRoutines(f.db, at("2026-03-07T21:00:05Z")));
   expect(due.result.result).toBe(1);
   expect(await x.items()).toHaveLength(1);
+});
+
+test("a full batch reads billing once per workspace and commits each occurrence once", async () => {
+  const x = await scheduled();
+  const { id, ...template } = await x.row();
+  await f.db
+    .insert(agentRoutines)
+    .values(Array.from({ length: 99 }, () => ({ ...template, id: crypto.randomUUID() })));
+  const now = at("2026-03-07T21:00:05Z");
+  const { db, queries } = recordQueries();
+  const fired = await fireRoutines(db, now);
+  expect(fired.result).toBe(100);
+  expect(fired.hints).toHaveLength(1);
+  const ids = new Set(
+    (await x.items()).map(({ sourceRef }) => sourceRef.source === "routine" && sourceRef.routineId),
+  );
+  expect(ids.size).toBe(100);
+  expect(ids.has(id)).toBe(true);
+  expect(await x.fire(now)).toBe(0);
+  expect(queries.filter((query) => selectsFrom(query, "organization"))).toHaveLength(1);
+  expect(queries.length).toBeLessThanOrEqual(306);
 });
 
 test("missed ticks collapse into the latest without replacing an admitted prompt", async () => {

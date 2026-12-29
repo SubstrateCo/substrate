@@ -19,7 +19,7 @@ import { tablesRepository } from "./repository";
 import { tableRows } from "./schema";
 import { tableStorage } from "./storage/rows";
 import { beforeEach, expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const requestId = () => crypto.randomUUID();
@@ -620,6 +620,35 @@ test("both row loaders preserve mismatch denial, archived reads and inherited ac
   await f.db.update(entities).set({ deletedAt: new Date() }).where(eq(entities.entityId, id));
   for (const load of read(repo()))
     expect(await rejection(load())).toBeInstanceOf(AccessDeniedError);
+});
+
+test("count-neutral edits check the schema without rewriting the table metadata", async () => {
+  const { table, text } = await setup();
+  const id = table.entityId;
+  const { rows } = await repo().mutate(mutations(id, [{ action: "create" }]));
+  const metadata = async () => {
+    const [row] = await f.db.execute(sql`
+      SELECT xmin::text AS version, row_count FROM data_tables
+      WHERE organization_id = ${f.orgA} AND entity_id = ${id}
+    `);
+    return row;
+  };
+  const before = await metadata();
+  const edits = [
+    { action: "update", rowId: rows[0]!.entityId, expectedVersion: 1, set: { [text.id]: "New" } },
+  ];
+  expect(await rejection(repo().mutate(mutations(id, edits, 2)))).toBeInstanceOf(ConflictError);
+  const changed = await repo().mutate(mutations(id, edits));
+  expect(changed.rows[0]).toMatchObject({ title: "New", version: 2 });
+  await repo().mutate(
+    mutations(id, [
+      { action: "delete", rowId: rows[0]!.entityId, expectedVersion: 2 },
+      { action: "create", values: { [text.id]: "Replacement" } },
+    ]),
+  );
+  const page = await repo().query(queryRows.parse({ tableId: id }));
+  expect(page.rows.map((row) => row.title)).toEqual(["Replacement"]);
+  expect(await metadata()).toEqual(before);
 });
 
 test("concurrent row changes have one winner and concurrent creates keep exact counts", async () => {

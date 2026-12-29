@@ -1,7 +1,9 @@
 import {
+  claimDeletion,
   createStorageRepository,
   measureDatabaseWork,
   markComplimentary,
+  type ScheduledPurge,
 } from "@substrate/database/trusted";
 
 import {
@@ -11,18 +13,20 @@ import {
   user,
 } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { backendOf, untilBlockedBy } from "../../../../../packages/database/src/testing/locks";
 import { setupPurgeRuntime } from "../../../../../packages/database/src/testing/purge-runtime";
 import { MailDeliveryError } from "../../mail/errors";
 import type { WorkspaceDeletionNotice } from "../../mail/messages";
 import type { BillingMail } from "../../mail/service";
 import { effectClock } from "../../shared/test-support";
+import { createFileDeletionService } from "../files/deletion";
 import { createMeetingIce } from "../meetings/ice/turn";
 import { createDisabledMeetingSfu } from "../meetings/sfu/sfu";
 import { createOrganizationPurgeService } from "../organizations/purge-service";
 import { createOrganizationDeletion } from "./deletion";
 import { createOrganizationDeletionLoop } from "./deletion-loop";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 const f = setupDatabase();
@@ -66,7 +70,13 @@ function fakeMail(now: () => number) {
   return { mail, sent, state };
 }
 
-async function harness(options: { enabled?: boolean; failPurge?: Set<string> } = {}) {
+async function harness(
+  options: {
+    enabled?: boolean;
+    failPurge?: Set<string>;
+    release?: () => Promise<void>;
+  } = {},
+) {
   let idle = Effect.void;
   const clock = await effectClock(start, () => idle);
   const { mail, sent, state } = fakeMail(clock.now);
@@ -74,16 +84,20 @@ async function harness(options: { enabled?: boolean; failPurge?: Set<string> } =
   const purgeService = createOrganizationPurgeService({
     db: runtime().db,
     publish: async (committed) => committed.result,
-    storage: { removePrefix: async () => {}, removeMany: async (keys) => keys },
+    storage: { removePrefix: async () => {} },
+    deletion: createFileDeletionService({
+      storage: { removeMany: async (keys) => keys },
+      repository: createStorageRepository(f.db),
+    }),
     candidates: createStorageRepository(f.db),
     sfu: createDisabledMeetingSfu(),
     ice: createMeetingIce(),
-    releaseExternalAccounts: async () => {},
+    releaseExternalAccounts: options.release ?? (async () => {}),
   });
   const purge = {
-    async purge(organizationId: string) {
+    async purge(organizationId: string, guard?: ScheduledPurge) {
       if (options.failPurge?.has(organizationId)) throw new Error("Storage unavailable.");
-      const result = await purgeService.purge(organizationId);
+      const result = await purgeService.purge(organizationId, guard);
       purged.push(organizationId);
       return result;
     },
@@ -215,6 +229,66 @@ test("a complimentary mark that lands after the schedule found the organization 
   expect(await h.deletion.process(f.orgA)).toBe("not_due");
   expect(await exists()).toBe(true);
   expect(h.purged).toEqual([]);
+});
+
+test("payment during external cleanup stops row deletion and deleted mail", async () => {
+  await warned(f.orgA, at(-7 * day));
+  await using h = await harness({
+    release: async () => {
+      await f.db.update(organizationBilling).set({ subscriptionStatus: "active" });
+    },
+  });
+  expect(await h.deletion.process(f.orgA)).toBe("not_due");
+  expect(await exists()).toBe(true);
+  expect((await billing())!.deletionLeaseUntil).toBeNull();
+  expect(h.sent).toEqual([]);
+});
+
+test("a payment during row deletion rolls back earlier batches and suppresses deleted mail", async () => {
+  await warned(f.orgA, at(-7 * day));
+  const alice = f.messaging("alice");
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const sent = await alice.sendMessage(dm.id, "Must survive");
+  await f.db.update(user).set({ lastOrganizationId: f.orgA }).where(eq(user.id, "alice"));
+  await using h = await harness();
+  let processing!: ReturnType<typeof h.deletion.process>;
+  await f.db.transaction(async (tx) => {
+    // Account cleanup follows the message batches. Hold it until the payment commits.
+    await tx.execute(sql`UPDATE "user" SET last_organization_id = ${f.orgA} WHERE id = 'alice'`);
+    const holder = await backendOf(tx);
+    processing = h.deletion.process(f.orgA);
+    await untilBlockedBy(holder, processing);
+    await tx
+      .update(organizationBilling)
+      .set({ subscriptionStatus: "active" })
+      .where(eq(organizationBilling.organizationId, f.orgA));
+  });
+  expect(await processing).toBe("not_due");
+  expect(await exists()).toBe(true);
+  expect((await alice.listMessages(dm.id)).map((m) => m.id)).toContain(sent.id);
+  expect(h.sent).toEqual([]);
+});
+
+test("lease takeover during external cleanup preserves the new owner's lease and rows", async () => {
+  await warned(f.orgA, at(-7 * day));
+  await using h = await harness({
+    release: async () => {
+      await claimDeletion(f.db, f.orgA, at(hour), at(2 * hour));
+    },
+  });
+  expect(await h.deletion.process(f.orgA)).toBe("busy");
+  expect((await billing())!.deletionLeaseUntil).toEqual(at(2 * hour));
+  expect(h.sent).toEqual([]);
+});
+
+test("a sender that lost its lease cannot report a recorded notice", async () => {
+  await f.db.insert(organizationBilling).values({ organizationId: f.orgA, trialEndsAt: at(-day) });
+  await using h = await harness();
+  h.state.onSend = async () => {
+    await claimDeletion(f.db, f.orgA, at(hour), at(2 * hour));
+  };
+  expect(await h.deletion.process(f.orgA)).toBe("busy");
+  expect(await billing()).toMatchObject({ notifiedLockAt: null, deletionLeaseUntil: at(2 * hour) });
 });
 
 test("an organization without an owner is neither mailed nor purged", async () => {
@@ -378,6 +452,27 @@ test("a failing purge does not hold up another organization, and is retried", as
   await stop();
   expect(h.purged).toEqual([f.orgB, f.orgA]);
   expect(await exists()).toBe(false);
+});
+
+test("a retry beyond the first page keeps its backoff while the loop drains earlier notices", async () => {
+  await warned(f.orgA, at(-7 * day));
+  await using h = await harness({ failPurge: new Set([f.orgA]) });
+  expect(await h.deletion.process(f.orgA)).toBe("failed");
+  await h.clock.advance(minute);
+  const ids = Array.from({ length: 6 }, (_, i) => `earlier-${i}`);
+  await f.db.insert(organization).values(ids.map((id) => ({ id, name: id, slug: id })));
+  await f.db
+    .insert(member)
+    .values(ids.map((id) => ({ id, organizationId: id, userId: "alice", role: "owner" })));
+  await f.db
+    .insert(organizationBilling)
+    .values(ids.map((organizationId) => ({ organizationId, trialEndsAt: at(-day) })));
+  const stop = await h.start();
+  expect(h.sent).toHaveLength(5);
+  await h.clock.advance(1_000);
+  expect(h.sent).toHaveLength(6);
+  expect((await billing())!.deletionLeaseUntil).toEqual(at(3 * minute + 1_000));
+  await stop();
 });
 
 test("with the kill switch off, nothing is mailed or purged and the database is not read", async () => {

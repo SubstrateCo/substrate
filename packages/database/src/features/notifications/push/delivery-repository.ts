@@ -6,7 +6,6 @@ import {
   finishPush,
   forgetPushSubscription,
   loadPushDelivery,
-  pushRetryDelayMs,
   type ClaimedPush,
 } from "./push";
 import { DateTime, Effect, Schema } from "effect";
@@ -44,7 +43,7 @@ export function createPushDeliveryRepository(
           delivery.payload.kind !== "assignment" &&
           (await desktopActive?.(claimed.userId))
         ) {
-          const deferredUntil = await deferDesktopMessage(db, claimed.id);
+          const deferredUntil = await deferDesktopMessage(db, claimed);
           if (deferredUntil !== undefined) return { deferredUntil };
         }
         return delivery;
@@ -54,9 +53,7 @@ export function createPushDeliveryRepository(
     finish: (claimed: ClaimedPush, retry: boolean) =>
       Effect.gen(function* () {
         const now = yield* DateTime.nowAsDate;
-        yield* execute("finish", () => finishPush(db, claimed, retry, now));
-        const delay = retry ? pushRetryDelayMs(claimed.attempt) : null;
-        return delay === null ? undefined : now.getTime() + delay;
+        return yield* execute("finish", () => finishPush(db, claimed, retry, now));
       }).pipe(Effect.uninterruptible),
     queueAgentWork: (userIds: string[]) =>
       execute("queueAgentWork", () => queueAgentPushes(db, userIds)).pipe(Effect.uninterruptible),

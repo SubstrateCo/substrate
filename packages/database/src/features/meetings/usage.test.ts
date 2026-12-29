@@ -147,3 +147,22 @@ test("competing servers cannot claim the same day and an expired claim cannot pr
   );
   expect(await f.db.select().from(meetingUsageSessions)).toHaveLength(4);
 });
+
+test("different TURN configurations cannot independently collect the same SFU app", async () => {
+  await mappings();
+  const rotated = { ...source, turnKeyId: "rotated" };
+  const attempts = await Promise.allSettled([
+    store.claim(source, "2026-12-07", now),
+    store.claim(rotated, "2026-12-07", now),
+  ]);
+  const claims = attempts.flatMap((a) => (a.status === "fulfilled" && a.value ? [a.value] : []));
+  expect(claims).toHaveLength(1);
+  const owner = claims[0]!;
+  await store.release(owner);
+  await rejects(
+    store.claim(owner.turnKeyId === source.turnKeyId ? rotated : source, "2026-12-07", now),
+    /source conflict/,
+  );
+  expect(await f.db.select().from(meetingUsageSources)).toHaveLength(1);
+  expect(await f.db.select().from(meetingUsageSessions)).toHaveLength(4);
+});

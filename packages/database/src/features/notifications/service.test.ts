@@ -26,7 +26,7 @@ import { rejection } from "../../testing/rejection";
 import { listActivity } from "../activity/activity";
 import { createContextService } from "../context/service";
 import { notifications } from "./schema";
-import { createFeedService } from "./service";
+import { createFeedRepository, createFeedService } from "./service";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -975,6 +975,46 @@ test("mark all read covers more than one page, preserves read timestamps, and is
   ).toEqual([null, null]);
   expect(await rejection(feed("outsider").markAllRead())).toBeInstanceOf(AccessDeniedError);
 });
+
+test.each(["all", "record", "group"] as const)(
+  "read-only feed contexts reject %s read mutations without changing notifications",
+  async (target) => {
+    const { alice, project } = await setup();
+    const task = await alice.tasks.create({
+      projectEntityId: project.entityId,
+      title: "Unread",
+    });
+    const [notice] = await f.db
+      .insert(notifications)
+      .values(recordNotice(task.entityId, "read-only"))
+      .returning({ id: notifications.id });
+    const scope = { userId: "bob", organizationId: f.orgA };
+    const context = RepositoryContext.forRead(f.db, { ...scope, actorEntityId: f.bob });
+    const repository = createFeedRepository(context, scope);
+    const [group] = (await repository.groups({ filter: "unread", limit: 20 })).items;
+    const mark = () => {
+      switch (target) {
+        case "all":
+          return repository.markAllRead();
+        case "record":
+          return repository.markEntityRead(task.entityId);
+        case "group":
+          return repository.markGroupRead({
+            groupKey: group!.groupKey,
+            through: group!.newestCursor,
+          });
+      }
+    };
+    expect(await rejection(mark())).toMatchObject({
+      message: "A read context cannot perform repository writes.",
+    });
+    const [unchanged] = await f.db
+      .select({ readAt: notifications.readAt })
+      .from(notifications)
+      .where(eq(notifications.id, notice!.id));
+    expect(unchanged?.readAt).toBeNull();
+  },
+);
 
 test("marking a record read reads only the caller's notifications for that record in this workspace", async () => {
   const { alice, project } = await setup();

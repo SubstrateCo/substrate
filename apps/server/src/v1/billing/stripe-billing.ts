@@ -12,6 +12,7 @@ import {
 
 import type { StripeBilling, StripeSeatSubscription } from "../../integrations/stripe/types";
 import type { CommittedPublisher } from "../../shared/committed";
+import type { PurgeMode } from "../organizations/purge-service";
 
 const ended = new Set<string>(endedSubscriptionStatuses);
 const isEnded = (subscription: { status: string }) => ended.has(subscription.status);
@@ -138,14 +139,17 @@ export function createStripeBillingWork(deps: {
       return false;
     },
     /**
-     * Before an organization's purge: cancels its subscriptions at once. The customer stays, with
+     * An explicit purge cancels subscriptions at once. The customer stays, with
      * its invoices, as the financial record. Safe to run again.
      */
-    async releaseBillingForPurge(organizationId: string) {
+    async releaseBillingForPurge(organizationId: string, mode: PurgeMode = "explicit") {
       const row = await readOrganizationBilling(db, organizationId);
       if (!row?.stripeCustomerId) return;
-      for (const subscription of await stripe.subscriptions(row.stripeCustomerId))
-        if (!isEnded(subscription)) await stripe.cancel(subscription.id);
+      const live = (await stripe.subscriptions(row.stripeCustomerId)).filter((s) => !isEnded(s));
+      // A webhook may still be in flight. Only an explicit deletion can cancel live billing.
+      if (mode === "scheduled" && live.length)
+        throw new Error("Stripe subscription is still live.");
+      for (const subscription of live) await stripe.cancel(subscription.id);
     },
   };
 }

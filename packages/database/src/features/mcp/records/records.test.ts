@@ -167,6 +167,34 @@ test("get_records reuses authorized container archive state without extra archiv
   }
 });
 
+async function deletionState(id: string) {
+  const [row] = await f.db
+    .select({ version: entities.accessVersion, deletedAt: entities.deletedAt })
+    .from(entities)
+    .where(eq(entities.entityId, id));
+  return row!;
+}
+
+test.each(["table", "interface", "file", "file_folder"] as const)(
+  "deleting one %s root claims its container only in the domain delete",
+  async (recordType) => {
+    const fixture = await mcpFixture(f);
+    const { entityId } = await recordFixtures[recordType](ownerContext());
+    const before = await deletionState(entityId);
+    const proposalId = await fixture.pending(
+      "delete_records",
+      { requestId: crypto.randomUUID(), recordType, recordIds: [entityId] },
+      dmTurn(fixture.dm.id),
+    );
+    const pending = await deletionState(entityId);
+    const work = await ownerAgentWork(f.db, fixture.owner);
+    expect((await work.approveProposal(proposalId)).result.outcome.status).toBe("executed");
+    const after = await deletionState(entityId);
+    expect(after.deletedAt).not.toBeNull();
+    expect([pending.version - before.version, after.version - before.version]).toEqual([0, 1]);
+  },
+);
+
 test.each(["file", "file_folder"] as const)(
   "a %s batch waits for approval and deletes every selected record",
   async (recordType) => {
@@ -175,6 +203,7 @@ test.each(["file", "file_folder"] as const)(
     const first = await recordFixtures[recordType](ownerContext());
     const second = await recordFixtures[recordType](ownerContext());
     const recordIds = [first.entityId, second.entityId];
+    const before = await deletionState(first.entityId);
     const proposalId = await fixture.pending(
       "delete_records",
       {
@@ -191,6 +220,8 @@ test.each(["file", "file_folder"] as const)(
       status: "executed",
       result: { deleted: true, recordType, recordIds },
     });
+    // Both proposal checks claim the batch in container order, then the domain claims each root.
+    expect((await deletionState(first.entityId)).version - before.version).toBe(3);
     for (const recordId of recordIds)
       expect(await rejection(fixture.call("get_records", { recordId }, turn))).toBeInstanceOf(
         AccessDeniedError,
@@ -285,7 +316,30 @@ test("update_file_records respects the agent owner's editor boundary", async () 
   ).toBeInstanceOf(AccessDeniedError);
 });
 
-test("a folder deletion refuses non-empty folders before proposing", async () => {
+test("approval rechecks a folder that acquired a child after the proposal", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const { entityId } = await recordFixtures.file_folder(ownerContext());
+  const proposalId = await fixture.pending(
+    "delete_records",
+    { requestId: crypto.randomUUID(), recordType: "file_folder", recordIds: [entityId] },
+    turn,
+  );
+  const child = await fixture.call(
+    "create_folders",
+    { requestId: crypto.randomUUID(), name: "Child", parentFolderId: entityId },
+    turn,
+  );
+  const work = await ownerAgentWork(f.db, fixture.owner);
+  expect((await work.approveProposal(proposalId)).result.outcome).toEqual({
+    status: "failed",
+    error: "Move or delete this folder's contents first.",
+  });
+  expect((await deletionState(entityId)).deletedAt).toBeNull();
+  expect((await deletionState(child.records[0]!.recordId)).deletedAt).toBeNull();
+});
+
+test("a non-empty folder blocks deletion but guards deletion of its child", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const folder = await fixture.call(
@@ -317,6 +371,18 @@ test("a folder deletion refuses non-empty folders before proposing", async () =>
   ).toBeInstanceOf(ValidationError);
   const recordId = child.records[0]!.recordId;
   expect((await fixture.call("get_records", { recordId }, turn)).recordId).toBe(recordId);
+  const parentId = folder.records[0]!.recordId;
+  const before = await deletionState(parentId);
+  const proposalId = await fixture.pending(
+    "delete_records",
+    { requestId: crypto.randomUUID(), recordType: "file_folder", recordIds: [recordId] },
+    turn,
+  );
+  expect((await deletionState(parentId)).version - before.version).toBe(1);
+  const work = await ownerAgentWork(f.db, fixture.owner);
+  expect((await work.approveProposal(proposalId)).result.outcome.status).toBe("executed");
+  expect((await deletionState(recordId)).deletedAt).not.toBeNull();
+  expect(await deletionState(parentId)).toEqual({ version: before.version + 3, deletedAt: null });
 });
 
 for (const type of recordTypesWith("context", true)) {

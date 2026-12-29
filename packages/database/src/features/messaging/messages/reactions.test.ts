@@ -2,6 +2,7 @@ import { AccessDeniedError } from "../../../errors";
 import { member, messagingParticipants, messagingReactions, user } from "../../../schema";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { createMessagingService } from "../service";
@@ -10,6 +11,52 @@ import { eq } from "drizzle-orm";
 
 const fixture = setupDatabase();
 const service = fixture.messaging;
+
+test("joined reactors add and remove without writing membership", async () => {
+  const { db, queries } = recordQueries();
+  const alice = createMessagingService(db, { userId: "alice", organizationId: fixture.orgA });
+  const channel = await alice.createConversation({ kind: "channel", name: "joined" });
+  const message = await alice.sendMessage(channel.id, "react");
+  queries.length = 0;
+  expect((await alice.toggleReaction(message.id, "👍")).active).toBe(true);
+  expect((await alice.toggleReaction(message.id, "👍")).active).toBe(false);
+  expect(
+    queries.filter((query) => query.startsWith('insert into "messaging_participants"')),
+  ).toEqual([]);
+});
+
+test("an independent emoji commits while the first toggle is still open", async () => {
+  const alice = service("alice");
+  const channel = await alice.createConversation({ kind: "channel", name: "independent" });
+  const message = await alice.sendMessage(channel.id, "toggle");
+  let second!: Promise<{ active: boolean }>;
+  const visible = await fixture.db.transaction(async (tx) => {
+    const chat = createMessagingService(tx, { userId: "alice", organizationId: fixture.orgA });
+    await chat.toggleReaction(message.id, "👍");
+    second = alice.toggleReaction(message.id, "🎉");
+    await untilBlockedBy(await backendOf(tx), second);
+    return (await chat.listMessages(channel.id))[0]!.reactions.map((row) => row.emoji);
+  });
+  expect((await second).active).toBe(true);
+  expect(visible).toContain("🎉");
+});
+
+test("three overlapping toggles each change the same reaction once", async () => {
+  const alice = service("alice");
+  const channel = await alice.createConversation({ kind: "channel", name: "race" });
+  const message = await alice.sendMessage(channel.id, "toggle");
+  const pending: Promise<{ active: boolean }>[] = [];
+  await fixture.db.transaction(async (tx) => {
+    const chat = createMessagingService(tx, { userId: "alice", organizationId: fixture.orgA });
+    expect((await chat.toggleReaction(message.id, "👍")).active).toBe(true);
+    pending.push(alice.toggleReaction(message.id, "👍"), alice.toggleReaction(message.id, "👍"));
+    await untilBlockedBy(await backendOf(tx), ...pending);
+  });
+  expect((await Promise.all(pending)).filter((result) => result.active)).toHaveLength(1);
+  expect((await alice.listMessages(channel.id))[0]?.reactions).toEqual([
+    { emoji: "👍", count: 1, reacted: true },
+  ]);
+});
 
 test("reactor pages are bounded, message-local, filterable and deduplicate people", async () => {
   const alice = service("alice");

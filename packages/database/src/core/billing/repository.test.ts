@@ -3,7 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { markComplimentary, unmarkComplimentary } from "../../trusted";
-import { organization } from "../organizations/schema";
+import { member, organization } from "../organizations/schema";
 import {
   billingView,
   ensureOrganizationBilling,
@@ -82,6 +82,18 @@ test("marking an organization complimentary hints its members once, and again on
   const forever = await markComplimentary(f.db, f.orgA, { until: null, note: "Design partner" });
   expect(forever.hints).toEqual([organizationHint(f.orgA)]);
   expect(forever.result?.complimentaryUntil).toBeNull();
+});
+
+test("billing ownership recognizes a stored owner among multiple roles without promoting admins", async () => {
+  for (const [role, owner] of [
+    ["admin, owner", true],
+    ["admin,member", false],
+    ["not-owner,admin", false],
+  ] as const) {
+    await f.db.update(member).set({ role }).where(eq(member.userId, "alice"));
+    const view = await billingView(f.db, { organizationId: f.orgA, userId: "alice" }, now);
+    expect(view.owner).toBe(owner);
+  }
 });
 
 test("marking an organization without a row creates a complimentary row", async () => {

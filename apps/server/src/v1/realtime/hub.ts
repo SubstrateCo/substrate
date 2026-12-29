@@ -296,15 +296,15 @@ export function createRealtimeHub(
     }
   }
 
-  function detach(connection: Connection) {
+  function detach(connection: Connection, disconnected = false) {
     if (!connections.delete(connection)) return false;
     endViews(connection, connection.views);
-    if (connection.presence) trackCleanup(deps.presence?.close(connection.id));
+    if (connection.presence) trackCleanup(deps.presence?.close(connection.id, disconnected));
     return true;
   }
 
   function remove(connection: Connection, code = 1008, reason = "Reconnect required") {
-    if (!detach(connection)) return;
+    if (!detach(connection, code !== 1008)) return;
     connection.transport?.close(code, reason);
     connection.transport?.terminate();
   }
@@ -599,8 +599,8 @@ export function createRealtimeHub(
         remove(connection, 1011, "Service unavailable");
       }
     },
-    close(connection: Connection) {
-      detach(connection);
+    close(connection: Connection, disconnected = false) {
+      detach(connection, disconnected);
     },
     message(connection: Connection, data: RealtimeClientMessage) {
       if (data.type === "viewing") {

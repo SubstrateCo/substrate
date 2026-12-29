@@ -75,6 +75,8 @@ export interface LiveTurn {
   harness: HarnessKind;
   handoff: boolean;
   capabilities: AdapterCapabilities;
+  /** Connection revisions at open, or null once a change requires a new turn. */
+  mcpRevisions: ReadonlyMap<string, number | undefined> | null;
   items: HostItem[];
   steered: Set<string>;
   consumed: Set<string>;

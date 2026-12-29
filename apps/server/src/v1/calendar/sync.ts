@@ -3,13 +3,15 @@ import { createCalendarSyncRepository, type CalendarSyncClaim } from "@substrate
 import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
-import { CalendarSyncPublicationError } from "./errors";
+import { CalendarProviderFailure, CalendarSyncPublicationError } from "./errors";
 import type { CalendarProviders } from "./providers";
 import { startCalendarSyncLoop } from "./sync-loop";
 import { createCalendarSyncWorker } from "./sync-worker";
-import { DateTime, Effect } from "effect";
+import { Clock, DateTime, Effect } from "effect";
 
 const leaseMs = 5 * 60_000;
+const saveReserveMs = 15_000;
+type TimedClaim = CalendarSyncClaim & { fetchDeadline: number };
 
 export const createCalendarSync = Effect.fn("createCalendarSync")(function* (deps: {
   db: Database;
@@ -23,27 +25,46 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
       try: () => publish(committed),
       catch: (cause) => new CalendarSyncPublicationError({ cause }),
     });
-  const worker = createCalendarSyncWorker<CalendarSyncClaim>({
-    claim: () => repository.claim({ leaseMs }).pipe(Effect.flatMap(publishCommitted)),
-    fetch: Effect.fn("CalendarSync.fetch")(function* (claim: CalendarSyncClaim) {
+  const publishWrite = (write: Committed<{ committed: boolean }>) =>
+    write.result.committed
+      ? publishCommitted(write).pipe(Effect.asVoid)
+      : Effect.sync(() => console.warn("Calendar sync discarded: lease or eligibility lost."));
+  const worker = createCalendarSyncWorker<TimedClaim>({
+    claim: Effect.fnUntraced(function* () {
+      const fetchDeadline = (yield* Clock.currentTimeMillis) + leaseMs - saveReserveMs;
+      const claimed = yield* repository.claim({ leaseMs });
+      if (!claimed.result) return null;
+      if (claimed.hints.length)
+        yield* publishCommitted(claimed).pipe(
+          Effect.catch(() =>
+            Effect.sync(() => console.warn("Calendar sync start was not published.")),
+          ),
+        );
+      return { ...claimed.result, fetchDeadline };
+    }),
+    fetch: Effect.fn("CalendarSync.fetch")(function* (claim: TimedClaim) {
       const adapter = yield* providers.adapter(claim.provider);
       const now = yield* DateTime.nowAsDate;
-      return yield* adapter.syncEvents(
-        { userId: claim.ownerUserId, accountId: claim.credentialAccountId },
-        {
-          providerCalendarId: claim.providerCalendarId,
-          syncCursor: claim.syncCursor,
-          syncWindowStart: claim.syncWindowStart,
-          now,
-        },
-      );
+      const duration = claim.fetchDeadline - now.getTime();
+      const timeout = () =>
+        Effect.fail(new CalendarProviderFailure("provider_timeout", "Calendar sync timed out."));
+      if (duration <= 0) return yield* timeout();
+      return yield* adapter
+        .syncEvents(
+          { userId: claim.ownerUserId, accountId: claim.credentialAccountId },
+          {
+            providerCalendarId: claim.providerCalendarId,
+            syncCursor: claim.syncCursor,
+            syncWindowStart: claim.syncWindowStart,
+            now,
+          },
+        )
+        .pipe(Effect.timeoutOrElse({ duration, orElse: timeout }));
     }),
     commit: (claim, result) =>
-      repository.commit({ claim, result }).pipe(Effect.flatMap(publishCommitted), Effect.asVoid),
+      repository.commit({ claim, result }).pipe(Effect.flatMap(publishWrite)),
     fail: (claim, { outcome, errorCode }) =>
-      repository
-        .fail({ claim, outcome, errorCode })
-        .pipe(Effect.flatMap(publishCommitted), Effect.asVoid),
+      repository.fail({ claim, outcome, errorCode }).pipe(Effect.flatMap(publishWrite)),
     reportFailure: (message) => console.warn(message),
   });
 
