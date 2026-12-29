@@ -4,6 +4,7 @@ import { agentRoutines } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { createAgentRepository } from "../../agents/repository";
 import { createRoutine } from "../routines/routines";
 import { expect, test } from "bun:test";
@@ -76,9 +77,15 @@ test("deleting the agent ends its work: queued items drop and its routines stop"
     revision: 1,
     scheduledAt: new Date().toISOString(),
   });
-  await x.agents((repository) => repository.deleteAgent(x.agent.agentId));
+  const other = await x.sibling("Other agent");
+  const dm = await x.session({ key: sessionKeys.dm(crypto.randomUUID()), kind: "dm" }, other);
+  const untouched = await x.item(dm, { source: "epoch", fromEpoch: 0 });
+  const recorded = recordQueries();
+  await createAgentRepository(recorded.db, "alice", undefined, f.orgA).deleteAgent(x.agent.agentId);
   expect((await x.turnRow(x.claimed.turn.id)).status).toBe("stopping");
   expect(await x.itemRow(queued.id)).toMatchObject({ status: "dropped", reason: "agent_deleted" });
+  expect((await x.itemRow(untouched.id)).status).toBe("pending");
+  expect(recorded.queries.some((query) => selectsFrom(query, "agent_work_items"))).toBe(false);
   const [stored] = await f.db.select().from(agentRoutines).where(eq(agentRoutines.id, routine.id));
   expect(stored!.enabled).toBe(false);
 });

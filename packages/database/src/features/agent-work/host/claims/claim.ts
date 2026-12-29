@@ -33,7 +33,7 @@ import { retireInvalidObjectWorkBindings } from "../../subscriptions/object-bind
 import { hasObjectWorkBindings } from "../../subscriptions/object-binding-work";
 import { agentSubscriptions } from "../../subscriptions/subscriptions.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { runWorkflow, step } from "../../workflow";
+import { workflow, step } from "../../workflow";
 import { liveStatuses } from "../held-turn";
 import { sweepExpiredLeasesEffect } from "../leases/lease";
 import { leaseUntil } from "../leases/lease-time";
@@ -260,9 +260,8 @@ const claimTurnsEffect = Effect.fn("claimTurns")(function* (
   return yield* step(() => hostTurns(db, claimed));
 });
 
-export function claimTurns(...args: Parameters<typeof claimTurnsEffect>): Promise<HostTurn[]> {
-  return runWorkflow(claimTurnsEffect(...args));
-}
+export const claimTurns: (...args: Parameters<typeof claimTurnsEffect>) => Promise<HostTurn[]> =
+  workflow(claimTurnsEffect);
 
 /**
  * The turns claimed now, and, after the claim, the sessions of every live turn leased to the

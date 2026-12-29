@@ -1,3 +1,4 @@
+import { atLeast } from "@substrate/contracts/access/levels";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { ConflictError, ValidationError } from "../../errors";
@@ -14,7 +15,7 @@ import {
 import { permissionLevel } from "./level";
 import { entityGrants } from "./schema";
 import { entityAccessLevel, isMemberEdited } from "./visibility";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 function otherActiveOwner(
@@ -68,7 +69,7 @@ function directGrant(organizationId: string, entityId: string, actorEntityId: st
   );
 }
 
-export async function directGrantLevel(
+async function directGrantLevel(
   ctx: RepositoryContext,
   access: AuthorizedAccess<"owner">,
   actorEntityId: string,
@@ -104,11 +105,21 @@ function requirePermissionLevel(level: PermissionLevel) {
     throw new ValidationError("Unknown permission level.");
 }
 
+export type PermissionChange = { actorEntityId: string } & (
+  | { level?: PermissionLevel; minimum?: never }
+  | { level: PermissionLevel; minimum: true }
+);
+
 export async function changePermission(
   ctx: RepositoryContext,
   access: AuthorizedAccess<"owner">,
-  input: { actorEntityId: string; level?: PermissionLevel },
+  input: PermissionChange,
 ) {
+  let existing: PermissionLevel | undefined;
+  if (input.minimum) {
+    existing = await directGrantLevel(ctx, access, input.actorEntityId);
+    if (atLeast(existing, input.level)) return;
+  }
   if (input.level !== undefined) requirePermissionLevel(input.level);
   const { db: tx, scope } = ctx;
   const { entity } = access;
@@ -122,7 +133,7 @@ export async function changePermission(
     if (target.type !== "human")
       throw new ValidationError("Agents use their owner's access. Share with the owner instead.");
   }
-  const existing = await directGrantLevel(ctx, access, input.actorEntityId);
+  if (!input.minimum) existing = await directGrantLevel(ctx, access, input.actorEntityId);
   if (existing === input.level) return;
   if (existing === "owner") {
     const [owners] = await tx.execute<{ remaining: boolean }>(sql`
@@ -131,7 +142,7 @@ export async function changePermission(
     if (!owners?.remaining) throw new ValidationError("Cannot remove or downgrade the last owner.");
   }
   if (input.level) {
-    await tx
+    const upsert = tx
       .insert(entityGrants)
       .values({
         organizationId: scope.organizationId,
@@ -142,7 +153,12 @@ export async function changePermission(
       .onConflictDoUpdate({
         target: [entityGrants.organizationId, entityGrants.entityId, entityGrants.actorEntityId],
         set: { level: input.level },
+        setWhere: input.minimum ? lt(entityGrants.level, input.level) : undefined,
       });
+    if (input.minimum) {
+      const [changed] = await upsert.returning({ level: entityGrants.level });
+      if (!changed) return;
+    } else await upsert;
   } else {
     await tx
       .delete(entityGrants)
