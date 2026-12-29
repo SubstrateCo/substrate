@@ -14,6 +14,10 @@ import { join } from "node:path";
 type Store = Awaited<ReturnType<typeof openWorkspaceCache>>;
 const maximumBodyBytes = 2 * 1024 * 1024;
 
+function scopeKey(organizationId: string, domain: CacheDomain) {
+  return `${domain}:${organizationId}`;
+}
+
 function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
@@ -196,7 +200,7 @@ export function createWorkspaceCacheTransport({
       group.count++;
       reading.set(resource, group);
       try {
-        const scope = JSON.stringify([organizationId, domain]);
+        const scope = scopeKey(organizationId, domain);
         const scopeEpoch = scopes.get(scope) ?? 0;
         const requestCurrent = () =>
           current(token, epoch) && (scopes.get(scope) ?? 0) === scopeEpoch;
@@ -313,7 +317,7 @@ export function createWorkspaceCacheTransport({
     },
     async clear(organizationId: string, domain?: CacheDomain) {
       for (const target of domain ? [domain] : cacheDomains) {
-        const scope = JSON.stringify([organizationId, target]);
+        const scope = scopeKey(organizationId, target);
         scopes.set(scope, (scopes.get(scope) ?? 0) + 1);
       }
       const token = cookie();

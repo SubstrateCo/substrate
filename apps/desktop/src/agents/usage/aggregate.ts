@@ -1,5 +1,6 @@
 import type { TurnEventData } from "@substrate/contracts/agent-work";
 import type { UsageReport, UsageRow } from "@substrate/contracts/agent-work/desktop";
+import { MutableHashMap, Option } from "effect";
 
 import { modelPrice, type PriceCatalog } from "./pricing.ts";
 
@@ -204,22 +205,18 @@ export function aggregateUsage(
   catalog?: PriceCatalog,
 ): UsageReport {
   const buckets = bucketStarts(days, now);
-  const groups = new Map<string, UsageRow>();
+  type Group = Pick<UsageRow, "bucket" | "userAgentId" | "harness" | "model">;
+  const groups = MutableHashMap.empty<Group & { coverage: boolean[] }, UsageRow>();
   for (const attempt of attempts) {
     if (!Number.isFinite(attempt.createdAt) || attempt.createdAt > now) continue;
     const bucket = buckets.findLast((start) => start <= attempt.createdAt);
     if (bucket === undefined) continue;
     const { model, values, price } = attemptUsage(attempt, catalog);
+    const group = { bucket, userAgentId: attempt.userAgentId, harness: attempt.harness, model };
     // Keep different counter coverage separate, so missing categories remain
     // visible without discarding known subtotals in the same display group.
-    const key = JSON.stringify([
-      bucket,
-      attempt.userAgentId,
-      attempt.harness,
-      model,
-      fields.map((field) => values[field] !== null),
-    ]);
-    const existing = groups.get(key);
+    const key = { ...group, coverage: fields.map((field) => values[field] !== null) };
+    const existing = Option.getOrUndefined(MutableHashMap.get(groups, key));
     if (existing) {
       existing.turns++;
       if (price !== null) {
@@ -228,11 +225,8 @@ export function aggregateUsage(
       }
       for (const field of fields) existing[field] = addKnown(existing[field], values[field]);
     } else
-      groups.set(key, {
-        bucket,
-        userAgentId: attempt.userAgentId,
-        harness: attempt.harness,
-        model,
+      MutableHashMap.set(groups, key, {
+        ...group,
         turns: 1,
         pricedTurns: price === null ? 0 : 1,
         costUsd: price ?? 0,
@@ -241,7 +235,7 @@ export function aggregateUsage(
   }
   return {
     buckets,
-    rows: [...groups.values()].sort(
+    rows: [...MutableHashMap.values(groups)].sort(
       (a, b) =>
         a.bucket - b.bucket ||
         a.userAgentId.localeCompare(b.userAgentId) ||

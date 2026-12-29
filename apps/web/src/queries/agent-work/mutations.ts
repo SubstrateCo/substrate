@@ -207,11 +207,39 @@ export function useAttentionAction(userId: string, organizationId: string) {
   );
 }
 
-export function useRoutineActions(
-  userId: string,
-  organizationId: string,
-  errors?: { update?: string; approve?: string },
-) {
+export function useUpdateRoutine(userId: string, organizationId: string, errorMessage?: string) {
+  return useWorkAction(
+    userId,
+    organizationId,
+    (input: UpdateRoutineInput) => {
+      const { routineId, changes } = updateRoutineInput.parse(input);
+      return readResult(
+        routes.routines[":id"].$patch({
+          param: { id: routineId },
+          json: { organizationId, changes },
+        }),
+      );
+    },
+    { errorMessage },
+  );
+}
+
+export function useApproveRoutine(userId: string, organizationId: string, errorMessage?: string) {
+  return useWorkAction(
+    userId,
+    organizationId,
+    ({ routineId, revision }: { routineId: string; revision: number }) =>
+      readResult(
+        routes.routines[":id"].approve.$post({
+          param: { id: routineId },
+          json: { organizationId, revision },
+        }),
+      ),
+    { errorMessage },
+  );
+}
+
+export function useRoutineActions(userId: string, organizationId: string) {
   const targets = agentWorkInvalidations(userId, organizationId, { kind: "agent-work" });
   return {
     create: useSettlingMutation(
@@ -221,36 +249,13 @@ export function useRoutineActions(
         ),
       targets,
     ),
-    update: useSettlingMutation(
-      (input: UpdateRoutineInput) => {
-        const { routineId, changes } = updateRoutineInput.parse(input);
-        return readResult(
-          routes.routines[":id"].$patch({
-            param: { id: routineId },
-            json: { organizationId, changes },
-          }),
-        );
-      },
-      targets,
-      { errorMessage: errors?.update },
-    ),
+    update: useUpdateRoutine(userId, organizationId),
     remove: useSettlingMutation(
       (routineId: string) =>
         readResult(
           routes.routines[":id"].$delete({ param: { id: routineId }, query: { organizationId } }),
         ).then(() => undefined),
       targets,
-    ),
-    approve: useSettlingMutation(
-      ({ routineId, revision }: { routineId: string; revision: number }) =>
-        readResult(
-          routes.routines[":id"].approve.$post({
-            param: { id: routineId },
-            json: { organizationId, revision },
-          }),
-        ),
-      targets,
-      { errorMessage: errors?.approve },
     ),
   };
 }
@@ -261,11 +266,26 @@ type UpdateSubscription = {
   changes: z.input<typeof ownerUpdateSubscriptionInput>["changes"];
 };
 
-export function useSubscriptionActions(
+export function useUpdateSubscription(
   userId: string,
   organizationId: string,
-  errors?: { update?: string },
+  errorMessage?: string,
 ) {
+  return useWorkAction(
+    userId,
+    organizationId,
+    ({ subscriptionId, changes }: UpdateSubscription) =>
+      readResult(
+        routes.subscriptions[":id"].$patch({
+          param: { id: subscriptionId },
+          json: { organizationId, changes },
+        }),
+      ),
+    { errorMessage },
+  );
+}
+
+export function useSubscriptionActions(userId: string, organizationId: string) {
   const targets = agentWorkInvalidations(userId, organizationId, { kind: "agent-work" });
   return {
     create: useSettlingMutation(
@@ -273,17 +293,7 @@ export function useSubscriptionActions(
         readResult(routes.subscriptions.$post({ json: { organizationId, ...input } })),
       targets,
     ),
-    update: useSettlingMutation(
-      ({ subscriptionId, changes }: UpdateSubscription) =>
-        readResult(
-          routes.subscriptions[":id"].$patch({
-            param: { id: subscriptionId },
-            json: { organizationId, changes },
-          }),
-        ),
-      targets,
-      { errorMessage: errors?.update },
-    ),
+    update: useUpdateSubscription(userId, organizationId),
     remove: useSettlingMutation(
       (subscriptionId: string) =>
         readResult(

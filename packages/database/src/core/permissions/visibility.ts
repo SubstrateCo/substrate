@@ -14,6 +14,7 @@ import { adminRoleCondition } from "../organizations/roles";
 import { member } from "../organizations/schema";
 import type { ActorScope, PermissionLevel } from "../repository-context";
 import { entityAppsEnabled, type DisabledApps } from "./app-visibility";
+import { permissionLevel } from "./level";
 import { entityGrants } from "./schema";
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -22,18 +23,14 @@ type ScopeExpression = Parameters<typeof permissionActorEntityId>[0] & {
   disabledApps?: DisabledApps;
 };
 
-const permissionLevelLiterals = {
-  view: "'view'::permission_level",
-  comment: "'comment'::permission_level",
-  edit: "'edit'::permission_level",
-  owner: "'owner'::permission_level",
-} as const satisfies Record<PermissionLevel, string>;
+const permissionLevelLiterals = new Map(
+  permissionLevel.enumValues.map((level) => [level, sql.raw(`'${level}'::permission_level`)]),
+);
 
 function permissionLevelLiteral(level: PermissionLevel) {
-  if (!Object.hasOwn(permissionLevelLiterals, level)) {
-    throw new Error(`Invalid permission level: ${String(level)}`);
-  }
-  return sql.raw(permissionLevelLiterals[level]);
+  const literal = permissionLevelLiterals.get(level);
+  if (!literal) throw new Error(`Invalid permission level: ${String(level)}`);
+  return literal;
 }
 
 function typeList(types: readonly EntityType[]) {
@@ -355,17 +352,6 @@ export interface PrecomputedAccessColumns {
   multiWorkspace?: boolean;
 }
 
-function appAllowedFromCte(
-  access: PrecomputedAccessColumns,
-  organizationId: SQLWrapper,
-  entityType: SQLWrapper,
-) {
-  return sql`NOT EXISTS (
-    SELECT 1 FROM ${access.disabledTypesRef} dt WHERE dt.entity_type = ${entityType}
-      ${access.multiWorkspace ? sql`AND dt.organization_id = ${organizationId}` : sql``}
-  )`;
-}
-
 /**
  * Visibility predicate for an already-joined entity and access container, reusing precomputed
  * viewer/workspace access and disabled-app CTEs.
@@ -382,17 +368,19 @@ export function precomputedJoinedEntityReadable(
 ) {
   const readable = containerReadable(access, container, minimum, types, joined?.grantLevel);
   if (!readable) return sql`false`;
+  const appAllowed = joined
+    ? sql`${joined.disabledEntityType} IS NULL`
+    : sql`NOT EXISTS (
+        SELECT 1 FROM ${access.disabledTypesRef} dt WHERE dt.entity_type = ${entity.entityType}
+          ${access.multiWorkspace ? sql`AND dt.organization_id = ${entity.organizationId}` : sql``}
+      )`;
   return sql`(${entity.entityId} IS NOT NULL
     AND ${access.isMember}
     AND ${container.organizationId} = ${access.organizationId}
     AND ${container.entityId} IS NOT NULL
     AND ${entity.deletedAt} IS NULL
     AND ${container.deletedAt} IS NULL
-    AND ${
-      joined
-        ? sql`${joined.disabledEntityType} IS NULL`
-        : appAllowedFromCte(access, entity.organizationId, entity.entityType)
-    }
+    AND ${appAllowed}
     AND (${readable}))`;
 }
 
@@ -406,19 +394,20 @@ export function precomputedEntityReadable(
   minimum: PermissionLevel = "view",
   allowedTypes?: readonly EntityType[],
 ) {
-  const allowed = allowedTypes ? sql`AND re.entity_type IN (${typeList(allowedTypes)})` : sql``;
-  const readable = containerReadable(access, alias(entities, "rc"), minimum, allowedTypes);
-  if (!readable) return sql`false`;
+  if (allowedTypes?.length === 0) return sql`false`;
+  const readable = precomputedJoinedEntityReadable(
+    access,
+    alias(entities, "re"),
+    alias(entities, "rc"),
+    minimum,
+    allowedTypes,
+  );
   return sql`EXISTS (
     SELECT 1 FROM ${entities} re
     JOIN ${entities} rc ON rc.organization_id = re.organization_id
-      AND rc.entity_id = re.access_entity_id AND rc.deleted_at IS NULL
-    WHERE re.organization_id = ${access.organizationId}
-      AND ${access.isMember}
-      AND re.entity_id = ${entityId}
-      AND re.deleted_at IS NULL
-      ${allowed}
-      AND ${appAllowedFromCte(access, sql`re.organization_id`, sql`re.entity_type`)}
-      AND (${readable})
+      AND rc.entity_id = re.access_entity_id
+    WHERE re.entity_id = ${entityId}
+      ${allowedTypes ? sql`AND re.entity_type IN (${typeList(allowedTypes)})` : sql``}
+      AND ${readable}
   )`;
 }

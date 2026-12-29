@@ -66,17 +66,18 @@ export function setupDesktopUpdates(options: {
             send: (request) =>
               emitToRenderer(window, updatesIPC.prepareChannel, request, options.rendererURL),
           });
+          function listen(method: "once" | "removeListener") {
+            contents[method]("render-process-gone", preparation.cancel);
+            contents[method]("destroyed", preparation.cancel);
+            contents[method]("did-start-navigation", preparation.cancel);
+          }
           preparations.set(contents, preparation);
-          contents.once("render-process-gone", preparation.cancel);
-          contents.once("destroyed", preparation.cancel);
-          contents.once("did-start-navigation", preparation.cancel);
           try {
+            listen("once");
             await preparation.prepare();
           } finally {
             preparations.delete(contents);
-            contents.removeListener("render-process-gone", preparation.cancel);
-            contents.removeListener("destroyed", preparation.cancel);
-            contents.removeListener("did-start-navigation", preparation.cancel);
+            listen("removeListener");
           }
         }),
       );
@@ -102,12 +103,12 @@ export function setupDesktopUpdates(options: {
     appVersion: app.getVersion(),
     releasePage: (version) => (repository ? releasePageURL(repository, version) : ""),
     onChange: (status) => {
-      // Progress repeats "downloading"; log each status once as it begins.
-      if (status.state.status !== loggedStatus) {
-        loggedStatus = status.state.status;
+      const { state } = status;
+      if (state.status !== loggedStatus) {
+        loggedStatus = state.status;
         options.timing("update-status", {
-          status: status.state.status,
-          version: "version" in status.state ? status.state.version : null,
+          status: state.status,
+          version: "version" in state ? state.version : null,
         });
       }
       emitToRenderer(options.getWindow(), updatesIPC.statusChannel, status, options.rendererURL);
@@ -132,7 +133,6 @@ export function setupDesktopUpdates(options: {
     prepareWindows,
     prepareInstall: async () => {
       await options.prepareInstall();
-      // The updater starts the installer and quits right after this returns.
       options.timing("installer-starting");
     },
     onInstallFailure: () => {
@@ -147,7 +147,7 @@ export function setupDesktopUpdates(options: {
     power: powerMonitor,
   });
   const dispatch = handleBridge(updatesIPC.channel, updatesIPC.methods, {
-    get: () => updater.status(),
+    get: updater.status,
     getReleaseNotes: ({ previous }) =>
       repository
         ? loadReleaseNotes({
@@ -157,9 +157,9 @@ export function setupDesktopUpdates(options: {
             fetch: (url, init) => net.fetch(url, init),
           })
         : [],
-    checkForUpdates: () => updater.checkForUpdates(),
-    installNow: () => updater.installNow(),
-    openDownloadPage: () => updater.openDownloadPage(),
+    checkForUpdates: updater.checkForUpdates,
+    installNow: updater.installNow,
+    openDownloadPage: updater.openDownloadPage,
   });
   ipcMain.handle(updatesIPC.channel, (event, method, value) => {
     if (!trustedSender(event, options.getWindow()?.webContents, options.rendererURL))
@@ -172,5 +172,5 @@ export function setupDesktopUpdates(options: {
     const reply = updatesIPC.preparationReplySchema.safeParse(value);
     if (reply.success) preparation.prepared(reply.data);
   });
-  return { start: () => updater.start(), prepareWindows };
+  return { start: updater.start, prepareWindows };
 }

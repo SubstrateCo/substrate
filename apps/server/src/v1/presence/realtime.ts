@@ -2,6 +2,7 @@ import {
   type PresenceClientMessage,
   type PresenceActivity,
   type PresenceEvent,
+  type PresencePreferences,
   type PresenceState,
 } from "@substrate/contracts/presence";
 import type { RealtimeEvent, RealtimeHintTarget } from "@substrate/contracts/realtime";
@@ -12,12 +13,12 @@ import {
   type Database,
 } from "@substrate/database/trusted";
 
-import { BackgroundWorkError } from "../../shared/background-work-error";
+import { tryBackgroundWork } from "../../shared/background-work-error";
 import { createPeerWorker, type PeerError } from "./peer-worker";
 import { presenceCheckMs, presenceDeadlineMs } from "./store/lease-script";
 import type { PresencePublication, PresenceStore } from "./store/store";
 import type { PresenceInterests } from "./subscription";
-import { Clock, Effect, Fiber, Scope } from "effect";
+import { Clock, Effect, Equal, Fiber, Scope } from "effect";
 
 type WatchedPerson = Awaited<ReturnType<typeof authorizedPresencePeople>>[number];
 
@@ -36,7 +37,7 @@ interface Peer {
   renewedAt: number;
   watchCheckedAt: number;
   watchPending: boolean;
-  preferenceSignature?: string;
+  preferences?: PresencePreferences;
   worker: ReturnType<typeof createPeerWorker>;
   retained: boolean;
   closed: boolean;
@@ -58,12 +59,8 @@ function presenceEvent(organizationId: string, entries: [string, PresenceState][
   return { version: 1, type: "presence", organizationId, entries };
 }
 
-function dependency<T>(run: () => Promise<T>) {
-  return Effect.tryPromise({ try: run, catch: (cause) => new BackgroundWorkError({ cause }) });
-}
-
 function readWithinFreshness<T>(read: () => Promise<T>) {
-  return dependency(read).pipe(Effect.timeout(10_000));
+  return tryBackgroundWork(read).pipe(Effect.timeout(10_000));
 }
 
 /**
@@ -98,26 +95,24 @@ export function createPresenceRealtime(
     stored.preferences.mode === "away" &&
     stored.preferences.expiresAt !== null &&
     Date.parse(stored.preferences.expiresAt) <= clock.currentTimeMillisUnsafe();
-  function preferenceSignature(peer: Peer, stored: Availability) {
+  function effectivePreferences(peer: Peer, stored: Availability): PresencePreferences {
     const expired = awayExpired(stored);
     const workspace = stored.workspaces.find(
       (row) => row.organizationId === peer.person.organizationId,
     );
-    return JSON.stringify([
-      expired ? "automatic" : stored.preferences.mode,
-      expired ? null : stored.preferences.expiresAt,
-      workspace?.sharing ?? true,
-      workspace?.partnerSharing ?? true,
-    ]);
+    return {
+      mode: expired ? "automatic" : stored.preferences.mode,
+      expiresAt: expired ? null : stored.preferences.expiresAt,
+      sharing: workspace?.sharing ?? true,
+      partnerSharing: workspace?.partnerSharing ?? true,
+    };
   }
   /** Tells each owner connection whose effective preferences changed to read them again. */
   function notifyOwners(userId: string, stored: Availability) {
     for (const peer of owners.get(userId) ?? []) {
-      const signature = preferenceSignature(peer, stored);
-      const changed =
-        peer.preferenceSignature !== undefined && peer.preferenceSignature !== signature;
-      peer.preferenceSignature = signature;
-      if (changed && !isClosed(peer)) {
+      const previous = peer.preferences;
+      peer.preferences = effectivePreferences(peer, stored);
+      if (previous && !Equal.equals(previous, peer.preferences) && !isClosed(peer)) {
         try {
           peer.send({
             version: 1,
@@ -205,7 +200,7 @@ export function createPresenceRealtime(
   const lease = Effect.fnUntraced(function* (peer: Peer, operation: "open" | "renew" | "close") {
     const previous = availability.get(peer.person.userId);
     const stored = operation === "close" ? undefined : yield* preferences(peer.person.userId);
-    yield* dependency(() =>
+    yield* tryBackgroundWork(() =>
       store.mutate(
         peer.person,
         operation === "close" && peer.disconnected ? "disconnect" : operation,
@@ -221,7 +216,7 @@ export function createPresenceRealtime(
     if (interests) {
       const releases = [...peer.users].map((id) => () => interests.release(id, "state"));
       if (peer.retained) releases.push(() => interests.release(peer.person.userId, "preferences"));
-      yield* Effect.forEach(releases, (run) => dependency(run).pipe(Effect.ignore), {
+      yield* Effect.forEach(releases, (run) => tryBackgroundWork(run).pipe(Effect.ignore), {
         concurrency: "unbounded",
         discard: true,
       });
@@ -265,7 +260,9 @@ export function createPresenceRealtime(
         peer.users.add(userId);
         add(watchers, userId, peer);
         if (interests)
-          yield* dependency(() => interests.retain(userId, "state")).pipe(Effect.uninterruptible);
+          yield* tryBackgroundWork(() => interests.retain(userId, "state")).pipe(
+            Effect.uninterruptible,
+          );
         if (isClosed(peer)) return;
       }
     for (const userId of peer.users)
@@ -273,7 +270,9 @@ export function createPresenceRealtime(
         peer.users.delete(userId);
         remove(watchers, userId, peer);
         if (interests)
-          yield* dependency(() => interests.release(userId, "state")).pipe(Effect.uninterruptible);
+          yield* tryBackgroundWork(() => interests.release(userId, "state")).pipe(
+            Effect.uninterruptible,
+          );
       }
     const updates: [string, PresenceState][] = [];
     for (const id of peer.states.keys())
@@ -292,14 +291,16 @@ export function createPresenceRealtime(
       yield* Effect.forEach(
         reads,
         ([id, person]) =>
-          dependency(() => store.mutate(person, "read", "", 0, "away", person)).pipe(
+          tryBackgroundWork(() => store.mutate(person, "read", "", 0, "away", person)).pipe(
             Effect.map((state) => [id, state] as const),
           ),
         { concurrency: "unbounded" },
       ),
     );
     for (const person of shown) {
-      const status = visibleTo(person, organizationId) ? globalStates.get(person.userId)! : "offline";
+      const status = visibleTo(person, organizationId)
+        ? globalStates.get(person.userId)!
+        : "offline";
       if (force || peer.states.get(person.actorId) !== status)
         updates.push([person.actorId, status]);
       peer.states.set(person.actorId, status);
@@ -312,7 +313,7 @@ export function createPresenceRealtime(
     const stored = yield* preferences(userId, true);
     if (!watchers.has(userId) && !owners.has(userId)) return;
     // A store "read" also applies the new preferences and publishes transitions.
-    yield* dependency(() => store.mutate({ userId }, "read", "", 0, "away", stored)).pipe(
+    yield* tryBackgroundWork(() => store.mutate({ userId }, "read", "", 0, "away", stored)).pipe(
       Effect.uninterruptible,
     );
     yield* Effect.forEach(
@@ -370,13 +371,13 @@ export function createPresenceRealtime(
       await enqueue(peer, function* () {
         if (interests) {
           peer.retained = true;
-          yield* dependency(() => interests.retain(peer.person.userId, "preferences")).pipe(
+          yield* tryBackgroundWork(() => interests.retain(peer.person.userId, "preferences")).pipe(
             Effect.uninterruptible,
           );
         }
         if (!peer.closed) yield* lease(peer, "open");
         const cached = availability.get(peer.person.userId);
-        if (cached) peer.preferenceSignature ??= preferenceSignature(peer, cached);
+        if (cached) peer.preferences ??= effectivePreferences(peer, cached);
       });
     },
     close(id: string, disconnected = false) {
@@ -413,7 +414,9 @@ export function createPresenceRealtime(
           if (renew) yield* lease(peer, "renew");
           else if (refresh) {
             const stored = yield* preferences(peer.person.userId);
-            yield* dependency(() => store.mutate(peer.person, "read", "", 0, "away", stored));
+            yield* tryBackgroundWork(() =>
+              store.mutate(peer.person, "read", "", 0, "away", stored),
+            );
           }
           if (watch) yield* snapshot(peer);
         } finally {

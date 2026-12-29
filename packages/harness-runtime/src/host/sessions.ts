@@ -92,13 +92,18 @@ function closeResult(failures: NativeLifecycleError[], message: string) {
 
 function sessionDefinition(agent: HarnessAgent, folder: HarnessSessionRef["folder"]) {
   const { managedSkills: _skills, tools, ...rest } = agent;
-  return JSON.stringify({ ...rest, tools: tools?.[folderKind(folder)] ?? null });
+  const settings = Object.entries<(typeof rest)[keyof typeof rest]>(rest);
+  return {
+    ...Object.fromEntries(settings.filter(([, value]) => value !== undefined)),
+    tools: tools?.[folderKind(folder)] ?? null,
+  };
 }
 
 function configurationChanged(live: LiveSession, configuration?: HarnessConfiguration) {
   const { agentId, folder } = live.ref;
   const next = configuration?.agents.find((agent) => agent.id === agentId && agent.enabled);
-  return !next || sessionDefinition(next, folder) !== sessionDefinition(live.agent, folder);
+  if (!next) return true;
+  return !isDeepStrictEqual(sessionDefinition(next, folder), sessionDefinition(live.agent, folder));
 }
 
 function injectedConnector(connect: ConnectNative): typeof connectHarness {
@@ -379,7 +384,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       if (
         existing.ref.organizationId !== command.organizationId ||
         existing.ref.agentId !== command.agentId ||
-        JSON.stringify(existing.ref.folder) !== JSON.stringify(command.folder)
+        folderKind(existing.ref.folder) !== folderKind(command.folder)
       )
         return yield* Effect.fail(
           new HarnessError("session-conflict", "Session belongs to another agent folder."),

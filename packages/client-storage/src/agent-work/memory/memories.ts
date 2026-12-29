@@ -14,8 +14,10 @@ import {
 
 import type { LocalTransaction, RunTransaction } from "../../database.ts";
 import { memories, memoryReflections, turnRuns } from "../../schema/index.ts";
+import { cacheKey } from "../cache-key.ts";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, min, or, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 type MemoryRow = typeof memories.$inferSelect;
 type ScopedMemoryRef = { userAgentId: string; kind: "routine" | "subscription"; id: string };
@@ -33,13 +35,13 @@ type MemoryWriteOperation = (
 function mergeSources(...groups: readonly (readonly MemorySource[])[]) {
   const sources = new Map<string, MemorySource>();
   for (const source of groups.flat()) {
-    const key = JSON.stringify([
+    const key = cacheKey(
       source.memoryId,
       source.turnId,
       source.conversationId,
       source.threadId,
       source.inputId,
-    ]);
+    );
     const previous = sources.get(key);
     sources.set(key, { ...source, private: source.private || previous?.private === true });
   }
@@ -125,7 +127,7 @@ export function memoryRepository(
   let applies = 0;
   let capacityVersion = 0;
   let scopeCache:
-    | { key: string; version: number; expires: number; refs: ScopedMemoryRef[] }
+    | { key: string[]; version: number; expires: number; refs: ScopedMemoryRef[] }
     | undefined;
   return {
     /** Invalidates a paused review's local space check on edits and expiry. */
@@ -134,8 +136,12 @@ export function memoryRepository(
       run((tx) => reviewReceipt(tx, organizationId, userAgentId, turnId)),
     scopedRefs: (organizationId: string, userAgentIds: readonly string[], now: number) => {
       if (!userAgentIds.length) return Promise.resolve([]);
-      const key = JSON.stringify([organizationId, ...userAgentIds.toSorted()]);
-      if (scopeCache?.key === key && scopeCache.version === applies && now < scopeCache.expires)
+      const key = [organizationId, ...userAgentIds.toSorted()];
+      if (
+        scopeCache?.version === applies &&
+        now < scopeCache.expires &&
+        isDeepStrictEqual(scopeCache.key, key)
+      )
         return Promise.resolve(scopeCache.refs);
       return run(async (tx) => {
         const rows = await tx
@@ -251,7 +257,7 @@ export function memoryRepository(
             .where(and(ofAgent(organizationId, userAgentId), liveAt(now)))
             .orderBy(asc(memories.createdAt), asc(memories.id))
             .all();
-          if (JSON.stringify(rows.map(view)) !== JSON.stringify(expectedEntries))
+          if (!isDeepStrictEqual(rows.map(view), expectedEntries))
             throw new Error(
               "Memory changed since this review began. End this review without further writes; a fresh review is needed.",
             );

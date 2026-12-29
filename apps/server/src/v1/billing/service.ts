@@ -1,4 +1,5 @@
 import {
+  billingAccess,
   billingReturnPath,
   canManageBilling,
   type BillingSessionView,
@@ -17,23 +18,13 @@ import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { StripeBillingWorkService } from "./stripe-billing";
 
-/** Subscriptions the customer portal can manage: add a card, resume after a trial, cancel. */
-const portalStatuses: readonly SubscriptionStatus[] = [
+const portalStatuses = new Set<SubscriptionStatus | null>([
   "trialing",
   "paused",
   "active",
   "past_due",
   "unpaid",
-];
-
-/**
- * Which Stripe page the owner gets. A subscription that can continue goes to the customer portal,
- * where a paused trial resumes once a card is added. None, or one that ended (a canceled
- * subscription cannot be resumed), goes to Checkout, which starts a new subscription.
- */
-function paymentFlow(status: SubscriptionStatus | null): BillingSessionView["kind"] {
-  return status && portalStatuses.includes(status) ? "portal" : "checkout";
-}
+]);
 
 /**
  * Stripe requires a Checkout trial to end at least 48 hours after the session is created; the
@@ -80,11 +71,6 @@ export function createBillingService(deps: {
   apiURL: string;
   stripe?: { client: StripeBilling; work: StripeBillingWorkService };
 }) {
-  function requireStripe() {
-    if (!deps.stripe) throw new ServiceError("CONFLICT", "Payments are not set up on this server.");
-    return deps.stripe;
-  }
-
   return {
     /** A Stripe Checkout or customer portal page. Only the organization's owner may open one. */
     openSession(scope: WorkspaceScope) {
@@ -92,48 +78,53 @@ export function createBillingService(deps: {
         const view = await scope.repositories.billing.view();
         if (!view.owner)
           throw new ServiceError("FORBIDDEN", "Only the workspace owner can manage billing.");
-        const { client, work } = requireStripe();
-        if (!canManageBilling(view))
-          throw new ServiceError(
-            "CONFLICT",
-            "This workspace is complimentary; it has nothing to pay.",
-          );
-        const before = await readOrganizationBilling(deps.db, scope.organizationId);
-        if (!before) throw new Error("The organization has no billing row.");
-        if (before.stripeCustomerId) await work.syncCustomer(before.stripeCustomerId);
-        const row = before.stripeCustomerId
-          ? await readOrganizationBilling(deps.db, scope.organizationId)
-          : before;
+        if (!deps.stripe)
+          throw new ServiceError("CONFLICT", "Payments are not set up on this server.");
+        const { client, work } = deps.stripe;
+        const requireEligible = (state: typeof view.state) => {
+          if (!canManageBilling({ owner: view.owner, state }))
+            throw new ServiceError(
+              "CONFLICT",
+              "This workspace is complimentary; it has nothing to pay.",
+            );
+        };
+        requireEligible(view.state);
+        const { organizationId } = scope;
+        const readBilling = async (customerId?: string) => {
+          if (customerId) await work.syncCustomer(customerId);
+          const billing = await readOrganizationBilling(deps.db, organizationId);
+          if (billing) requireEligible(billingAccess(billing, new Date()).state);
+          return billing;
+        };
+        let row = await readBilling();
+        if (row?.stripeCustomerId) row = await readBilling(row.stripeCustomerId);
         if (!row) throw new Error("The organization has no billing row.");
         const returnURL = desktopHandoffURL(billingReturnPath, deps.apiURL);
-        const kind = paymentFlow(row.subscriptionStatus);
-        if (kind === "portal")
-          return {
-            kind,
-            url: await client.portal({ customerId: row.stripeCustomerId!, returnURL }),
-          };
-        const customerId = await work.ensureCustomer(scope.organizationId, row.stripeCustomerId);
-        let url: string;
+        const portal = async (customerId: string): Promise<BillingSessionView> => ({
+          kind: "portal",
+          url: await client.portal({ customerId, returnURL }),
+        });
+        if (portalStatuses.has(row.subscriptionStatus)) return portal(row.stripeCustomerId!);
+        const customerId = await work.ensureCustomer(organizationId, row.stripeCustomerId);
         try {
-          url = await client.checkout({
+          const url = await client.checkout({
             customerId,
-            organizationId: scope.organizationId,
-            seats: await billedSeats(deps.db, scope.organizationId),
+            organizationId,
+            seats: await billedSeats(deps.db, organizationId),
             trialEnd: checkoutTrialEnd(row, new Date()),
             returnURL,
             ...(row.subscriptionStatus === "incomplete" && {
               incompleteSubscriptionId: row.stripeSubscriptionId!,
             }),
           });
+          return { kind: "checkout", url };
         } catch (error) {
           if (!(error instanceof StripeCheckoutPendingError)) throw error;
-          await work.syncCustomer(customerId);
-          const refreshed = await readOrganizationBilling(deps.db, scope.organizationId);
-          if (refreshed && paymentFlow(refreshed.subscriptionStatus) === "portal")
-            return { kind: "portal", url: await client.portal({ customerId, returnURL }) };
+          const refreshed = await readBilling(customerId);
+          if (refreshed && portalStatuses.has(refreshed.subscriptionStatus))
+            return portal(customerId);
           throw new ServiceError("CONFLICT", "Billing setup is changing. Please try again.");
         }
-        return { kind, url };
       });
     },
 

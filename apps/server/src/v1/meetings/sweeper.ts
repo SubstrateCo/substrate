@@ -1,7 +1,7 @@
 import type { MeetingMediaService } from "@substrate/contracts/meetings";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 
-import { BackgroundWorkError } from "../../shared/background-work-error";
+import { tryBackgroundWork } from "../../shared/background-work-error";
 import { createWakeLoop } from "../../shared/wake-loop";
 import { Clock, Effect, Scope } from "effect";
 
@@ -58,10 +58,7 @@ export const createMeetingSweeper = Effect.fn("createMeetingSweeper")(function* 
   }
   const loop = yield* createWakeLoop(
     Effect.gen(function* () {
-      const hasWork = yield* Effect.tryPromise({
-        try: () => meetings.hasWork(),
-        catch: (cause) => new BackgroundWorkError({ cause }),
-      });
+      const hasWork = yield* tryBackgroundWork(() => meetings.hasWork());
       if (!hasWork) return undefined;
       yield* Effect.promise(sweep).pipe(Effect.uninterruptible, Effect.forkIn(cleanupScope));
       yield* Effect.promise(() => cleanup("sfu")).pipe(

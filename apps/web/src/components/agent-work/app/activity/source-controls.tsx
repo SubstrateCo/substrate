@@ -11,7 +11,7 @@ import {
   subscriptionTarget,
 } from "@/lib/agent-work/subscriptions/subscriptions";
 import { agentLink } from "@/lib/navigation/record-links";
-import { useRoutineActions, useSubscriptionActions } from "@/queries/agent-work/mutations";
+import { useUpdateRoutine, useUpdateSubscription } from "@/queries/agent-work/mutations";
 import { routinesOptions, subscriptionsOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useAgentRunSettingsMutations } from "@/queries/agents/mutations";
@@ -37,12 +37,9 @@ export function SourceControls({
     ...subscriptionsOptions(userId, organizationId, agentId),
     enabled: !routine,
   });
-  const schedule = useRoutineActions(userId, organizationId, {
-    update: "Could not change this source.",
-  });
-  const watch = useSubscriptionActions(userId, organizationId, {
-    update: "Could not change this source.",
-  });
+  const errorMessage = "Could not change this source.";
+  const schedule = useUpdateRoutine(userId, organizationId, errorMessage);
+  const watch = useUpdateSubscription(userId, organizationId, errorMessage);
   const row = routine
     ? routines.data?.find((item) => item.id === id)
     : watches.data?.find((item) => item.id === id);
@@ -83,11 +80,11 @@ export function SourceControls({
         <Button
           variant="outline"
           size="sm"
-          disabled={schedule.update.isPending || watch.update.isPending}
+          disabled={schedule.isPending || watch.isPending}
           onClick={() =>
             routine
-              ? schedule.update.mutate({ routineId: id, changes: { enabled: !active } }, feedback)
-              : watch.update.mutate({ subscriptionId: id, changes: { paused: active } }, feedback)
+              ? schedule.mutate({ routineId: id, changes: { enabled: !active } }, feedback)
+              : watch.mutate({ subscriptionId: id, changes: { paused: active } }, feedback)
           }
         >
           {active ? "Pause source" : "Resume source"}

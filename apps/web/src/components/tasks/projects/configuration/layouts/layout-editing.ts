@@ -1,5 +1,7 @@
 import type { TaskLayout, TaskLayoutSection } from "@substrate/contracts/tasks/layouts";
 
+import { deepEqual } from "@tanstack/react-router";
+
 import {
   initialLayoutPlacements,
   reflowLayoutPlacements,
@@ -97,7 +99,7 @@ export function removeLayoutItem(layout: TaskLayout, item: string): TaskLayout {
 export type LayoutHistory = { past: TaskLayout[]; present: TaskLayout; future: TaskLayout[] };
 
 export function recordLayoutEdit(history: LayoutHistory, next: TaskLayout): LayoutHistory {
-  if (JSON.stringify(history.present) === JSON.stringify(next)) return history;
+  if (deepEqual(history.present, next)) return history;
   return { past: [...history.past.slice(-49), history.present], present: next, future: [] };
 }
 

@@ -17,6 +17,7 @@ import { claimProjectChange } from "../tasks/access";
 import { workspaceTasks } from "../tasks/tasks.schema";
 import { workspaceProjects } from "./schema";
 import { and, eq, exists, isNull, sql } from "drizzle-orm";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
 export function appliedTaskLabels(organizationId: string) {
@@ -110,7 +111,7 @@ export async function changeTaskLabels(
     ),
     ...initialTaskLabels(changes.add),
   ]);
-  if (JSON.stringify(next) === JSON.stringify(current)) return current;
+  if (isDeepStrictEqual(next, current)) return current;
   await ctx.db
     .update(projects)
     .set({ taskLabels: next })

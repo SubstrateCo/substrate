@@ -1,4 +1,4 @@
-import { BackgroundWorkError } from "../../shared/background-work-error";
+import { tryBackgroundWork } from "../../shared/background-work-error";
 import { readBoundedText } from "../../shared/bounded-stream";
 import { parseRetryAfterMs } from "../../shared/retry-after";
 import { createWakeLoop } from "../../shared/wake-loop";
@@ -51,45 +51,36 @@ export const createFreemailRefresh = Effect.fn("createFreemailRefresh")(function
     Effect.gen(function* () {
       if (nextAttemptAt > now()) return nextAttemptAt;
       nextAttemptAt = now() + retryMs;
-      const expiresAt = yield* Effect.tryPromise({
-        try: async () => {
-          const stored = await deps.store.read();
-          if (stored) deps.replace(stored.domains);
-          return stored?.fetchedAt ? stored.fetchedAt.getTime() + 24 * hour : 0;
-        },
-        catch: (cause) => new BackgroundWorkError({ cause }),
+      const expiresAt = yield* tryBackgroundWork(async () => {
+        const stored = await deps.store.read();
+        if (stored) deps.replace(stored.domains);
+        return stored?.fetchedAt ? stored.fetchedAt.getTime() + 24 * hour : 0;
       });
       if (expiresAt > now()) return (nextAttemptAt = expiresAt);
-      const parsed = yield* Effect.tryPromise({
-        try: async (signal) => {
-          const response = await request("https://freemails.asteroid.ai/v1/domains", {
-            signal,
-            redirect: "error",
-            headers: { Accept: "application/json" },
-          });
-          if (!response.ok) {
-            nextAttemptAt = retryAt(response.headers.get("Retry-After"), now());
-            await response.body?.cancel();
-            deps.reportFailure();
-            return;
-          }
-          return readList(response);
-        },
-        catch: (cause) => new BackgroundWorkError({ cause }),
+      const parsed = yield* tryBackgroundWork(async (signal) => {
+        const response = await request("https://freemails.asteroid.ai/v1/domains", {
+          signal,
+          redirect: "error",
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) {
+          nextAttemptAt = retryAt(response.headers.get("Retry-After"), now());
+          await response.body?.cancel();
+          deps.reportFailure();
+          return;
+        }
+        return readList(response);
       }).pipe(
         // Only network I/O is interruptible; the wake loop still drains persistence.
         Effect.interruptible,
         Effect.timeout(15_000),
       );
       if (parsed) {
-        yield* Effect.tryPromise({
-          try: async () => {
-            const fetchedAt = new Date(now());
-            await deps.store.save(parsed.domains, fetchedAt);
-            deps.replace(parsed.domains);
-            nextAttemptAt = fetchedAt.getTime() + 24 * hour;
-          },
-          catch: (cause) => new BackgroundWorkError({ cause }),
+        yield* tryBackgroundWork(async () => {
+          const fetchedAt = new Date(now());
+          await deps.store.save(parsed.domains, fetchedAt);
+          deps.replace(parsed.domains);
+          nextAttemptAt = fetchedAt.getTime() + 24 * hour;
         });
       }
       return nextAttemptAt;

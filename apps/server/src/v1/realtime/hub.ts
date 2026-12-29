@@ -16,7 +16,7 @@ import type {
 import type { AudienceFilter, RealtimeReceiver } from "@substrate/database/realtime";
 import type { HeldView } from "@substrate/database/trusted";
 
-import { BackgroundWorkError } from "../../shared/background-work-error";
+import { type BackgroundWorkError, tryBackgroundWork } from "../../shared/background-work-error";
 import { changesIdentity } from "../../shared/workspace-changes";
 import type { PresenceRealtime } from "../presence/realtime";
 import { Clock, Effect, Exit, Fiber, FiberSet, Scope } from "effect";
@@ -166,7 +166,8 @@ function changeEvent(identity: RealtimeReceiver, change: Change): ChangeEvent {
   return event;
 }
 
-function relevant(identity: RealtimeReceiver, audience: Readonly<RealtimeAudience>) {
+function relevant({ identity, presence }: Connection, { audience, domain }: Change) {
+  if (!presence && domain === "presence-preferences") return false;
   switch (audience[0]) {
     case "user":
       return audience[1] === realtimeKeys.user(identity.userId)[1];
@@ -247,10 +248,7 @@ export function createRealtimeHub(
 
   function trackCleanup(work: Promise<unknown> | undefined) {
     if (!work) return;
-    const task = Effect.tryPromise({
-      try: () => work,
-      catch: (cause) => new BackgroundWorkError({ cause }),
-    }).pipe(
+    const task = tryBackgroundWork(() => work).pipe(
       Effect.asVoid,
       Effect.catch(() => Effect.sync(() => deps.reportFailure())),
     );
@@ -356,10 +354,9 @@ export function createRealtimeHub(
   const check = Effect.fnUntraced(function* (connection: Connection) {
     const startedAt = yield* Clock.currentTimeMillis;
     const checkedAt = now();
-    const identity = yield* Effect.tryPromise({
-      try: () => deps.authenticate(connection.headers, connection.identity.organizationId),
-      catch: (cause) => new BackgroundWorkError({ cause }),
-    });
+    const identity = yield* tryBackgroundWork(() =>
+      deps.authenticate(connection.headers, connection.identity.organizationId),
+    );
     if (isStopped() || !connections.has(connection)) return false;
     const current = connection.identity;
     const unchanged =
@@ -415,6 +412,28 @@ export function createRealtimeHub(
       remove(connection, 1013, "Resync required");
       throw new Error("Realtime send failed");
     }
+  }
+
+  function audienceFilters(candidates: [Connection, Change[]][], mode: "replay" | "live") {
+    const audiences = new Map<
+      string,
+      { audience: Change["audience"]; receivers: RealtimeReceiver[] }
+    >();
+    for (const [connection, matching] of candidates) {
+      for (const { audience } of matching) {
+        const key = JSON.stringify(audience);
+        const group = audiences.get(key);
+        if (!group) audiences.set(key, { audience, receivers: [connection.identity] });
+        else if (mode === "live") group.receivers.push(connection.identity);
+      }
+    }
+    const filters = new Map<string, Promise<AudienceFilter>>();
+    for (const [key, { audience, receivers }] of audiences) {
+      const filter = deps.recipients(audience, receivers);
+      void filter.catch(() => {});
+      filters.set(key, filter);
+    }
+    return ({ audience }: Change) => filters.get(JSON.stringify(audience))!;
   }
 
   /**
@@ -503,21 +522,13 @@ export function createRealtimeHub(
         return;
       }
       checked = pending.at(-1)!.seq;
-      const candidates = pending.filter(
-        ({ change }) =>
-          (connection.presence || change.domain !== "presence-preferences") &&
-          relevant(connection.identity, change.audience),
+      const candidates = pending.filter(({ change }) => relevant(connection, change));
+      const filterFor = audienceFilters(
+        [[connection, candidates.map(({ change }) => change)]],
+        "replay",
       );
-      const filters = new Map<string, Promise<AudienceFilter>>();
-      for (const { change } of candidates) {
-        const key = JSON.stringify(change.audience);
-        if (filters.has(key)) continue;
-        const filter = deps.recipients(change.audience, [connection.identity]);
-        void filter.catch(() => {});
-        filters.set(key, filter);
-      }
       for (const entry of candidates) {
-        const receives = await filters.get(JSON.stringify(entry.change.audience))!;
+        const receives = await filterFor(entry.change);
         if (receives(connection.identity)) accepted.set(entry.seq, entry);
       }
       const recheck = candidates.some(
@@ -651,38 +662,18 @@ export function createRealtimeHub(
       const candidates: [Connection, Change[]][] = [];
       for (const connection of connections) {
         if (!connection.transport || !connection.ready) continue;
-        const matching = changes.filter(
-          (change) =>
-            (connection.presence || change.domain !== "presence-preferences") &&
-            relevant(connection.identity, change.audience),
-        );
+        const matching = changes.filter((change) => relevant(connection, change));
         if (!matching.length) continue;
         candidates.push([connection, matching]);
         connection.delivering.add(first);
       }
       if (!candidates.length) return;
-      const audiences = new Map<
-        string,
-        { audience: Readonly<RealtimeAudience>; receivers: RealtimeReceiver[] }
-      >();
-      for (const [connection, matching] of candidates)
-        for (const { audience } of matching) {
-          const key = JSON.stringify(audience);
-          const entry = audiences.get(key) ?? { audience, receivers: [] };
-          entry.receivers.push(connection.identity);
-          audiences.set(key, entry);
-        }
-      const filters = new Map<string, Promise<AudienceFilter>>();
-      for (const [key, { audience, receivers }] of audiences) {
-        const filter = deps.recipients(audience, receivers);
-        void filter.catch(() => {});
-        filters.set(key, filter);
-      }
+      const filterFor = audienceFilters(candidates, "live");
       await forEachLimited(candidates, maxConcurrentChecks, async ([connection, matching]) => {
         try {
           const received: Change[] = [];
           for (const change of matching) {
-            const receives = await filters.get(JSON.stringify(change.audience))!;
+            const receives = await filterFor(change);
             if (receives(connection.identity)) received.push(change);
           }
           if (!received.length) return;

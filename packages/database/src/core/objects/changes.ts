@@ -1,5 +1,6 @@
 import { ValidationError } from "../../errors";
 import type {
+  FieldCodec,
   ObjectChange,
   ObjectDefinition,
   ObjectFields,
@@ -7,6 +8,10 @@ import type {
   ObjectWritableValues,
 } from "./api";
 import { objectField } from "./definition";
+import { isDeepStrictEqual } from "node:util";
+
+export const equalCellValues: FieldCodec["equals"] = (before, after) =>
+  before === after || (Array.isArray(before) && isDeepStrictEqual(before, after));
 
 export function normalizeObjectPatch<Fields extends ObjectFields>(
   definition: ObjectDefinition<Fields>,

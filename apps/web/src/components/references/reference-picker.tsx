@@ -40,7 +40,7 @@ export function ReferencePicker({
     setSelection({ prefix: activeReference.kind, kind: activeReference.kind });
   const kind = kinds.includes(selection.kind) ? selection.kind : kinds[0]!;
   const rowKinds = kind === "all" ? mixed : [kind];
-  const debounced = useSearchDebounce(query, JSON.stringify([organizationId, conversationId]));
+  const debounced = useSearchDebounce(query, [organizationId, conversationId]);
   const result = useQuery({
     ...searchOptions(
       referenceSearchInput(

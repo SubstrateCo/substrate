@@ -1,6 +1,6 @@
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
 
-import { partialMatchKey, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { hashKey, partialMatchKey, useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { useEffect } from "react";
 
@@ -47,7 +47,7 @@ export function createBridgeChangeBatcher(
   return {
     receive(change: AgentWorkChange) {
       for (const key of bridgeChangeTargets(userId, organizationId, change))
-        pending.set(JSON.stringify(key), key);
+        pending.set(hashKey(key), key);
       timer ??= setTimeout(flush, 50);
     },
     dispose() {

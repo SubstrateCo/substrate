@@ -18,67 +18,69 @@ import { billingQueryOptions, useBillingPayment } from "@/queries/billing";
  * to the workspace once it is open again, and lets the owner pay on Stripe or delete the workspace.
  */
 export function BillingLockedScreen({ organizationId }: { organizationId: string }) {
-  const billing = useQuery(billingQueryOptions(organizationId));
-  const payment = useBillingPayment(organizationId);
+  const billing = useQuery({
+    ...billingQueryOptions(organizationId),
+    refetchOnMount: "always",
+  });
   const { refetch } = billing;
+  const payment = useBillingPayment(organizationId);
   useEffect(() => {
     // Returning from the system browser can focus a still-visible desktop window.
     const refresh = () => void refetch();
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [refetch]);
-  const data = billing.data;
-  if (data && data.state !== "locked" && data.state !== "deletion_due")
+  const lockedBilling =
+    billing.data?.state === "locked" || billing.data?.state === "deletion_due"
+      ? billing.data
+      : undefined;
+  if (!lockedBilling && billing.isFetchedAfterMount && billing.isSuccess)
     return <Navigate to="/messages" replace />;
-  let status: "loading" | "error" | "ready" = "loading";
-  if (data) status = "ready";
-  else if (billing.error) status = "error";
-  const owner = data?.owner ?? false;
-  const deletionDueAt = data?.deletionDueAt ?? null;
-  const subscribeError = payment.error ? paymentErrorMessage(payment.error) : null;
   return (
     <AuthFrame
       title="This workspace is locked"
       description={
-        owner
+        lockedBilling?.owner
           ? "The free trial or the subscription has ended. Subscribe to open the workspace again."
           : "The free trial or the subscription has ended. Ask the workspace owner to subscribe to open it again."
       }
       actions={<SignOutButton />}
       footer={<Link to="/organizations">Switch workspace</Link>}
     >
-      {status === "error" && (
+      {billing.isError && (
         <ErrorState
           variant="compact"
           title="Couldn’t load the workspace’s billing"
-          onRetry={() => void billing.refetch()}
+          onRetry={() => void refetch()}
         />
       )}
-      {status === "loading" && <SkeletonText width="16rem" />}
-      {status === "ready" && deletionDueAt && (
+      {!lockedBilling && !billing.isError && <SkeletonText width="16rem" />}
+      {lockedBilling?.deletionDueAt && (
         <p className="text-sm text-muted-foreground">
           Without a subscription, the workspace and its data are eligible for deletion from{" "}
-          <Timestamp value={deletionDueAt} format="date" />.
+          <Timestamp value={lockedBilling.deletionDueAt} format="date" />.
         </p>
       )}
-      {owner && (
-        <div className="grid min-w-0 grid-cols-1">
-          <Button
-            type="button"
-            size="lg"
-            disabled={status !== "ready" || payment.isPending}
-            onClick={() => payment.mutate()}
-          >
-            Subscribe
-          </Button>
-        </div>
+      {lockedBilling?.owner && (
+        <>
+          <div className="grid min-w-0 grid-cols-1">
+            <Button
+              type="button"
+              size="lg"
+              disabled={payment.isPending}
+              onClick={() => payment.mutate()}
+            >
+              Subscribe
+            </Button>
+          </div>
+          {payment.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {paymentErrorMessage(payment.error)}
+            </p>
+          )}
+          <DeleteWorkspace organizationId={organizationId} />
+        </>
       )}
-      {owner && subscribeError && (
-        <p role="alert" className="text-sm text-destructive">
-          {subscribeError}
-        </p>
-      )}
-      {owner && status === "ready" && <DeleteWorkspace organizationId={organizationId} />}
     </AuthFrame>
   );
 }
