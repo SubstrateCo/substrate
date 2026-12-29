@@ -1,7 +1,7 @@
 import { realtimeAudience, realtimeDetail, realtimeDomain } from "@substrate/contracts/realtime";
 
 import { environment } from "../../../environment";
-import { BackgroundWorkError } from "../../../shared/background-work-error";
+import { tryBackgroundWork } from "../../../shared/background-work-error";
 import { createRedisSubscription } from "../../../shared/redis-subscription";
 import type { Change } from "../hub";
 import { Effect, Queue } from "effect";
@@ -30,24 +30,19 @@ export function createRealtimeSubscription({
   return createRedisSubscription(url, "Realtime", setAvailable, ({ client, fail, ready, down }) =>
     Effect.gen(function* () {
       const queue = yield* Queue.unbounded<Change[]>();
-      yield* Effect.tryPromise({
-        try: () =>
-          client.subscribe(topic, (message) => {
-            try {
-              Queue.offerUnsafe(queue, changes.parse(JSON.parse(message)));
-            } catch (cause) {
-              fail(cause);
-            }
-          }),
-        catch: (cause) => new BackgroundWorkError({ cause }),
-      });
+      yield* tryBackgroundWork(() =>
+        client.subscribe(topic, (message) => {
+          try {
+            Queue.offerUnsafe(queue, changes.parse(JSON.parse(message)));
+          } catch (cause) {
+            fail(cause);
+          }
+        }),
+      );
       ready();
       for (;;) {
         const batch = yield* Effect.raceFirst(Queue.take(queue), down);
-        yield* Effect.tryPromise({
-          try: () => receive(batch),
-          catch: (cause) => new BackgroundWorkError({ cause }),
-        });
+        yield* tryBackgroundWork(() => receive(batch));
       }
     }),
   );

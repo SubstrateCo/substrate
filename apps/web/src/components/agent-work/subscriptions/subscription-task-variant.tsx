@@ -40,13 +40,15 @@ export function SubscriptionTaskVariant({
     configuration?.catalog.lifecycles
       .find((lifecycle) => lifecycle.id === selected?.lifecycleId)
       ?.states.filter((state) => !state.retired) ?? [];
-  const invalid = error ?? (value ? taskVariantDraftError(value, configuration) : undefined);
-  const ready = !unavailable && !!configuration && configuration.catalogRevision > 0;
+  const invalid = error ?? taskVariantDraftError(value, configuration);
+  let configurationMessage: string | undefined;
+  if (unavailable) configurationMessage = "Project task configuration is unavailable.";
+  else if (!configuration) configurationMessage = "Loading project task configuration.";
+  else if (configuration.catalogRevision <= 0)
+    configurationMessage = "Publish a task workflow to filter by task type.";
+  const locked = disabled || !!configurationMessage;
   const reviewed =
     value && configuration ? { ...value, expectedRevision: configuration.catalogRevision } : null;
-  let configurationMessage = "Loading project task configuration.";
-  if (unavailable) configurationMessage = "Project task configuration is unavailable.";
-  else if (configuration) configurationMessage = "Publish a task workflow to filter by task type.";
   return (
     <FieldSet>
       <FieldLegend>Project task workflow</FieldLegend>
@@ -60,7 +62,7 @@ export function SubscriptionTaskVariant({
             : []),
           ...variants.map((variant) => ({ value: variant.id, label: variant.name })),
         ]}
-        disabled={disabled || !ready}
+        disabled={locked}
         onChange={(variantId) =>
           onChange(
             variantId && configuration
@@ -72,15 +74,7 @@ export function SubscriptionTaskVariant({
           )
         }
       />
-      {!ready && (
-        <FieldError
-          errors={[
-            {
-              message: configurationMessage,
-            },
-          ]}
-        />
-      )}
+      {configurationMessage && <FieldError errors={[{ message: configurationMessage }]} />}
       {invalid && <FieldError errors={[{ message: invalid }]} />}
       {value &&
         reviewed &&
@@ -90,7 +84,7 @@ export function SubscriptionTaskVariant({
             type="button"
             variant="outline"
             size="sm"
-            disabled={disabled || !ready}
+            disabled={locked}
             onClick={() => onChange(reviewed)}
           >
             Use current workflow with these states
@@ -114,7 +108,7 @@ export function SubscriptionTaskVariant({
                   : []),
                 ...states.map((state) => ({ value: state.id, label: state.name })),
               ]}
-              disabled={disabled || !ready || !!invalid}
+              disabled={locked || !!invalid}
               onChange={(stateId) => {
                 const next = { ...value };
                 if (stateId) next[field] = stateId;
@@ -127,7 +121,7 @@ export function SubscriptionTaskVariant({
             <Checkbox
               id={id}
               checked={value.changedTo === true}
-              disabled={disabled || !ready || !!invalid}
+              disabled={locked || !!invalid}
               onCheckedChange={(checked) => {
                 const next = { ...value };
                 if (checked === true) next.changedTo = true;

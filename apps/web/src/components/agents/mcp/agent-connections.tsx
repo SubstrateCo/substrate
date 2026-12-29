@@ -38,6 +38,7 @@ import { Info } from "lucide-react";
 type RowItem = {
   key: string;
   name: string;
+  accountEmail?: string;
   attached: boolean;
   picture: ReactNode;
   detail: ReactNode;
@@ -75,6 +76,7 @@ export function AgentConnections({
       return {
         key: `managed:${connection.id}`,
         name: connection.name,
+        accountEmail: connection.googleAccount?.email,
         attached: enabled,
         picture: (
           <ConnectionBadge entry={entry} transport="http" icon={entry && logos?.[entry.id]} />
@@ -134,7 +136,7 @@ export function AgentConnections({
                 <Button
                   size="sm"
                   variant="outline"
-                  aria-label={`${item.attached ? "Detach" : "Attach"} ${item.name}`}
+                  aria-label={`${item.attached ? "Detach" : "Attach"} ${item.name}${item.accountEmail ? ` (${item.accountEmail})` : ""}`}
                   disabled={busy || (!item.attached && item.attachDisabled)}
                   onClick={item.onToggle}
                 >
