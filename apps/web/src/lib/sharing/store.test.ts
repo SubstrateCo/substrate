@@ -16,6 +16,7 @@ function fixture() {
     remove: async (id) => {
       rows.delete(id);
     },
+    clear: async () => rows.clear(),
     list: async () => [...rows.values()].map((row) => structuredClone(row)),
   };
   let queue = Promise.resolve();
@@ -57,7 +58,7 @@ test("keeps an incoming share through login and workspace reload, but binds it t
 });
 
 test("expires drafts and clears both claimed and unclaimed content on sign-out", async () => {
-  const { store, rows, expire } = fixture();
+  const { store, rows, storage, expire } = fixture();
   const expired = await store.capture("Private link");
   expire();
   expect(await store.claim(expired.id, "alice").catch((error: Error) => error)).toMatchObject({
@@ -66,8 +67,12 @@ test("expires drafts and clears both claimed and unclaimed content on sign-out",
   const claimed = await store.capture("Alice's text");
   await store.claim(claimed.id, "alice");
   await store.capture("Waiting for login");
+  const list = spyOn(storage, "list");
+  const remove = spyOn(storage, "remove");
   await store.clear();
   expect(rows.size).toBe(0);
+  expect(list).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
 });
 
 test("capture lists metadata once and excludes expired drafts and receipts from the limit", async () => {

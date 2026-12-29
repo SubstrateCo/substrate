@@ -64,6 +64,9 @@ const storage: ShareStorage = {
     await cache.delete(key(id));
     await cache.delete(`${key(id)}/files`);
   },
+  async clear() {
+    await caches.delete(cacheName);
+  },
   async list() {
     const cache = await caches.open(cacheName);
     const drafts = [];

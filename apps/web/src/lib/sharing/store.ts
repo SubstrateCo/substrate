@@ -19,6 +19,7 @@ export interface ShareStorage {
   read(id: string): Promise<ShareDraft | undefined>;
   write(draft: ShareDraft): Promise<void>;
   remove(id: string): Promise<void>;
+  clear(): Promise<void>;
   list(): Promise<Pick<ShareDraft, "id" | "expiresAt" | "receipt">[]>;
 }
 
@@ -147,10 +148,7 @@ export function createShareDraftStore(storage: ShareStorage, exclusive: Exclusiv
         await storage.remove(id);
       }),
     prune: () => exclusive(prune),
-    clear: () =>
-      exclusive(async () => {
-        for (const draft of await storage.list()) await storage.remove(draft.id);
-      }),
+    clear: () => exclusive(() => storage.clear()),
   };
 }
 
