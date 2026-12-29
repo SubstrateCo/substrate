@@ -84,7 +84,7 @@ export const startAutonomousHost = Effect.fn("device.startAutonomousHost")(funct
     if (event.type === "status") realtimeLive &&= event.status === "connected";
     if (event.type === "ready") {
       realtimeLive = true;
-      authority.invalidateCatalog();
+      authority.invalidate("reconnect");
       for (const runtime of runtimes.values())
         void runtime.sync({ agentsChanged: true }).catch(console.warn);
     }

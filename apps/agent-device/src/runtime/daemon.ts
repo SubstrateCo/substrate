@@ -3,6 +3,7 @@ import { deviceApiVersion, type DeviceDescriptor } from "@substrate/contracts/de
 import { harnessKinds } from "@substrate/contracts/harness-runtime";
 import type { PreviewCapture } from "@substrate/contracts/interfaces";
 
+import { createDiagnosticLog } from "../app/diagnostic-log.ts";
 import { DeviceError, StorageError } from "../errors.ts";
 import { createHarnessController } from "../harness/controller/harness-controller.ts";
 import { oauthChallenges } from "../mcp/challenges.ts";
@@ -107,6 +108,7 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
   const harness = yield* Effect.acquireRelease(
     Effect.sync(() =>
       createHarnessController({
+        diagnostic: createDiagnosticLog(join(options.dataDir, "harness-controller.log")),
         installationId: identity.installationId,
         backend: initial.platformOrigin,
         accountsDirectory,

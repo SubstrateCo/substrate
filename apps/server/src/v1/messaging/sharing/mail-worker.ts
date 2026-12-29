@@ -1,5 +1,3 @@
-import { mailRetryDelayMs } from "@substrate/database/messaging";
-
 import type { MailDeliveryError } from "../../../mail/errors";
 import type { BatchRunResult } from "../../../shared/batch-run";
 import type { SharingMailPersistenceError } from "./mail-errors";
@@ -17,7 +15,10 @@ interface Invitation {
 interface Dependencies {
   claim(): Effect.Effect<Invitation | null, SharingMailPersistenceError>;
   send(invitation: Invitation): Effect.Effect<void, MailDeliveryError>;
-  finish(invitation: Invitation, sent: boolean): Effect.Effect<void, SharingMailPersistenceError>;
+  finish(
+    invitation: Invitation,
+    sent: boolean,
+  ): Effect.Effect<number | null, SharingMailPersistenceError>;
   reportFailure(message: string): void;
 }
 
@@ -32,16 +33,20 @@ export const createSharingMailWorker = (
       for (let i = 0; i < sharingMailBatch; i++) {
         const invitation = yield* dependencies.claim();
         if (!invitation) return { retryAt, backlog: false };
-        const result = yield* Effect.result(dependencies.send(invitation));
+        // Bound the wait inside the five-minute lease. The SMTP pool still drains
+        // admitted sends, so a timeout cannot prove that the provider rejected it.
+        const result = yield* dependencies
+          .send(invitation)
+          .pipe(Effect.interruptible, Effect.timeout("4 minutes"), Effect.result);
         const sent = Result.isSuccess(result);
+        const delay = yield* dependencies.finish(invitation, sent);
         if (!sent)
           yield* Effect.sync(() =>
-            dependencies.reportFailure("Sharing invitation delivery failed; it will be retried."),
+            dependencies.reportFailure("Sharing invitation delivery failed."),
           );
-        yield* dependencies.finish(invitation, sent);
-        if (!sent) {
+        if (delay !== null) {
           const now = yield* Clock.currentTimeMillis;
-          retryAt = Math.min(retryAt ?? Infinity, now + mailRetryDelayMs(invitation.attempt));
+          retryAt = Math.min(retryAt ?? Infinity, now + delay);
         }
       }
       return { retryAt, backlog: true };
