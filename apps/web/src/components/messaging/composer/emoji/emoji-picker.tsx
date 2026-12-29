@@ -53,10 +53,12 @@ export function EmojiPicker({
 export function EmojiPopover({
   label,
   onSelect,
+  onRemove,
   children,
 }: {
   label: string;
   onSelect: (emoji: string) => void;
+  onRemove?: () => void;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -76,7 +78,9 @@ export function EmojiPopover({
         >
           <TooltipTrigger asChild>{children}</TooltipTrigger>
         </PopoverTrigger>
-        {tooltipOpened && <TooltipContent>{label}</TooltipContent>}
+        {tooltipOpened && (
+          <TooltipContent side={onRemove ? "bottom" : "top"}>{label}</TooltipContent>
+        )}
       </Tooltip>
       {panelOpened && (
         <PopoverContent
@@ -99,6 +103,21 @@ export function EmojiPopover({
                 setOpen(false);
               }}
             />
+            {onRemove && (
+              <div className="grid shrink-0 border-t p-1">
+                <Button
+                  type="button"
+                  variant="destructive-ghost"
+                  touchTarget="coarse"
+                  onClick={() => {
+                    onRemove();
+                    setOpen(false);
+                  }}
+                >
+                  Remove quick reaction
+                </Button>
+              </div>
+            )}
           </div>
         </PopoverContent>
       )}

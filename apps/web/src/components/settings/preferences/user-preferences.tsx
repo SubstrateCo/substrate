@@ -60,59 +60,62 @@ export function UserPreferences({ organizationId }: { organizationId: string | n
             label="Quick reactions"
             description={
               mobile
-                ? "Tap a reaction to replace it. Add up to six."
-                : "Click a reaction to replace it. Add up to six."
+                ? "Tap a reaction to replace or remove it. Add up to six."
+                : "Click a reaction to replace or remove it. Add up to six."
             }
             control={
               <div
                 role="group"
                 aria-label="Quick reactions"
-                className="flex flex-wrap items-center gap-2"
+                className="flex flex-wrap items-center gap-2 md:[@media(hover:hover)]:gap-y-7 md:[@media(hover:hover)]:pt-4"
               >
-                {quickReactions.map((item, slot) => (
-                  <div key={slot} className="group/reaction relative">
-                    <EmojiPopover
-                      label={item ? `Replace ${item.name}` : `Add quick reaction ${slot + 1}`}
-                      onSelect={(next) =>
-                        setQuickReactions(replaceQuickReaction(emojis, slot, next))
-                      }
-                    >
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size={mobile ? "icon" : "icon-sm"}
-                        aria-label={
-                          item ? `Replace ${item.name}` : `Add quick reaction ${slot + 1}`
+                {quickReactions.map((item, slot) => {
+                  const remove = () => setQuickReactions(emojis.with(slot, ""));
+                  return (
+                    <div key={slot} className="group/reaction relative flex justify-center">
+                      <EmojiPopover
+                        label={item ? `Replace ${item.name}` : `Add quick reaction ${slot + 1}`}
+                        onRemove={item ? remove : undefined}
+                        onSelect={(next) =>
+                          setQuickReactions(replaceQuickReaction(emojis, slot, next))
                         }
                       >
-                        {item ? (
-                          <span aria-hidden="true" className="text-sm leading-none max-md:text-lg">
-                            {item.emoji}
-                          </span>
-                        ) : (
-                          <Plus aria-hidden="true" className="text-muted-foreground" />
-                        )}
-                      </Button>
-                    </EmojiPopover>
-                    {item && (
-                      <div className="absolute -top-1 -right-1 opacity-0 group-focus-within/reaction:opacity-100 group-hover/reaction:opacity-100 [@media(hover:none)]:opacity-100">
-                        <IconAction
-                          label={`Remove ${item.name}`}
+                        <Button
                           type="button"
                           variant="outline"
-                          size="icon-xs"
-                          onClick={() =>
-                            setQuickReactions(
-                              emojis.map((emoji, index) => (index === slot ? "" : emoji)),
-                            )
+                          size={mobile ? "icon" : "icon-sm"}
+                          aria-label={
+                            item ? `Replace ${item.name}` : `Add quick reaction ${slot + 1}`
                           }
                         >
-                          <X aria-hidden="true" />
-                        </IconAction>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                          {item ? (
+                            <span
+                              aria-hidden="true"
+                              className="text-sm leading-none max-md:text-lg"
+                            >
+                              {item.emoji}
+                            </span>
+                          ) : (
+                            <Plus aria-hidden="true" className="text-muted-foreground" />
+                          )}
+                        </Button>
+                      </EmojiPopover>
+                      {item && !mobile && (
+                        <div className="invisible absolute bottom-full group-focus-within/reaction:visible group-hover/reaction:visible [@media(hover:none)]:hidden">
+                          <IconAction
+                            label={`Remove ${item.name}`}
+                            type="button"
+                            size="icon-xs"
+                            variant="destructive-ghost"
+                            onClick={remove}
+                          >
+                            <X aria-hidden="true" />
+                          </IconAction>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
                 {emojis.filter(Boolean).join() !== defaultQuickReactions.join() && (
                   <IconAction
                     label="Reset quick reactions"
