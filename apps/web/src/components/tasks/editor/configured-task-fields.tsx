@@ -17,11 +17,14 @@ export function ConfiguredTaskFields({
   draft: ReturnType<typeof useConfiguredTaskDraft>;
   disabled: boolean;
 }) {
-  const fieldIds = new Set([
-    ...(draft.variant?.fields.map((field) => field.fieldId) ?? []),
-    ...(draft.lifecycle?.states.find((state) => state.id === draft.stateId)?.requiredFieldIds ??
-      []),
-  ]);
+  const state = draft.lifecycle?.states.find((state) => state.id === draft.stateId);
+  const requirements = new Map<string, boolean | undefined>();
+  const optional = state?.requiredFieldIds ? false : undefined;
+  for (const { fieldId, required } of draft.variant?.fields ?? []) {
+    if (required || !requirements.has(fieldId)) requirements.set(fieldId, required || optional);
+  }
+  for (const id of state?.requiredFieldIds ?? []) requirements.set(id, true);
+  const invalidIds = new Set(draft.invalid);
   return (
     <fieldset disabled={disabled} className="grid min-w-0 gap-4 @sm:grid-cols-2">
       {draft.variants.length > 1 && (
@@ -42,16 +45,13 @@ export function ConfiguredTaskFields({
       )}
       {orderedTaskFields(configuration.fields, draft.variant?.fields)
         .filter(
-          (field) => isScalarTaskField(field) && fieldIds.has(field.id) && draft.editable(field.id),
+          (field) =>
+            isScalarTaskField(field) && requirements.has(field.id) && draft.editable(field.id),
         )
         .map((field) => {
           const id = `task-field-${field.id}`;
-          const required =
-            draft.variant?.fields.some((entry) => entry.fieldId === field.id && entry.required) ||
-            draft.lifecycle?.states
-              .find((state) => state.id === draft.stateId)
-              ?.requiredFieldIds?.includes(field.id);
-          const invalid = draft.invalid.includes(field.id);
+          const required = requirements.get(field.id);
+          const invalid = invalidIds.has(field.id);
           if (field.type === "boolean") {
             return (
               <Field key={field.id} orientation="horizontal" data-invalid={invalid || undefined}>

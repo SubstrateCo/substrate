@@ -21,6 +21,39 @@ function fixture() {
   return configuration;
 }
 
+test("required markers do not rescan the variant for every input", () => {
+  const configuration = fixture();
+  let reads = 0;
+  configuration.fields = Array.from({ length: 20 }, (_, i) => ({
+    id: `field${i}`,
+    name: `Field ${i}`,
+    type: "number",
+  }));
+  configuration.catalog.variants[0]!.fields = configuration.fields.map(({ id }, i) => ({
+    get fieldId() {
+      reads++;
+      return id;
+    },
+    required: i % 2 === 0,
+  }));
+  const hook = renderHook(() => useConfiguredTaskDraft(configuration, editable));
+  reads = 0;
+  const view = render(
+    <ConfiguredTaskFields
+      configuration={configuration}
+      draft={hook.result.current}
+      disabled={false}
+    />,
+  );
+  try {
+    expect(view.getAllByLabelText(/Field \d+ \(required\)/)).toHaveLength(10);
+    expect(reads).toBeLessThanOrEqual(4 * configuration.fields.length);
+  } finally {
+    view.unmount();
+    hook.unmount();
+  }
+});
+
 test("task creation never submits linked fields or lookups as scalar defaults", () => {
   const configuration = fixture();
   configuration.fields.push(
