@@ -114,21 +114,15 @@ export function subscriptionTarget(
 /** The target as plain text, for labels of a subscription's controls. */
 export function subscriptionTargetText(target: SubscriptionTarget) {
   if (target.kind === "hidden" || target.kind === "text") return target.text;
-  if (target.kind === "conversation")
-    return target.threadId
-      ? `Thread in ${target.conversation.kind === "channel" ? "#" : ""}${target.conversation.title}`
-      : conversationTargetText(target.conversation);
+  if (target.kind === "conversation") {
+    const { kind, title } = target.conversation;
+    return `${target.threadId ? "Thread" : "Messages"} in ${kind === "channel" ? "#" : ""}${title}`;
+  }
   return target.kind === "container" ? `Everything in ${target.record.title}` : target.record.title;
 }
 
-/** "Messages in #general" for a channel, "Messages in Launch team" for a group. */
-const conversationTargetText = ({
-  kind,
-  title,
-}: {
-  kind: ScopeConversation["kind"];
-  title: string;
-}) => `Messages in ${kind === "channel" ? `#${title}` : title}`;
+export const subscriptionName = (subscription: SubscriptionView) =>
+  subscriptionTargetText(subscriptionTarget(subscription));
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 

@@ -16,7 +16,7 @@ export function validateManagedDestination(input: CreateManagedConnection) {
   } catch {
     throw new ServiceError(
       "INVALID_INPUT",
-      "Use the Excel OAuth preset or Google Workspace read-only preset.",
+      "Use the Excel OAuth preset or Google Workspace preset.",
     );
   }
   const endpoints = [

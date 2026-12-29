@@ -26,7 +26,7 @@ import {
   type SubscriptionTarget,
 } from "@/lib/agent-work/subscriptions/subscriptions";
 import { messageLink, recordLink } from "@/lib/navigation/record-links";
-import { ChevronRight, Layers, LockKeyhole, Pause, UserRoundCheck } from "lucide-react";
+import { ChevronRight, Layers, Pause, UserRoundCheck } from "lucide-react";
 
 const scopeLabels: Record<SubscriptionScope, string> = {
   record: "One record",
@@ -44,14 +44,15 @@ const hasKind = (type: EntityType): type is Extract<EntityType, keyof typeof ent
 
 const iconProps = { "aria-hidden": true, className: "text-muted-foreground" } as const;
 
+type VisibleTarget = Exclude<SubscriptionTarget, { kind: "hidden" }>;
+
 function SubscriptionIcon({
   scope,
   target,
 }: {
   scope: SubscriptionScope;
-  target: SubscriptionTarget;
+  target: VisibleTarget;
 }) {
-  if (target.kind === "hidden") return <LockKeyhole {...iconProps} />;
   if (target.kind === "conversation")
     return <ConversationKindIcon kind={target.conversation.kind} {...iconProps} />;
   if (target.kind === "text")
@@ -67,10 +68,8 @@ function SubscriptionTargetName({
   target,
 }: {
   organizationId: string;
-  target: SubscriptionTarget;
+  target: VisibleTarget;
 }) {
-  if (target.kind === "hidden")
-    return <span className="truncate text-muted-foreground">{target.text}</span>;
   if (target.kind === "text") return <span className="truncate">{target.text}</span>;
   if (target.kind === "conversation")
     return (
@@ -108,7 +107,7 @@ export function SubscriptionRow({
   onEdit,
   onDelete,
   onPausedChange,
-  togglingId,
+  toggling,
   selected,
   memory,
 }: {
@@ -117,8 +116,8 @@ export function SubscriptionRow({
   organizationId: string;
   onEdit: (subscriptionId: string) => void;
   onDelete: (subscription: SubscriptionView) => void;
-  onPausedChange: (subscription: SubscriptionView, paused: boolean) => void;
-  togglingId?: string;
+  onPausedChange: (paused: boolean) => void;
+  toggling: boolean;
   selected: boolean;
   memory: ReactNode;
 }) {
@@ -186,8 +185,8 @@ export function SubscriptionRow({
                   <Switch
                     aria-label={subscription.expiresAt ? `Follow ${name}` : `Listen to ${name}`}
                     checked={!paused}
-                    disabled={togglingId === subscription.id}
-                    onCheckedChange={(listening) => onPausedChange(subscription, !listening)}
+                    disabled={toggling}
+                    onCheckedChange={(listening) => onPausedChange(!listening)}
                   />
                 </ItemActions>
               </div>

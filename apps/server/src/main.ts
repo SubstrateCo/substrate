@@ -31,7 +31,7 @@ import { createPostHog } from "./integrations/posthog/client";
 import { createStripeBilling } from "./integrations/stripe/client";
 import { createSmtpMail } from "./mail/service";
 import { createServices } from "./services";
-import { BackgroundWorkError } from "./shared/background-work-error";
+import { tryBackgroundWork } from "./shared/background-work-error";
 import { createCommittedPublisher } from "./shared/committed";
 import { createRateLimiter } from "./shared/rate-limit/store";
 import { createScopes } from "./shared/scope/scope";
@@ -300,7 +300,11 @@ const program = runServer(
           Bun.serve({
             port: environment.port,
             websocket: realtimeRoutes.websocket,
-            fetch: app.fetch,
+            fetch(request, server) {
+              if (new URL(request.url).pathname === "/api/v1/mcp-gateway/call")
+                server.timeout(request, 60);
+              return app.fetch(request, server);
+            },
           }),
         ),
         (listener) => Effect.promise(() => listener.stop(true)),
@@ -308,10 +312,7 @@ const program = runServer(
       console.log(`Substrate API listening on ${server.url}`);
 
       const runCleanupStep = <A>(label: string, work: () => Promise<A>) =>
-        Effect.tryPromise({
-          try: work,
-          catch: (cause) => new BackgroundWorkError({ cause }),
-        }).pipe(
+        tryBackgroundWork(work).pipe(
           Effect.asVoid,
           Effect.catch(({ cause }) =>
             Effect.sync(() => {
@@ -338,11 +339,8 @@ const program = runServer(
         }).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
 
       yield* createWakeLoop(
-        Effect.tryPromise({
-          try: async () => {
-            await publish(await fireReviews(db));
-          },
-          catch: (cause) => new BackgroundWorkError({ cause }),
+        tryBackgroundWork(async () => {
+          await publish(await fireReviews(db));
         }),
         {
           backstopMs: 10 * 60_000,

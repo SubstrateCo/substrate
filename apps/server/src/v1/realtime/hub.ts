@@ -16,7 +16,7 @@ import type {
 import type { AudienceFilter, RealtimeReceiver } from "@substrate/database/realtime";
 import type { HeldView } from "@substrate/database/trusted";
 
-import { BackgroundWorkError } from "../../shared/background-work-error";
+import { type BackgroundWorkError, tryBackgroundWork } from "../../shared/background-work-error";
 import { changesIdentity } from "../../shared/workspace-changes";
 import type { PresenceRealtime } from "../presence/realtime";
 import { Clock, Effect, Exit, Fiber, FiberSet, Scope } from "effect";
@@ -268,10 +268,7 @@ export function createRealtimeHub(
 
   function trackCleanup(work: Promise<unknown> | undefined) {
     if (!work) return;
-    const task = Effect.tryPromise({
-      try: () => work,
-      catch: (cause) => new BackgroundWorkError({ cause }),
-    }).pipe(
+    const task = tryBackgroundWork(() => work).pipe(
       Effect.asVoid,
       Effect.catch(() => Effect.sync(() => deps.reportFailure())),
     );
@@ -377,10 +374,9 @@ export function createRealtimeHub(
   const check = Effect.fnUntraced(function* (connection: Connection) {
     const startedAt = yield* Clock.currentTimeMillis;
     const checkedAt = now();
-    const identity = yield* Effect.tryPromise({
-      try: () => deps.authenticate(connection.headers, connection.identity.organizationId),
-      catch: (cause) => new BackgroundWorkError({ cause }),
-    });
+    const identity = yield* tryBackgroundWork(() =>
+      deps.authenticate(connection.headers, connection.identity.organizationId),
+    );
     if (isStopped() || !connections.has(connection)) return false;
     const current = connection.identity;
     const unchanged =

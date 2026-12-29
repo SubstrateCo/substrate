@@ -19,7 +19,7 @@ type Provider = (ManagedMcpPreset & { desktop?: boolean }) | { provider: string;
 const providers: Provider[] = [
   {
     name: "Google Workspace",
-    description: "Read files, mail, events and spreadsheets with one sign-in.",
+    description: "Choose Google apps and give agents read or write access.",
     provider: "google-workspace",
     setup: { name: "Google Workspace", endpoint: GOOGLE_WORKSPACE_ENDPOINT, auth: "oauth" },
   },
