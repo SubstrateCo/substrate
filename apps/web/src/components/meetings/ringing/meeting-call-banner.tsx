@@ -22,13 +22,8 @@ export function MeetingCallBanner({
   ariaLabel?: string;
 }) {
   const card = variant === "card";
-  const Tag = card ? "section" : "div";
-  return (
-    <Tag
-      role={card ? "region" : undefined}
-      aria-label={card ? ariaLabel : undefined}
-      className={cn("flex min-w-0 items-center gap-3", card ? "flex-wrap px-4 py-3" : "flex-1")}
-    >
+  const content = (
+    <>
       {avatarName && <PersonAvatar name={avatarName} size="md" />}
       <div
         role={card ? undefined : "status"}
@@ -41,6 +36,17 @@ export function MeetingCallBanner({
         {detail && <p className="truncate text-xs text-muted-foreground">{detail}</p>}
       </div>
       {actions && <div className={card ? "flex gap-2" : "shrink-0"}>{actions}</div>}
-    </Tag>
+    </>
+  );
+  return card ? (
+    <section
+      role="region"
+      aria-label={ariaLabel}
+      className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3"
+    >
+      {content}
+    </section>
+  ) : (
+    <div className="flex min-w-0 flex-1 items-center gap-3">{content}</div>
   );
 }

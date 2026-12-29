@@ -78,7 +78,7 @@ export function MeetingControls({
       {!preview && (
         <IconAction
           label={sharing ? "Stop sharing" : "Share screen"}
-          variant={sharing ? "accent" : "outline"}
+          variant={activeVariant(sharing)}
           size="icon"
           aria-pressed={sharing}
           onClick={onShare}
@@ -106,6 +106,29 @@ export function MeetingControls({
   );
 }
 
+function MeetingStatus({ notice }: { notice?: ReactNode }) {
+  const { connection, error, retryMedia, onRetry } = useMeetingSession();
+  const warning =
+    error ||
+    (connection === "error" ? "Meeting media connection lost. Reconnect to try again." : null);
+  return (
+    <div className="flex h-11 shrink-0 items-center justify-end gap-3 border-b px-4 empty:hidden">
+      {warning && (
+        <p role="alert" title={warning} className="flex min-w-0 flex-1 items-center gap-2 text-xs">
+          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" />
+          <span className="truncate">{warning}</span>
+        </p>
+      )}
+      {(connection === "error" || retryMedia) && (
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Reconnect
+        </Button>
+      )}
+      {notice}
+    </div>
+  );
+}
+
 export function MeetingRoomView({
   timer,
   chat,
@@ -119,26 +142,14 @@ export function MeetingRoomView({
   endAction?: ReactNode;
   notice?: ReactNode;
 }) {
-  const {
-    title,
-    accessibility,
-    connection,
-    error,
-    retryMedia = false,
-    onRetry,
-    controls,
-    participants,
-    onStageVisibleChange,
-  } = useMeetingSession();
+  const { title, accessibility, controls, participants, onStageVisibleChange } =
+    useMeetingSession();
   const desktop = useMinWidth("lg");
   const [panel, setPanel] = useState<"chat" | "people" | null>(() => (desktop ? "chat" : null));
   const togglePanel = (next: "chat" | "people") => setPanel((p) => (p === next ? null : next));
   useEffect(() => {
     onStageVisibleChange?.(desktop || !panel);
   }, [desktop, onStageVisibleChange, panel]);
-  const warning =
-    error ||
-    (connection === "error" ? "Meeting media connection lost. Reconnect to try again." : null);
   return (
     <section
       {...accessibility}
@@ -170,24 +181,7 @@ export function MeetingRoomView({
           </>
         }
       />
-      <div className="flex h-11 shrink-0 items-center justify-end gap-3 border-b px-4 empty:hidden">
-        {warning && (
-          <p
-            role="alert"
-            title={warning}
-            className="flex min-w-0 flex-1 items-center gap-2 text-xs"
-          >
-            <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" />
-            <span className="truncate">{warning}</span>
-          </p>
-        )}
-        {(connection === "error" || retryMedia) && (
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            Reconnect
-          </Button>
-        )}
-        {notice}
-      </div>
+      <MeetingStatus notice={notice} />
       <PageLayout id="meeting" aria-label="Meeting">
         <PageContent>
           <PageBody variant="pane">

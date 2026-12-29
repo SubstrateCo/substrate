@@ -45,24 +45,21 @@ type TestState =
   | { status: "error"; error: string };
 
 function useMediaTest() {
-  const resources = useRef(new MediaTestSession());
+  const [session] = useState(() => new MediaTestSession());
   const [state, setState] = useState<TestState>({ status: "idle" });
   const [level, setLevel] = useState(0);
   const stop = useCallback(() => {
-    resources.current.stop();
+    session.stop();
     setState({ status: "idle" });
     setLevel(0);
-  }, []);
+  }, [session]);
 
-  useEffect(() => {
-    const session = resources.current;
-    return () => session.stop();
-  }, []);
+  useEffect(() => () => session.stop(), [session]);
 
   const start = async (kind: TestKind, deviceId: string, noiseSuppression: boolean) => {
     stop();
     if (document.hidden) return;
-    const run = resources.current.begin(document, stop);
+    const run = session.begin(document, stop);
     setState({ status: "active", kind });
     try {
       if (kind === "speaker") {
@@ -151,6 +148,11 @@ function useMediaTest() {
 
 const noDevicesListed = "No devices listed. Connect a device and allow access with a test.";
 
+function showSharedDeviceNotice(rows: ReturnType<typeof mediaDeviceChoices>[TestKind][]) {
+  const enabled = rows.filter((row) => !row.disabled);
+  return enabled.length > 1 && enabled.every((row) => !row.missing && row.options.length === 0);
+}
+
 export function MediaSettings({ userId }: { userId: string }) {
   const saved = useMediaDevicePreferences(userId);
   // An untouched form follows the saved choices; reset() returns it to that state.
@@ -166,10 +168,7 @@ export function MediaSettings({ userId }: { userId: string }) {
   const dirty =
     saved.noiseSuppression !== current.noiseSuppression ||
     rows.some(({ preference }) => saved[preference] !== current[preference]);
-  const enabledRows = rows.filter((row) => !row.disabled);
-  // One fact for the whole card: say it once instead of under each row.
-  const noDevicesInCard =
-    enabledRows.length > 1 && enabledRows.every((row) => !row.missing && row.options.length === 0);
+  const noDevicesInCard = showSharedDeviceNotice(rows);
 
   useEffect(() => mediaDevicePreference(userId).subscribe(stop), [userId, stop]);
   useEffect(() => {

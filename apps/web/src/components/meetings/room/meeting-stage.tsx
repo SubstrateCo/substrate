@@ -54,46 +54,60 @@ function computeGridLayout(count: number, bounds: { width: number; height: numbe
   return best;
 }
 
+function ParticipantConnectionStatus({
+  connection,
+}: {
+  connection?: MeetingParticipantConnection;
+}) {
+  const [lasting, setLasting] = useState<MeetingParticipantConnection>();
+  useEffect(() => {
+    if (!connection) return;
+    const timer = setTimeout(() => setLasting(connection), 1_500);
+    return () => {
+      clearTimeout(timer);
+      setLasting(undefined);
+    };
+  }, [connection]);
+  if (!connection || lasting !== connection) return null;
+  return (
+    <div
+      role="status"
+      className="absolute inset-0 flex items-center justify-center gap-2 bg-inset/80 text-xs text-muted-foreground"
+    >
+      <Spinner aria-hidden="true" />
+      {connection === "reconnecting" ? "Reconnecting…" : "Connecting…"}
+    </div>
+  );
+}
+
+function focusAction(name: string, focused: boolean, onToggle?: () => void) {
+  if (!onToggle) return;
+  return (
+    <IconAction
+      label={focused ? "Show everyone" : `Focus ${name}`}
+      size="icon-xs"
+      onClick={onToggle}
+    >
+      {focused ? <Grid2X2 /> : <Maximize2 />}
+    </IconAction>
+  );
+}
+
 function MeetingParticipantTile({
   participant,
   focused = false,
-  onFocus,
-  onUnfocus,
+  onToggleFocus,
 }: {
   participant: MeetingParticipantView;
   focused?: boolean;
-  onFocus?: () => void;
-  onUnfocus?: () => void;
+  onToggleFocus?: () => void;
 }) {
   const speaking = useParticipantSpeaking(
     participant.id,
     participant.microphoneEnabled,
     participant.speaking,
   );
-  const [lasting, setLasting] = useState<MeetingParticipantConnection>();
-  useEffect(() => {
-    if (!participant.connection) return;
-    const timer = setTimeout(() => setLasting(participant.connection), 1_500);
-    return () => {
-      clearTimeout(timer);
-      setLasting(undefined);
-    };
-  }, [participant.connection]);
-  const connection = lasting === participant.connection ? lasting : undefined;
   const view = speaking === participant.speaking ? participant : { ...participant, speaking };
-  let action: ReactNode;
-  if (focused && onUnfocus)
-    action = (
-      <IconAction label="Show everyone" size="icon-xs" onClick={onUnfocus}>
-        <Grid2X2 />
-      </IconAction>
-    );
-  else if (onFocus)
-    action = (
-      <IconAction label={`Focus ${view.name}`} size="icon-xs" onClick={onFocus}>
-        <Maximize2 />
-      </IconAction>
-    );
   return (
     <StageTile
       data-meeting-participant={focused ? view.id : undefined}
@@ -102,7 +116,7 @@ function MeetingParticipantTile({
       highlighted={view.microphoneEnabled !== false && Boolean(view.speaking)}
       hoverAction
       label={`${view.name}${view.local ? " (you)" : ""}${view.host ? " · Host" : ""}`}
-      action={action}
+      action={focusAction(view.name, focused, onToggleFocus)}
     >
       {view.video ? (
         <div className="absolute inset-0">{view.video}</div>
@@ -117,31 +131,16 @@ function MeetingParticipantTile({
           <MicOff aria-label="Microphone muted" className="size-3.5" />
         </span>
       )}
-      {connection && (
-        <div
-          role="status"
-          className="absolute inset-0 flex items-center justify-center gap-2 bg-inset/80 text-xs text-muted-foreground"
-        >
-          <Spinner aria-hidden="true" />
-          {connection === "reconnecting" ? "Reconnecting…" : "Connecting…"}
-        </div>
-      )}
+      <ParticipantConnectionStatus connection={view.connection} />
     </StageTile>
   );
 }
 
-export function MeetingStage(props: { participants?: MeetingParticipantView[] }) {
-  const session = useOptionalMeetingSession();
-  const allParticipants = props.participants ?? session?.participants ?? [];
-  const screenShares = session?.screenShares;
-  const onVisibleSharesChange = session?.onVisibleSharesChange;
-  const onVisibleParticipantsChange = session?.onVisibleParticipantsChange;
-
-  const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
-  const [bounds, setBounds] = useState({ width: 0, height: 0, gap: 0 });
-  const sharing = Boolean(screenShares?.length);
-  const limit = stageLimit(bounds.width, sharing);
+function useStageRoster(
+  allParticipants: MeetingParticipantView[],
+  limit: number,
+  focusedId: string | null,
+) {
   const overflowing = allParticipants.length > limit;
   const { store: speakingStore, version: speakingVersion } = useSpeakingRosterVersion(overflowing);
 
@@ -175,6 +174,27 @@ export function MeetingStage(props: { participants?: MeetingParticipantView[] })
     const p = byId.get(id);
     return p ? [p] : [];
   });
+  return { participants, selectedIds: stage.roster.selectedIds };
+}
+
+const emptyParticipants: MeetingParticipantView[] = [];
+
+export function MeetingStage(props: { participants?: MeetingParticipantView[] }) {
+  const session = useOptionalMeetingSession();
+  const allParticipants = props.participants ?? session?.participants ?? emptyParticipants;
+  const screenShares = session?.screenShares;
+  const onVisibleSharesChange = session?.onVisibleSharesChange;
+  const onVisibleParticipantsChange = session?.onVisibleParticipantsChange;
+
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
+  const [bounds, setBounds] = useState({ width: 0, height: 0, gap: 0 });
+  const sharing = Boolean(screenShares?.length);
+  const { participants, selectedIds } = useStageRoster(
+    allParticipants,
+    stageLimit(bounds.width, sharing),
+    focusedId,
+  );
   const focused = participants.find((p) => p.id === focusedId);
   const participantIds = participants.map((p) => p.id).join(",");
 
@@ -217,7 +237,7 @@ export function MeetingStage(props: { participants?: MeetingParticipantView[] })
 
   const layout = computeGridLayout(participants.length, bounds);
   const qualityPairs = visibleIds
-    .filter((id) => stage.roster.selectedIds.has(id))
+    .filter((id) => selectedIds.has(id))
     .map((id) => `${id}:${cameraQuality(id, focused?.id ?? null, sharing, layout.tileWidth)}`)
     .join(",");
   useEffect(() => {
@@ -259,7 +279,7 @@ export function MeetingStage(props: { participants?: MeetingParticipantView[] })
                 <MeetingParticipantTile
                   participant={focused}
                   focused
-                  onUnfocus={() => setFocusedId(null)}
+                  onToggleFocus={() => setFocusedId(null)}
                 />
               )
             )}
@@ -285,7 +305,7 @@ export function MeetingStage(props: { participants?: MeetingParticipantView[] })
                   >
                     <MeetingParticipantTile
                       participant={participant}
-                      onFocus={sharing ? undefined : () => setFocusedId(participant.id)}
+                      onToggleFocus={sharing ? undefined : () => setFocusedId(participant.id)}
                     />
                   </div>
                 ))}
@@ -326,7 +346,7 @@ export function MeetingStage(props: { participants?: MeetingParticipantView[] })
                   >
                     <MeetingParticipantTile
                       participant={participant}
-                      onFocus={() => setFocusedId(participant.id)}
+                      onToggleFocus={() => setFocusedId(participant.id)}
                     />
                   </div>
                 );

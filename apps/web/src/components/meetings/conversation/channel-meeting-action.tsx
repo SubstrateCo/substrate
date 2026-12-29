@@ -1,4 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import type { MeetingSnapshot } from "@substrate/contracts/meetings";
+
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
@@ -18,6 +20,33 @@ import { useRealtimeLive } from "@/queries/realtime/health";
 import { ChevronDown, Video } from "lucide-react";
 
 const timedDurations = [5, 10, 15, 30, 60] as const;
+
+function callAction(
+  snapshot: UseQueryResult<MeetingSnapshot>,
+  sameScope: boolean,
+  otherMeeting: boolean,
+  archived: Conversation["archived"],
+) {
+  if (otherMeeting)
+    return { label: "Leave your current meeting before joining another", blocked: true };
+  if (snapshot.error || snapshot.data?.availability === "unavailable")
+    return {
+      label: "Meetings are unavailable",
+      tooltip:
+        snapshot.data?.unavailableReason ||
+        "Meetings are unavailable. Check your channel access and workspace connection.",
+      blocked: true,
+    };
+  if (sameScope) return { label: "Return to call", blocked: false };
+  if (snapshot.data?.call) return { label: "Join call", blocked: false };
+  if (archived)
+    return {
+      label: "Channel archived",
+      tooltip: "Restore the channel to start a new call. Existing calls can continue.",
+      blocked: true,
+    };
+  return { label: "Start video call", blocked: false };
+}
 
 export function ChannelMeetingAction({
   organizationId,
@@ -42,24 +71,14 @@ export function ChannelMeetingAction({
   const sameScope =
     !!selected &&
     sameMeetingScope(selected, { organizationId, conversationId: conversation.id, threadId });
-  const otherMeeting = !!selected && !sameScope;
-  const unavailable = Boolean(snapshot.error || snapshot.data?.availability === "unavailable");
   const canStart = !snapshot.data?.call && !sameScope;
-  const cannotStart = conversation.archived && canStart;
-  let label = snapshot.data?.call ? "Join call" : "Start video call";
-  let tooltip: string | undefined;
-  if (otherMeeting) label = "Leave your current meeting before joining another";
-  else if (unavailable) {
-    label = "Meetings are unavailable";
-    tooltip =
-      snapshot.data?.unavailableReason ||
-      "Meetings are unavailable. Check your channel access and workspace connection.";
-  } else if (sameScope) label = "Return to call";
-  else if (cannotStart) {
-    label = "Channel archived";
-    tooltip = "Restore the channel to start a new call. Existing calls can continue.";
-  }
-  const blocked = otherMeeting || unavailable || cannotStart;
+  const otherMeeting = !!selected && !sameScope;
+  const { label, tooltip, blocked } = callAction(
+    snapshot,
+    sameScope,
+    otherMeeting,
+    conversation.archived,
+  );
   const disabled = blocked || snapshot.isPending;
   return (
     <ButtonGroup aria-label={threadHeader || threadId ? "Thread call" : "Conversation call"}>

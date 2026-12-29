@@ -132,9 +132,8 @@ function useMeetingOutgoingCalls(props: MeetingOutgoingCallsProps) {
   };
 }
 
-const MeetingOutgoingCallsContext = createContext<ReturnType<
-  typeof useMeetingOutgoingCalls
-> | null>(null);
+type OutgoingCalls = ReturnType<typeof useMeetingOutgoingCalls>;
+const MeetingOutgoingCallsContext = createContext<OutgoingCalls | null>(null);
 
 /** Shares one outgoing ring observer across the room status bar and absent-member list. */
 export function MeetingOutgoingCalls({
@@ -156,84 +155,80 @@ function unansweredText(outcomes: Map<string, MeetingCallOutcome>, nameOf: (id: 
   return missed.length || declined.length ? "No one answered." : undefined;
 }
 
+function callTitle({ pending, nameOf, retries }: OutgoingCalls) {
+  if (pending.length === 1) return `Calling ${nameOf(pending[0]!.targetActorId)}…`;
+  if (pending.length > 1) return `Calling ${pending.length} people…`;
+  return retries.length ? "Call unconfirmed" : "Waiting for others to join";
+}
+
+function callDetail({ pending, retries, outcomes, nameOf }: OutgoingCalls, alone: boolean) {
+  if (retries.length) return `Couldn’t confirm: ${retries.map((m) => m.name).join(", ")}.`;
+  if (alone)
+    return pending.length ? "Waiting for someone to join" : unansweredText(outcomes, nameOf);
+}
+
+function callActions(
+  { pending, absent, call, cancel, ringActors, retries }: OutgoingCalls,
+  sounds?: MeetingSoundController,
+) {
+  const stop = pending.length > 0 && (
+    <Button variant="outline" size="sm" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+      Stop calling
+    </Button>
+  );
+  if (!retries.length && (stop || !absent.length)) return stop;
+  const targets = retries.length ? retries : absent;
+  const ring = (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={call.isPending}
+      onClick={() =>
+        ringActors(
+          targets.map((m) => m.actorId),
+          sounds,
+        )
+      }
+    >
+      {retries.length ? (
+        "Retry"
+      ) : (
+        <>
+          <PhoneOutgoing /> Call again
+        </>
+      )}
+    </Button>
+  );
+  return retries.length ? (
+    <div className="flex gap-2">
+      {stop}
+      {ring}
+    </div>
+  ) : (
+    ring
+  );
+}
+
 export function MeetingCallStatus({ sounds: soundsProp }: { sounds?: MeetingSoundController }) {
   const state = useContext(MeetingOutgoingCallsContext);
   const session = useOptionalMeetingSession();
   const sounds = soundsProp ?? session?.sounds;
   const alone = state ? state.presentActorIds.length <= 1 : false;
-  useRingSound(sounds, state && alone ? state.pending[0] : undefined, "outgoing");
+  useRingSound(sounds, alone ? state?.pending[0] : undefined, "outgoing");
   if (!state || (!alone && !state.pending.length && !state.retries.length)) return null;
-  const { pending, outcomes, absent, call, cancel, nameOf, ringActors, retries } = state;
-  let title = "Waiting for others to join";
-  if (pending.length === 1) title = `Calling ${nameOf(pending[0]!.targetActorId)}…`;
-  else if (pending.length > 1) title = `Calling ${pending.length} people…`;
-  let detail: string | undefined;
-  if (alone)
-    detail = pending.length ? "Waiting for someone to join" : unansweredText(outcomes, nameOf);
-  let actions: ReactNode;
-  if (pending.length) {
-    actions = (
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={cancel.isPending}
-        onClick={() => cancel.mutate()}
-      >
-        Stop calling
-      </Button>
-    );
-  }
-  if (retries.length) {
-    if (!pending.length) title = "Call unconfirmed";
-    detail = `Couldn’t confirm: ${retries.map((m) => m.name).join(", ")}.`;
-    actions = (
-      <div className="flex gap-2">
-        {actions}
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={call.isPending}
-          onClick={() =>
-            ringActors(
-              retries.map((m) => m.actorId),
-              sounds,
-            )
-          }
-        >
-          Retry
-        </Button>
-      </div>
-    );
-  } else if (!pending.length && absent.length) {
-    actions = (
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={call.isPending}
-        onClick={() =>
-          ringActors(
-            absent.map((m) => m.actorId),
-            sounds,
-          )
-        }
-      >
-        <PhoneOutgoing /> Call again
-      </Button>
-    );
-  }
   return (
     <MeetingCallBanner
       icon={
-        pending.length > 0 && (
+        state.pending.length > 0 && (
           <PhoneOutgoing
             aria-hidden="true"
             className="size-3.5 shrink-0 text-primary motion-safe:animate-pulse"
           />
         )
       }
-      title={title}
-      detail={detail}
-      actions={actions}
+      title={callTitle(state)}
+      detail={callDetail(state, alone)}
+      actions={callActions(state, sounds)}
     />
   );
 }

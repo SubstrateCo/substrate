@@ -1,6 +1,6 @@
 import type { MeetingJoinResult, MeetingSnapshot } from "@substrate/contracts/meetings";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -43,19 +43,7 @@ export function startHeartbeat(
   };
 }
 
-/** Owns membership, expiry and departure for one meeting-window session. */
-export function useMeetingLifecycle({
-  organizationId,
-  conversationId,
-  threadId,
-  live,
-  controller,
-  joined,
-  onLeave,
-  sounds,
-  onClose,
-  onEnded,
-}: {
+type LifecycleOptions = {
   organizationId: string;
   conversationId: string;
   threadId?: string;
@@ -66,33 +54,112 @@ export function useMeetingLifecycle({
   sounds: Pick<MeetingSoundController, "playEvent">;
   onClose: () => void;
   onEnded: () => void;
-}) {
-  const [endReason, setEndReason] = useState<null | "ended" | "idle" | "removed" | "timed-out">(
-    null,
-  );
+};
+
+type EndReason = "ended" | "idle" | "removed" | "timed-out";
+
+function membershipOutcome(
+  endReason: EndReason | null,
+  accessLost: boolean,
+  missing: boolean,
+  sameCall: boolean,
+) {
+  const ended = endReason !== null || missing || accessLost;
+  const removedByServer = endReason !== "timed-out" && missing && sameCall;
+  return { ended, removed: endReason === "removed" || accessLost || removedByServer };
+}
+
+function useMeetingMembership({
+  organizationId,
+  conversationId,
+  threadId,
+  live,
+  joined,
+}: LifecycleOptions) {
+  const [endReason, setEndReason] = useState<EndReason | null>(null);
   const participantId = joined?.participantId;
-  const callId = joined?.snapshot.call?.id;
-  const joinRevision = joined?.snapshot.call?.revision;
   const snapshot = useQuery({
     ...meetingQueryOptions(organizationId, conversationId, participantId, threadId, live),
     enabled: !endReason,
     subscribed: !endReason,
   });
-  const presence =
-    participantId && callId && snapshot.data
-      ? meetingPresence(snapshot.data, { callId, participantId, revision: joinRevision })
-      : undefined;
+  const accessLost = !!joined && isAccessFailure(snapshot.error);
+  const { presence, call, missing, callId } = useConfirmedPresence(
+    snapshot,
+    joined,
+    !!endReason || accessLost,
+  );
+  const outcome = membershipOutcome(
+    endReason,
+    accessLost,
+    missing,
+    snapshot.data?.call?.id === callId,
+  );
+  if (!endReason && outcome.ended) setEndReason(accessLost ? "removed" : "ended");
+  return {
+    snapshot,
+    call,
+    participantId,
+    callId,
+    presence,
+    endReason,
+    setEndReason,
+    ...outcome,
+    endsAt: call?.endsAt ?? joined?.snapshot.call?.endsAt,
+  };
+}
+
+function joinedPresence(
+  snapshot: MeetingSnapshot | undefined,
+  callId?: string,
+  participantId?: string,
+  revision?: number,
+) {
+  if (!snapshot || !callId || !participantId) return;
+  return meetingPresence(snapshot, { callId, participantId, revision });
+}
+
+function useConfirmedPresence(
+  snapshot: UseQueryResult<MeetingSnapshot>,
+  joined: MeetingJoinResult | undefined,
+  stopped: boolean,
+) {
+  const callId = joined?.snapshot.call?.id;
+  const participantId = joined?.participantId;
+  const revision = joined?.snapshot.call?.revision;
+  const presence = joinedPresence(snapshot.data, callId, participantId, revision);
   const [confirmedAbsent, setConfirmedAbsent] = useState(false);
   const [present, setPresent] = useState<MeetingSnapshot>();
   if (presence === "present" && present !== snapshot.data) setPresent(snapshot.data);
-  const view =
-    presence === "unproven" && !confirmedAbsent ? (present ?? joined?.snapshot) : snapshot.data;
-  const call = view?.call;
-  const missing = presence === "absent" || (presence === "unproven" && confirmedAbsent);
-  const accessLost = !!joined && isAccessFailure(snapshot.error);
-  const ended = endReason !== null || missing || accessLost;
-  if (!endReason && (missing || accessLost)) setEndReason(accessLost ? "removed" : "ended");
-  const endsAt = call?.endsAt ?? joined?.snapshot.call?.endsAt;
+  const unproven = presence === "unproven" && !confirmedAbsent;
+  const refetchSnapshot = snapshot.refetch;
+  useEffect(() => {
+    if (stopped || !unproven) return;
+    let active = true;
+    const startedAt = Math.max(snapshot.dataUpdatedAt, Date.now());
+    void refetchSnapshot().then((result) => {
+      if (!active || !result.isSuccess || result.dataUpdatedAt < startedAt) return;
+      if (joinedPresence(result.data, callId, participantId, revision) !== "present")
+        setConfirmedAbsent(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [callId, participantId, revision, refetchSnapshot, snapshot.dataUpdatedAt, stopped, unproven]);
+  const view = unproven ? (present ?? joined?.snapshot) : snapshot.data;
+  return {
+    presence,
+    callId,
+    call: view?.call,
+    missing: presence === "absent" || (presence === "unproven" && confirmedAbsent),
+  };
+}
+
+/** Owns membership, expiry and departure for one meeting-window session. */
+export function useMeetingLifecycle(options: LifecycleOptions) {
+  const { controller, joined, onLeave, sounds, onClose, onEnded } = options;
+  const membership = useMeetingMembership(options);
+  const { participantId, callId, ended, endsAt, setEndReason, call, snapshot } = membership;
 
   const left = useRef(false);
   const leaveCall = useCallback(() => {
@@ -132,26 +199,7 @@ export function useMeetingLifecycle({
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
     };
-  }, [callId, ended, endsAt, leaveCall, participantId]);
-
-  const unproven = presence === "unproven" && !confirmedAbsent && !ended;
-  const refetchSnapshot = snapshot.refetch;
-  useEffect(() => {
-    if (!unproven || !callId || !participantId) return;
-    let active = true;
-    const startedAt = Math.max(snapshot.dataUpdatedAt, Date.now());
-    void refetchSnapshot().then((result) => {
-      if (!active || !result.isSuccess || result.dataUpdatedAt < startedAt) return;
-      if (
-        meetingPresence(result.data, { callId, participantId, revision: joinRevision }) !==
-        "present"
-      )
-        setConfirmedAbsent(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [callId, joinRevision, participantId, refetchSnapshot, snapshot.dataUpdatedAt, unproven]);
+  }, [callId, ended, endsAt, leaveCall, participantId, setEndReason]);
 
   const idleGuard = useIdleCallGuard(controller, !!joined && !ended, () => {
     setEndReason("idle");
@@ -185,7 +233,7 @@ export function useMeetingLifecycle({
         } else if (failures >= 2) setHeartbeatFailing(true);
       },
     });
-  }, [callId, controller, ended, participantId]);
+  }, [callId, controller, ended, participantId, setEndReason]);
 
   useEffect(() => {
     if (ended) return;
@@ -193,19 +241,8 @@ export function useMeetingLifecycle({
     return () => window.removeEventListener("pagehide", leaveCall);
   }, [ended, leaveCall]);
 
-  const removedByServer =
-    endReason !== "timed-out" && missing && snapshot.data?.call?.id === callId;
   return {
-    snapshot,
-    call,
-    participantId,
-    callId,
-    presence,
-    endReason,
-    setEndReason,
-    ended,
-    removed: endReason === "removed" || accessLost || removedByServer,
-    endsAt,
+    ...membership,
     controlWarning:
       joined && !ended && (heartbeatFailing || snapshot.error)
         ? "Can’t reach the meeting server. Retrying…"
