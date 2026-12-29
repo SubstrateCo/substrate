@@ -22,17 +22,20 @@ const isEnded = (subscription: { status: string }) => ended.has(subscription.sta
  * continue, else an `incomplete` one, else the newest one that ended. Subscriptions without the
  * seat price are not ours to follow.
  */
-function currentSubscription(subscriptions: StripeSeatSubscription[]) {
-  const rank = (subscription: StripeSeatSubscription) => {
-    if (isEnded(subscription)) return 0;
-    return subscription.status === "incomplete" ? 1 : 2;
-  };
-  return (
-    subscriptions
-      .filter((subscription) => subscription.seatItem)
-      .toSorted((a, b) => rank(b) - rank(a) || b.created.getTime() - a.created.getTime())
-      .at(0) ?? null
-  );
+function currentSubscription(subscriptions: StripeSeatSubscription[], ignoredId: string | null) {
+  let current: StripeSeatSubscription | null = null;
+  let bestRank = -1;
+  for (const candidate of subscriptions) {
+    if (!candidate.seatItem || candidate.id === ignoredId) continue;
+    let rank = 2;
+    if (isEnded(candidate)) rank = 0;
+    else if (candidate.status === "incomplete") rank = 1;
+    if (!current || rank > bestRank || (rank === bestRank && candidate.created > current.created)) {
+      current = candidate;
+      bestRank = rank;
+    }
+  }
+  return current;
 }
 
 function subscriptionFacts(subscription: StripeSeatSubscription): StripeSubscriptionFacts {
@@ -46,9 +49,6 @@ function subscriptionFacts(subscription: StripeSeatSubscription): StripeSubscrip
     seats: subscription.seatItem?.quantity ?? null,
   };
 }
-
-/** The customer's idempotency key: a retry, or another server instance, gets the first customer. */
-const customerKey = (organizationId: string) => `substrate-customer-${organizationId}`;
 
 /**
  * Reads after a write until Stripe answers what was written. More reads than this mean Stripe
@@ -76,7 +76,7 @@ export function createStripeBillingWork(deps: {
     if (!details) throw new Error("The organization no longer exists.");
     const created = await stripe.createCustomer(
       { organizationId, name: details.name, email: details.email },
-      customerKey(organizationId),
+      `substrate-customer-${organizationId}`,
     );
     const stored = await publish(await storeStripeCustomer(db, organizationId, created));
     if (!stored) throw new Error("The organization has no billing row.");
@@ -94,16 +94,11 @@ export function createStripeBillingWork(deps: {
   async function syncCustomer(customerId: string) {
     const row = await billingByStripeCustomer(db, customerId);
     if (!row) return false;
+    const ignoredId = row.subscriptionStatus === null ? row.stripeSubscriptionId : null;
     let everPaid = row.everPaid;
     let written: string | null = null;
     for (let read = 0; read < convergeReads; read++) {
-      const candidates = await stripe.subscriptions(customerId);
-      const current = currentSubscription(
-        candidates.filter(
-          (subscription) =>
-            !(row.subscriptionStatus === null && row.stripeSubscriptionId === subscription.id),
-        ),
-      );
+      const current = currentSubscription(await stripe.subscriptions(customerId), ignoredId);
       everPaid ||= await stripe.hasPaidInvoice(customerId);
       const subscription = current && subscriptionFacts(current);
       const facts = JSON.stringify([subscription, everPaid]);
@@ -128,21 +123,18 @@ export function createStripeBillingWork(deps: {
      */
     async provision(row: StripeBillingWork) {
       if (!row.stripeCustomerId || !row.stripeSubscriptionId) return false;
+      const seatsChanged = row.stripeSeats !== row.seats;
       if (row.complimentary) await stripe.cancel(row.stripeSubscriptionId);
-      else if (row.stripeSeats !== row.seats)
+      else if (seatsChanged)
         await stripe.setSeats({ subscriptionId: row.stripeSubscriptionId, seats: row.seats });
-      else {
-        await syncCustomer(row.stripeCustomerId);
-        return true;
-      }
       await syncCustomer(row.stripeCustomerId);
-      return false;
+      return !row.complimentary && !seatsChanged;
     },
     /**
      * An explicit purge cancels subscriptions at once. The customer stays, with
      * its invoices, as the financial record. Safe to run again.
      */
-    async releaseBillingForPurge(organizationId: string, mode: PurgeMode = "explicit") {
+    async releaseBillingForPurge(this: void, organizationId: string, mode: PurgeMode = "explicit") {
       const row = await readOrganizationBilling(db, organizationId);
       if (!row?.stripeCustomerId) return;
       const live = (await stripe.subscriptions(row.stripeCustomerId)).filter((s) => !isEnded(s));
