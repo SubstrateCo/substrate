@@ -6,24 +6,22 @@ import { expect, test } from "bun:test";
 test("Inbox Zero migration grants only the runtime permissions used by configuration", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
     const role = sql(`inbox_runtime_${crypto.randomUUID().replaceAll("-", "")}`);
-    let created = false;
+    await sql`CREATE ROLE ${role} NOLOGIN`;
     try {
       await upgrade(
         { after: "0114_tables_entity_types", run: async () => {} },
         {
           after: "0121_inbox_zero_sources",
           async run() {
-            await sql`CREATE ROLE ${role} NOLOGIN`;
-            created = true;
             await sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`;
-            await sql.begin(async (tx) => {
-              await tx`SET LOCAL ROLE ${role}`;
-              expect(
-                await rejection(
-                  tx.savepoint(() => tx`SELECT revision FROM inbox_zero_configs LIMIT 0`),
-                ),
-              ).toMatchObject({ code: "42501" });
-            });
+            expect(
+              await rejection(
+                sql.begin(async (tx) => {
+                  await tx`SET LOCAL ROLE ${role}`;
+                  await tx`SELECT revision FROM inbox_zero_configs LIMIT 0`;
+                }),
+              ),
+            ).toMatchObject({ code: "42501" });
           },
         },
       );
@@ -74,10 +72,8 @@ test("Inbox Zero migration grants only the runtime permissions used by configura
         ]);
       });
     } finally {
-      if (created) {
-        await sql`DROP OWNED BY ${role}`;
-        await sql`DROP ROLE ${role}`;
-      }
+      await sql`DROP OWNED BY ${role}`;
+      await sql`DROP ROLE ${role}`;
     }
   });
 }, 60_000);
