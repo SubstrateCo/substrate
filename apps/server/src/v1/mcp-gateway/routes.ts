@@ -27,6 +27,7 @@ export function createManagedGatewayRoutes(service: ManagedGatewayService, scope
       scopes.authenticated("device"),
       v("json", managedGatewayRequest),
       scopes.device("json"),
-      async (c) => respond(c, await service.call(c.var.scope, c.req.valid("json"))),
+      async (c) =>
+        respond(c, await service.call(c.var.scope, c.req.valid("json"), c.req.raw.signal)),
     );
 }

@@ -26,9 +26,9 @@ export function createManagedGatewayProxy(options: {
     const request = managedGatewayRequest.parse(raw);
     if (!options.isActive()) throw new Error("Managed gateway connection closed.");
     const { operation, organizationId, turn, ...input } = request;
-    const response = await options.fetchAPI(
-      new URL(`/api/v1/mcp-gateway/${operation}`, options.backend).href,
-      {
+    const uncertain = "The remote call may have completed. Verify with the owner. Do not retry.";
+    const response = await options
+      .fetchAPI(new URL(`/api/v1/mcp-gateway/${operation}`, options.backend).href, {
         method: "POST",
         redirect: "error",
         headers: { "content-type": "application/json", [apiProtocolHeader]: String(apiProtocol) },
@@ -38,12 +38,17 @@ export function createManagedGatewayProxy(options: {
           organizationId,
           installationId: options.installationId,
         }),
-      },
-    );
+      })
+      .catch(() => {
+        throw new Error(operation === "call" ? uncertain : "Managed gateway unavailable.");
+      });
     // An account switch or home change must not deliver a late private result.
     if (!options.isActive()) throw new Error("Managed gateway connection closed.");
     const parsed = resultSchema.safeParse(await response.json().catch(() => undefined));
-    if (!parsed.success) throw new Error("Managed gateway returned an invalid result.");
+    if (!parsed.success)
+      throw new Error(
+        operation === "call" ? uncertain : "Managed gateway returned an invalid result.",
+      );
     await options.confirmAccount?.();
     if (!options.isActive()) throw new Error("Managed gateway connection closed.");
     if (!parsed.data.success) return parsed.data;

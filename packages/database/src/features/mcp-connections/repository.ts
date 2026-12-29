@@ -1,20 +1,30 @@
+import type { AgentRequestPayload } from "@substrate/contracts/agent-work";
 import type {
   CreateManagedConnection,
   ManagedConnection,
   UpdateManagedConnectionTools,
 } from "@substrate/contracts/mcp-connections";
+import {
+  GOOGLE_WORKSPACE_ENDPOINT,
+  googleWorkspacePolicy,
+  googleWorkspaceSelection,
+  type GoogleAccount,
+} from "@substrate/contracts/mcp-connections/google";
 import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { actors } from "../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
+import { commit } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { isUuid } from "../../core/ids";
 import { member } from "../../core/organizations/schema";
 import { claimRequest, requestFingerprint } from "../../core/requests/once";
 import { idempotentRequests } from "../../core/requests/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import { hintAgentWork } from "../agent-work/hints";
 import { requirePlace } from "../agent-work/place";
+import { agentRequests } from "../agent-work/requests/requests.schema";
 import { agentTurns } from "../agent-work/turns/turns.schema";
 import { resolveAgentCall } from "../mcp/execution/turn";
 import {
@@ -99,6 +109,34 @@ async function membership(db: DatabaseExecutor, input: WorkspaceIdentity) {
   return { canPublish: row.role === "owner" || row.role === "admin" };
 }
 
+function googleFields(
+  c: typeof managedMcpConnections.$inferSelect,
+  grant: typeof managedMcpGrants.$inferSelect | null,
+): Pick<ManagedConnection, "googleAccount" | "googleLimit" | "googleRevision"> & {
+  googleSubject?: string;
+} {
+  if (c.endpoint !== GOOGLE_WORKSPACE_ENDPOINT || !c.oauth) return {};
+  try {
+    const googleLimit = googleWorkspaceSelection({ ...c, oauth: c.oauth });
+    const account = grant?.googleAccount ?? undefined;
+    return {
+      googleLimit,
+      googleRevision: (grant?.version ?? 0) + 1,
+      googleSubject: account?.sub,
+      googleAccount: account && {
+        email: account.email,
+        alias: account.alias,
+        services: account.services,
+        access: account.access,
+        revision: account.revision,
+      },
+    };
+  } catch {
+    // Invalid registrations remain visible to their managers for removal.
+    return {};
+  }
+}
+
 function formatConnection(
   row: {
     connection: typeof managedMcpConnections.$inferSelect;
@@ -108,17 +146,31 @@ function formatConnection(
   canPublish: boolean,
 ) {
   const c = row.connection;
+  const google = googleFields(c, row.grant);
+  const account = google.googleAccount;
+  const isGoogle = c.endpoint === GOOGLE_WORKSPACE_ENDPOINT;
+  const oauth =
+    account && c.oauth
+      ? {
+          ...c.oauth,
+          scopes: googleWorkspacePolicy({ services: account.services, access: account.access })
+            .scopes,
+        }
+      : c.oauth;
   return {
+    ...google,
     id: c.id,
     name: c.name,
     tier: c.tier,
     endpoint: c.endpoint,
     auth: c.auth,
     headerName: c.headerName ?? undefined,
-    oauth: c.oauth ?? undefined,
-    tools: c.tools,
+    oauth: oauth ?? undefined,
+    tools: isGoogle ? (row.grant?.googleAccount?.tools ?? []) : c.tools,
     connected:
-      c.auth === "oauth" ? !!row.grant?.encryptedGrant : c.auth === "none" || !!c.encryptedSecret,
+      c.auth === "oauth"
+        ? !!row.grant?.encryptedGrant && (!isGoogle || !!account)
+        : c.auth === "none" || !!c.encryptedSecret,
     canManage: c.tier === "personal" ? c.ownerUserId === input.userId : canPublish,
     revision: c.revision,
     grantVersion: row.grant?.version ?? 0,
@@ -184,6 +236,7 @@ function redacted(c: Awaited<ReturnType<typeof resolve>>): ManagedConnection {
     encryptedGrant: _grant,
     revision: _revision,
     grantVersion: _version,
+    googleSubject: _subject,
     ...view
   } = c;
   return view;
@@ -192,6 +245,12 @@ function redacted(c: Awaited<ReturnType<typeof resolve>>): ManagedConnection {
 async function manageable(db: DatabaseExecutor, input: ConnectionInput) {
   const connection = await resolve(db, input);
   if (!connection.canManage) throw new AccessDeniedError();
+  return connection;
+}
+
+async function toolManager(db: DatabaseExecutor, input: ConnectionInput) {
+  const connection = await resolve(db, input);
+  if (!connection.canManage && !connection.googleAccount) throw new AccessDeniedError();
   return connection;
 }
 
@@ -254,16 +313,105 @@ async function authorize(db: DatabaseExecutor, input: AuthorizedInput) {
 }
 
 export const managedMcp = {
+  openPrompt(
+    db: DatabaseExecutor,
+    input: AuthorizedInput & {
+      payload: Extract<AgentRequestPayload, { type: "approval" }>;
+      expiresAt: Date;
+      revision: number;
+      grantVersion: number;
+    },
+  ) {
+    return commit(db, async (tx) => {
+      const { call, connection } = await authorizeWithCall(tx, input);
+      if (
+        !input.tool ||
+        connection.revision !== input.revision ||
+        connection.grantVersion !== input.grantVersion
+      )
+        throw new ConflictError("The managed connection changed.");
+      const place = call.turn.destination ?? call.turn.origin;
+      const [prompt] = await tx
+        .insert(agentRequests)
+        .values({
+          organizationId: input.organizationId,
+          ownerUserId: input.userId,
+          userAgentId: input.agentId,
+          agentActorEntityId: call.identity.actorEntityId,
+          sessionKey: call.turn.sessionKey,
+          turnId: input.turnId,
+          conversationId: place?.conversationId,
+          threadId: place?.threadId,
+          kind: "permission",
+          mode: "blocking",
+          nativeRequestId: `managed-mcp:${crypto.randomUUID()}`,
+          payload: input.payload,
+          expiresAt: input.expiresAt,
+        })
+        .returning({ id: agentRequests.id });
+      hintAgentWork(tx, input);
+      return prompt!.id;
+    });
+  },
+  async promptAnswer(db: DatabaseExecutor, input: TurnInput & { promptId: string }) {
+    const [prompt] = await db
+      .select({
+        status: agentRequests.status,
+        response: agentRequests.response,
+      })
+      .from(agentRequests)
+      .where(
+        and(
+          eq(agentRequests.id, input.promptId),
+          eq(agentRequests.organizationId, input.organizationId),
+          eq(agentRequests.ownerUserId, input.userId),
+          eq(agentRequests.userAgentId, input.agentId),
+          eq(agentRequests.turnId, input.turnId),
+          sql`${agentRequests.nativeRequestId} like 'managed-mcp:%'`,
+          sql`${agentRequests.expiresAt} > clock_timestamp()`,
+        ),
+      );
+    if (prompt?.status === "pending") return null;
+    if (prompt?.status !== "resolved" || prompt.response?.type !== "approval")
+      throw new ConflictError("The managed request closed.");
+    return prompt.response.optionId;
+  },
   resolve,
   resolveCredential,
   authorize,
   async toolSelection(db: DatabaseExecutor, input: ConnectionInput) {
-    const connection = await manageable(db, input);
-    return { connection, hasAssignedAgents: await hasAssignedAgents(db, input) };
+    const connection = await toolManager(db, input);
+    return {
+      connection,
+      hasAssignedAgents: connection.googleAccount
+        ? connection.agentIds.length > 0
+        : await hasAssignedAgents(db, input),
+    };
   },
   async updateTools(db: DatabaseExecutor, input: ConnectionInput & UpdateManagedConnectionTools) {
     await db.transaction(async (tx) => {
-      const current = await manageable(tx, input);
+      const current = await toolManager(tx, input);
+      if (current.endpoint === GOOGLE_WORKSPACE_ENDPOINT) {
+        if (!current.googleAccount || !current.connected) throw new AccessDeniedError();
+        const [updated] = await tx
+          .update(managedMcpGrants)
+          .set({
+            googleAccount: sql`jsonb_set(${managedMcpGrants.googleAccount}, '{tools}', ${JSON.stringify(input.tools)}::jsonb)`,
+            version: sql`${managedMcpGrants.version}+1`,
+          })
+          .where(
+            and(
+              grantKey(input),
+              eq(managedMcpGrants.version, input.revision),
+              grantRefreshAvailable(),
+            ),
+          )
+          .returning({ version: managedMcpGrants.version });
+        if (!updated) throw new ConflictError("Account changed. Probe it again before saving.");
+        if (!input.confirmExpansion && input.tools.some((tool) => !current.tools.includes(tool)))
+          throw new ValidationError("Confirm the new tools for this account.");
+        return;
+      }
       const [updated] = await tx
         .update(managedMcpConnections)
         .set({ tools: input.tools, revision: sql`${managedMcpConnections.revision} + 1` })
@@ -446,6 +594,8 @@ export const managedMcp = {
       revision: number;
       grantVersion: number;
       encryptedGrant: string;
+      googleAccount?: GoogleAccount;
+      confirmExpansion?: boolean;
       leaseId?: string;
     },
   ) {
@@ -453,18 +603,52 @@ export const managedMcp = {
       const current = await resolveCredential(tx, input);
       if (current.auth !== "oauth" || current.revision !== input.revision)
         throw new ConflictError("Connection changed. Connect again.");
+      const account = input.googleAccount;
+      let expanded;
+      if (account) {
+        const limit = current.googleLimit;
+        if (
+          !limit ||
+          !current.oauth ||
+          (current.googleSubject && current.googleSubject !== account.sub)
+        )
+          throw new AccessDeniedError();
+        const allowed = googleWorkspacePolicy({
+          services: account.services,
+          access: account.access,
+        });
+        if (account.tools.some((tool) => !allowed.tools.includes(tool)))
+          throw new AccessDeniedError();
+        const ceiling = googleWorkspacePolicy(limit);
+        if (
+          current.tier === "workspace" &&
+          allowed.tools.some((tool) => !ceiling.tools.includes(tool))
+        ) {
+          if (!current.canManage || !ceiling.tools.every((tool) => allowed.tools.includes(tool)))
+            throw new AccessDeniedError();
+          expanded = { ...current.oauth, scopes: allowed.scopes };
+        }
+      }
       // A guarded parent write serializes publication changes with grant persistence without explicit locks.
       const [same] = await tx
         .update(managedMcpConnections)
-        .set({ revision: managedMcpConnections.revision })
+        .set(
+          expanded
+            ? { oauth: expanded, revision: current.revision + 1 }
+            : { revision: managedMcpConnections.revision },
+        )
         .where(and(connectionKey(input), eq(managedMcpConnections.revision, input.revision)))
         .returning({ id: managedMcpConnections.id });
       if (!same) throw new ConflictError("Connection changed. Connect again.");
+      const addsTools = account?.tools.some((tool) => !current.tools.includes(tool));
+      if (addsTools && !input.confirmExpansion && (await resolve(tx, input)).agentIds.length)
+        throw new ValidationError("Confirm new access for attached agents.");
       const values = {
         organizationId: input.organizationId,
         connectionId: input.connectionId,
         userId: input.userId,
         encryptedGrant: input.encryptedGrant,
+        googleAccount: account,
       };
       const saved =
         input.grantVersion === 0
@@ -477,6 +661,7 @@ export const managedMcp = {
               .update(managedMcpGrants)
               .set({
                 encryptedGrant: input.encryptedGrant,
+                googleAccount: account,
                 version: sql`${managedMcpGrants.version} + 1`,
                 refreshLeaseId: null,
                 refreshLeaseExpiresAt: null,
@@ -683,7 +868,7 @@ export const managedMcp = {
     input: WorkspaceIdentity & {
       agentId: string;
       requestId: string;
-      outcome: "succeeded" | "failed";
+      outcome: "succeeded" | "failed" | "uncertain";
     },
   ) {
     await membership(db, input);

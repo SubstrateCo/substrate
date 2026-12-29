@@ -29,7 +29,9 @@ import { Switch } from "@/components/ui/switch";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
+  blankSubscriptionDraft,
   hasEventChoice,
+  subscriptionDraft,
   subscriptionDraftErrors,
   taskVariantDraftError,
   type CreatedScope,
@@ -41,6 +43,7 @@ import {
   subscribableContainerKinds,
   subscribableRecordKinds,
   subscribableTypes,
+  subscriptionName,
 } from "@/lib/agent-work/subscriptions/subscriptions";
 import { projectsQueryOptions } from "@/queries/tasks/options";
 import { useTaskConfiguration } from "@/queries/tasks/use-task-configuration";
@@ -72,7 +75,6 @@ export function SubscriptionEditor({
   agentName,
   editing,
   supportsTaskVariants,
-  initial,
   pending,
   error,
   onSave,
@@ -80,12 +82,8 @@ export function SubscriptionEditor({
   onRestoreFocus,
 }: {
   agentName: string;
-  editing?: Pick<
-    SubscriptionView,
-    "instructions" | "scopeRecord" | "createdBy" | "status" | "destination"
-  > & { name: string };
+  editing?: SubscriptionView;
   supportsTaskVariants: boolean;
-  initial: SubscriptionDraft;
   pending: boolean;
   error: Error | string | null;
   onSave: (draft: SubscriptionDraft) => void;
@@ -102,7 +100,7 @@ export function SubscriptionEditor({
         editing.status === "active" &&
         editing.destination !== null));
   const form = useForm({
-    defaultValues: initial,
+    defaultValues: editing ? subscriptionDraft(editing) : blankSubscriptionDraft(),
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     validators: {
       onDynamic: ({ value }) => {
@@ -143,7 +141,7 @@ export function SubscriptionEditor({
   if (draft.standing !== undefined) warningSource = draft.standing ? "instruction" : "watch";
   return (
     <FormDialog
-      title={editing ? `Edit ${editing.name}` : "New subscription"}
+      title={editing ? `Edit ${subscriptionName(editing)}` : "New subscription"}
       description={
         editing
           ? null
@@ -237,7 +235,7 @@ export function SubscriptionEditor({
           configuration={configuration.data}
           unavailable={configuration.isError || !eligible}
           value={draft.taskVariant}
-          disabled={pending || !eligible}
+          disabled={pending}
           error={errors.taskVariant}
           onChange={(selection) => {
             form.setFieldValue("taskVariant", selection);
@@ -369,7 +367,7 @@ export function SubscriptionEditor({
           </FieldContent>
           <Switch
             id={fieldId("standing")}
-            checked={draft.standing ?? false}
+            checked={draft.standing}
             onCheckedChange={(value) => form.setFieldValue("standing", value)}
           />
         </Field>

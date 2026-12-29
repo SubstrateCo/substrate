@@ -1,6 +1,7 @@
 import { excelOAuthTenant } from "@substrate/contracts/mcp-connections/excel";
 import { selectedGoogleWorkspaceServices } from "@substrate/contracts/mcp-connections/google";
 
+import type { Invocation } from "./elicitation";
 import { callExcelTool, discoverExcelTools } from "./excel";
 import { callGoogleWorkspaceTool, discoverGoogleWorkspaceTools } from "./google";
 import type { RemoteTool, ToolArguments } from "./tool-policy";
@@ -21,7 +22,7 @@ export function discoverManagedTools(
   return discoverTools({ endpoint: connection.endpoint, headers });
 }
 
-type ManagedToolCall = {
+type ManagedToolCall = Invocation & {
   connection: ManagedConnectionTarget;
   headers: Record<string, string>;
   tool: string;

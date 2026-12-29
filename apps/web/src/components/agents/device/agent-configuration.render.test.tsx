@@ -206,6 +206,7 @@ test.each(["Personal", "Workspace"])(
       fireEvent.mouseDown(view.getByRole("tab", { name: scope }), { button: 0, ctrlKey: false });
     fireEvent.click(view.getByRole("button", { name: "Browse catalog" }));
     fireEvent.click(view.getByRole("button", { name: /^Google Workspace/ }));
+    fireEvent.click(view.getByRole("button", { name: "Continue" }));
     expect(view.getByDisplayValue(oauthRedirectUri)).toBeDefined();
     const personal = view.queryByRole("link", { name: "Set up Google Personal mode" });
     const shared = view.queryByRole("link", { name: "Create an OAuth client" });
@@ -348,6 +349,40 @@ test("agent assignment groups sources by attachment and exposes no management co
       enabled: false,
     }),
   );
+});
+
+test("Google assignments distinguish two accounts with the same provider name", () => {
+  const f = fixture();
+  f.client.setQueryData(queryKeys.managedMcpConnections("user", "org"), {
+    canPublish: false,
+    connections: ["work", "home"].map((id) => ({
+      id,
+      name: "Google Workspace",
+      endpoint: "https://workspacemcp.googleapis.com/mcp/v1",
+      auth: "oauth",
+      tier: "personal",
+      connected: true,
+      canManage: true,
+      tools: ["gmail.get_message"],
+      agentIds: id === "work" ? ["agent"] : [],
+      googleAccount: {
+        alias: id,
+        email: `${id}@example.test`,
+        services: ["gmail"],
+        access: "read",
+        revision: 1,
+      },
+    })),
+  });
+  const view = render(f.page("mcps"));
+  const attached = within(view.getByRole("list", { name: "Attached" }));
+  const available = within(view.getByRole("list", { name: "Available" }));
+  expect(attached.getByText(/work · work@example.test/)).toBeDefined();
+  expect(
+    available
+      .getByRole("button", { name: "Attach Google Workspace (home@example.test)" })
+      .hasAttribute("disabled"),
+  ).toBe(false);
 });
 
 test("standalone management does not require an agent and never offers assignment", async () => {

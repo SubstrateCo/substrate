@@ -14,16 +14,14 @@ import { SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
-  blankSubscriptionDraft,
   subscriptionChanges,
   subscriptionCreateFields,
-  subscriptionDraft,
   type SubscriptionDraft,
 } from "@/lib/agent-work/subscriptions/draft";
 import {
   groupSubscriptions,
+  subscriptionName,
   subscriptionTarget,
-  subscriptionTargetText,
   type SubscriptionGroup,
 } from "@/lib/agent-work/subscriptions/subscriptions";
 import { agentLink } from "@/lib/navigation/record-links";
@@ -33,8 +31,6 @@ import { BellRing, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 const groupTitles: Record<SubscriptionGroup, string> = { active: "Active", paused: "Paused" };
-const nameOf = (subscription: SubscriptionView) =>
-  subscriptionTargetText(subscriptionTarget(subscription));
 
 /** The owner's view of the record changes an agent listens to. Agent settings show it only to the owner. */
 export function Subscriptions({
@@ -55,14 +51,23 @@ export function Subscriptions({
   const { userId, organizationId } = useWorkspaceScope();
   const subscriptions = useQuery(subscriptionsOptions(userId, organizationId, agentId));
   const actions = useSubscriptionActions(userId, organizationId);
-  const toggles = useSubscriptionActions(userId, organizationId, {
+  const { update: toggle } = useSubscriptionActions(userId, organizationId, {
     update: "We couldn’t change this subscription. Try again.",
   });
   const crud = useAutomationCrud<SubscriptionView>(actions, "Subscription");
-  const items = (subscriptions.data ?? []).filter((row) => !selectedId || row.id === selectedId);
+  const all = subscriptions.data ?? [];
+  const items = selectedId ? all.filter((row) => row.id === selectedId) : all;
   const editing = items.find(
     (row) => row.id === crud.editor.value && subscriptionTarget(row).kind !== "hidden",
   );
+  const setPaused = (row: SubscriptionView, paused: boolean) =>
+    toggle.mutate(
+      { subscriptionId: row.id, changes: { paused } },
+      {
+        onSuccess: () =>
+          toast.success(`${subscriptionName(row)} ${paused ? "paused" : "turned on"}.`),
+      },
+    );
   const save = (draft: SubscriptionDraft) => {
     if (!editing)
       return actions.create.mutate(
@@ -84,7 +89,7 @@ export function Subscriptions({
         crud.deletion.value &&
         crud.deleteDialogProps(
           crud.deletion.value,
-          `Delete the subscription to ${nameOf(crud.deletion.value)}?`,
+          `Delete the subscription to ${subscriptionName(crud.deletion.value)}?`,
           `${name} stops hearing about these changes. This subscription’s memory is removed when its home desktop next syncs. Work it already did stays in its work and your conversations. You can’t undo this.`,
           "Subscription deleted.",
         )
@@ -148,19 +153,9 @@ export function Subscriptions({
                   />
                 )
               }
-              onDelete={(row) => crud.deletion.open(row)}
-              togglingId={
-                toggles.update.isPending ? toggles.update.variables.subscriptionId : undefined
-              }
-              onPausedChange={(row, paused) =>
-                toggles.update.mutate(
-                  { subscriptionId: row.id, changes: { paused } },
-                  {
-                    onSuccess: () =>
-                      toast.success(`${nameOf(row)} ${paused ? "paused" : "turned on"}.`),
-                  },
-                )
-              }
+              onDelete={crud.deletion.open}
+              toggling={toggle.isPending && toggle.variables.subscriptionId === subscription.id}
+              onPausedChange={(paused) => setPaused(subscription, paused)}
             />
           )}
         />
@@ -169,9 +164,8 @@ export function Subscriptions({
         <SubscriptionEditor
           key={crud.editor.value}
           agentName={name}
-          editing={editing && { ...editing, name: nameOf(editing) }}
+          editing={editing}
           supportsTaskVariants={kind === "harness"}
-          initial={editing ? subscriptionDraft(editing) : blankSubscriptionDraft()}
           pending={crud.pending}
           error={crud.saveError}
           onSave={save}

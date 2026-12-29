@@ -107,6 +107,29 @@ test("oversized request bodies cause zero DNS or socket work", async () => {
   expect(upstream.requests).toHaveLength(0);
 });
 
+test("interactive SSE exposes the prompt before EOF and closes on a cumulative byte overflow", async () => {
+  const response = Object.assign(new PassThrough(), {
+    statusCode: 200,
+    headers: { "content-type": "text/event-stream" },
+  });
+  const fetch = createSafeFetch({
+    lookup: async () => [{ address: "8.8.8.8", family: 4 }],
+    request: (_url, _options, callback) =>
+      Object.assign(new EventEmitter(), {
+        end: () => {
+          callback(response);
+          response.write("data: prompt\n\n");
+        },
+      }),
+  });
+  const result = await fetch("https://tools.example.com/mcp", { method: "POST" }, true);
+  const reader = result.body!.getReader();
+  expect(new TextDecoder().decode((await reader.read()).value)).toBe("data: prompt\n\n");
+  response.write(Buffer.alloc(2 * 1024 * 1024));
+  expect(await failure(reader.read())).toMatchObject({ code: "stream" });
+  expect(response.destroyed).toBe(true);
+});
+
 test("Bun's native HTTPS path uses the gateway's pinned lookup instead of resolving the URL again", async () => {
   let connected = false;
   let nativeLookups = 0;

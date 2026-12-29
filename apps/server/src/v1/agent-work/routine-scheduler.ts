@@ -1,6 +1,6 @@
 import { fireRoutines, nextRoutineFireAt, type Database } from "@substrate/database/trusted";
 
-import { BackgroundWorkError } from "../../shared/background-work-error";
+import { tryBackgroundWork } from "../../shared/background-work-error";
 import type { CommittedPublisher } from "../../shared/committed";
 import { createWakeLoop } from "../../shared/wake-loop";
 import { Clock, Effect } from "effect";
@@ -18,22 +18,18 @@ export const createRoutineScheduler = Effect.fn("createRoutineScheduler")(functi
 }) {
   const { db, publish } = deps;
   const clock = yield* Clock.Clock;
-  const loop = yield* createWakeLoop(
-    Effect.tryPromise({
-      try: async () => {
-        let next = await nextRoutineFireAt(db, new Date(clock.currentTimeMillisUnsafe()));
-        if (next && next.getTime() <= clock.currentTimeMillisUnsafe()) {
-          await publish(await fireRoutines(db, new Date(clock.currentTimeMillisUnsafe()), next));
-          next = await nextRoutineFireAt(db, new Date(clock.currentTimeMillisUnsafe()));
-        }
-        return next?.getTime();
-      },
-      catch: (cause) => new BackgroundWorkError({ cause }),
+  return yield* createWakeLoop(
+    tryBackgroundWork(async () => {
+      let next = await nextRoutineFireAt(db, new Date(clock.currentTimeMillisUnsafe()));
+      if (next && next.getTime() <= clock.currentTimeMillisUnsafe()) {
+        await publish(await fireRoutines(db, new Date(clock.currentTimeMillisUnsafe()), next));
+        next = await nextRoutineFireAt(db, new Date(clock.currentTimeMillisUnsafe()));
+      }
+      return next?.getTime();
     }),
     {
       backstopMs: routineBackstopMs,
       reportFailure: () => console.error("Routine scheduling failed"),
     },
   );
-  return loop;
 });

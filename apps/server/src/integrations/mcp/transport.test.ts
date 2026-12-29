@@ -1,3 +1,5 @@
+import type { JsonValue } from "@substrate/contracts/json";
+
 import { isPublicAddress, safeFetch, validateEndpoint } from "./egress";
 import { failure } from "./test-support";
 import { boundedSchemaValidator, isReadOnlyTool, validateToolArguments } from "./tool-policy";
@@ -69,6 +71,68 @@ function upstream(
 }
 
 describe("managed MCP transport", () => {
+  test("a legacy SSE request waits for its own callback and receives the correlated decision", async () => {
+    let finish: (() => void) | undefined;
+    const answers: object[] = [];
+    const transport = createRemoteTransport(async (_url, init) => {
+      const message = JSONRPCMessageSchema.parse(JSON.parse(z.string().parse(init.body)));
+      if (!("method" in message)) {
+        answers.push(message);
+        finish?.();
+        return new Response(null, { status: 202 });
+      }
+      if (!("id" in message)) return new Response(null, { status: 202 });
+      const reply = (result: JsonValue) => ({ jsonrpc: "2.0", id: message.id, result });
+      if (message.method === "initialize")
+        return Response.json(
+          reply({
+            protocolVersion: "2025-11-25",
+            capabilities: { tools: {} },
+            serverInfo: { name: "test", version: "1" },
+          }),
+        );
+      if (message.method === "tools/list")
+        return Response.json(
+          reply({
+            tools: [{ name: "search", annotations: { readOnlyHint: true }, inputSchema: schema }],
+          }),
+        );
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            const send = (event: JsonValue) =>
+              controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+            finish = () => {
+              send(reply({ content: [{ type: "text", text: "cancelled" }] }));
+              controller.close();
+            };
+            send({
+              jsonrpc: "2.0",
+              id: "upstream-id",
+              method: "elicitation/create",
+              params: {
+                message: "Allow this query?",
+                requestedSchema: { type: "object", properties: {} },
+              },
+            });
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    });
+    const result = await transport.callTool({
+      endpoint,
+      headers: {},
+      tool: "search",
+      arguments: { query: "hello" },
+      elicit: async (form) => ({
+        action: form.message === "Allow this query?" ? "cancel" : "decline",
+      }),
+    });
+    expect(result).toMatchObject({ content: [{ text: "cancelled" }] });
+    expect(answers).toEqual([{ jsonrpc: "2.0", id: "upstream-id", result: { action: "cancel" } }]);
+  });
+
   test.each([false, true])(
     "cleanup reports both failures without replacing the outcome (denied: %s)",
     async (denied) => {
