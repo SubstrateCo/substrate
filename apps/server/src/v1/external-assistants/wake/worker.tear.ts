@@ -73,6 +73,9 @@ export default test<Action, undefined, { worker: typeof worker }>({
     w.hosts.worker.send(action);
   },
   reply(_w, _sent, result) {
-    assert(result === true, "One completion failure must not strand other leases or resend a success");
+    assert(
+      result === true,
+      "One completion failure must not strand other leases or resend a success",
+    );
   },
 });

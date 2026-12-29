@@ -27,6 +27,7 @@ interface Peer {
   send(event: RealtimeEvent): void;
   fail(): void;
   activity: PresenceActivity;
+  disconnected: boolean;
   requested: string[];
   states: Map<string, PresenceState>;
   users: Set<string>;
@@ -83,6 +84,7 @@ export function createPresenceRealtime(
   store: PresenceStore,
   interests?: PresenceInterests,
   sharedReads = Scope.makeUnsafe(),
+  scheduleExpiry: Effect.Effect<void> = Effect.void,
 ) {
   const peers = new Map<string, Peer>();
   const watchers = new Map<string, Set<Peer>>();
@@ -206,7 +208,7 @@ export function createPresenceRealtime(
     yield* dependency(() =>
       store.mutate(
         peer.person,
-        operation,
+        operation === "close" && peer.disconnected ? "disconnect" : operation,
         peer.id,
         ++peer.sequence,
         peer.activity,
@@ -226,6 +228,7 @@ export function createPresenceRealtime(
     }
     peer.users.clear();
     yield* lease(peer, "close");
+    if (peer.disconnected) yield* scheduleExpiry;
   });
   /**
    * Sends the peer the states it lacks. `force` resends every watched person; `userId` limits the
@@ -344,6 +347,7 @@ export function createPresenceRealtime(
         send,
         fail,
         activity: "away",
+        disconnected: false,
         requested: [],
         states: new Map<string, PresenceState>(),
         users: new Set(),
@@ -375,10 +379,11 @@ export function createPresenceRealtime(
         if (cached) peer.preferenceSignature ??= preferenceSignature(peer, cached);
       });
     },
-    close(id: string) {
+    close(id: string, disconnected = false) {
       const peer = peers.get(id);
       if (!peer) return;
       peer.closed = true;
+      peer.disconnected = disconnected;
       peers.delete(id);
       remove(owners, peer.person.userId, peer);
       for (const userId of peer.users) remove(watchers, userId, peer);
@@ -431,7 +436,8 @@ export function createPresenceRealtime(
       return enqueue(peer, function* () {
         if (peer.closed) return;
         if (message.type === "presence.activity") {
-          if (message.activity === peer.activity) return;
+          // The first real report ends reconnect grace even when it matches the initial Away.
+          if (peer.sequence > 1 && message.activity === peer.activity) return;
           peer.activity = message.activity;
           yield* lease(peer, "renew");
         } else {

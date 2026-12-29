@@ -12,7 +12,11 @@ interface Dependencies {
   build: (claimed: ClaimedWake, wake: WakeToSend) => Promise<WakeRequest>;
   /** Sends one wake and returns the HTTP status. Throws when the receiver cannot be reached. */
   send: (request: WakeRequest) => Promise<number>;
-  finish: (claimed: ClaimedWake, outcome: WakeOutcome, subscriptionRevision?: number) => Promise<void>;
+  finish: (
+    claimed: ClaimedWake,
+    outcome: WakeOutcome,
+    subscriptionRevision?: number,
+  ) => Promise<void>;
   /** A fixed message: never a URL, a key or a body. */
   reportFailure: (message: string) => void;
 }
@@ -27,7 +31,8 @@ export const createWakeWorker = Effect.fn("createWakeWorker")(function* (deps: D
     for (let batch = 0; batch < 10; batch++) {
       const { claimed, delay } = await deps.claim();
       // The queue retains retry and lease deadlines across restarts and intervening commits.
-      if (!claimed.length) return delay === null ? Infinity : clock.currentTimeMillisUnsafe() + delay;
+      if (!claimed.length)
+        return delay === null ? Infinity : clock.currentTimeMillisUnsafe() + delay;
       for (const wake of claimed) await deliver(wake);
     }
     // More work may be waiting beyond the batch limit.

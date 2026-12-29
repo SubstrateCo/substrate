@@ -6,7 +6,7 @@ import { executeUserAgentTool } from "../../../testing/agent-work/tool-execution
 import { freshDatabase } from "../../../testing/database/database";
 import { startTurn } from "../host/lifecycle/lifecycle";
 import { assert, choice, expect, host, test } from "@anomaly/tear/mbt";
-import { eq, sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 
 type Action = { op: "approve" | "decline" | "retry" };
 type State = { winner: "approve" | "decline" | null };
@@ -15,10 +15,14 @@ async function open() {
   const f = await freshDatabase();
   const { alice, dm, owner, agent, claim, run, identity, items } = await hostFixture(f);
   const records = f.forActor(f.alice).projects;
-  const { entityId } = await records.create({ name: "Old project" });
-  await records.archive(entityId);
+  const recordIds: string[] = [];
+  for (const name of ["Old project", "Older project"]) {
+    const { entityId } = await records.create({ name });
+    await records.archive(entityId);
+    recordIds.push(entityId);
+  }
   const caller = { ...agent.identity, userAgentId: agent.agentId };
-  await alice.sendMessage(dm.id, "Delete the archived project.");
+  await alice.sendMessage(dm.id, "Delete both archived projects.");
   const now = (await items())[0]!.availableAt;
   const [claimed] = await claim({}, now);
   const context = { turnId: claimed!.turn.id, attempt: 1 };
@@ -28,24 +32,24 @@ async function open() {
   const input = {
     requestId: "00000000-0000-4000-8000-000000000001",
     recordType: "project",
-    recordIds: [entityId],
+    recordIds,
   };
   const retry = async () => {
     const { result } = await executeUserAgentTool(f.db, caller, "delete_records", input, context);
     if (!("pending" in result)) throw new Error("Expected a proposal");
     return result.pending.requestId;
   };
-  return { db: f.db, work: await ownerAgentWork(f.db, owner), id: await retry(), entityId, retry };
+  return { db: f.db, work: await ownerAgentWork(f.db, owner), id: await retry(), recordIds, retry };
 }
 
 type App = Awaited<ReturnType<typeof open>>;
 
-async function observe({ db, work, id, entityId }: App) {
-  const [[project], wakes, attention] = await Promise.all([
+async function observe({ db, work, id, recordIds }: App) {
+  const [projects, wakes, attention] = await Promise.all([
     db
       .select({ deletedAt: entities.deletedAt })
       .from(entities)
-      .where(eq(entities.entityId, entityId)),
+      .where(inArray(entities.entityId, recordIds)),
     db
       .select({ source: agentWorkItems.source })
       .from(agentWorkItems)
@@ -53,7 +57,7 @@ async function observe({ db, work, id, entityId }: App) {
     work.listNeedsYou(),
   ]);
   return {
-    deleted: project!.deletedAt !== null,
+    deleted: projects.map((project) => project.deletedAt !== null),
     wakes: wakes.map((item) => item.source),
     pending: attention.requests.length,
   };
@@ -105,7 +109,7 @@ export default test<Action, State, { approval: typeof approval }>({
   check(w) {
     const approved = w.state.winner === "approve";
     expect(w.snapshots.approval, "decision-effects").toEqual({
-      deleted: approved,
+      deleted: [approved, approved],
       wakes: approved ? ["approval_result"] : [],
       pending: w.state.winner ? 0 : 1,
     });

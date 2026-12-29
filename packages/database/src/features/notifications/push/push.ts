@@ -9,7 +9,7 @@ import { loadAgentPushDelivery } from "./agent-pushes";
 import { liveSubscriptions, pushLifetimeMs } from "./delivery";
 import { agentPushes, pushSubscriptions } from "./push.schema";
 import { unreadPushes, visiblePushes } from "./visible";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 export const pushAttemptLimit = 5;
 
@@ -50,6 +50,7 @@ export function pushSubscriptionRepository(db: DatabaseExecutor, userId: string)
 export type ClaimedPush =
   | {
       kind: "notification";
+      leaseUntil: string;
       id: string;
       attempt: number;
       organizationId: string;
@@ -57,6 +58,7 @@ export type ClaimedPush =
     }
   | {
       kind: "agent";
+      leaseUntil: string;
       id: string;
       attempt: number;
       organizationId: string;
@@ -104,6 +106,7 @@ async function claimNotificationPushes(db: DatabaseExecutor, limit: number) {
   const claimed = await db.execute<Extract<ClaimedPush, { kind: "notification" }>>(sql`
     ${claimRows(notifications, limit)}
     RETURNING 'notification' AS kind, ${notifications.id} AS id,
+      ${notifications.pushDueAt}::text AS "leaseUntil",
       ${notifications.pushAttempts} AS attempt,
       ${notifications.organizationId} AS "organizationId",
       (SELECT ${actors.userId} FROM ${actors}
@@ -118,6 +121,7 @@ async function claimAgentPushes(db: DatabaseExecutor, limit: number) {
   const claimed = await db.execute<Extract<ClaimedPush, { kind: "agent" }>>(sql`
     ${claimRows(agentPushes, limit)}
     RETURNING 'agent' AS kind, ${agentPushes.id} AS id, ${agentPushes.pushAttempts} AS attempt,
+      ${agentPushes.pushDueAt}::text AS "leaseUntil",
       ${agentPushes.organizationId} AS "organizationId", ${agentPushes.userId} AS "userId",
       ${agentPushes.key} AS key
   `);
@@ -132,7 +136,7 @@ export interface PushDelivery {
 }
 
 /** Requeue without consuming an attempt. Anchor the grace period to creation so it cannot repeat. */
-export async function deferDesktopMessage(db: DatabaseExecutor, id: string) {
+export async function deferDesktopMessage(db: DatabaseExecutor, claimed: ClaimedPush) {
   // The scheduler uses milliseconds. Store the same precision so it never wakes just before due.
   const due = sql`date_trunc('milliseconds', ${notifications.createdAt}) + interval '8 seconds'`;
   const [row] = await db
@@ -140,9 +144,9 @@ export async function deferDesktopMessage(db: DatabaseExecutor, id: string) {
     .set({ pushDueAt: due, pushAttempts: 0 })
     .where(
       and(
-        eq(notifications.id, id),
+        eq(notifications.id, claimed.id),
         eq(notifications.pushAttempts, 1),
-        isNotNull(notifications.pushDueAt),
+        sql`${notifications.pushDueAt} = ${claimed.leaseUntil}::timestamptz`,
         sql`${notifications.readAt} IS NULL AND ${due} > now()`,
       ),
     )
@@ -181,7 +185,7 @@ export const pushRetryDelayMs = (attempt: number) =>
 /** Ends a claimed attempt. A retry waits longer after each failure, up to the attempt limit. */
 export async function finishPush(
   db: DatabaseExecutor,
-  claimed: Pick<ClaimedPush, "kind" | "id" | "attempt">,
+  claimed: ClaimedPush,
   retry: boolean,
   now = new Date(),
 ) {
@@ -195,7 +199,8 @@ export async function finishPush(
       and(
         eq(table.id, claimed.id),
         eq(table.pushAttempts, claimed.attempt),
-        isNotNull(table.pushDueAt),
+        // Desktop deferral reuses attempt one. Match the original PostgreSQL precision.
+        sql`${table.pushDueAt} = ${claimed.leaseUntil}::timestamptz`,
       ),
     )
     .returning({ due: table.pushDueAt });

@@ -65,6 +65,12 @@ const grantRefreshAvailable = () =>
     sql`${managedMcpGrants.refreshLeaseExpiresAt} <= clock_timestamp()`,
   );
 
+const ownsRefresh = (leaseId: string) =>
+  and(
+    eq(managedMcpGrants.refreshLeaseId, leaseId),
+    sql`${managedMcpGrants.refreshLeaseExpiresAt} > clock_timestamp()`,
+  );
+
 function availableToAgent(
   connection: Pick<ManagedConnection, "tier" | "auth" | "connected" | "agentIds">,
   agentId: string,
@@ -98,7 +104,6 @@ function formatConnection(
     connection: typeof managedMcpConnections.$inferSelect;
     grant: typeof managedMcpGrants.$inferSelect | null;
   },
-  agentIds: string[],
   input: WorkspaceIdentity,
   canPublish: boolean,
 ) {
@@ -112,7 +117,6 @@ function formatConnection(
     headerName: c.headerName ?? undefined,
     oauth: c.oauth ?? undefined,
     tools: c.tools,
-    agentIds,
     connected:
       c.auth === "oauth" ? !!row.grant?.encryptedGrant : c.auth === "none" || !!c.encryptedSecret,
     canManage: c.tier === "personal" ? c.ownerUserId === input.userId : canPublish,
@@ -147,7 +151,7 @@ function visibleConnections(db: DatabaseExecutor, input: WorkspaceIdentity, filt
     );
 }
 
-async function resolve(db: DatabaseExecutor, input: ConnectionInput) {
+async function resolveCredential(db: DatabaseExecutor, input: ConnectionInput) {
   const { canPublish } = await membership(db, input);
   const [row] = await visibleConnections(
     db,
@@ -155,6 +159,11 @@ async function resolve(db: DatabaseExecutor, input: ConnectionInput) {
     eq(managedMcpConnections.id, input.connectionId),
   );
   if (!row) throw new AccessDeniedError();
+  return formatConnection(row, input, canPublish);
+}
+
+async function resolve(db: DatabaseExecutor, input: ConnectionInput) {
+  const credential = await resolveCredential(db, input);
   const assigned = await db
     .select({ id: managedMcpAssignments.agentId })
     .from(managedMcpAssignments)
@@ -166,12 +175,7 @@ async function resolve(db: DatabaseExecutor, input: ConnectionInput) {
         eq(managedMcpAssignments.enabled, true),
       ),
     );
-  return formatConnection(
-    row,
-    assigned.map((a) => a.id),
-    input,
-    canPublish,
-  );
+  return { ...credential, agentIds: assigned.map((a) => a.id) };
 }
 
 function redacted(c: Awaited<ReturnType<typeof resolve>>): ManagedConnection {
@@ -251,6 +255,7 @@ async function authorize(db: DatabaseExecutor, input: AuthorizedInput) {
 
 export const managedMcp = {
   resolve,
+  resolveCredential,
   authorize,
   async toolSelection(db: DatabaseExecutor, input: ConnectionInput) {
     const connection = await manageable(db, input);
@@ -303,9 +308,10 @@ export const managedMcp = {
     return {
       canPublish,
       connections: rows.map((row) =>
-        redacted(
-          formatConnection(row, agentsByConnection.get(row.connection.id) ?? [], input, canPublish),
-        ),
+        redacted({
+          ...formatConnection(row, input, canPublish),
+          agentIds: agentsByConnection.get(row.connection.id) ?? [],
+        }),
       ),
     };
   },
@@ -409,7 +415,7 @@ export const managedMcp = {
   },
   async disconnect(db: DatabaseExecutor, input: ConnectionInput) {
     await db.transaction(async (tx) => {
-      const c = await resolve(tx, input);
+      const c = await resolveCredential(tx, input);
       if (c.auth !== "oauth") throw new AccessDeniedError();
       await tx
         .insert(managedMcpGrants)
@@ -444,7 +450,7 @@ export const managedMcp = {
     },
   ) {
     await db.transaction(async (tx) => {
-      const current = await resolve(tx, input);
+      const current = await resolveCredential(tx, input);
       if (current.auth !== "oauth" || current.revision !== input.revision)
         throw new ConflictError("Connection changed. Connect again.");
       // A guarded parent write serializes publication changes with grant persistence without explicit locks.
@@ -479,12 +485,7 @@ export const managedMcp = {
                 and(
                   grantKey(input),
                   eq(managedMcpGrants.version, input.grantVersion),
-                  input.leaseId
-                    ? and(
-                        eq(managedMcpGrants.refreshLeaseId, input.leaseId),
-                        sql`${managedMcpGrants.refreshLeaseExpiresAt} > clock_timestamp()`,
-                      )
-                    : grantRefreshAvailable(),
+                  input.leaseId ? ownsRefresh(input.leaseId) : grantRefreshAvailable(),
                 ),
               )
               .returning({ version: managedMcpGrants.version });
@@ -507,7 +508,7 @@ export const managedMcp = {
     },
   ) {
     await db.transaction(async (tx) => {
-      const c = await resolve(tx, input);
+      const c = await resolveCredential(tx, input);
       if (
         c.auth !== "oauth" ||
         c.revision !== input.revision ||
@@ -539,7 +540,7 @@ export const managedMcp = {
       )
       .returning();
     if (!state || state.expiresAt.getTime() <= Date.now()) return undefined;
-    const c = await resolve(db, { ...input, connectionId: state.connectionId });
+    const c = await resolveCredential(db, { ...input, connectionId: state.connectionId });
     if (c.revision !== state.revision || c.grantVersion !== state.grantVersion) return undefined;
     return { connectionId: state.connectionId, encryptedState: state.encryptedState };
   },
@@ -549,15 +550,17 @@ export const managedMcp = {
       revision: number;
       grantVersion: number;
       leaseId: string;
-      expiresAt: Date;
     },
   ) {
     return db.transaction(async (tx) => {
-      const c = await resolve(tx, input);
+      const c = await resolveCredential(tx, input);
       if (c.auth !== "oauth" || c.revision !== input.revision || !c.encryptedGrant) return false;
       const [claimed] = await tx
         .update(managedMcpGrants)
-        .set({ refreshLeaseId: input.leaseId, refreshLeaseExpiresAt: input.expiresAt })
+        .set({
+          refreshLeaseId: input.leaseId,
+          refreshLeaseExpiresAt: sql`clock_timestamp() + interval '2 minutes'`,
+        })
         .where(
           and(
             grantKey(input),
@@ -577,10 +580,10 @@ export const managedMcp = {
   },
   async invalidateGrant(
     db: DatabaseExecutor,
-    input: ConnectionInput & { revision: number; grantVersion: number },
+    input: ConnectionInput & { revision: number; grantVersion: number; leaseId: string },
   ) {
     await db.transaction(async (tx) => {
-      const c = await resolve(tx, input);
+      const c = await resolveCredential(tx, input);
       if (c.revision !== input.revision) return;
       await tx
         .update(managedMcpGrants)
@@ -590,7 +593,13 @@ export const managedMcp = {
           refreshLeaseId: null,
           refreshLeaseExpiresAt: null,
         })
-        .where(and(grantKey(input), eq(managedMcpGrants.version, input.grantVersion)));
+        .where(
+          and(
+            grantKey(input),
+            eq(managedMcpGrants.version, input.grantVersion),
+            ownsRefresh(input.leaseId),
+          ),
+        );
     });
   },
   async reserve(
