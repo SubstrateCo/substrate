@@ -21,7 +21,7 @@ import {
   type ConversationRoute,
   type RoutedMessageRow,
 } from "../../subscriptions/events/message-match";
-import { runWorkflow, step, type WorkFailure } from "../../workflow";
+import { workflow, step, type WorkFailure } from "../../workflow";
 import { admitEffect, workspaceLocks } from "../admission";
 import {
   parseAddressedBody,
@@ -189,16 +189,6 @@ export const dispatchMessageEffects = Effect.fn("dispatchMessageEffects")(functi
   return hints;
 });
 
-/**
- * `subscribed` is whether an active subscription hears the conversation, read with the
- * conversation by `conversationSubscribed`. False: no subscription is looked for.
- */
-export function routeMessage(
-  ...args: Parameters<typeof routeMessageEffect>
-): Promise<RealtimeHint[]> {
-  return runWorkflow(routeMessageEffect(...args));
-}
-
 const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
   db: DatabaseExecutor,
   scope: SessionIdentity,
@@ -345,3 +335,11 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     deliverExternal,
   });
 });
+
+/**
+ * `subscribed` is whether an active subscription hears the conversation, read with the
+ * conversation by `conversationSubscribed`. False: no subscription is looked for.
+ */
+export const routeMessage: (
+  ...args: Parameters<typeof routeMessageEffect>
+) => Promise<RealtimeHint[]> = workflow(routeMessageEffect);

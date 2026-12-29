@@ -5,7 +5,9 @@ import { entities } from "../../core/entities/schema";
 import { entityGrants } from "../../core/permissions/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import { createRepositories } from "../../repositories";
 import { setupDatabase } from "../../testing/database/database";
+import { recordQueries, selectsFrom } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { accountAttentionKeys } from "../attention/summary";
 import { notifications } from "../notifications/schema";
@@ -51,7 +53,14 @@ test("requests reach owners in Focus once, grant only after approval, and notify
   expect((await x.request()).result).toEqual(request);
   expect(await f.db.select().from(accessRequests)).toHaveLength(1);
   expect(await x.alice.feed.list()).toHaveLength(1);
-  await x.alice.accessRequests.decide(request.accessRequestId!, "approve");
+  const recorded = recordQueries();
+  const owner = await createRepositories(recorded.db).forSession({
+    userId: "alice",
+    organizationId: f.orgA,
+  });
+  const start = recorded.queries.length;
+  const approval = await owner.accessRequests.decide(request.accessRequestId!, "approve");
+  expect(approval.result.status).toBe("approved");
   expect(await f.accessLevel(f.bob, x.project.entityId)).toBe("edit");
   expect((await x.alice.focus.list()).accessRequests).toEqual([]);
   expect(await accountAttentionKeys(f.db, "alice")).not.toContainEqual({
@@ -68,6 +77,14 @@ test("requests reach owners in Focus once, grant only after approval, and notify
   ]);
   expect((await x.alice.feed.list())[0]!.readAt).not.toBeNull();
   expect((await x.request()).result).toEqual({ status: "already_granted", accessRequestId: null });
+  const directGrantReads = recorded.queries.filter(
+    (query, index) =>
+      index >= start &&
+      selectsFrom(query, "entity_grants") &&
+      recorded.parameters[index]!.includes(f.bob) &&
+      recorded.parameters[index]!.includes(x.project.entityId),
+  );
+  expect(directGrantReads.length).toBeLessThanOrEqual(1);
 });
 
 test("denial notifies without revealing the inaccessible resource and cannot be decided twice", async () => {

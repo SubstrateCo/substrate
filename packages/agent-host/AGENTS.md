@@ -1,21 +1,20 @@
 # Agent host
 
-- This package is the agent host loop. The server is authoritative for agent control: the work queue, sessions, turns and routines. The host claims turns through the host API (`/agent-work/host/*`), runs them in native harness sessions, and reports their progress and end. It never decides what work exists.
-- Keep it portable. Do not import Electron or `apps/desktop`. `apps/agent-device` implements the ports in `src/ports.ts` and passes them to `createAgentWorkRuntime`; UI clients only observe committed state.
-- The local store (`@substrate/client-storage/agent-work`) keeps only execution data: native sessions and epochs, turn attempts, transcripts, handoffs, agent memory and MCP servers. Write harness events that change the transcript or drive an action to the local transcript before acting on them. Usage-only updates are excluded: the attempt's last usage goes into its `turn_finished` row.
-- The host cycle runs on realtime agent-work hints and due times. While realtime is live, a backstop cycle runs every 2 minutes with a live turn or an awaited answer and every 5 minutes when idle; without live realtime it runs every 30 s; a socket `ready` runs it at once. Each cycle does: report held-back turn ends, `sync` this device's live turns (stops, moves, continued and retried turns, recovery after a restart), `claim` into free slots, then `steer` waiting items into live turns. The heartbeat (every 60 s) keeps the device online and renews its leases.
-- Local turn logs (events and attempts) are deleted 90 days after their turn finished (`src/runtime/retention.ts`): at host start, then at the next due time, at most once a day. Live turns, turns with an unfinished attempt and each agent's newest turn stay.
-- Run turns only for agents homed on this device. When an agent moves away, the server ends its leases; the next sync stops its work here without a report.
-- Attach `TurnContext` (`{ turnId, attempt }`) to every MCP call in host code, never model input. The server validates the live attempt and home-device lease and resolves the remaining context from its own rows.
-- Load `mcp-tool-design` before changing host tools or agent instructions; follow `packages/contracts/src/agent-tools/AGENTS.md` for tool and policy rules.
-- A turn whose harness process died is reported with `recover` and the local evidence (an unfinished tool call of the attempt). The server decides whether it continues as its next attempt.
-- Apply each session's reset generation before a turn runs: a higher generation opens a fresh native session in a new epoch. Native harnesses own context compaction through ACP; do not impose token-percentage or turn-count rotations. Keep a session out of claims while ACP reports compaction in progress. Workspace and required instruction-boundary changes submit an `epoch` item, and the epoch rotates after its handoff turn.
-- Memory is scoped entries in the local store. Deliver it without a tool call: the profile in the managed prefix when a prefix is built and again as the owner's standing rules in the first turn of a session (a harness that checks whether an action was asked for reads the conversation, not the prefix), profile and note changes since the session's memory cursor in the turn's `<changes>`, and a subscription's or routine's entries beside its items. Advance the cursor only after the turn starts; a retried attempt rebuilds the block from the cursor its attempt recorded. Keeper sessions get no memory in their prefix.
-- Enforce the memory write rules in `src/tools/local-tools.ts`: profile writes require verified owner input in every mode, background notes stay in their current job's scope, `update_memory` only in the keeper session, caps from the store. An entry written in the owner's direct conversation is private, and a replacement keeps that flag. Hint the renderer after every memory write.
-- The reflection check (`src/runtime/memory/reflection.ts`) runs at the end of the cycle, at most once a minute per agent, and reads the transcript only when the event cursor moved. It submits a `reflect` item; the server decides whether the review runs. The review runs in the keeper folder with a fresh native session each time, gets its transcript slice from the local store, and moves the reflection cursor only when it completes.
-- Classify harness and server failures:
-  - Outages and transient codes call `retry-later` with backoff. Work waits while the network or worker is down. A turn end that the server cannot take is sent again.
-  - Definitive failures, such as `resume-failed`, finish the turn as needs attention.
-  - A steer that fails with an unknown or transient error is reported uncertain. Report it undelivered only when the error proves the input was not delivered.
-- Record why the runtime stops or closes a turn before it closes the native session. The close then finishes the turn as cancelled or interrupted, not as needs attention.
-- Test the runtime with the fixture in `src/runtime/test-support.ts` (exported as `@substrate/agent-host/testing`). It runs the real harness host from `@substrate/harness-runtime` with a fake control plane, a fake native adapter and a manual clock. Its thin controller wrapper checks the organization and reports host failures by code, and its worker view closes open sessions when the worker exits; keep both aligned with the desktop's harness controller and process. Keep the fake control plane aligned with the server's host rules.
+- Keep the host portable. `apps/agent-device` injects ports into `createAgentWorkRuntime`; UI clients only observe committed state. Never import Electron or `apps/desktop`.
+- Use `reconcile` for leased turns and inputs. Stop work when the agent moves away. Supply `TurnContext` from the live attempt on every tool call.
+- Persist transcript and action events before acting. Keep usage totals on the attempt's finish event. Protect live turns, unfinished attempts and each agent's newest turn during retention.
+- Apply reset generations before execution. Rotate epochs after required handoff turns. Let ACP manage compaction and exclude compacting sessions from claims.
+
+## Recovery
+
+- Report process death through `recover` with unfinished tool and replay evidence. The server decides whether to continue.
+- Back off transient failures and resend unacknowledged turn ends. Mark definitive failures for attention. Report uncertain steering unless non-delivery is proven.
+- Record the stop reason before closing a session so cancellation and interruption remain distinguishable from failure.
+
+## Memory
+
+- Deliver owner rules in the prefix and first turn. Advance memory cursors after start; retries use the recorded cursor.
+- Require verified owner input for profile changes. Keeper consolidation must preserve wording and provenance. Keep private entries private across replacements. Scope background notes to the job. Hint the renderer after writes.
+- Submit reflection through server admission. Use a fresh keeper session without profile memory in its prefix.
+
+Use `src/runtime/test-support.ts` with its manual clock. Keep fake host rules and worker exits aligned with server and `apps/agent-device` behavior.

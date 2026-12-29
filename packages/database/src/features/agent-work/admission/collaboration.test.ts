@@ -1,6 +1,7 @@
 import { sessionKeys, subscriptionLimits } from "@substrate/contracts/agent-work";
 import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
+import { commit } from "../../../core/effects";
 import { workspaceContext } from "../../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../../errors";
 import { createRepositories } from "../../../repositories";
@@ -16,6 +17,7 @@ import { finishInput, hostFixture } from "../../../testing/agent-work/host";
 import { executeUserAgentTool } from "../../../testing/agent-work/tool-execution";
 import { insertTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { sendMessageAs } from "../../messaging/messages/messages";
 import { finishHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
@@ -655,19 +657,20 @@ test("a new owner request is independent while the previous collaboration stops"
 test("stop cancels the whole chain without deleting posted messages", async () => {
   const x = await fixture();
   const message = await x.send(x.agent.actorId, x.turnId, `@[agent:${x.peer.actorId}] Review`);
+  const pending = (await x.items()).filter(
+    (item) => item.collaborationRootTurnId === x.turnId && item.status === "pending",
+  );
+  expect(pending).toHaveLength(1);
   await f.db.update(agentTurns).set({ collaborationSteps: 10 }).where(eq(agentTurns.id, x.turnId));
-  await x.run((tx) => decideCollaboration(tx, x.owner, x.turnId, 0, "stop"));
+  const recorded = recordQueries();
+  await commit(recorded.db, (tx) => decideCollaboration(tx, x.owner, x.turnId, 0, "stop"));
   expect(await x.turnRow(x.turnId)).toMatchObject({
     collaborationState: "stopped",
     status: "stopping",
     interruption: "stop",
   });
-  expect(
-    await f.db
-      .select()
-      .from(agentWorkItems)
-      .where(and(eq(agentWorkItems.source, "agent_message"), eq(agentWorkItems.status, "pending"))),
-  ).toHaveLength(0);
+  expect((await x.itemRow(pending[0]!.id)).status).toBe("dropped");
+  expect(recorded.queries.some((query) => selectsFrom(query, "agent_work_items"))).toBe(false);
   expect(
     await f.db.select().from(messagingMessages).where(eq(messagingMessages.id, message.id)),
   ).toHaveLength(1);

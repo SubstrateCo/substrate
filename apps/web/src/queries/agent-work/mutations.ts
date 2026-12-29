@@ -5,15 +5,12 @@ import type {
   CollaborationDecision,
   CreateRoutineInput,
   ownerCreateSubscriptionInput,
-  ownerScopeInput,
   ownerUpdateSubscriptionInput,
   ProposalAction,
-  ProposalDecision,
-  respondRequestInput,
   UpdateRoutineInput,
 } from "@substrate/contracts/agent-work";
 import { createRoutineInput, updateRoutineInput } from "@substrate/contracts/agent-work";
-import { type ApiInput, readResult } from "@substrate/contracts/http-result";
+import { readResult } from "@substrate/contracts/http-result";
 
 import {
   mutationOptions,
@@ -31,37 +28,8 @@ import type { z } from "zod";
 
 const routes = api["agent-work"];
 
-type RequestActionInput<T> = ApiInput<T & { requestId: string }>;
 type TurnCommand = "stop" | "retry" | "dismiss" | "start-fresh";
 type ItemCommand = "send-now" | "continue" | "resend" | "discard" | "cancel-wake";
-
-const decideProposal =
-  (decision: ProposalDecision) =>
-  ({
-    data: { requestId, ...json },
-    signal,
-  }: RequestActionInput<z.input<typeof ownerScopeInput>>): Promise<void> =>
-    readResult(
-      routes.requests[":id"][decision].$post(
-        { param: { id: requestId }, json },
-        { init: { signal } },
-      ),
-    ).then(() => undefined);
-
-const defaultRequests = {
-  respondToRequest: ({
-    data: { requestId, ...json },
-    signal,
-  }: RequestActionInput<z.input<typeof respondRequestInput>>): Promise<void> =>
-    readResult(
-      routes.requests[":id"].respond.$post(
-        { param: { id: requestId }, json },
-        { init: { signal } },
-      ),
-    ).then(() => undefined),
-  approveProposal: decideProposal("approve"),
-  declineProposal: decideProposal("decline"),
-};
 
 const runTurnCommand = (organizationId: string, id: string, command: TurnCommand) =>
   readWorkResult<AgentTurnCommandResult>(
@@ -78,21 +46,26 @@ export type RequestAction =
   | { kind: "approve"; requestId: string; action: ProposalAction | null }
   | { kind: "decline"; requestId: string };
 
+async function runRequestAction(organizationId: string, input: RequestAction): Promise<void> {
+  const request = routes.requests[":id"];
+  const param = { id: input.requestId };
+  if (input.kind === "respond") {
+    await readResult(
+      request.respond.$post({ param, json: { organizationId, response: input.response } }),
+    );
+  } else {
+    await readResult(request[input.kind].$post({ param, json: { organizationId } }));
+  }
+}
+
 export function requestActionMutationOptions(
   client: QueryClient,
   userId: string,
   organizationId: string,
-  requests = defaultRequests,
+  run = runRequestAction,
 ) {
   return mutationOptions({
-    mutationFn: (input: RequestAction) => {
-      const data = { organizationId, requestId: input.requestId };
-      if (input.kind === "respond")
-        return requests.respondToRequest({ data: { ...data, response: input.response } });
-      return input.kind === "approve"
-        ? requests.approveProposal({ data })
-        : requests.declineProposal({ data });
-    },
+    mutationFn: (input: RequestAction) => run(organizationId, input),
     onSettled: (_data, _error, input) =>
       invalidateTargets(
         client,
