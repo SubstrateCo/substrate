@@ -83,12 +83,19 @@ export function createDeviceService(deps: {
         };
       }),
     list: (userId: string) =>
-      serviceResult(async () =>
-        (await repository.list(userId)).map((device) => ({
+      serviceResult(async () => {
+        const devices = await repository.list(userId);
+        const connected = await relayHub.connectedDevices(
+          devices.map((device) => ({
+            deviceId: device.deviceId,
+            runtimeEpoch: device.runtimeEpoch,
+          })),
+        );
+        return devices.map((device) => ({
           ...device,
-          relayConnected: relayHub.connected(device.deviceId),
-        })),
-      ),
+          relayConnected: connected.has(device.deviceId),
+        }));
+      }),
     lookup: (userId: string, code: string) =>
       serviceResult(() => repository.lookupPairing(code, userId)),
     approve: (userId: string, id: string, input: ApprovePairingInput) =>
@@ -130,7 +137,7 @@ export function createDeviceService(deps: {
         const views = await repository.list(device.userId);
         return {
           ...views.find((view) => view.deviceId === device.id)!,
-          relayConnected: relayHub.connected(device.id),
+          relayConnected: await relayHub.isConnected(device.id, device.runtimeEpoch),
         };
       }),
     capabilities: (headers: Headers, input: UpdateDeviceCapabilitiesInput) =>

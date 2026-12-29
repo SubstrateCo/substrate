@@ -49,6 +49,8 @@ import { createStripeBillingWork } from "./v1/billing/stripe-billing";
 import { createStripeBillingLoop } from "./v1/billing/stripe-loop";
 import { createCalendarProviders } from "./v1/calendar/providers";
 import { createCalendarSync } from "./v1/calendar/sync";
+import { DeviceRelayHub } from "./v1/devices/relay/hub";
+import { createValkeyRelayCluster } from "./v1/devices/relay/valkey";
 import { createExternalKeyIssuer } from "./v1/external-assistants/keys";
 import { createWakePoster } from "./v1/external-assistants/wake/challenge";
 import { createWakeDelivery } from "./v1/external-assistants/wake/delivery";
@@ -207,8 +209,21 @@ const program = runServer(
       });
       // Only API scopes use this cache; realtime and Better Auth's own routes read sessions themselves.
       const sessions = cacheSessions(createSessionApi(auth.api), { ttlMs: 60_000 });
+      const relayHub = yield* Effect.acquireRelease(
+        Effect.sync(
+          () =>
+            new DeviceRelayHub({
+              cluster: createValkeyRelayCluster({
+                url: environment.valkeyURL,
+                prefix: `${environment.realtimeChannel}:device-relay:v1`,
+              }),
+            }),
+        ),
+        (hub) => Effect.promise(() => hub.stop()),
+      ).pipe(Effect.provideService(Scope.Scope, lifecycle.clients));
       const services = createServices({
         deviceGrantSecret: environment.authSecret,
+        relayHub,
         rateLimiter,
         db,
         readOnlyDb,
@@ -295,6 +310,7 @@ const program = runServer(
         providers: calendarProviders,
       }).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
       yield* realtime.start.pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
+      yield* Effect.promise(() => relayHub.start());
       const server = yield* Effect.acquireRelease(
         Effect.sync(() =>
           Bun.serve({

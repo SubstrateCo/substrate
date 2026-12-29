@@ -142,7 +142,7 @@
         "apps/server/src/shared/redis-subscription.ts",
         "apps/server/src/v1/presence/store/**",
         "apps/server/src/v1/realtime/hub.ts",
-        "apps/server/src/v1/devices/relay/hub.ts",
+        "apps/server/src/v1/devices/relay/{hub,valkey}.ts",
         "apps/server/src/v1/realtime/fanout/{publisher,subscription}.ts",
         "apps/server/src/v1/files/images/{image,codec}.ts"
       ]
