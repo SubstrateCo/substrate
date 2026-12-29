@@ -26,7 +26,6 @@ import {
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
@@ -58,7 +57,7 @@ import type { ActorIdentity } from "@/lib/actors/identity";
 import { useMessageMutations } from "@/queries/messaging/messages/mutations";
 import { useToggleReaction } from "@/queries/messaging/messages/reactions";
 import { cn } from "cn";
-import { CircleCheck, Ellipsis } from "lucide-react";
+import { CircleCheck } from "lucide-react";
 import { toast } from "sonner";
 
 type MessageDialog =
@@ -94,153 +93,16 @@ export function MessageItem({
   canMoveThread?: boolean;
   readOnly?: boolean;
 }) {
-  const { organizationId } = useWorkspaceScope();
   const highlighted = highlightTarget && !threadRoot;
   const linkedTarget = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (highlighted) linkedTarget.current?.scrollIntoView({ block: "nearest" });
   }, [highlighted]);
 
-  const [editing, setEditing] = useState(false);
-  const interactive = !readOnly && !message.deletedAt && !message.settledAt;
-  const canPostHere = interactive && canPost;
-  const { remove, settle } = useMessageMutations(
-    organizationId,
-    message.conversationId,
-    message.id,
-  );
-  const toggleSettled = () =>
-    settle.mutate(!message.settledAt, {
-      onError: (error) =>
-        toast.error(
-          actionErrorMessage(
-            error,
-            message.settledAt
-              ? "The thread couldn’t be reopened. Try again."
-              : "The thread couldn’t be settled. Try again.",
-          ),
-        ),
-    });
-
-  const actionsTrigger = useRef<HTMLButtonElement>(null);
-  const {
-    value: dialog,
-    open,
-    close,
-    restoreFocus,
-  } = useStateDialog<MessageDialog>(actionsTrigger);
-  const reaction = useToggleReaction(organizationId, message.conversationId, message.id);
-  const touch = useCoarsePointer();
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const sheetOpener = useRef<Element | null>(null);
-  const launcher = () => (touch ? sheetOpener.current : actionsTrigger.current);
-
-  const actions = useMessageActions({
-    message,
-    canPost: canPostHere,
-    touch,
-    onThread: interactive ? onThread : undefined,
-    onReactions: () => open({ kind: "reactions", emoji: "" }, launcher()),
-    onLink: () => open({ kind: "link" }, launcher()),
-    onEdit: () => setEditing(true),
-    onDelete: () => {
-      remove.reset();
-      open({ kind: "delete" }, launcher());
-    },
-    onSettle: toggleSettled,
-    onMove: canMoveThread ? () => open({ kind: "move" }, launcher()) : undefined,
-  });
-
-  const onReact = canPostHere ? (emoji: string) => reaction.mutate(emoji) : undefined;
-
   const author = messageAuthor(message);
-  const inEditor = canPostHere && editing;
-  const showTouchActions = touch && interactive && !inEditor;
-  const onOpenActions = showTouchActions
-    ? () => {
-        const active = document.activeElement;
-        sheetOpener.current = active === document.body ? null : active;
-        setSheetOpen(true);
-      }
-    : undefined;
-
-  const attachmentTarget = (attachmentId: string) => ({
-    organizationId,
-    conversationId: message.conversationId,
-    messageId: message.id,
-    attachmentId,
-  });
-
-  let content: ReactNode;
-  if (message.deletedAt) content = <DeletedMessageBody />;
-  else if (inEditor)
-    content = (
-      <EditMessageComposer
-        message={message}
-        context={context}
-        onClose={() => {
-          flushSync(() => setEditing(false));
-          actionsTrigger.current?.focus();
-        }}
-      />
-    );
-  else
-    content = (
-      <>
-        {message.meeting ? (
-          <CallMessage
-            message={{ ...message, meeting: message.meeting }}
-            replies={
-              interactive &&
-              onThread && (
-                <MessageRepliesLink
-                  message={message}
-                  onThread={onThread}
-                  unreadReplies={unreadReplies}
-                />
-              )
-            }
-          />
-        ) : (
-          <ReferencedMessageBody context={context} body={message.body} />
-        )}
-        <MessageAttachments
-          sender={{ actor: author, createdAt: message.createdAt }}
-          attachments={message.attachments}
-          audioTarget={(a) => attachmentTarget(a.id)}
-          loadTextPreview={(a, signal) =>
-            getMessageAttachmentTextPreview(attachmentTarget(a.id), signal)
-          }
-          previewHref={(a) => messageAttachmentPreviewUrl(attachmentTarget(a.id))}
-          href={(a) => messageAttachmentUrl(attachmentTarget(a.id))}
-          playbackHref={(a) => messageAttachmentPlaybackUrl(attachmentTarget(a.id))}
-        />
-        {!!message.editedAt && <span className="text-xs text-muted-foreground">Edited</span>}
-        {message.settledAt && (
-          <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-            <CircleCheck aria-hidden="true" className="size-3.5" />
-            <span>{message.settledByName ? `Settled by ${message.settledByName}` : "Settled"}</span>
-            <Timestamp value={message.settledAt} className="text-xs" />
-            {onThread && (
-              <Button type="button" variant="link" size="xs" onClick={() => onThread(message.id)}>
-                View thread
-              </Button>
-            )}
-            {canPost && !readOnly && (
-              <Button
-                type="button"
-                variant="link"
-                size="xs"
-                disabled={settle.isPending}
-                onClick={toggleSettled}
-              >
-                Reopen
-              </Button>
-            )}
-          </div>
-        )}
-      </>
-    );
+  const interactive = !readOnly && !message.deletedAt && !message.settledAt;
+  const content = { message, context, onThread, unreadReplies, interactive };
+  const controls = useMessageControls({ ...content, canPost: canPost && !readOnly, canMoveThread });
 
   return (
     <div
@@ -250,119 +112,28 @@ export function MessageItem({
     >
       <PersonCardContext value={message.conversationId}>
         <MessageRowLayout
-          author={
-            grouped && !highlighted && !message.meeting
-              ? { continued: `${author.name}, continued` }
-              : {
-                  avatar: (
-                    <span className="relative mt-0.5 h-fit shrink-0">
-                      <AgentWorkMood messageId={message.id}>
-                        {(mood) => (
-                          <ActorAvatar actor={author} size="lg" mood={mood ?? undefined} />
-                        )}
-                      </AgentWorkMood>
-                      <AgentWorkBadge messageId={message.id} />
-                    </span>
-                  ),
-                  byline: (
-                    <MessageByline
-                      message={message}
-                      author={author}
-                      status={
-                        message.authorType === "agent" ? (
-                          <AgentWorkStatus messageId={message.id} />
-                        ) : undefined
-                      }
-                    />
-                  ),
-                }
-          }
-          highlighted={highlighted || activeThread || inEditor}
+          author={rowAuthor(message, author, grouped && !highlighted)}
+          highlighted={highlighted || activeThread || controls.editing}
           arriving={arriving}
-          onLongPress={onOpenActions}
-          actionsOpen={sheetOpen}
-          touchActions={
-            showTouchActions && (
-              <IconAction
-                type="button"
-                variant="ghost"
-                size="icon-touch"
-                focusOnly
-                label="Open message actions"
-                aria-haspopup="dialog"
-                onClick={onOpenActions}
-              >
-                <Ellipsis aria-hidden="true" />
-              </IconAction>
-            )
-          }
-          toolbar={
-            interactive &&
-            !inEditor && (
-              <MessageToolbar
-                message={message}
-                onReact={onReact}
-                pending={reaction.isPending}
-                onThread={onThread}
-                actions={<MessageActionsMenu actions={actions} trigger={actionsTrigger} />}
-              />
-            )
-          }
+          onOpenActions={controls.onOpenActions}
+          actionsOpen={controls.sheetOpen}
+          toolbar={controls.toolbar}
         >
-          {content}
-          {interactive && (
-            <MessageReactions
+          {controls.editing ? (
+            <EditMessageComposer
               message={message}
-              onReact={onReact}
-              pending={reaction.isPending}
-              onThread={message.meeting ? undefined : onThread}
-              unreadReplies={unreadReplies}
-              onViewAll={(emoji, trigger) => open({ kind: "reactions", emoji }, trigger)}
+              context={context}
+              onClose={controls.closeEditor}
+            />
+          ) : (
+            <MessageContent
+              {...content}
+              author={author}
+              onReopen={controls.onReopen}
+              pending={controls.pending}
             />
           )}
-          {touch && interactive && (
-            <MessageActionSheet
-              open={sheetOpen}
-              onOpenChange={setSheetOpen}
-              message={message}
-              onReact={onReact}
-              pending={reaction.isPending}
-              actions={actions}
-            />
-          )}
-          {canPostHere && dialog?.kind === "delete" && (
-            <ConfirmDialog
-              destructive
-              title="Delete message?"
-              description="The text, files, and thread replies will be removed. Thread links and linked work will remain with deleted message placeholders."
-              confirmLabel="Delete message"
-              pending={remove.isPending}
-              error={remove.error}
-              errorDescription="Your message couldn’t be deleted. Try again."
-              onConfirm={() => remove.mutate(undefined, { onSuccess: close })}
-              onClose={close}
-              onRestoreFocus={restoreFocus}
-            />
-          )}
-          {canPostHere && dialog?.kind === "link" && (
-            <LinkMessageWork
-              messageId={message.id}
-              linkedIds={context.data?.links.map((link) => link.entityId) ?? []}
-              onClose={close}
-              onRestoreFocus={restoreFocus}
-            />
-          )}
-          {canPostHere && canMoveThread && dialog?.kind === "move" && (
-            <MoveThreadDialog message={message} onClose={close} onRestoreFocus={restoreFocus} />
-          )}
-          {interactive && dialog?.kind === "reactions" && (
-            <ReactionPeopleDialog
-              message={message}
-              initialEmoji={dialog.emoji}
-              onClose={close}
-              restoreFocus={restoreFocus}
-            />
-          )}
+          {controls.extras}
         </MessageRowLayout>
         {/* The thread pane shows the root's work below the root, where its replies appear. */}
         {!threadRoot && (
@@ -371,6 +142,258 @@ export function MessageItem({
       </PersonCardContext>
     </div>
   );
+}
+
+type MessageContentProps = {
+  message: Message;
+  context: MessageContextState;
+  interactive: boolean;
+  onThread?: (id: string) => void;
+  unreadReplies?: number;
+};
+
+type MessageControls = MessageContentProps & { canPost: boolean; canMoveThread: boolean };
+
+function useMessageControls(props: MessageControls) {
+  const { message, interactive, onThread, unreadReplies, canPost, canMoveThread } = props;
+  const { organizationId } = useWorkspaceScope();
+  const [editing, setEditing] = useState(false);
+  const canPostHere = interactive && canPost;
+  const { remove, settle } = useMessageMutations(
+    organizationId,
+    message.conversationId,
+    message.id,
+  );
+  const toggleSettled = () => {
+    const failure = message.settledAt
+      ? "The thread couldn’t be reopened. Try again."
+      : "The thread couldn’t be settled. Try again.";
+    settle.mutate(!message.settledAt, {
+      onError: (error) => toast.error(actionErrorMessage(error, failure)),
+    });
+  };
+
+  const reaction = useToggleReaction(organizationId, message.conversationId, message.id);
+  const inEditor = canPostHere && editing;
+  const showToolbar = interactive && !inEditor;
+  const { actionsTrigger, touch, sheetOpen, setSheetOpen, onOpenActions, dialog, launch } =
+    useActionFocus(showToolbar);
+  const actions = useMessageActions({
+    message,
+    canPost: canPostHere,
+    touch,
+    onThread: interactive ? onThread : undefined,
+    onReactions: () => launch({ kind: "reactions", emoji: "" }),
+    onLink: () => launch({ kind: "link" }),
+    onEdit: () => setEditing(true),
+    onDelete: () => {
+      remove.reset();
+      launch({ kind: "delete" });
+    },
+    onSettle: toggleSettled,
+    onMove: canMoveThread ? () => launch({ kind: "move" }) : undefined,
+  });
+
+  const onReact = canPostHere ? (emoji: string) => reaction.mutate(emoji) : undefined;
+
+  const reactions = { message, onReact, pending: reaction.isPending };
+  const closeEditor = () => {
+    flushSync(() => setEditing(false));
+    actionsTrigger.current?.focus();
+  };
+  return {
+    editing: inEditor,
+    closeEditor,
+    onReopen: canPost ? toggleSettled : undefined,
+    pending: settle.isPending,
+    sheetOpen,
+    onOpenActions,
+    toolbar: showToolbar && (
+      <MessageToolbar
+        {...reactions}
+        onThread={onThread}
+        actions={<MessageActionsMenu actions={actions} trigger={actionsTrigger} />}
+      />
+    ),
+    extras: interactive && (
+      <>
+        <MessageReactions
+          {...reactions}
+          onThread={message.meeting ? undefined : onThread}
+          unreadReplies={unreadReplies}
+          onViewAll={(emoji, trigger) => dialog.open({ kind: "reactions", emoji }, trigger)}
+        />
+        {touch && (
+          <MessageActionSheet
+            {...reactions}
+            open={sheetOpen}
+            onOpenChange={setSheetOpen}
+            actions={actions}
+          />
+        )}
+        {messageDialog(dialog, props, remove)}
+      </>
+    ),
+  };
+}
+
+function useActionFocus(showToolbar: boolean) {
+  const actionsTrigger = useRef<HTMLButtonElement>(null);
+  const dialog = useStateDialog<MessageDialog>(actionsTrigger);
+  const touch = useCoarsePointer();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetOpener = useRef<Element | null>(null);
+  const openSheet = () => {
+    const active = document.activeElement;
+    sheetOpener.current = active === document.body ? null : active;
+    setSheetOpen(true);
+  };
+  return {
+    actionsTrigger,
+    touch,
+    sheetOpen,
+    setSheetOpen,
+    dialog,
+    onOpenActions: touch && showToolbar ? openSheet : undefined,
+    launch: (next: MessageDialog) =>
+      dialog.open(next, touch ? sheetOpener.current : actionsTrigger.current),
+  };
+}
+
+function MessageContent({
+  message,
+  context,
+  author,
+  interactive,
+  onThread,
+  unreadReplies,
+  onReopen,
+  pending,
+}: MessageContentProps & { author: ActorIdentity; onReopen?: () => void; pending: boolean }) {
+  const { organizationId } = useWorkspaceScope();
+  if (message.deletedAt) return <DeletedMessageBody />;
+  const attachmentTarget = (attachmentId: string) => ({
+    organizationId,
+    conversationId: message.conversationId,
+    messageId: message.id,
+    attachmentId,
+  });
+
+  return (
+    <>
+      {message.meeting ? (
+        <CallMessage
+          message={{ ...message, meeting: message.meeting }}
+          replies={
+            interactive &&
+            onThread && (
+              <MessageRepliesLink
+                message={message}
+                onThread={onThread}
+                unreadReplies={unreadReplies}
+              />
+            )
+          }
+        />
+      ) : (
+        <ReferencedMessageBody context={context} body={message.body} />
+      )}
+      <MessageAttachments
+        sender={{ actor: author, createdAt: message.createdAt }}
+        attachments={message.attachments}
+        audioTarget={(a) => attachmentTarget(a.id)}
+        loadTextPreview={(a, signal) =>
+          getMessageAttachmentTextPreview(attachmentTarget(a.id), signal)
+        }
+        previewHref={(a) => messageAttachmentPreviewUrl(attachmentTarget(a.id))}
+        href={(a) => messageAttachmentUrl(attachmentTarget(a.id))}
+        playbackHref={(a) => messageAttachmentPlaybackUrl(attachmentTarget(a.id))}
+      />
+      {!!message.editedAt && <span className="text-xs text-muted-foreground">Edited</span>}
+      {message.settledAt && (
+        <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          <CircleCheck aria-hidden="true" className="size-3.5" />
+          <span>{message.settledByName ? `Settled by ${message.settledByName}` : "Settled"}</span>
+          <Timestamp value={message.settledAt} className="text-xs" />
+          {onThread && (
+            <Button type="button" variant="link" size="xs" onClick={() => onThread(message.id)}>
+              View thread
+            </Button>
+          )}
+          {onReopen && (
+            <Button type="button" variant="link" size="xs" disabled={pending} onClick={onReopen}>
+              Reopen
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function rowAuthor(message: Message, author: ActorIdentity, grouped: boolean) {
+  if (grouped && !message.meeting) return { continued: `${author.name}, continued` };
+  return {
+    avatar: (
+      <span className="relative mt-0.5 h-fit shrink-0">
+        <AgentWorkMood messageId={message.id}>
+          {(mood) => <ActorAvatar actor={author} size="lg" mood={mood ?? undefined} />}
+        </AgentWorkMood>
+        <AgentWorkBadge messageId={message.id} />
+      </span>
+    ),
+    byline: (
+      <MessageByline
+        message={message}
+        author={author}
+        status={
+          message.authorType === "agent" ? <AgentWorkStatus messageId={message.id} /> : undefined
+        }
+      />
+    ),
+  };
+}
+
+function messageDialog(
+  { value: dialog, close, restoreFocus }: ReturnType<typeof useStateDialog<MessageDialog>>,
+  { message, context, canPost, canMoveThread }: MessageControls,
+  remove: ReturnType<typeof useMessageMutations>["remove"],
+) {
+  if (!dialog) return null;
+  if (dialog.kind === "reactions")
+    return (
+      <ReactionPeopleDialog
+        message={message}
+        initialEmoji={dialog.emoji}
+        onClose={close}
+        restoreFocus={restoreFocus}
+      />
+    );
+  if (!canPost) return null;
+  const focus = { onClose: close, onRestoreFocus: restoreFocus };
+  if (dialog.kind === "delete")
+    return (
+      <ConfirmDialog
+        destructive
+        title="Delete message?"
+        description="The text, files, and thread replies will be removed. Thread links and linked work will remain with deleted message placeholders."
+        confirmLabel="Delete message"
+        pending={remove.isPending}
+        error={remove.error}
+        errorDescription="Your message couldn’t be deleted. Try again."
+        onConfirm={() => remove.mutate(undefined, { onSuccess: close })}
+        {...focus}
+      />
+    );
+  if (dialog.kind === "link")
+    return (
+      <LinkMessageWork
+        messageId={message.id}
+        linkedIds={context.data?.links.map((link) => link.entityId) ?? []}
+        {...focus}
+      />
+    );
+  return canMoveThread ? <MoveThreadDialog message={message} {...focus} /> : null;
 }
 
 function MessageByline({

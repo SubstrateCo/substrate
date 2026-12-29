@@ -46,6 +46,61 @@ type PageQuery = {
 
 const ended: HistoryEdge = { status: "end", onLoad: () => {} };
 
+function pagesForTarget(
+  target: string | undefined,
+  latest: Message[] | undefined,
+): HistoryCursor[] {
+  return target && !latest?.some((row) => row.id === target) ? [{ aroundMessageId: target }] : [];
+}
+
+function nextWindow(
+  current: HistoryWindow,
+  target: string | undefined,
+  sending: boolean,
+  latest: Message[] | undefined,
+  { rows, live, placeholder }: { rows?: Message[]; live: boolean; placeholder: boolean },
+) {
+  const previous = placeholder ? current.previous : undefined;
+  if (current.target === target && current.sending === sending && current.previous === previous)
+    return current;
+  if (sending && !current.sending && !live)
+    return { target, sending, pages: [], previous: current.pages };
+  if (target && current.target !== target && !rows?.some((row) => row.id === target))
+    return { target, sending, pages: pagesForTarget(target, latest), previous: current.pages };
+  return { ...current, target, sending, previous };
+}
+
+function useVisibleHistory(current: HistoryWindow, loaded: PageQuery[], latest: PageQuery) {
+  const count = current.pages.length;
+  const { pages, shown } = useMemo(() => {
+    const pages = loaded.slice(0, count);
+    return {
+      pages,
+      shown: joinHistory(
+        pages.map((page) => page.data),
+        latest.data,
+      ),
+    };
+  }, [loaded, count, latest.data]);
+  const opening = count ? pages : [latest];
+  const first = opening[0]!;
+  if (!shown.rows && current.previous && !opening.some((page) => page.error)) {
+    const previous = joinHistory(
+      loaded.slice(count).map((page) => page.data),
+      latest.data,
+    );
+    if (previous.rows) return { ...previous, pages, first, placeholder: true };
+  }
+  return { ...shown, pages, first, placeholder: false };
+}
+
+type HistoryScope = {
+  organizationId: string;
+  conversationId: string;
+  threadId?: string;
+  aroundMessageId?: string;
+};
+
 /**
  * The shown history of a conversation or thread: fixed pages joined to the live latest page.
  * `older` and `newer` load the next page at each edge.
@@ -55,23 +110,17 @@ function useMessageHistory({
   conversationId,
   threadId,
   aroundMessageId,
-}: {
-  organizationId: string;
-  conversationId: string;
-  threadId?: string;
-  aroundMessageId?: string;
-}) {
+}: HistoryScope) {
   const client = useQueryClient();
   const latestOptions = messagesQueryOptions(organizationId, conversationId, threadId);
   const [current, setWindow] = useState<HistoryWindow>(() => {
     const cachedLatest = aroundMessageId
       ? client.getQueryData<Message[]>(latestOptions.queryKey)
       : undefined;
-    const inLatest = !!aroundMessageId && !!cachedLatest?.some((row) => row.id === aroundMessageId);
     return {
       sending: false,
       target: aroundMessageId,
-      pages: aroundMessageId && !inLatest ? [{ aroundMessageId }] : [],
+      pages: pagesForTarget(aroundMessageId, cachedLatest),
     };
   });
   const options = (cursor: HistoryCursor) =>
@@ -81,59 +130,26 @@ function useMessageHistory({
     queries: [...current.pages, ...(current.previous ?? [])].map(options),
     combine: pageQueries,
   });
-  const pages: PageQuery[] = loaded.slice(0, current.pages.length);
-  const shown = useMemo(
-    () =>
-      joinHistory(
-        loaded.slice(0, current.pages.length).map((page) => page.data),
-        latest.data,
-      ),
-    [loaded, current.pages.length, latest.data],
-  );
-  const opening: PageQuery[] = current.pages.length ? pages : [latest];
-  const previous =
-    !shown.rows && current.previous && !opening.some((page) => page.error)
-      ? joinHistory(
-          loaded.slice(current.pages.length).map((page) => page.data),
-          latest.data,
-        )
-      : undefined;
-  const placeholder = previous?.rows ? previous : undefined;
-  const { rows, live } = placeholder ?? shown;
-
-  let next = current;
-  if (current.previous && (shown.rows || !placeholder)) next = { ...next, previous: undefined };
-  if (current.target !== aroundMessageId) {
-    next = { ...next, target: aroundMessageId };
-    if (aroundMessageId && !rows?.some((row) => row.id === aroundMessageId))
-      next = {
-        ...next,
-        pages: latest.data?.some((row) => row.id === aroundMessageId) ? [] : [{ aroundMessageId }],
-        previous: current.pages,
-      };
-  }
+  const visible = useVisibleHistory(current, loaded, latest);
+  const { rows, live, placeholder, pages, first } = visible;
   const sending = useSendingMessage(organizationId, conversationId, threadId);
-  if (sending !== current.sending) {
-    next = { ...next, sending };
-    if (sending && !live) next = { ...next, pages: [], previous: current.pages };
-  }
+  const next = nextWindow(current, aroundMessageId, sending, latest.data, visible);
   if (next !== current) setWindow(next);
 
   const move = (pages: HistoryCursor[]) => setWindow({ ...current, pages, previous: undefined });
   const onLatest = () => setWindow({ ...current, pages: [], previous: current.pages });
 
   const settled = rows !== undefined && !placeholder;
-  const first = opening[0]!;
   const last = pages.at(-1);
   const older = settled
     ? edge(first, hasOlder(current.pages[0], first.data ?? []), () => {
         const data = first.data;
         if (!data) return;
-        if (current.pages.length) return move(withOlder(current.pages, data));
-        const fixed = withOlder([], data);
-        client.setQueryData<Message[]>(options(fixed[1]!).queryKey, (cached) =>
-          seedHistoryPage(data, cached),
-        );
+        const fixed = withOlder(current.pages, data);
+        if (!current.pages.length)
+          client.setQueryData<Message[]>(options(fixed[1]!).queryKey, (cached) =>
+            seedHistoryPage(data, cached),
+          );
         move(fixed);
       })
     : ended;
@@ -142,68 +158,60 @@ function useMessageHistory({
       ? edge(last, !!last.data?.length, () => move(withNewer(current.pages, rows.at(-1))))
       : ended;
 
-  const failed = [...pages, ...(live ? [latest] : [])].filter((page) => page.error);
   return {
-    messages: {
-      data: rows,
-      error:
-        (rows === undefined ? failed[0] : failed.find((page) => page.data !== undefined))?.error ??
-        null,
-      isPlaceholderData: !!placeholder,
-      refetch: () => failed.forEach((page) => page.refetch()),
-    },
+    messages: historyMessages(visible, latest),
     history: { sending, hasPrevious: !live, onLatest, older, newer } satisfies MessageHistory,
+  };
+}
+
+function historyMessages(
+  { pages, live, rows, placeholder }: ReturnType<typeof useVisibleHistory>,
+  latest: PageQuery,
+) {
+  const failed = (live ? [...pages, latest] : pages).filter((page) => page.error);
+  const failure = rows === undefined ? failed[0] : failed.find((page) => page.data !== undefined);
+  return {
+    data: rows,
+    error: failure?.error ?? null,
+    isPlaceholderData: placeholder,
+    refetch: () => failed.forEach((page) => page.refetch()),
   };
 }
 
 /** Shared history, resource phase, and read-marker wiring for conversation and thread streams. */
 export function useMessageStream({
-  organizationId,
-  conversationId,
-  threadId,
-  aroundMessageId,
   readReady = true,
   markEmptyAsRead = false,
-}: {
-  organizationId: string;
-  conversationId: string;
-  threadId?: string;
-  aroundMessageId?: string;
+  ...scope
+}: HistoryScope & {
   readReady?: boolean;
   markEmptyAsRead?: boolean;
 }) {
-  const { messages, history } = useMessageHistory({
-    organizationId,
-    conversationId,
-    threadId,
-    aroundMessageId,
-  });
+  const { messages, history } = useMessageHistory(scope);
   const rows = messages.data ?? [];
   const resource = resourceState(messages);
+  const empty =
+    !!resource.data && !history.hasPrevious && rows.every((row) => row.id === scope.threadId);
+  const canMarkRead =
+    readReady && !messages.error && !messages.isPlaceholderData && !history.hasPrevious;
+  const onLatestVisibleChange = useStreamRead(
+    scope,
+    canMarkRead ? rows.at(-1)?.id : undefined,
+    markEmptyAsRead && empty,
+  );
+  return { messages, rows, resource, history, empty, onLatestVisibleChange };
+}
+
+function useStreamRead(
+  { organizationId, conversationId, threadId }: HistoryScope,
+  lastId: string | undefined,
+  markEmpty: boolean,
+) {
   const scopeKey = `${conversationId}:${threadId ?? ""}`;
   const [latestVisibleIn, setLatestVisibleIn] = useState<string>();
-  const latestVisible = latestVisibleIn === scopeKey;
-  const empty = !!resource.data && !rows.some((row) => row.id !== threadId) && !history.hasPrevious;
-  const canMarkRead =
-    readReady &&
-    !messages.error &&
-    !messages.isPlaceholderData &&
-    !history.hasPrevious &&
-    (latestVisible || (markEmptyAsRead && empty));
-  useConversationRead(
-    organizationId,
-    conversationId,
-    canMarkRead ? rows.at(-1)?.id : undefined,
-    threadId,
-  );
-  return {
-    messages,
-    rows,
-    resource,
-    history,
-    empty,
-    onLatestVisibleChange: (visible: boolean) => setLatestVisibleIn(visible ? scopeKey : undefined),
-  };
+  const visible = latestVisibleIn === scopeKey || markEmpty;
+  useConversationRead(organizationId, conversationId, visible ? lastId : undefined, threadId);
+  return (showing: boolean) => setLatestVisibleIn(showing ? scopeKey : undefined);
 }
 
 function pageQueries(results: UseQueryResult<Message[]>[]): PageQuery[] {

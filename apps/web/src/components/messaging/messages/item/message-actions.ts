@@ -29,22 +29,7 @@ export type MessageAction = ContextAction & {
   shortcut?: "Reply" | "Thread" | "Reply in thread" | "Copy" | "Share link";
 };
 
-/**
- * The actions for one message, in groups. The touch sheet adds Reply in thread, which the
- * toolbar shows on its own.
- */
-export function useMessageActions({
-  message,
-  canPost,
-  touch,
-  onThread,
-  onReactions,
-  onLink,
-  onEdit,
-  onDelete,
-  onSettle,
-  onMove,
-}: {
+type MessageActions = {
   message: Message;
   canPost: boolean;
   touch: boolean;
@@ -57,71 +42,86 @@ export function useMessageActions({
   onSettle: () => void;
   /** Moves a root message and its replies to another channel. Set only in a channel. */
   onMove?: () => void;
-}): MessageAction[][] {
+};
+
+async function copyMessage(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success("Message copied");
+  } catch {
+    toast.error("Couldn't copy message");
+  }
+}
+
+/** The touch sheet adds reply shortcuts, which the toolbar shows on its own. */
+function shortcuts(
+  { message, touch, onThread }: MessageActions,
+  organizationId: string,
+  reply: ((id: string) => void) | null,
+  shareLink: ReturnType<typeof useShareLink>,
+): MessageAction[] {
+  const actions: MessageAction[] = [];
+  if (reply)
+    actions.push({
+      label: "Reply to this message",
+      shortcut: "Reply",
+      icon: Reply,
+      onSelect: () => reply(message.id),
+      afterClose: true,
+    });
+  if (touch && onThread)
+    actions.push({
+      label: "Reply in thread",
+      shortcut: reply ? "Thread" : "Reply in thread",
+      icon: MessageSquare,
+      onSelect: () => onThread(message.id),
+    });
+  if (message.body)
+    actions.push({
+      label: "Copy message",
+      shortcut: "Copy",
+      icon: Copy,
+      onSelect: () => void copyMessage(message.body),
+    });
+  if (touch && shareLink)
+    actions.push({
+      label: "Share message link",
+      shortcut: "Share link",
+      icon: Share2,
+      onSelect: () =>
+        void shareLink(
+          messageLink(organizationId, message.conversationId, message.id, undefined, "auto"),
+          "Couldn’t share message link",
+        ),
+    });
+  return actions;
+}
+
+export function useMessageActions(props: MessageActions): MessageAction[][] {
+  const { message, canPost, onReactions, onLink, onSettle, onMove, onEdit, onDelete } = props;
   const shareLink = useShareLink();
   const { organizationId } = useWorkspaceScope();
   const reply = useContext(ReplyTarget);
-  const copy = async (text: string, copied: string, failed: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success(copied);
-    } catch {
-      toast.error(failed);
-    }
-  };
-  const live = !message.deletedAt;
-  const modifiable = canPost && message.canModify;
-  const actions: (MessageAction | false | undefined)[] = [
-    touch &&
-      canPost &&
-      live &&
-      !!reply && {
-        label: "Reply to this message",
-        shortcut: "Reply",
-        icon: Reply,
-        onSelect: () => reply(message.id),
-        afterClose: true,
-      },
-    touch &&
-      onThread && {
-        label: "Reply in thread",
-        shortcut: canPost && live && reply ? "Thread" : "Reply in thread",
-        icon: MessageSquare,
-        onSelect: () => onThread(message.id),
-      },
-    live &&
-      !!message.body && {
-        label: "Copy message",
-        shortcut: "Copy",
-        icon: Copy,
-        onSelect: () => void copy(message.body, "Message copied", "Couldn't copy message"),
-      },
-    live &&
-      touch &&
-      shareLink && {
-        label: "Share message link",
-        shortcut: "Share link",
-        icon: Share2,
-        onSelect: () =>
-          void shareLink(
-            messageLink(organizationId, message.conversationId, message.id, undefined, "auto"),
-            "Couldn’t share message link",
-          ),
-      },
-    !!message.reactions.length && { label: "View reactions", icon: Smile, onSelect: onReactions },
-    canPost && live && { label: "Link records", icon: Link2, onSelect: onLink },
-    canPost &&
-      live &&
-      !message.threadId && { label: "Settle thread", icon: CircleCheck, onSelect: onSettle },
-    canPost &&
-      live &&
-      onMove && { label: "Move messages…", icon: ArrowRightLeft, onSelect: onMove },
-    modifiable && { label: "Edit message", icon: Pencil, onSelect: onEdit, afterClose: true },
-  ];
+  if (message.deletedAt) return [[], []];
+  const actions = shortcuts(
+    props,
+    organizationId,
+    props.touch && canPost ? reply : null,
+    shareLink,
+  );
+  if (message.reactions.length)
+    actions.push({ label: "View reactions", icon: Smile, onSelect: onReactions });
+  if (!canPost) return [actions, []];
+
+  actions.push({ label: "Link records", icon: Link2, onSelect: onLink });
+  if (!message.threadId)
+    actions.push({ label: "Settle thread", icon: CircleCheck, onSelect: onSettle });
+  if (onMove) actions.push({ label: "Move messages…", icon: ArrowRightLeft, onSelect: onMove });
+  if (!message.canModify) return [actions, []];
+
+  actions.push({ label: "Edit message", icon: Pencil, onSelect: onEdit, afterClose: true });
   return [
-    actions.filter((action) => !!action),
-    modifiable
-      ? [{ label: "Delete message", icon: Trash2, onSelect: onDelete, destructive: true }]
-      : [],
+    actions,
+    [{ label: "Delete message", icon: Trash2, onSelect: onDelete, destructive: true }],
   ];
 }

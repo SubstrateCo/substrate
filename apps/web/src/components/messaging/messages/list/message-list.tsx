@@ -130,69 +130,24 @@ function HistoryEdgeContent({ edge, label }: { edge: HistoryEdge; label: string 
   );
 }
 
-export function MessageList({
-  messages,
-  conversationId,
-  onThread,
-  activeThreadId,
-  linkedMessageId,
-  highlightedMessageId,
-  header,
-  previousDate,
+function useMessageScroll({
+  lastId,
   history,
-  jumpLabel = "Back to latest",
-  olderPage: olderPageProp,
-  canPost = true,
-  readOnly = false,
-  canMoveThreads = false,
-  firstUnreadMessageId,
-  unreadReplies,
-  positionReady = true,
-  openingPosition = "unread",
+  olderPage,
+  positionReady,
+  openingPosition,
   onLatestVisibleChange,
-  itemsLabel = "messages",
 }: {
-  messages: Message[];
-  conversationId: string;
-  onThread?: (id: string) => void;
-  activeThreadId?: string;
-  linkedMessageId?: string;
-  highlightedMessageId?: string;
-  header?: ReactNode;
+  lastId?: string;
   history?: MessageHistory;
-  jumpLabel?: string;
-  itemsLabel?: "messages" | "replies";
-  previousDate?: Message["createdAt"];
-  olderPage?: boolean;
-  canPost?: boolean;
-  readOnly?: boolean;
-  canMoveThreads?: boolean;
-  firstUnreadMessageId?: string | null;
-  unreadReplies?: ReadonlyMap<string, number>;
-  positionReady?: boolean;
-  openingPosition?: ConversationOpeningPosition;
+  olderPage: boolean;
+  positionReady: boolean;
+  openingPosition: ConversationOpeningPosition;
   onLatestVisibleChange?: (visible: boolean) => void;
 }) {
   const older = history?.older;
   const newer = history?.newer;
-  const olderPage = olderPageProp ?? history?.hasPrevious ?? false;
   const sending = history?.sending ?? false;
-  const jumpFooter = history?.hasPrevious ? (
-    <span className="pointer-events-auto rounded-md shadow-floating">
-      <Button type="button" size="sm" variant="outline" onClick={history.onLatest}>
-        <ArrowDown aria-hidden="true" />
-        {jumpLabel}
-      </Button>
-    </span>
-  ) : null;
-
-  const context = useMessageContexts({
-    conversationId,
-    messageIds: messageContextIds(messages),
-    keepPrevious: true,
-  });
-  const pendingAgentReply = usePendingAgentReply();
-  const lastId = messages.at(-1)?.id;
   const container = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const scroll = useRef<ScrollSnapshot>({
@@ -206,7 +161,6 @@ export function MessageList({
   const readingAnchor = useRef<ReadingAnchor | null>(null);
   const [mode, setMode] = useState<ScrollMode>("opening");
   const [unreadAbove, setUnreadAbove] = useState(false);
-  const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set());
   // A unique restoration ID keeps the router from copying another list's scroll offset.
   const [scrollRestorationId] = useState(() => `message-list-${crypto.randomUUID()}`);
 
@@ -255,6 +209,7 @@ export function MessageList({
     if (!node || !divider) return;
     node.scrollTop += divider.getBoundingClientRect().top - node.getBoundingClientRect().top;
     measure();
+    return true;
   };
   const restorePosition = (event: ScrollEvent) => {
     const node = container.current;
@@ -273,14 +228,9 @@ export function MessageList({
     const node = container.current;
     if (!node) return;
     if (scroll.current.mode === "opening") {
-      const divider =
-        openingPosition === "unread"
-          ? node.querySelector<HTMLElement>("[data-unread-divider]")
-          : null;
+      if (openingPosition === "unread" && scrollToUnread()) return;
       const lastRow = historyPage && tail ? messageArticles(node).at(-1) : undefined;
-      if (divider)
-        node.scrollTop += divider.getBoundingClientRect().top - node.getBoundingClientRect().top;
-      else if (lastRow)
+      if (lastRow)
         node.scrollTop +=
           lastRow.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom;
       else node.scrollTop = node.scrollHeight;
@@ -310,18 +260,86 @@ export function MessageList({
     return () => observer.disconnect();
   }, []);
 
-  const unseen = mode === "unseen";
-  const showLatest = (mode === "reading" || unseen) && !olderPage;
-  const showUnread =
-    mode === "following" && !olderPage && openingPosition === "latest" && unreadAbove;
+  const jump = olderPage ? undefined : jumpTarget(mode, openingPosition, unreadAbove);
+  return {
+    container,
+    content,
+    scrollRestorationId,
+    onScroll: () => restorePosition("scroll"),
+    buttons: { jump, scrollToLatest, scrollToUnread },
+  };
+}
+
+function jumpTarget(mode: ScrollMode, opening: ConversationOpeningPosition, unreadAbove: boolean) {
+  if (mode === "unseen") return "new";
+  if (mode === "reading") return "latest";
+  if (mode === "following" && opening === "latest" && unreadAbove) return "unread";
+}
+
+export function MessageList({
+  messages,
+  conversationId,
+  onThread,
+  activeThreadId,
+  linkedMessageId,
+  highlightedMessageId,
+  header,
+  previousDate,
+  history,
+  jumpLabel = "Back to latest",
+  olderPage: olderPageProp,
+  canPost = true,
+  readOnly = false,
+  canMoveThreads = false,
+  firstUnreadMessageId,
+  unreadReplies,
+  positionReady = true,
+  openingPosition = "unread",
+  onLatestVisibleChange,
+  itemsLabel = "messages",
+}: {
+  messages: Message[];
+  conversationId: string;
+  onThread?: (id: string) => void;
+  activeThreadId?: string;
+  linkedMessageId?: string;
+  highlightedMessageId?: string;
+  header?: ReactNode;
+  history?: MessageHistory;
+  jumpLabel?: string;
+  itemsLabel?: "messages" | "replies";
+  previousDate?: Message["createdAt"];
+  olderPage?: boolean;
+  canPost?: boolean;
+  readOnly?: boolean;
+  canMoveThreads?: boolean;
+  firstUnreadMessageId?: string | null;
+  unreadReplies?: ReadonlyMap<string, number>;
+  positionReady?: boolean;
+  openingPosition?: ConversationOpeningPosition;
+  onLatestVisibleChange?: (visible: boolean) => void;
+}) {
+  const olderPage = olderPageProp ?? history?.hasPrevious ?? false;
+  const context = useMessageContexts({
+    conversationId,
+    messageIds: messageContextIds(messages),
+    keepPrevious: true,
+  });
+  const pendingAgentReply = usePendingAgentReply();
+  const { container, content, scrollRestorationId, onScroll, buttons } = useMessageScroll({
+    lastId: messages.at(-1)?.id,
+    history,
+    olderPage,
+    positionReady,
+    openingPosition,
+    onLatestVisibleChange,
+  });
+  const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set());
   const groupedRows = useMemo(() => messageRows(messages), [messages]);
+  const selected = (id: string) => id === linkedMessageId || id === activeThreadId;
   const pinned = (message: Message) =>
-    message.hasLiveReplies ||
-    message.id === linkedMessageId ||
-    message.id === activeThreadId ||
-    message.id === firstUnreadMessageId;
-  const settled = (message: Message) =>
-    !!message.settledAt && message.id !== linkedMessageId && message.id !== activeThreadId;
+    message.hasLiveReplies || selected(message.id) || message.id === firstUnreadMessageId;
+  const settled = (message: Message) => !!message.settledAt && !selected(message.id);
   const rowStates = useMessageRows(messages, conversationId, positionReady && !olderPage);
 
   const toggleRun = (id: string, open: boolean) =>
@@ -332,27 +350,30 @@ export function MessageList({
       return next;
     });
 
-  const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
-    <MessageListRow
-      key={message.id}
-      message={message}
-      grouped={grouped && !pendingAgentReply(rowStates.get(message.id)?.previousId ?? "")}
-      arriving={rowStates.get(message.id)?.arriving ?? false}
-      activeThread={message.id === activeThreadId}
-      highlighted={message.id === highlightedMessageId}
-      onThread={onThread}
-      unreadReplies={unreadReplies?.get(message.id)}
-      canPost={canPost}
-      readOnly={readOnly}
-      canMoveThread={canMoveThreads}
-      context={context.byId.get(message.id)}
-      contextLoading={
-        context.isPending || (context.isPlaceholderData && !context.byId.has(message.id))
-      }
-      contextError={context.error}
-      onContextRetry={context.refetch}
-    />
-  );
+  const item = ({ message, grouped }: { message: Message; grouped: boolean }) => {
+    const state = rowStates.get(message.id)!;
+    return (
+      <MessageListRow
+        key={message.id}
+        message={message}
+        grouped={grouped && !pendingAgentReply(state.previousId ?? "")}
+        arriving={state.arriving}
+        activeThread={message.id === activeThreadId}
+        highlighted={message.id === highlightedMessageId}
+        onThread={onThread}
+        unreadReplies={unreadReplies?.get(message.id)}
+        canPost={canPost}
+        readOnly={readOnly}
+        canMoveThread={canMoveThreads}
+        context={context.byId.get(message.id)}
+        contextLoading={
+          context.isPending || (context.isPlaceholderData && !context.byId.has(message.id))
+        }
+        contextError={context.error}
+        onContextRetry={context.refetch}
+      />
+    );
+  };
 
   return (
     <QuickReactionProvider>
@@ -364,11 +385,11 @@ export function MessageList({
           data-scroll-restoration-id={scrollRestorationId}
           // oxlint-disable-next-line shadcn/no-arbitrary-values -- Browser anchoring would compete with the list's reading anchor.
           className="isolate min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pt-4 pb-3 [overflow-anchor:none]"
-          onScroll={() => restorePosition("scroll")}
+          onScroll={onScroll}
         >
           <div ref={content}>
             {header}
-            {older && <HistoryEdgeContent edge={older} label={`older ${itemsLabel}`} />}
+            {history && <HistoryEdgeContent edge={history.older} label={`older ${itemsLabel}`} />}
             {timelineRows(groupedRows, pinned, settled).map((entry, index) => {
               const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
               const dayLabel =
@@ -398,36 +419,60 @@ export function MessageList({
                 </Fragment>
               );
             })}
-            {newer && <HistoryEdgeContent edge={newer} label={`newer ${itemsLabel}`} />}
+            {history && <HistoryEdgeContent edge={history.newer} label={`newer ${itemsLabel}`} />}
           </div>
         </div>
-        {(jumpFooter || (showLatest && unseen)) && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-            {jumpFooter}
-            {showLatest && unseen && (
-              <span className="pointer-events-auto rounded-md shadow-floating">
-                <Button type="button" variant="outline" size="sm" onClick={scrollToLatest}>
-                  <ArrowDown aria-hidden="true" /> New messages
-                </Button>
-              </span>
-            )}
-          </div>
-        )}
-        {((showLatest && !unseen) || showUnread) && (
-          <span className="absolute right-4 bottom-3 rounded-md shadow-floating">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={showUnread ? scrollToUnread : scrollToLatest}
-            >
-              {showUnread ? <ArrowUp aria-hidden="true" /> : <ArrowDown aria-hidden="true" />}
-              {showUnread ? "Jump to first unread" : "Jump to latest"}
-            </Button>
-          </span>
-        )}
+        <ScrollButtons
+          {...buttons}
+          onLatest={history?.hasPrevious ? history.onLatest : undefined}
+          jumpLabel={jumpLabel}
+        />
       </div>
     </QuickReactionProvider>
+  );
+}
+
+function ScrollButtons({
+  jump,
+  scrollToLatest,
+  scrollToUnread,
+  onLatest,
+  jumpLabel,
+}: ReturnType<typeof useMessageScroll>["buttons"] & { onLatest?: () => void; jumpLabel: string }) {
+  const unread = jump === "unread";
+  return (
+    <>
+      {(onLatest || jump === "new") && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+          {onLatest && <JumpButton onClick={onLatest} label={jumpLabel} />}
+          {jump === "new" && <JumpButton onClick={scrollToLatest} label="New messages" />}
+        </div>
+      )}
+      {(jump === "latest" || unread) && (
+        <span className="absolute right-4 bottom-3 rounded-md shadow-floating">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={unread ? scrollToUnread : scrollToLatest}
+          >
+            {unread ? <ArrowUp aria-hidden="true" /> : <ArrowDown aria-hidden="true" />}
+            {unread ? "Jump to first unread" : "Jump to latest"}
+          </Button>
+        </span>
+      )}
+    </>
+  );
+}
+
+function JumpButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return (
+    <span className="pointer-events-auto rounded-md shadow-floating">
+      <Button type="button" size="sm" variant="outline" onClick={onClick}>
+        <ArrowDown aria-hidden="true" />
+        {label}
+      </Button>
+    </span>
   );
 }
 

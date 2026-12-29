@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryStatus } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { useId, useState } from "react";
@@ -13,6 +13,19 @@ import { messageLink } from "@/lib/navigation/record-links";
 import { useMoveThread } from "@/queries/messaging/messages/mutations";
 import { conversationsQueryOptions, messagesQueryOptions } from "@/queries/messaging/options";
 import { toast } from "sonner";
+
+function conversationPlaceholder(status: QueryStatus, count: number) {
+  if (status === "pending") return "Loading conversations…";
+  if (status === "error") return "Couldn’t load conversations";
+  return count ? "Choose a conversation" : "No conversation available";
+}
+
+const threadDescriptions = {
+  pending: "Loading recent threads…",
+  error: "Threads could not be loaded. You can still move to the top level.",
+  success:
+    "Choose the top level or a recent thread. Threads anchoring agent work or a fixed task discussion can move whole, but cannot merge.",
+};
 
 /** Move a message or whole thread without copying its content. */
 export function MoveThreadDialog({
@@ -39,31 +52,23 @@ export function MoveThreadDialog({
   const destination = destinations.find((conversation) => conversation.id === destinationId);
   const messages = useQuery(messagesQueryOptions(organizationId, destination?.id));
   const threads = (messages.data ?? []).filter((root) => root.id !== message.id && !root.deletedAt);
-  const selectedThread = threads.find((root) => root.id === threadId);
   const unchanged =
-    destination?.id === message.conversationId && (threadId ?? null) === (message.threadId ?? null);
-  let placeholder = "Choose a conversation";
-  if (conversations.isPending) placeholder = "Loading conversations…";
-  else if (conversations.error) placeholder = "Couldn’t load conversations";
-  else if (!destinations.length) placeholder = "No conversation available";
-  let threadDescription =
-    "Choose the top level or a recent thread. Threads anchoring agent work or a fixed task discussion can move whole, but cannot merge.";
-  if (messages.isPending) threadDescription = "Loading recent threads…";
-  else if (messages.error)
-    threadDescription = "Threads could not be loaded. You can still move to the top level.";
+    destinationId === message.conversationId && threadId === (message.threadId ?? undefined);
+  const canMove =
+    destination && !unchanged && (!threadId || threads.some((root) => root.id === threadId));
   return (
     <FormDialog
       title={message.threadId ? "Move message" : "Move thread"}
       description="A root message takes all its replies. Messages keep their authors, times, reactions, and files."
       saveLabel="Move"
       pending={move.isPending}
-      disabled={!destination || unchanged || (!!threadId && !selectedThread)}
+      disabled={!canMove}
       error={move.error}
       errorDescription="The thread couldn’t be moved. Try again."
       onClose={onClose}
       onRestoreFocus={onRestoreFocus}
       onSubmit={() => {
-        if (!destination || (threadId && !selectedThread)) return;
+        if (!canMove) return;
         move.mutate(
           { conversationId: destination.id, threadId },
           {
@@ -97,7 +102,7 @@ export function MoveThreadDialog({
             label: conversationTextLabel(conversation),
           }))}
           trigger={{ id: fieldId, width: "fill" }}
-          placeholder={placeholder}
+          placeholder={conversationPlaceholder(conversations.status, destinations.length)}
         />
         <FieldDescription>
           Everyone who can open the destination can read the moved messages. Moving does not add
@@ -119,7 +124,7 @@ export function MoveThreadDialog({
             ]}
             trigger={{ id: threadFieldId, width: "fill" }}
           />
-          <FieldDescription>{threadDescription}</FieldDescription>
+          <FieldDescription>{threadDescriptions[messages.status]}</FieldDescription>
         </Field>
       )}
     </FormDialog>

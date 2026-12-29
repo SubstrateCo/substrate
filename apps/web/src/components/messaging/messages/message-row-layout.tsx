@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 
 import { useMessageTouch } from "./use-message-touch";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { enterMotion } from "@/components/motion/motion";
-import { useCoarsePointer } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
+import { Ellipsis } from "lucide-react";
 
 type MessageRowAuthor = { avatar: ReactNode; byline: ReactNode } | { continued: string };
 
@@ -11,8 +12,7 @@ export function MessageRowLayout({
   author,
   children,
   toolbar,
-  touchActions,
-  onLongPress,
+  onOpenActions,
   actionsOpen = false,
   highlighted = false,
   arriving = false,
@@ -20,17 +20,14 @@ export function MessageRowLayout({
   author: MessageRowAuthor;
   children: ReactNode;
   toolbar?: ReactNode;
-  /** The touch-only button that opens the actions sheet, for keyboards and screen readers. */
-  touchActions?: ReactNode;
-  onLongPress?: () => void;
+  onOpenActions?: () => void;
   actionsOpen?: boolean;
   highlighted?: boolean;
   arriving?: boolean;
 }) {
   const continued = "continued" in author;
-  const touch = useCoarsePointer();
   const gesture = useMessageTouch({
-    onLongPress: touch && !actionsOpen ? onLongPress : undefined,
+    onLongPress: actionsOpen ? undefined : onOpenActions,
   });
   return (
     <article
@@ -56,8 +53,20 @@ export function MessageRowLayout({
         {children}
         {toolbar}
       </div>
-      {touchActions && (
-        <div className="absolute top-0 right-1 hidden pointer-coarse:block">{touchActions}</div>
+      {onOpenActions && (
+        <div className="absolute top-0 right-1 hidden pointer-coarse:block">
+          <IconAction
+            type="button"
+            variant="ghost"
+            size="icon-touch"
+            focusOnly
+            label="Open message actions"
+            aria-haspopup="dialog"
+            onClick={onOpenActions}
+          >
+            <Ellipsis aria-hidden="true" />
+          </IconAction>
+        </div>
       )}
     </article>
   );
