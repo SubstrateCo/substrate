@@ -16,6 +16,7 @@ import type { FileDeletionService } from "../files/deletion";
 import type { MeetingIce } from "../meetings/ice/turn";
 import { cleanupSfuConnection } from "../meetings/sfu/cleanup";
 import type { MeetingSfu } from "../meetings/sfu/sfu";
+import * as Array from "effect/Array";
 
 const batchSize = 500;
 export type PurgeMode = "scheduled" | "explicit";
@@ -60,18 +61,25 @@ export function createOrganizationPurgeService(deps: {
    * that stay are still storage candidates, so the hourly storage cleanup deletes them later.
    */
   async function removeObjects({ keys, prefixes }: OrganizationPurge["objects"]) {
-    for (const prefix of prefixes) await deps.storage.removePrefix(prefix);
-    const outside = keys.filter((key) => !prefixes.some((prefix) => key.startsWith(prefix)));
-    const failed = new Set<string>();
-    for (let start = 0; start < outside.length; start += batchSize) {
-      const batch = outside.slice(start, start + batchSize);
-      const removed = new Set(await deps.deletion.remove(batch));
-      for (const key of batch) if (!removed.has(key)) failed.add(key);
+    const results = await Promise.allSettled(
+      prefixes.map((prefix) => deps.storage.removePrefix(prefix)),
+    );
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+
+    const outside: string[] = [];
+    const done: string[] = [];
+    for (const key of keys) {
+      if (prefixes.some((prefix) => key.startsWith(prefix))) done.push(key);
+      else outside.push(key);
     }
-    const done = keys.filter((key) => prefixes.some((prefix) => key.startsWith(prefix)));
-    for (let start = 0; start < done.length; start += batchSize)
-      await deps.candidates.forgetCandidates(done.slice(start, start + batchSize));
-    if (failed.size) throw new Error("Storage did not remove every object of the organization.");
+    let failed = false;
+    for (const batch of Array.chunksOf(outside, batchSize)) {
+      const removed = new Set(await deps.deletion.remove(batch));
+      if (batch.some((key) => !removed.has(key))) failed = true;
+    }
+    for (const batch of Array.chunksOf(done, batchSize))
+      await deps.candidates.forgetCandidates(batch);
+    if (failed) throw new Error("Storage did not remove every object of the organization.");
   }
 
   return {

@@ -33,7 +33,7 @@ function harness(
   const revoked: string[] = [];
   const closedSessions: string[] = [];
   const state = {
-    failPrefix: false,
+    failPrefix: "",
     failRevoke: false,
     partialSession: "",
     retainedKey: "",
@@ -68,7 +68,7 @@ function harness(
   const publish: CommittedPublisher = async (committed) => committed.result;
   const storage = {
     async removePrefix(prefix: string) {
-      if (state.failPrefix) throw new Error("Storage unavailable.");
+      if (state.failPrefix === prefix) throw new Error("Storage unavailable.");
       state.prefixes.push(prefix);
     },
     async removeMany(keys: string[]) {
@@ -141,10 +141,11 @@ test("a completed purge retries storage without releasing accounts again", async
   const { service, state } = harness(async (org) => {
     released.push(org);
   });
-  state.failPrefix = true;
+  state.failPrefix = prefixes[0]!;
   expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: false });
   expect(await organizationExists()).toBe(false);
-  state.failPrefix = false;
+  state.failPrefix = "";
+  state.prefixes.length = 0;
   expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: true });
   expect(state.prefixes).toEqual(prefixes);
   expect(released).toEqual([f.orgA]);
@@ -364,14 +365,16 @@ test("disabled providers permit purging an organization without external resourc
   expect(removedPrefixes).toEqual(prefixes);
 });
 
-test("objects that storage keeps stay recorded for the storage cleanup", async () => {
+test("a failed prefix leaves candidates intact while other prefixes still finish", async () => {
   const fixture = await organizationPurgeFixture(f);
   const { state, service } = harness();
-  state.failPrefix = true;
+  state.failPrefix = prefixes[0]!;
 
   expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: false });
 
   expect(await organizationExists()).toBe(false);
+  expect(state.prefixes).toEqual(prefixes.slice(1));
+  expect(state.removed).toEqual([]);
   expect(await candidates()).toEqual(
     expect.arrayContaining([
       fixture.files.fileA.objectKey,
