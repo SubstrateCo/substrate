@@ -19,7 +19,7 @@ import type { HeldView } from "@substrate/database/trusted";
 import { type BackgroundWorkError, tryBackgroundWork } from "../../shared/background-work-error";
 import { changesIdentity } from "../../shared/workspace-changes";
 import type { PresenceRealtime } from "../presence/realtime";
-import { Clock, Effect, Exit, Fiber, FiberSet, Scope } from "effect";
+import { Clock, Effect, Exit, Fiber, FiberSet, Schedule, Scope } from "effect";
 
 export interface Change extends Partial<RecordDetail> {
   availabilityObject?: Extract<RealtimeEvent, { type: "change" }>["availabilityObject"];
@@ -370,32 +370,41 @@ export function createRealtimeHub(
       remove(connection);
       return false;
     }
+    // A forced check can finish before an older lookup. Only the latest sets the expiry.
+    if (connection.checking !== (yield* Effect.fiber)) return true;
     connection.verifiedAt = Math.max(connection.verifiedAt, startedAt);
     connection.sessionExpiresAt = identity.sessionExpiresAt ?? Infinity;
     connection.checkedAt = Math.max(connection.checkedAt, checkedAt);
     return true;
   });
 
-  async function revalidate(connection: Connection, forced = false) {
+  const validateSession = Effect.fnUntraced(function* (connection: Connection, forced: boolean) {
     if (isStopped() || !connections.has(connection)) return false;
     let pending = connection.checking;
     if (forced || !pending) {
-      pending = Effect.runSync(
-        check(connection).pipe(Effect.forkIn(scope, { startImmediately: true })),
-      );
-      connection.checking = pending;
-      pending.addObserver(() => {
-        if (connection.checking === pending) connection.checking = undefined;
+      const started = yield* Effect.forkIn(check(connection), scope, { startImmediately: true });
+      connection.checking = started;
+      pending = started;
+      started.addObserver(() => {
+        if (connection.checking === started) connection.checking = undefined;
       });
     }
-    const result = await Effect.runPromise(Fiber.await(pending));
-    if (isStopped() || !connections.has(connection)) return false;
-    if (Exit.isFailure(result)) throw new Error("Realtime session check failed");
-    return result.value;
-  }
+    for (;;) {
+      const result = yield* Fiber.await(pending);
+      if (isStopped() || !connections.has(connection)) return false;
+      if (Exit.isFailure(result)) return yield* Effect.failCause(result.cause);
+      if (!connection.checking || connection.checking === pending) return result.value;
+      pending = connection.checking;
+    }
+  });
+
+  const revalidate = (connection: Connection, forced = false) =>
+    Effect.runPromise(validateSession(connection, forced));
 
   const fresh = (connection: Connection, now = clock.currentTimeMillisUnsafe()) =>
-    now - connection.verifiedAt < sessionCheckMs && now < connection.sessionExpiresAt;
+    !connection.checking &&
+    now - connection.verifiedAt < sessionCheckMs &&
+    now < connection.sessionExpiresAt;
 
   function send(connection: Connection, event: RealtimeMessage) {
     const transport = connection.transport;
@@ -432,13 +441,24 @@ export function createRealtimeHub(
           group.receivers.push(connection.identity);
       }
     }
-    const filters = new Map<string, Promise<AudienceFilter>>();
+    const filters = new Map<string, Promise<Exit.Exit<AudienceFilter, BackgroundWorkError>>>();
     for (const [key, { audience, receivers }] of audiences) {
-      const filter = deps.recipients(audience, receivers);
-      void filter.catch(() => {});
-      filters.set(key, filter);
+      const lookup = tryBackgroundWork(() => deps.recipients(audience, receivers));
+      filters.set(
+        key,
+        Effect.runPromise(
+          lookup.pipe(Effect.forkIn(scope, { startImmediately: true }), Effect.flatMap(Fiber.await)),
+        ),
+      );
     }
-    return ({ audience }: Change) => filters.get(audienceKey(audience))!;
+    return async ({ audience }: Change) => {
+      const result = await filters.get(audienceKey(audience))!;
+      if (Exit.isFailure(result)) {
+        if (isStopped()) return () => false;
+        throw new Error("Realtime audience check failed");
+      }
+      return result.value;
+    };
   }
 
   /**
@@ -745,12 +765,11 @@ export function createRealtimeHub(
       const tick = () => this.tick();
       const interval = Math.min(heartbeatMs, 10_000);
       Effect.runSync(
-        Effect.gen(function* () {
-          for (;;) {
-            yield* Effect.sleep(interval);
-            yield* Effect.promise(tick).pipe(Effect.uninterruptible);
-          }
-        }).pipe(Effect.forkIn(scope)),
+        Effect.promise(tick).pipe(
+          Effect.uninterruptible,
+          Effect.schedule(Schedule.spaced(interval)),
+          Effect.forkIn(scope),
+        ),
       );
     },
     stop() {

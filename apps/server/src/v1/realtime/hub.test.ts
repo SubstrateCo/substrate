@@ -376,6 +376,49 @@ for (const domain of ["session", "access"] as const) {
   });
 }
 
+test("a pending forced check blocks ordinary delivery even while the session is fresh", async () => {
+  const f = fixture();
+  const peer = await f.connect();
+  const checking = Promise.withResolvers<void>();
+  const revoked = Promise.withResolvers<null>();
+  f.deps.authenticate = () => {
+    checking.resolve();
+    return revoked.promise;
+  };
+  const forced = f.publish(realtimeKeys.user("user"), "session");
+  await checking.promise;
+  const ordinary = f.publish(realtimeKeys.organization("org"));
+  await Bun.sleep(0);
+  revoked.resolve(null);
+  await Promise.all([forced, ordinary]);
+  expect(peer.events).toMatchObject([{ type: "ready" }]);
+  expect(peer.closed).toEqual([1008]);
+  await f.hub.stop();
+});
+
+test("a late session lookup cannot extend the expiry from a newer forced check", async () => {
+  const f = fixture({ heartbeatMs: 1 });
+  const peer = await f.connect();
+  const checking = Promise.withResolvers<void>();
+  const older = Promise.withResolvers<RealtimeReceiver>();
+  f.deps.authenticate = () => {
+    checking.resolve();
+    return older.promise;
+  };
+  const expiry = Date.now() + 30_000;
+  const first = f.publish(realtimeKeys.organization("org"), "organization");
+  await checking.promise;
+  f.deps.authenticate = async () => ({ ...peer.connection.identity, sessionExpiresAt: expiry });
+  await f.publish(realtimeKeys.user("user"), "session");
+  older.resolve(peer.connection.identity);
+  await first;
+  expect(peer.events.slice(1)).toMatchObject([{ domain: "session" }, { domain: "organization" }]);
+  f.deps.authenticate = async () => null;
+  await f.hub.tick(expiry);
+  expect(peer.closed).toEqual([1008]);
+  await f.hub.stop();
+});
+
 test("an access hint to a workspace, actor or record names grants and checks no session", async () => {
   const f = fixture();
   const [first, second] = [await f.connect("first"), await f.connect("second")];
@@ -620,8 +663,8 @@ test("a slow heartbeat session check does not delay pings to other connections",
   await f.hub.stop();
 });
 
-test("shutdown interrupts heartbeat checks without pinging a disconnected viewer", async () => {
-  const f = fixture({ sessionCheckMs: 1 });
+test("shutdown interrupts scheduled heartbeat checks without pinging a disconnected viewer", async () => {
+  const f = fixture({ sessionCheckMs: 1, heartbeatMs: 5 });
   const peer = await f.connect();
   expireSessionChecks();
   const checking = Promise.withResolvers<void>();
@@ -630,11 +673,10 @@ test("shutdown interrupts heartbeat checks without pinging a disconnected viewer
     checking.resolve();
     return blocked.promise;
   };
-  const tick = f.hub.tick();
+  f.hub.start();
   await checking.promise;
   try {
     await f.hub.stop();
-    await tick;
   } finally {
     blocked.resolve(peer.connection.identity);
   }
@@ -677,6 +719,24 @@ test("disconnects slow peers and rejects client subscriptions without retaining 
   expect(f.hub.size).toBe(0);
 });
 
+test("a synchronous audience failure only disconnects its own candidates", async () => {
+  const f = fixture();
+  const broken = await f.connect("broken");
+  const live = await f.connect("live");
+  f.deps.recipients = (audience) => {
+    if (audience[1] === realtimeKeys.user("broken")[1]) throw new Error("unavailable");
+    return Promise.resolve(() => true);
+  };
+  await f.hub.publish(
+    { id: crypto.randomUUID(), audience: realtimeKeys.user("broken"), domain: "profile" },
+    { id: crypto.randomUUID(), audience: realtimeKeys.user("live"), domain: "profile" },
+  );
+  expect(broken.closed).toEqual([1012]);
+  expect(live.events.slice(1)).toMatchObject([{ domain: "profile" }]);
+  expect(f.failures).toBe(1);
+  await f.hub.stop();
+});
+
 test("authorization failures require resync instead of replaying the hint", async () => {
   const f = fixture();
   const viewer = await f.connect();
@@ -716,8 +776,9 @@ test("shutdown while authorization is pending prevents a late delivery", async (
   const pending = f.publish(realtimeKeys.user("user"));
   await resolving.promise;
   await f.hub.stop();
-  gate.resolve(true);
   await pending;
+  gate.resolve(true);
+  expect(f.failures).toBe(0);
   expect(viewer.events).toMatchObject([{ version: 1, type: "ready" }]);
   expect(viewer.terminated).toBe(true);
   await rejects(f.hub.reserve(new Headers({ cookie: viewer.cookie }), "org"), {
