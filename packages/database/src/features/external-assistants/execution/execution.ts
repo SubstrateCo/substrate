@@ -38,6 +38,7 @@ import { subscriptionTools } from "../../mcp/agent-work/agent-work";
 import { requirePendingRecordAccess } from "../../mcp/execution/targets";
 import {
   claimToolCall,
+  configurationInput,
   parseAgentToolInput,
   pendingReceipt,
   requestIdOf,
@@ -259,10 +260,8 @@ async function runServerTool(
   await run.requireApps(toolApps(tool));
   const definition: ToolDefinition = mcpTools[tool];
   const input = parseAgentToolInput(tool, raw);
-  if (tool === "read_object_configuration" || tool === "publish_object_configuration") {
-    const scope = mcpTools[tool].input.parse(input);
-    await run.requireApps(requiredAppsForEntityType(scope.objectKey));
-  }
+  const scope = configurationInput(tool, input);
+  if (scope) await run.requireApps(requiredAppsForEntityType(scope.objectKey));
   if (policy === "approval") return proposeCall(run, tool, input, itemId);
   return once(run, {
     operation: tool,
@@ -272,11 +271,8 @@ async function runServerTool(
     ...((tool === "publish_object_configuration" || tool === "update_custom_tables") && {
       proposal: async (ctx: RepositoryContext) => {
         const plan =
-          tool === "publish_object_configuration"
-            ? await planAgentObjectConfiguration(
-                ctx,
-                mcpTools.publish_object_configuration.input.parse(input),
-              )
+          scope && "configuration" in scope
+            ? await planAgentObjectConfiguration(ctx, scope)
             : await planTableConfiguration(ctx, mcpTools.update_custom_tables.input.parse(input));
         if (!plan.destructive) return undefined;
         return proposeExternalCall(
@@ -288,9 +284,8 @@ async function runServerTool(
         );
       },
       pendingReplay: async (ctx: RepositoryContext) => {
-        if (tool === "publish_object_configuration") {
-          const configuration = mcpTools.publish_object_configuration.input.parse(input);
-          await readAgentObjectConfiguration(ctx, configuration);
+        if (scope) {
+          await readAgentObjectConfiguration(ctx, scope);
         } else {
           const configuration = mcpTools.update_custom_tables.input.parse(input);
           await ctx.requireAccessAll(

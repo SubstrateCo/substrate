@@ -1,3 +1,4 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { approvalPendingResult } from "@substrate/contracts/external-assistants";
 import {
   projectTaskConfiguration,
@@ -13,7 +14,7 @@ import { rejection } from "../../../testing/rejection";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { executeExternalTool } from "../../external-assistants/execution/execution";
 import { externalAssistant } from "../../external-assistants/inbox/test-support";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 const f = setupDatabase();
 
@@ -73,6 +74,44 @@ async function fixture(kind: "interactive" | "unattended" = "unattended") {
   const input = publish(configuration);
   const result = await x.call("publish_object_configuration", input, turn);
   return { ...x, repos, project, scope, turn, read, publish, bug, input, result };
+}
+
+for (const transport of ["agent", "external"] as const) {
+  test(`${transport} parses each configuration publication once, including retries`, async () => {
+    const x = await mcpFixture(f);
+    const repos = f.forActor(f.alice);
+    const project = await repos.projects.create({ name: "Parse budget" });
+    const configuration = publication(await repos.projects.taskConfiguration(project.entityId));
+    const bug = addBug(configuration);
+    const input = {
+      objectKey: "task" as const,
+      scopeId: project.entityId,
+      requestId: crypto.randomUUID(),
+      configuration,
+    };
+    const turn = dmTurn(x.dm.id);
+    const assistant = transport === "external" ? await externalAssistant(f) : undefined;
+    const publish = () =>
+      assistant
+        ? executeExternalTool(
+            f.db,
+            assistant.identity,
+            { name: "publish_object_configuration", input },
+            { serverUrl: "https://api.example.test" },
+          ).then((call) => call.result)
+        : x.call("publish_object_configuration", input, turn);
+    const parse = spyOn(mcpTools.publish_object_configuration.input, "parse");
+    try {
+      const saved = await publish();
+      const first = parse.mock.calls.length;
+      expect(await publish()).toEqual(saved);
+      const current = await repos.projects.taskConfiguration(project.entityId);
+      expect(current.catalog.variants.some((item) => item.id === bug.variantId)).toBe(true);
+      expect([first, parse.mock.calls.length - first]).toEqual([1, 1]);
+    } finally {
+      parse.mockRestore();
+    }
+  });
 }
 
 test("MCP safely creates a task type and workflow directly, and replay does not publish twice", async () => {

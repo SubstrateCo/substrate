@@ -119,6 +119,16 @@ export function parseAgentToolInput<K extends ServerToolName>(
   return mcpTools[tool].input.parse(raw) as McpInput<K>;
 }
 
+export function configurationInput(
+  tool: ServerToolName,
+  input: McpInput<ServerToolName>,
+): McpInput<"publish_object_configuration" | "read_object_configuration"> | undefined {
+  if (tool === "publish_object_configuration" || tool === "read_object_configuration")
+    // SAFETY: both transports pass the output of parseAgentToolInput for this tool.
+    return input as McpInput<typeof tool>;
+  return undefined;
+}
+
 export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransaction")(function* <
   K extends ServerToolName,
 >(
@@ -136,15 +146,10 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
       ? caller
       : yield* resolveAgentCallEffect(tx, caller, turn, { apps: usesOptionalApps(tool) });
   const { context: workspace, actor: agent, userName, identity } = call;
-  const configurationApps =
-    tool === "read_object_configuration" || tool === "publish_object_configuration"
-      ? requiredAppsForEntityType(
-          (tool === "read_object_configuration"
-            ? mcpTools.read_object_configuration.input.parse(input)
-            : mcpTools.publish_object_configuration.input.parse(input)
-          ).objectKey,
-        ).filter(isOptionalApp)
-      : [];
+  const scope = configurationInput(tool, input);
+  const configurationApps = scope
+    ? requiredAppsForEntityType(scope.objectKey).filter(isOptionalApp)
+    : [];
   const apps = [...toolApps(tool).filter(isOptionalApp), ...configurationApps];
   if (call.enabledApps) {
     const enabled = call.enabledApps;
@@ -194,10 +199,7 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
           : mcpTools.delete_subscriptions.input.parse(input).recordIds;
       for (const id of ids) yield* step(() => editableSubscription(ctx, identity, userAgentId, id));
     }
-    if (tool === "publish_object_configuration") {
-      const configuration = mcpTools.publish_object_configuration.input.parse(input);
-      yield* step(() => readAgentObjectConfiguration(ctx, configuration));
-    }
+    if (scope) yield* step(() => readAgentObjectConfiguration(ctx, scope));
     if (tool === "update_custom_tables") {
       const configuration = mcpTools.update_custom_tables.input.parse(input);
       yield* step(() =>
@@ -226,10 +228,8 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     return completed(result);
   }
   let configurationPlan: { destructive: boolean } | undefined;
-  if (tool === "publish_object_configuration")
-    configurationPlan = yield* step(() =>
-      planAgentObjectConfiguration(ctx, mcpTools.publish_object_configuration.input.parse(input)),
-    );
+  if (scope && "configuration" in scope)
+    configurationPlan = yield* step(() => planAgentObjectConfiguration(ctx, scope));
   else if (tool === "update_custom_tables")
     configurationPlan = yield* step(() =>
       planTableConfiguration(ctx, mcpTools.update_custom_tables.input.parse(input)),
@@ -306,7 +306,7 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
     yield* step(() => requireScalarFields(ctx, tool, input, batch));
   }
   if (tool === "publish_object_configuration") {
-    const configuration = mcpTools.publish_object_configuration.input.parse(input);
+    const configuration = configurationInput(tool, input)!;
     const saved = mcpTools.publish_object_configuration.output.parse(result);
     yield* step(async () => {
       const current = await readAgentObjectConfiguration(ctx, configuration);
