@@ -51,102 +51,77 @@ export const prepareMemoryChanges = Effect.fnUntraced(function* (
   const org = context.organizationId;
   const now = context.now();
   const scopes = [{ kind: "profile" }, { kind: "notes" }] as const;
-  const cursor = native.memoryCursor;
+  const { memoryCursor: cursor, userAgentId } = native;
+  const snapshot =
+    profileAndNotes ??
+    runtimeCall(() => context.store.memories.list(org, userAgentId, scopes, now));
   const delta =
     cursor === null
-      ? {
-          entries: yield* (
-            profileAndNotes ??
-            runtimeCall(() => context.store.memories.list(org, native.userAgentId, scopes, now))
-          ),
-          removedIds: [],
-        }
+      ? { entries: yield* snapshot, removedIds: [] }
       : yield* runtimeCall(() =>
-          context.store.memories.changedSince(
-            org,
-            native.userAgentId,
-            ["profile", "notes"],
-            cursor,
-            now,
-          ),
+          context.store.memories.changedSince(org, userAgentId, ["profile", "notes"], cursor, now),
         );
-  const recalled = new Set<string>();
+  const visible = (entry: MemoryEntry) => !excludePrivate || !entry.originPrivate;
+  const entries = delta.entries.filter(visible);
+  let available: MemoryEntry[] = [];
   if (cursor !== null && query.trim()) {
-    const available = yield* (
-      profileAndNotes ??
-      runtimeCall(() => context.store.memories.list(org, native.userAgentId, scopes, now))
-    );
-    const relevance = memoryRelevance(available, query);
     const changed = new Set([...delta.entries.map((entry) => entry.id), ...delta.removedIds]);
-    for (const entry of available) {
-      if (entry.scope.kind !== "notes" || changed.has(entry.id) || !relevance.get(entry.id))
-        continue;
-      recalled.add(entry.id);
-      delta.entries.push(entry);
-    }
+    available = (yield* snapshot).filter(
+      (entry) => entry.scope.kind === "notes" && visible(entry) && !changed.has(entry.id),
+    );
   }
+  const restate = cursor === null && native.prefix?.includes("## What you remember");
+  const profile = entries.filter((entry) => entry.scope.kind === "profile");
+  const notes = entries.filter((entry) => entry.scope.kind === "notes");
+  const relevance = memoryRelevance([...notes, ...available], query);
+  const matches = (entry: MemoryEntry) => relevance.get(entry.id);
+  const recall = available.filter(matches);
+  const recalled = new Set(recall.map((entry) => entry.id));
+  const render = (selected: MemoryEntry[]) =>
+    renderMemoryChanges(selected, restate ? profile : [], delta.removedIds, recalled);
   return yield* Effect.try({
-    try: () =>
-      selectMemory(
-        native,
-        {
-          ...delta,
-          entries: excludePrivate
-            ? delta.entries.filter((entry) => !entry.originPrivate)
-            : delta.entries,
-        },
-        budget,
-        query,
-        recalled,
-      ),
+    try: () => {
+      if (!budget) {
+        const changes = restate
+          ? entries.filter((entry) => entry.scope.kind !== "profile")
+          : entries;
+        return render([...changes, ...recall]) || null;
+      }
+      // Deliver changes before unchanged recall, even when recall ranks higher.
+      const rank = byRelevance(relevance);
+      const changed = cursor === null ? notes.filter(matches) : notes;
+      const candidates = [...changed.sort(rank), ...recall.sort(rank)];
+      return fitMemory(budget, restate ? [] : profile, candidates, render) || null;
+    },
     catch: (cause) => new RuntimeWorkError({ cause }),
   });
 });
 
-function selectMemory(
-  native: MemorySession,
-  delta: { entries: MemoryEntry[]; removedIds: string[] },
-  budget: MemoryBudget | undefined,
-  query: string,
-  recalled: Set<string>,
+function byRelevance(scores: Map<string, number>) {
+  return (a: MemoryEntry, b: MemoryEntry) =>
+    (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) ||
+    b.updatedAt - a.updatedAt ||
+    a.id.localeCompare(b.id);
+}
+
+/** Charge the last fitting rendering, including headings, separators and entry metadata. */
+function fitMemory(
+  budget: MemoryBudget,
+  selected: MemoryEntry[],
+  candidates: MemoryEntry[],
+  render: (entries: MemoryEntry[]) => string,
 ) {
-  let entries =
-    native.memoryCursor === null && native.prefix?.includes("## What you remember")
-      ? delta.entries.filter((entry) => entry.scope.kind !== "profile")
-      : delta.entries;
-  const rules =
-    native.memoryCursor === null
-      ? delta.entries.filter((entry) => entry.scope.kind === "profile" && !entries.includes(entry))
-      : [];
-  if (budget) {
-    const relevance = memoryRelevance(entries, query);
-    const required = entries.filter((entry) => entry.scope.kind === "profile");
-    const notes = entries
-      .filter(
-        (entry) =>
-          entry.scope.kind === "notes" &&
-          (native.memoryCursor !== null || (relevance.get(entry.id) ?? 0) > 0),
-      )
-      .sort(
-        (a, b) =>
-          Number(recalled.has(a.id)) - Number(recalled.has(b.id)) ||
-          (relevance.get(b.id) ?? 0) - (relevance.get(a.id) ?? 0) ||
-          b.updatedAt - a.updatedAt ||
-          a.id.localeCompare(b.id),
-      );
-    entries = required;
-    if (!budget.fits(renderMemoryChanges(entries, rules, delta.removedIds, recalled) ?? ""))
-      budget.require(renderMemoryChanges(entries, rules, delta.removedIds, recalled) ?? "");
-    for (const note of notes) {
-      const after =
-        renderMemoryChanges([...entries, note], rules, delta.removedIds, recalled) ?? "";
-      // Check the complete candidate, so headings and expiry/ID metadata count too.
-      if (budget.fits(after)) entries.push(note);
-      else budget.omit();
-    }
-    budget.require(renderMemoryChanges(entries, rules, delta.removedIds, recalled) ?? "");
+  let text = render(selected);
+  if (!budget.fits(text)) budget.require(text);
+  for (const entry of candidates) {
+    const next = render([...selected, entry]);
+    if (budget.fits(next)) {
+      selected.push(entry);
+      text = next;
+    } else budget.omit();
   }
-  return renderMemoryChanges(entries, rules, delta.removedIds, recalled);
+  budget.require(text);
+  return text;
 }
 
 function renderMemoryChanges(
@@ -155,24 +130,21 @@ function renderMemoryChanges(
   removedIds: string[],
   recalled: Set<string>,
 ) {
-  const relevant = entries.filter((entry) => recalled.has(entry.id));
-  const lines = [
-    ...entries.flatMap((entry) => (recalled.has(entry.id) ? [] : [memoryLine(entry)])),
-    ...removedIds.map((id) => `- [${id}]`),
-  ];
+  const relevant: string[] = [];
+  const lines: string[] = [];
+  for (const entry of entries) (recalled.has(entry.id) ? relevant : lines).push(memoryLine(entry));
+  for (const id of removedIds) lines.push(`- [${id}]`);
   // The first turn of a session restates the owner's rules in the turn itself. The prefix holds
   // them too, but a harness that checks whether an action was asked for reads the conversation:
   // without this, it refuses work that only a remembered rule asks for.
-  const blocks = [
-    ...(rules.length
-      ? [
-          `Follow applicable owner preferences. Verify task and watch state from live records:\n${rules.map((entry) => `- ${entry.text}`).join("\n")}`,
-        ]
-      : []),
-    ...(lines.length ? [`Memory changed:\n${lines.join("\n")}`] : []),
-    ...(relevant.length ? [`Relevant memory:\n${relevant.map(memoryLine).join("\n")}`] : []),
-  ];
-  return blocks.length ? blocks.join("\n") : null;
+  const blocks = [];
+  if (rules.length)
+    blocks.push(
+      `Follow applicable owner preferences. Verify task and watch state from live records:\n${rules.map((entry) => `- ${entry.text}`).join("\n")}`,
+    );
+  if (lines.length) blocks.push(`Memory changed:\n${lines.join("\n")}`);
+  if (relevant.length) blocks.push(`Relevant memory:\n${relevant.join("\n")}`);
+  return blocks.join("\n");
 }
 
 /** One lazy memory snapshot for an initial envelope, or the entries of one steered item. */
@@ -204,46 +176,37 @@ export const scopedSnapshot = Effect.fnUntraced(function* (
     const ref = source.sourceRef;
     const subscriptionId = "subscriptionId" in ref ? ref.subscriptionId : undefined;
     const routineId = "routineId" in ref ? ref.routineId : undefined;
-    if (!subscriptionId && !routineId && ref.source !== "subscription_review") return item;
-    const entries = yield* loaded;
+    const scopeId = subscriptionId ?? routineId;
     const keys =
-      ref.source === "subscription_review"
-        ? (ref.subscriptions ?? [])
-        : [subscriptionId ?? routineId!];
+      ref.source === "subscription_review" ? (ref.subscriptions ?? []) : scopeId && [scopeId];
+    if (!keys) return item;
+    const entries = yield* loaded;
     const kind = routineId ? "routine" : "subscription";
     const blocks = yield* Effect.try({
       try: () =>
-        keys.flatMap((id) => {
+        keys.map((id) => {
           const matching = entries.filter(
             (entry) => entry.scope.kind === kind && entry.scope.id === id,
           );
-          const relevance = memoryRelevance(matching, item.body);
-          matching.sort(
-            (a, b) =>
-              (relevance.get(b.id) ?? 0) - (relevance.get(a.id) ?? 0) ||
-              b.updatedAt - a.updatedAt ||
-              a.id.localeCompare(b.id),
-          );
-          if (!budget) return [scopedMemoryBlock(kind, id, matching)];
+          matching.sort(byRelevance(memoryRelevance(matching, item.body)));
+          const render = (selected: MemoryEntry[]) => `\n${scopedMemoryBlock(kind, id, selected)}`;
+          if (!budget) return render(matching);
           if (!matching.length) {
-            const empty = scopedMemoryBlock(kind, id, []);
-            return budget.include(`\n${empty}`) ? [empty] : [];
+            const empty = render([]);
+            return budget.include(empty) ? empty : "";
           }
-          const selected: MemoryEntry[] = [];
-          for (const entry of matching) {
-            if (shown.has(entry.id)) continue;
+          const candidates = matching.filter((entry) => {
+            if (shown.has(entry.id)) return false;
             shown.add(entry.id);
-            const block = scopedMemoryBlock(kind, id, [...selected, entry]);
-            if (budget.fits(`\n${block}`)) selected.push(entry);
-            else budget.omit();
-          }
-          if (!selected.length) return [];
-          const block = scopedMemoryBlock(kind, id, selected);
-          budget.require(`\n${block}`);
-          return [block];
+            return true;
+          });
+          return fitMemory(budget, [], candidates, (selected) =>
+            selected.length ? render(selected) : "",
+          );
         }),
       catch: (cause) => new RuntimeWorkError({ cause }),
     });
-    return blocks.length ? { ...item, body: [item.body, ...blocks].join("\n") } : item;
+    const suffix = blocks.join("");
+    return suffix ? { ...item, body: item.body + suffix } : item;
   });
 });

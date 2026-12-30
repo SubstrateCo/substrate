@@ -109,7 +109,7 @@ function evidence(event: TurnEventView): string | null {
 }
 
 /** Tool calls by verb, in first-use order, with a few distinct details each and failures in full. */
-function toolSummary(tools: Map<string, { title: string; failed: boolean }>) {
+function toolSummary(tools: Map<string, ToolCall>) {
   const verbs = new Map<string, { count: number; details: string[] }>();
   const failed: string[] = [];
   for (const { title, failed: failure } of tools.values()) {
@@ -136,17 +136,17 @@ function joinText(text: string, next: string) {
   return /\s$/.test(text) || /^\s/.test(next) ? text + next : `${text}\n\n${next}`;
 }
 
-/**
- * The transcript as review entries. Each run of one attempt's tool calls and text becomes one
- * entry: a tool summary with the final titles and the text joined. Other evidence stands alone.
- * An entry covers its events through `cursor`; one without lines is only bookkeeping.
- */
 type ToolCall = { title: string; failed: boolean };
 type Segment = { key: string; tools: Map<string, ToolCall>; text: string; cursor: string };
-/** The run of tool calls and text being collected, if any. */
-type OpenSegment = { open: Segment | null };
 
-function reviewEntries(events: (TurnEventView & { cursor: string })[]) {
+function segmentEntry({ key, tools, text, cursor }: Segment) {
+  const lines = toolSummary(tools);
+  if (text.trim()) lines.push(`text: ${JSON.stringify(text)}`);
+  return { key, cursor, line: lines.join("\n"), consumedInput: undefined };
+}
+
+/** Each entry covers events through its cursor, including segments with only bookkeeping. */
+function* reviewEntries(events: (TurnEventView & { cursor: string })[]) {
   // A call's detailed title and its end can come after a later event, such as its own output.
   const calls = new Map<string, ToolCall>();
   const consumed = new Set<string>();
@@ -161,48 +161,29 @@ function reviewEntries(events: (TurnEventView & { cursor: string })[]) {
     else if (event.kind === "tool_updated" && call) call.title = event.data.title;
     else if (event.kind === "tool_completed" && call) call.failed = event.data.status === "failed";
   }
-  const entries: { key: string; lines: string[]; cursor: string; consumedInput?: string }[] = [];
-  const segment: OpenSegment = { open: null };
-  const close = () => {
-    const { open } = segment;
-    if (!open) return;
-    const text = open.text.trim() ? [`text: ${JSON.stringify(open.text)}`] : [];
-    entries.push({
-      key: open.key,
-      lines: [...toolSummary(open.tools), ...text],
-      cursor: open.cursor,
-    });
-    segment.open = null;
-  };
+  let open: Segment | undefined;
   for (const event of events) {
     const key = `${event.turnId}:${event.attempt}`;
-    if (segment.open?.key !== key) close();
     const line = evidence(event);
+    if (open && (open.key !== key || line !== null)) {
+      yield segmentEntry(open);
+      open = undefined;
+    }
     if (line !== null) {
-      close();
-      const entry = { key, lines: [line], cursor: event.cursor };
-      if (
-        event.kind === "input_submitted" &&
-        event.data.text &&
-        consumed.has(`${key}:${event.data.inputId}`)
-      )
-        entries.push({ ...entry, consumedInput: event.data.text });
-      else entries.push(entry);
+      const consumedInput =
+        event.kind === "input_submitted" && consumed.has(`${key}:${event.data.inputId}`)
+          ? event.data.text
+          : undefined;
+      yield { key, line, cursor: event.cursor, consumedInput };
       continue;
     }
-    const open = (segment.open ??= {
-      key,
-      tools: new Map<string, ToolCall>(),
-      text: "",
-      cursor: event.cursor,
-    });
+    open ??= { key, tools: new Map<string, ToolCall>(), text: "", cursor: event.cursor };
     open.cursor = event.cursor;
     if (event.kind === "text") open.text = joinText(open.text, event.data.text);
     const call = event.kind === "tool_started" && calls.get(callKey(event));
     if (call) open.tools.set(callKey(event), call);
   }
-  close();
-  return entries;
+  if (open) yield segmentEntry(open);
 }
 
 export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
@@ -215,16 +196,10 @@ export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
     return yield* new RuntimeWorkError({
       cause: new Error("Memory review has no transcript cursor."),
     });
-  const reflection = yield* runtimeCall(() =>
-    context.store.memoryReflections.get(context.organizationId, turn.turn.userAgentId),
-  );
-  const committed = yield* runtimeCall(() =>
-    context.store.memories.reviewCommit(
-      context.organizationId,
-      turn.turn.userAgentId,
-      turn.turn.id,
-    ),
-  );
+  const { organizationId: org, store } = context;
+  const { userAgentId, id } = turn.turn;
+  const reflection = yield* runtimeCall(() => store.memoryReflections.get(org, userAgentId));
+  const committed = yield* runtimeCall(() => store.memories.reviewCommit(org, userAgentId, id));
   if (committed)
     return {
       through: committed.through,
@@ -234,43 +209,38 @@ export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
       committed: true,
       text: "This memory review already committed. Complete without further model work.",
     };
-  const { events, runs } = yield* transcript(
-    context,
-    turn.turn.userAgentId,
-    ref.through,
-    reflection?.through ?? "0",
+  let through = reflection?.through ?? "0";
+  const { events, runs } = yield* transcript(context, userAgentId, ref.through, through);
+  const attempts = new Map(
+    runs.map((run) => [
+      `${run.turnId}:${run.attempt}`,
+      { run, session: envelopeKinds(run.envelope).session, shown: false },
+    ]),
   );
-  const attempts = new Map(runs.map((run) => [`${run.turnId}:${run.attempt}`, run]));
   const blocks: string[] = [];
   const turns = new Map<string, MemorySource[]>();
   const ownerInputs = new Map<string, MemorySource[]>();
-  let through = reflection?.through ?? "0";
   let chars = 0;
   let previous: string | null = null;
-  /** Attempts whose input this review already shows. */
-  const shown = new Set<string>();
-  for (const entry of reviewEntries(events)) {
-    const { key } = entry;
-    const run = attempts.get(key);
-    if (!run)
+  for (const { key, line, cursor, consumedInput } of reviewEntries(events)) {
+    const attempt = attempts.get(key);
+    if (!attempt)
       return yield* new RuntimeWorkError({
         cause: new Error("Memory review is missing a transcript attempt."),
       });
-    const { session } = envelopeKinds(run.envelope);
-    const line = entry.lines.length ? entry.lines.join("\n") : null;
-    const first = !shown.has(key);
+    const { run, session, shown } = attempt;
     // An attempt's input is evidence even when all of its events are bookkeeping.
-    if (session !== "memory" && (line !== null || first)) {
+    if (session !== "memory" && (line || !shown)) {
       const name = `Turn ${run.turnId}, attempt ${run.attempt}`;
       let label = "";
-      if (first) label = `${name}\n${reviewEnvelope(run.envelope)}`;
+      if (!shown) label = `${name}\n${reviewEnvelope(run.envelope)}`;
       else if (previous !== key) label = `${name} (continued)`;
       const block = [label, line].filter(Boolean).join("\n");
       const size = block.length + (blocks.length ? 2 : 0);
       if (blocks.length && chars + size > reflectionTranscriptChars) break;
       blocks.push(block);
-      shown.add(key);
-      for (const envelope of [first && run.envelope, entry.consumedInput]) {
+      attempt.shown = true;
+      for (const envelope of [!shown && run.envelope, consumedInput]) {
         if (!envelope) continue;
         for (const [id, sources] of ownerInputSources(envelope, run.turnId, session === "dm"))
           ownerInputs.set(id, sources);
@@ -287,15 +257,10 @@ export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
       chars += size;
       previous = key;
     }
-    through = entry.cursor;
+    through = cursor;
   }
   const entries = yield* runtimeCall(() =>
-    context.store.memories.list(
-      context.organizationId,
-      turn.turn.userAgentId,
-      undefined,
-      context.now(),
-    ),
+    store.memories.list(org, userAgentId, undefined, context.now()),
   );
   return {
     through,
@@ -388,9 +353,6 @@ export function createReflection(
         );
         const after = completed?.through ?? "0";
         const through = yield* runtimeCall(() => context.store.events.cursor(org, agent.id));
-        const check: Check = { at: now, through, after, readyAt: now };
-        checked.set(agent.id, check);
-        if (through === after) continue;
         const unchanged = last?.through === through && last.after === after;
         if (
           unchanged &&
@@ -398,10 +360,12 @@ export function createReflection(
           (last.blockedVersion === undefined ||
             last.blockedVersion === context.store.memories.capacityVersion())
         ) {
-          check.readyAt = last.readyAt;
-          check.blockedVersion = last.blockedVersion;
+          last.at = now;
           continue;
         }
+        const check: Check = { at: now, through, after, readyAt: now };
+        checked.set(agent.id, check);
+        if (through === after) continue;
         // Classification reads trusted mode and structured evidence, never message or tool text.
         const ends = (yield* runtimeCall(() =>
           context.store.events.finishedForAgent(org, agent.id, { after, through }),
