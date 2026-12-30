@@ -35,12 +35,7 @@ export async function messagePage(
     messagePeople(db, scope, messages),
     messageAgents(db, scope, messages),
   ]);
-  const messagingByMessage = new Map<string, typeof messaging>();
-  for (const reference of messaging) {
-    const items = messagingByMessage.get(reference.messageId) ?? [];
-    items.push(reference);
-    messagingByMessage.set(reference.messageId, items);
-  }
+  const messagingByMessage = Map.groupBy(messaging, (reference) => reference.messageId);
   return ids.map((id) => ({
     messageId: id,
     messaging: (messagingByMessage.get(id) ?? []).map((reference) => ({

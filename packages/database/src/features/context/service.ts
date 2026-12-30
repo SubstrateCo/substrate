@@ -58,39 +58,24 @@ async function referenceEndpoints(
   return { conversation, work };
 }
 
-function hintReferenceChange(
+async function recordReferenceChange(
   ctx: RepositoryContext,
   scope: SessionIdentity,
-  work: Awaited<ReturnType<typeof referenceEndpoints>>["work"],
-  messageId: string,
-  conversationId: string,
-) {
-  for (const hint of referenceChangeHints(
-    scope.organizationId,
-    [
-      {
-        entityId: work.entityId,
-        entityType: work.entityType,
-        accessEntityId: work.accessEntityId,
-      },
-    ],
-    { id: messageId, conversationId },
-  ))
-    ctx.effects.hint(hint);
-}
-
-function recordReferenceActivity(
-  ctx: RepositoryContext,
   action: "discussion_linked" | "discussion_unlinked",
-  work: Awaited<ReturnType<typeof referenceEndpoints>>["work"],
-  conversationId: string,
-  source: SourceMessage,
+  { work, conversation }: Awaited<ReturnType<typeof referenceEndpoints>>,
+  messageId: string,
 ) {
-  return recordActivity(
+  const conversationId = conversation.id;
+  await recordActivity(
     ctx,
-    { entityId: work.entityId, action, message: { conversationId, messageId: source.messageId } },
+    { entityId: work.entityId, action, message: { conversationId, messageId } },
     work,
   );
+  for (const hint of referenceChangeHints(scope.organizationId, [work], {
+    id: messageId,
+    conversationId,
+  }))
+    ctx.effects.hint(hint);
 }
 
 export async function attachReference(
@@ -99,24 +84,23 @@ export async function attachReference(
   source: SourceMessage,
   target: ReferenceTarget,
 ) {
-  const { conversation, work } = await referenceEndpoints(ctx, scope, source, target, "edit");
+  const endpoints = await referenceEndpoints(ctx, scope, source, target, "edit");
   const rows = await ctx.db
     .insert(messageEntityReferences)
     .values({
       organizationId: scope.organizationId,
-      conversationId: conversation.id,
+      conversationId: endpoints.conversation.id,
       messageId: source.messageId,
       entityId: target.id,
-      entityType: work.entityType,
+      entityType: endpoints.work.entityType,
       purpose: "association",
       createdByActorEntityId: ctx.scope.actorEntityId,
     })
     .onConflictDoNothing()
     .returning();
-  if (rows.length)
-    await recordReferenceActivity(ctx, "discussion_linked", work, conversation.id, source);
-  if (rows.length) hintReferenceChange(ctx, scope, work, source.messageId, conversation.id);
-  return rows.length > 0;
+  if (!rows.length) return false;
+  await recordReferenceChange(ctx, scope, "discussion_linked", endpoints, source.messageId);
+  return true;
 }
 
 export async function detachReference(
@@ -126,7 +110,7 @@ export async function detachReference(
   target: ReferenceTarget,
 ) {
   const { db } = ctx;
-  const { conversation, work } = await referenceEndpoints(ctx, scope, source, target, "view");
+  const endpoints = await referenceEndpoints(ctx, scope, source, target, "view");
   const [reference] = await db
     .select()
     .from(messageEntityReferences)
@@ -139,7 +123,10 @@ export async function detachReference(
       ),
     );
   if (!reference) return false;
-  if (reference.createdByActorEntityId !== ctx.scope.actorEntityId && !atLeast(work.level, "owner"))
+  if (
+    reference.createdByActorEntityId !== ctx.scope.actorEntityId &&
+    !atLeast(endpoints.work.level, "owner")
+  )
     throw new AccessDeniedError();
   const rows = await db
     .delete(messageEntityReferences)
@@ -151,10 +138,9 @@ export async function detachReference(
       ),
     )
     .returning();
-  if (rows.length)
-    await recordReferenceActivity(ctx, "discussion_unlinked", work, conversation.id, source);
-  if (rows.length) hintReferenceChange(ctx, scope, work, source.messageId, conversation.id);
-  return rows.length > 0;
+  if (!rows.length) return false;
+  await recordReferenceChange(ctx, scope, "discussion_unlinked", endpoints, source.messageId);
+  return true;
 }
 
 export function createContextRepository(context: RepositoryContext, scope: SessionIdentity) {

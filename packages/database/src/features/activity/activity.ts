@@ -201,19 +201,19 @@ export async function recordActivities(
     if (event.accessEntityId && !containers.has(event.entityId))
       containers.set(event.entityId, event.accessEntityId);
   await applicationEvents.emit("activity.recorded", { context: ctx, written });
-  const statusOnlyTasks = new Map<string, boolean>();
+  const statusOnlyByTask = new Map<string, boolean>();
   for (const row of rows)
     if (row.entityType === "task")
-      statusOnlyTasks.set(
+      statusOnlyByTask.set(
         row.entityId,
-        statusOnlyTasks.get(row.entityId) !== false &&
+        statusOnlyByTask.get(row.entityId) !== false &&
           row.action === "status_changed" &&
           !row.changedFields.length,
       );
   for (const row of rows) {
     const named: RecordAspect[] =
       aspects(row.entityId) ??
-      (statusOnlyTasks.get(row.entityId) ? ["activity"] : ["detail", "activity"]);
+      (statusOnlyByTask.get(row.entityId) ? ["activity"] : ["detail", "activity"]);
     if (named.length)
       ctx.effects.hint(
         recordHint(
@@ -227,30 +227,23 @@ export async function recordActivities(
         ),
       );
   }
-  const tasks = new Set(rows.flatMap((row) => (row.entityType === "task" ? [row.entityId] : [])));
-  const projects = new Map<string, string[]>();
-  const unplaced = [];
-  for (const task of tasks) {
-    const project = containers.get(task);
-    if (project) {
-      let ids = projects.get(project);
-      if (!ids) {
-        ids = [];
-        projects.set(project, ids);
-      }
-      ids.push(task);
-    } else unplaced.push(task);
-  }
-  for (const [project, ids] of projects)
+  const projects = Map.groupBy(
+    statusOnlyByTask.keys(),
+    (task) => containers.get(task) || undefined,
+  );
+  for (const [project, ids] of projects) {
+    if (!project) continue;
     ctx.effects.hint(
       workHint(
         ctx.scope.organizationId,
         project,
         ids,
         "tasks",
-        ids.every((id) => statusOnlyTasks.get(id)) ? ["status"] : undefined,
+        ids.every((id) => statusOnlyByTask.get(id)) ? ["status"] : undefined,
       ),
     );
+  }
+  const unplaced = projects.get(undefined) ?? [];
   for (const hint of await workChangeHints(ctx.db, ctx.scope.organizationId, unplaced))
     ctx.effects.hint(hint);
   return written.map(({ id, action }) => ({ id, action }));

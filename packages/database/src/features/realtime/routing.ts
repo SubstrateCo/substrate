@@ -160,31 +160,10 @@ export function recordChangeHints(
   return [recordHint(organizationId, record, aspects)];
 }
 
-interface WorkRecord {
-  entityId: string;
-  projectEntityId: string;
-}
-
 interface ContextRecord {
   entityId: string;
   entityType: EntityType;
   accessEntityId: string;
-}
-
-function projectHints(
-  organizationId: string,
-  records: WorkRecord[],
-  domain: WorkHintDomain,
-): RealtimeHint[] {
-  const projects = new Map<string, string[] | null>();
-  for (const { entityId, projectEntityId } of records) {
-    const tasks = projects.get(projectEntityId);
-    if (entityId === projectEntityId || tasks === null) projects.set(projectEntityId, null);
-    else projects.set(projectEntityId, [...(tasks ?? []), entityId]);
-  }
-  return [...projects].map(([projectId, taskIds]) =>
-    workHint(organizationId, projectId, taskIds ?? [], domain),
-  );
 }
 
 export async function workChangeHints(
@@ -203,7 +182,11 @@ export async function workChangeHints(
         or(eq(entities.entityType, "task"), eq(entities.entityType, "project")),
       ),
     );
-  return projectHints(organizationId, rows, "tasks");
+  const projects = Map.groupBy(rows, (row) => row.projectEntityId);
+  return Array.from(projects, ([projectId, records]) => {
+    const ids = records.map((record) => record.entityId);
+    return workHint(organizationId, projectId, ids.includes(projectId) ? [] : ids);
+  });
 }
 
 export function referenceChangeHints(
