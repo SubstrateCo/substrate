@@ -82,9 +82,9 @@ import {
   type PendingHandoff,
 } from "./handoffs.ts";
 import { usageTotals } from "./report.ts";
-import { resultBytes } from "./result-bytes.ts";
-import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
+import type { Around, Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
 import { createTimeline } from "./timeline.ts";
+import { recordTrialTool, type TrialToolTrace } from "./trial-tools.ts";
 import { seedWorld, type World } from "./world/world.ts";
 import { and, eq, inArray } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -142,6 +142,9 @@ export interface Snapshot {
 }
 
 interface TurnRecord {
+  agentId?: string;
+  /** An intentional post-tool interruption, not an infrastructure failure. */
+  fixtureInterrupted?: boolean;
   startedAtMs?: number;
   sessionId?: string;
   timeline?: import("./timeline.ts").TraceEvent[];
@@ -384,6 +387,23 @@ export async function runScenario(
       substrateGuide: true,
       maxConcurrentTurns: 3,
     });
+    const participants = new Map([[agent.id, agent]]);
+    const peers: NonNullable<ScenarioAgent["peers"]> = {};
+    for (const peer of scenario.peers ?? []) {
+      const { result: saved } = await ownerSession.agents.saveAgent({
+        name: peer.name,
+        instructions: peer.instructions,
+        harness: target.harness,
+        model: target.model,
+        enabled: true,
+        disabledApps: [],
+        substrateGuide: true,
+        maxConcurrentTurns: 3,
+      });
+      participants.set(saved.id, saved);
+      const actor = await userAgentActor(db, { organizationId, userId, userAgentId: saved.id });
+      peers[peer.key] = { id: saved.id, actorId: actor.entityId };
+    }
     record.agentId = agent.id;
     await ownerSession.agents.saveTriggers({
       agentId: agent.id,
@@ -408,6 +428,7 @@ export async function runScenario(
       actorId: agentActor.entityId,
       conversationId: dm.id,
       directory: await agentDirectory(directory, organizationId, agent.id),
+      peers,
       async remember(scope, text) {
         await store.memories.apply(
           organizationId,
@@ -439,57 +460,22 @@ export async function runScenario(
         return bytes ? new Uint8Array(await sharp(bytes).webp().toBuffer()) : null;
       },
     };
-    let calls: ToolCallRecord[] = [];
-    let activeTrace: TurnRecord | null = null;
-    let invocationIndex = 0;
-    /** What a step makes happen after the agent's first tool call. It runs once. */
-    let midTurn: (() => Promise<void>) | null = null;
+    const traces = new Map<string, TrialToolTrace>();
     type EvalTurn = LocalToolTurn & { transcript(event: NewTurnEvent): void };
     const live = new Map<string, EvalTurn>();
     const localTools = createLocalTools(
       { organizationId, now, progressed() {}, store },
       { executor: { live } },
     );
-    const record_ = async (
-      tool: string,
-      input: WorkspaceApiRequest["input"],
+    const record_ = (
+      request: Pick<WorkspaceApiRequest, "input" | "turn"> & { tool: string },
       work: () => Promise<WorkspaceApiResult>,
-    ) => {
-      const started = Date.now();
-      const trace = {
-        startedAtMs: started,
-        invocationIndex,
-        turnId: activeTrace?.turnId,
-        sessionId: activeTrace?.sessionId,
-      };
-      const result = await work();
-      const call: ToolCallRecord = {
-        ...trace,
-        tool,
-        input: tool === "upload_file" ? { ...input, data: "[file bytes omitted]" } : input,
-        ok: result.success,
-        bytes: resultBytes(result),
-        ms: Date.now() - started,
-      };
-      if (!result.success) {
-        call.proposalId = result.error.requestId;
-        call.code = result.error.code;
-        call.message = result.error.message;
-      }
-      calls.push(call);
-      // The tool result waits for the change, so that the agent gets both before its next step.
-      const arrive = midTurn;
-      midTurn = null;
-      if (arrive)
-        try {
-          await arrive();
-        } catch (error) {
-          record.error = `mid-turn change failed: ${error instanceof Error ? error.message : String(error)}`;
-        }
-      return result;
-    };
+    ) =>
+      recordTrialTool(traces, request, work, (error) => {
+        record.error = `mid-turn change failed: ${diagnostic(error)}`;
+      });
     const workspace = async (request: WorkspaceApiRequest) => {
-      const response = await record_(request.tool, request.input, async () => {
+      const response = await record_(request, async () => {
         try {
           let content = reader;
           if (request.tool === "upload_file") {
@@ -558,7 +544,7 @@ export async function runScenario(
     };
     const provider = agentToolProvider({
       workspace,
-      local: (request) => record_(request.tool, request.input, () => localTools(request)),
+      local: (request) => record_(request, () => localTools(request)),
     });
     const executions = executionEvidence();
     const host = await createHarnessHost<ToolBinding>({
@@ -577,18 +563,20 @@ export async function runScenario(
     await host.configure(
       harnessConfiguration({
         organizationId,
-        agents: [{ ...agent, model: target.model }],
+        agents: [...participants.values()].map((entry) => ({ ...entry, model: target.model })),
         enabledApps,
       }),
     );
     /** The prefix of a new native session. It carries the profile memory, as the host builds it. */
-    const prefix = async () =>
+    const prefix = async (participant = agent) =>
       managedPrefix({
-        agentName: agent.name,
-        agentId: agent.id,
+        agentName: participant.name,
+        agentId: participant.id,
         organizationId,
         enabledApps,
-        profileEntries: await store.memories.list(organizationId, agent.id, [{ kind: "profile" }]),
+        profileEntries: await store.memories.list(organizationId, participant.id, [
+          { kind: "profile" },
+        ]),
       });
     /** What the host keeps for each session: its epoch, its prefix and what memory it has read. */
     const natives = new Map<
@@ -598,9 +586,42 @@ export async function runScenario(
     let lastSession: HostTurn["session"] | undefined;
     let handoffDmThreadId: string | undefined;
 
+    // Match the host's recovery evidence. Do not give the trial a solution-bearing checkpoint
+    // that production cannot provide.
+    async function recoveryNote(turnId: string, previousAttempt: number) {
+      const events = await store.events.ofKinds(organizationId, turnId, [
+        "tool_started",
+        "tool_completed",
+        "output",
+      ]);
+      const titles = new Map<string, string>();
+      const open = new Set<string>();
+      const completedTools: string[] = [];
+      const outputs: string[] = [];
+      for (const event of events) {
+        if (event.kind === "tool_started" && event.itemId) {
+          titles.set(event.itemId, event.data.title);
+          open.add(event.itemId);
+        }
+        if (event.kind === "tool_completed" && event.itemId) {
+          completedTools.push(titles.get(event.itemId) ?? event.itemId);
+          open.delete(event.itemId);
+        }
+        if (event.kind === "output") outputs.push(`${event.data.kind} ${event.data.id}`);
+      }
+      return {
+        turnId,
+        previousAttempt,
+        completedTools,
+        unfinishedTools: [...open].map((id) => titles.get(id) ?? id),
+        outputs,
+      };
+    }
+
     const sourceIds = (items: HostItem[]) =>
       items.flatMap((item) => {
-        if (item.sourceRef.source === "owner_message") return [item.sourceRef.messageId];
+        if (item.sourceRef.source === "owner_message" || item.sourceRef.source === "agent_message")
+          return [item.sourceRef.messageId];
         if (item.sourceRef.source === "thread_context") return item.sourceRef.messageIds;
         return [];
       });
@@ -642,6 +663,7 @@ export async function runScenario(
       change: Change,
     ) {
       const { turn, session } = hostTurn;
+      const participant = participants.get(turn.userAgentId)!;
       await change(seeded, scenarioAgent);
       // Passive thread context becomes available half a second after its message.
       await sleep(800);
@@ -667,7 +689,11 @@ export async function runScenario(
           continue;
         }
         const budget = new MemoryBudget(natives.get(session.id)?.prefix ?? "");
-        const scopedMemory = createScopedMemory({ organizationId, now, store }, agent.id, budget);
+        const scopedMemory = createScopedMemory(
+          { organizationId, now, store },
+          participant.id,
+          budget,
+        );
         const enriched: EnvelopeItem[] = [];
         for (const entry of rendered)
           enriched.push(session.kind === "memory" ? entry : await scopedMemory(item, entry));
@@ -699,11 +725,10 @@ export async function runScenario(
       }
     }
 
-    async function runTurn(
-      hostTurn: HostTurn,
-      around: { beforeInput?: Change; during?: Change } = {},
-    ): Promise<TurnRecord> {
+    async function runTurn(hostTurn: HostTurn, around: Around = {}): Promise<TurnRecord> {
       const { turn, session } = hostTurn;
+      const agent = participants.get(turn.userAgentId);
+      if (!agent) throw new Error(`Trial has no runtime for agent ${turn.userAgentId}`);
       lastSession = session;
       await around.beforeInput?.(seeded, scenarioAgent);
       const loaded = await input(hostTurn);
@@ -729,7 +754,7 @@ export async function runScenario(
           ? {
               epoch: keeper && earlier ? earlier.epoch + 1 : 0,
               epochTurns: 0,
-              prefix: keeper ? "" : await prefix(),
+              prefix: keeper ? "" : await prefix(agent),
               memoryCursor: null,
             }
           : earlier;
@@ -760,6 +785,7 @@ export async function runScenario(
         }
         for (const item of loaded.items) item.body = onClock(item.body);
       }
+      const resume = turn.attempt > 1 ? await recoveryNote(turn.id, turn.attempt - 1) : null;
       const envelope = renderEnvelope({
         time: new Date(memoryAt).toISOString(),
         local: localTime(memoryAt),
@@ -773,7 +799,7 @@ export async function runScenario(
           ...(budget?.notice() ? [budget.notice()] : []),
         ],
         items: loaded.items,
-        resume: null,
+        resume,
       });
       await device.host.start(turn.id, { attempt: turn.attempt, droppedItemIds: [] });
       // The local transcript: what the next memory review reads of this turn.
@@ -795,8 +821,9 @@ export async function runScenario(
         await store.events.append(organizationId, attempt, [event], now());
       });
       const transcript = (event: NewTurnEvent) => writer.append(event);
-      calls = [];
+      const calls: ToolCallRecord[] = [];
       const turnRecord: TurnRecord = {
+        agentId: agent.id,
         turnId: turn.id,
         sessionId: session.id,
         attempt: turn.attempt,
@@ -830,8 +857,12 @@ export async function runScenario(
       };
       const started = Date.now();
       turnRecord.startedAtMs = started;
-      activeTrace = turnRecord;
-      invocationIndex = 0;
+      const trace: NonNullable<ReturnType<typeof traces.get>> = {
+        record: turnRecord,
+        invocationIndex: 0,
+      };
+      traces.set(turn.id, trace);
+      let invocationIndex = 0;
       const timeline = createTimeline(turnRecord);
       const titles = new Map<string, string>();
       const done = Promise.withResolvers<Completed>();
@@ -967,10 +998,34 @@ export async function runScenario(
         };
         live.set(turn.id, localTurn);
         if (scenario.execution) executions.begin(turn, turnRecord);
-        const { during } = around;
-        midTurn = during
-          ? () => arrive(hostTurn, turnRecord, opened.capabilities.steer, during)
-          : null;
+        let changed = false;
+        trace.afterCall = async (call) => {
+          if (!changed) {
+            changed = true;
+            if (around.overlap) {
+              await seeded.owner.messaging.sendMessage(dm.id, around.overlap.text);
+              const other = await claim();
+              if (!other) throw new Error("No overlapping owner turn was claimed");
+              const overlapping = await runTurn(other);
+              overlapping.step = "overlap";
+              record.turns.push(overlapping);
+            }
+            if (around.during)
+              await arrive(hostTurn, turnRecord, opened.capabilities.steer, around.during);
+          }
+          if (call.ok && call.tool === around.interruptAfter && !turnRecord.fixtureInterrupted) {
+            turnRecord.fixtureInterrupted = true;
+            turnRecord.attention = "unfinished_tool";
+            interrupted = hostTurn;
+            await host.execute({
+              type: "interrupt",
+              organizationId,
+              sessionId: session.id,
+              turnId: turn.id,
+            });
+            settle({ status: "failed", error: `Fixture: interrupted after ${call.tool}` });
+          }
+        };
         const prompt = (text: string) =>
           host.execute({
             type: "turn",
@@ -1008,12 +1063,14 @@ export async function runScenario(
           turn.kind === "interactive" &&
           !turn.handoff &&
           loaded.batch.some((item) => item.source === "owner_message");
-        const unsent = result.status === "completed" && !published();
+        const unsent =
+          result.status === "completed" && !published() && !turnRecord.fixtureInterrupted;
         if (ownerTurn && unsent) {
           turnRecord.nudged = true;
           const again = Promise.withResolvers<Completed>();
           settle = again.resolve;
           invocationIndex = 1;
+          trace.invocationIndex = invocationIndex;
           turnRecord.attemptUsages!.push(undefined);
           await prompt(unsentAnswerNudge);
           result = await again.promise;
@@ -1028,7 +1085,8 @@ export async function runScenario(
           await commitEmptyReview({ organizationId, now, store }, localTurn);
         turnRecord.status = result.status;
         turnRecord.error = result.error;
-        if (result.status === "failed" && !keeper && !turn.handoff)
+        const failedWork = result.status === "failed" && !keeper && !turn.handoff;
+        if (failedWork && !turnRecord.fixtureInterrupted)
           turnRecord.attention = result.stopReason === "refusal" ? "refused" : "failed";
         const attempts = turnRecord.attemptUsages!;
         const totals = usageTotals(attempts);
@@ -1058,10 +1116,9 @@ export async function runScenario(
         turnRecord.attemptUsages ??= [undefined];
         clearTimeout(timeout);
         unsubscribe();
-        activeTrace = null;
+        traces.delete(turn.id);
         live.delete(turn.id);
         executions.end(turn.id);
-        midTurn = null;
         turnRecord.ms = Date.now() - started;
       }
       await flushTranscript();
@@ -1105,7 +1162,7 @@ export async function runScenario(
         natives.set(session.id, {
           epoch: native.epoch + 1,
           epochTurns: 0,
-          prefix: await prefix(),
+          prefix: await prefix(agent),
           memoryCursor: null,
         });
       }
@@ -1127,7 +1184,9 @@ export async function runScenario(
         status: turnRecord.attention ? "needs_attention" : status,
         outcome: turnRecord.attention ? null : outcome,
         error: turnRecord.error?.slice(0, 2000) ?? null,
-        attentionReason: turnRecord.attention ?? null,
+        attentionReason: turnRecord.fixtureInterrupted
+          ? "unfinished_tool"
+          : (turnRecord.attention ?? null),
         interruption: null,
         // The harness acknowledged each steered input, so the run counts it as read.
         consumedItemIds: [...loaded.batch.map((item) => item.id), ...(turnRecord.steered ?? [])],
@@ -1225,6 +1284,24 @@ export async function runScenario(
           agentId: agent.id,
           proactiveEnabled: entry.settings.proactiveEnabled ?? true,
         });
+        return null;
+      }
+      if (entry.type === "drain") {
+        let injected = false;
+        for (let index = 0; index < entry.limit; index++) {
+          const next = await claim(6);
+          if (!next) return null;
+          const selected =
+            !injected && (!entry.peer || next.turn.userAgentId === peers[entry.peer]?.id);
+          if (selected) injected = true;
+          const result = await runTurn(next, selected ? entry : {});
+          result.step = entry.id ?? "drain";
+          result.stepIndex = stepIndex;
+          record.turns.push(result);
+          if (result.attention) throw new Error(result.error ?? result.attention);
+        }
+        if (await claim(1))
+          throw new Error(`Conversation exceeded ${entry.limit} continuation turns`);
         return null;
       }
       if (entry.type === "assignment") {
@@ -1334,7 +1411,8 @@ export async function runScenario(
       if (entry.type === "event") {
         await entry.change(seeded, scenarioAgent);
         // A change that matches no subscription starts no turn.
-        return due("subscription_event");
+        // An optional event also probes direct owner input and asynchronously admitted follows.
+        return (await due("subscription_event")) ?? (entry.optional ? {} : null);
       }
       if (entry.type === "handoff") {
         if (!lastSession) throw new Error("No previous session is available for handoff.");
@@ -1398,10 +1476,12 @@ export async function runScenario(
           conversations.map((id) => seeded.owner.agentWork.listConversationRequests(id)),
         )
       ).flat();
+      const answeringAgent = entry.peer ? peers[entry.peer]?.id : agent.id;
+      if (!answeringAgent) throw new Error(`Unknown question recipient ${entry.peer}`);
       const open = requests.find(
         (request) =>
           request.status === "pending" &&
-          request.userAgentId === agent.id &&
+          request.userAgentId === answeringAgent &&
           request.kind === "question",
       );
       if (!open) return null;
@@ -1439,13 +1519,14 @@ export async function runScenario(
         record.error = `No turn was claimed for step ${entry.type}.`;
         break;
       }
-      const around: { beforeInput?: Change; during?: Change } =
-        entry.type === "message" || entry.type === "mention" ? entry : {};
+      const around: Around =
+        entry.type === "message" || entry.type === "mention" || entry.type === "event" ? entry : {};
       const turnRecord = await runTurn(hostTurn, around);
       turnRecord.step = entry.id ?? entry.type;
       turnRecord.stepIndex = stepIndex;
       record.turns.push(turnRecord);
       if (turnRecord.attention) {
+        if (turnRecord.fixtureInterrupted) continue;
         if (scenarioAgent.stalled && turnRecord.error === "Turn deadline exceeded") break;
         const reason = turnRecord.error ?? turnRecord.attention;
         record.error = `Needs attention at ${turnRecord.step} (day ${turnRecord.day}): ${reason}`;

@@ -4,6 +4,8 @@ import { frontierScenarios } from "./frontier.ts";
 import { priorityScenarios } from "./priority.ts";
 import { areas, type Scenario } from "./scenario.ts";
 import { scenarios } from "./scenarios.ts";
+import { longCollaborationScenarios } from "./scenarios/collaboration-long.ts";
+import { collaborationScenarios } from "./scenarios/collaboration.ts";
 import { ontologyScenarios } from "./scenarios/ontology.ts";
 import { stressScenarios } from "./stress.ts";
 
@@ -24,6 +26,18 @@ const suites = new Map<string, readonly string[]>([
   ["stress", stressScenarios],
   ["frontier", frontierScenarios],
   [
+    "collaboration",
+    [
+      ...collaborationScenarios.map((scenario) => scenario.id),
+      ...longCollaborationScenarios.map((scenario) => scenario.id),
+      "thread-reply-mid-turn",
+      "owner-corrects-mid-turn",
+      "automatic-thread-follow-teammate",
+      "subagent-result-recovery",
+      "subagent-no-double-reply",
+    ],
+  ],
+  [
     "ontology",
     [
       "table-discover-alias-and-term",
@@ -42,6 +56,8 @@ const suites = new Map<string, readonly string[]>([
       "attention-start-fresh",
       "subagent-result-recovery",
       "frontier-task-provenance-after-handoff",
+      "investigation-logistics-alternative",
+      "investigation-logistics-access-denied",
     ],
   ],
   ["holdout", ["frontier-code-untrusted-log", "frontier-revoked-access-no-hint"]],
