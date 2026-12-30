@@ -13,7 +13,7 @@ import {
 } from "../../core/objects/storage/migrations/plan";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
-import { authorizedObjectDefinition } from "../objects/definitions";
+import { authorizedObjectDefinition, isTableLookupField } from "../objects/definitions";
 import { readExtensionSchema } from "../objects/extensions/catalog";
 import { resolveDefinition } from "./query/query";
 import { tableColumns, tableRows } from "./schema";
@@ -27,26 +27,6 @@ type Target = { type: "table"; tableId: string } | { type: "builtin"; key: Entit
 function targets(column: ReferenceColumn): Target[] {
   if (column.targetTableId) return [{ type: "table", tableId: column.targetTableId }];
   return column.types.map((key) => ({ type: "builtin", key }));
-}
-
-function eligible(field: ObjectField | undefined): field is ObjectField {
-  return (
-    !!field &&
-    field.operations.includes("read") &&
-    !field.reference &&
-    [
-      "text",
-      "string",
-      "number",
-      "checkbox",
-      "boolean",
-      "date",
-      "datetime",
-      "select",
-      "multi_select",
-      "url",
-    ].includes(field.type)
-  );
 }
 
 async function definition(
@@ -89,7 +69,7 @@ export async function validateLookups(
       const field = Object.hasOwn(resolved.fields, lookup.targetFieldId)
         ? resolved.fields[lookup.targetFieldId]
         : undefined;
-      if (!eligible(field))
+      if (!field || !isTableLookupField(field))
         throw new ValidationError(
           "Choose a readable scalar target field. Lookup chains are not supported.",
         );
@@ -189,7 +169,7 @@ export async function hydrateLookups(
         resolved && Object.hasOwn(resolved.fields, lookup.targetFieldId)
           ? resolved.fields[lookup.targetFieldId]
           : undefined;
-      if (!eligible(field)) continue;
+      if (!field || !isTableLookupField(field)) continue;
       let column: TableColumn | undefined;
       if (target.type === "table") {
         if (target.tableId === tableId)

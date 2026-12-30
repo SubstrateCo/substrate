@@ -69,7 +69,7 @@ function interfaceOperations(ctx: RepositoryContext) {
   const where = (id: string) =>
     and(eq(interfaces.organizationId, scope.organizationId), eq(interfaces.entityId, id));
 
-  async function list(): Promise<InterfaceSummary[]> {
+  function summaries(query?: string, after?: { name: string; id: string }) {
     return db
       .select(summary)
       .from(interfaces)
@@ -78,9 +78,19 @@ function interfaceOperations(ctx: RepositoryContext) {
         and(
           eq(interfaces.organizationId, scope.organizationId),
           readableJoinedEntity(scope, header, header, "view", ["interface"]),
+          query
+            ? or(containsText(header.title, query), containsText(interfaces.description, query))
+            : undefined,
+          after
+            ? sql`(${header.title}, ${interfaces.entityId}) > (${after.name}, ${after.id}::uuid)`
+            : undefined,
         ),
       )
       .orderBy(header.title, interfaces.entityId);
+  }
+
+  async function list(): Promise<InterfaceSummary[]> {
+    return summaries();
   }
 
   async function listPage(input: {
@@ -88,27 +98,7 @@ function interfaceOperations(ctx: RepositoryContext) {
     after?: { name: string; id: string };
     limit: number;
   }): Promise<InterfaceSummary[]> {
-    return db
-      .select(summary)
-      .from(interfaces)
-      .innerJoin(header, headerOn(header, interfaces))
-      .where(
-        and(
-          eq(interfaces.organizationId, scope.organizationId),
-          readableJoinedEntity(scope, header, header, "view", ["interface"]),
-          input.query
-            ? or(
-                containsText(header.title, input.query),
-                containsText(interfaces.description, input.query),
-              )
-            : undefined,
-          input.after
-            ? sql`(${header.title}, ${interfaces.entityId}) > (${input.after.name}, ${input.after.id}::uuid)`
-            : undefined,
-        ),
-      )
-      .orderBy(header.title, interfaces.entityId)
-      .limit(input.limit + 1);
+    return summaries(input.query, input.after).limit(input.limit + 1);
   }
 
   async function readDetail(interfaceId: string) {

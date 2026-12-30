@@ -11,6 +11,7 @@ import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { resolveDefinition } from "../tables/query/query";
 import { dataTables, tableColumns } from "../tables/schema";
+import type { DiscoveredField } from "./api";
 import { loadExtensionSchemas } from "./extensions/catalog";
 import { visibleLookupSchema } from "./extensions/lookup-definitions";
 import { scopedExtensionSchema } from "./extensions/scope";
@@ -18,6 +19,27 @@ import { nativeObjectDefinition } from "./native";
 import type { VariantScope } from "./variants/catalog";
 import { objectVariantCatalogs } from "./variants/schema";
 import { and, eq, sql } from "drizzle-orm";
+
+export function isTableLookupField(
+  field: Pick<DiscoveredField, "operations" | "reference" | "type">,
+) {
+  return (
+    field.operations.includes("read") &&
+    !field.reference &&
+    [
+      "text",
+      "string",
+      "number",
+      "checkbox",
+      "boolean",
+      "date",
+      "datetime",
+      "select",
+      "multi_select",
+      "url",
+    ].includes(field.type)
+  );
+}
 
 export async function authorizeObjectDefinitions(ctx: RepositoryContext) {
   const [, enabled] = await Promise.all([ctx.requireActiveActor(), enabledApps(ctx)]);

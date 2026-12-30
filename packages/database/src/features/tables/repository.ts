@@ -1,4 +1,3 @@
-import type { ActivityAction, ActivityInput } from "@substrate/contracts/activity";
 import { realtimeTaskLimit, recordHint, type RecordAspect } from "@substrate/contracts/realtime";
 import type { TableActivityAction } from "@substrate/contracts/tables/activity";
 import { validateTableAutomation as validateDefinitions } from "@substrate/contracts/tables/automation";
@@ -38,7 +37,7 @@ import {
 } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { recordActivities, type CheckedEntity } from "../activity/activity";
+import { recordActivities, recordActivity, type NativeActivityInput } from "../activity/activity";
 import { entityActivity } from "../activity/schema";
 import { recordSources } from "../context/source";
 import { objectVariantRecords } from "../objects/variants/schema";
@@ -70,15 +69,12 @@ import {
 import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 
-type TableChange =
-  | RowValues
-  | ({
-      name: string;
-      columns: TableColumn[];
-      views?: TableView[];
-      primaryColumnId: string | null;
-    } & TableMetadata)
-  | null;
+type TableChange = TableMetadata & {
+  name: string;
+  columns: TableColumn[];
+  views?: TableView[];
+  primaryColumnId: string | null;
+};
 
 type TableMetadata = Pick<
   typeof dataTables.$inferSelect,
@@ -115,7 +111,6 @@ function columnRows(organizationId: string, tableEntityId: string, columns: Tabl
       definition.type === "record" ? (definition.targetTableId ?? null) : null,
   }));
 }
-type TableAuditAction = Extract<ActivityAction, "created" | "updated" | TableActivityAction>;
 
 function tableOperations(ctx: RepositoryContext) {
   const { db, scope } = ctx;
@@ -511,39 +506,18 @@ function tableOperations(ctx: RepositoryContext) {
       return { tableId };
     });
   }
-  /** The activity of a table change with its values. */
-  function auditInput(
-    tableId: string,
-    requestId: string,
-    action: TableAuditAction,
-    before: TableChange,
-    after: TableChange,
-    rowId?: string,
-  ): ActivityInput {
-    return {
-      entityId: tableId,
-      action,
-      relatedEntityId: rowId,
-      requestId,
-      changes: { before, after },
-    };
-  }
   /** Records a table change with its values, in the write's transaction. */
   async function audit(
     tableId: string,
     requestId: string,
-    action: TableAuditAction,
-    before: TableChange,
+    action: "created" | "updated",
+    before: TableChange | null,
     after: TableChange,
-    rowId?: string,
   ) {
-    // The row may be deleted already; it is a child of the table the caller checked.
-    const checked: CheckedEntity[] = [{ entityId: tableId, entityType: "table" }];
-    if (rowId) checked.push({ entityId: rowId, entityType: "table_row" });
-    await recordActivities(
+    await recordActivity(
       ctx,
-      [auditInput(tableId, requestId, action, before, after, rowId)],
-      checked,
+      { entityId: tableId, action, requestId, changes: { before, after } },
+      { entityId: tableId, entityType: "table" },
     );
   }
   async function create(
@@ -926,7 +900,7 @@ function tableOperations(ctx: RepositoryContext) {
           )
         : undefined;
       const creates: { mutation: VariantRowsWrite["mutations"][number]; set: RowValues }[] = [];
-      const deletes: { rowId: string; expectedVersion: number; before: RowCells }[] = [];
+      const deletes: { rowId: string; expectedVersion: number }[] = [];
       const updates: {
         rowId: string;
         expectedVersion: number;
@@ -954,11 +928,7 @@ function tableOperations(ctx: RepositoryContext) {
         const before = beforeRows.get(mutation.rowId)?.values;
         if (!before) throw new AccessDeniedError();
         if (mutation.action === "delete") {
-          deletes.push({
-            rowId: mutation.rowId,
-            expectedVersion: mutation.expectedVersion,
-            before,
-          });
+          deletes.push(mutation);
           continue;
         }
         if (mutation.action === "apply") {
@@ -1210,41 +1180,20 @@ function tableOperations(ctx: RepositoryContext) {
           )
         ).map((row) => [row.entityId, row]),
       );
-      const audits = new Map<string, ActivityInput>();
-      const variantOnlyRows = new Set<string>();
-      for (const { rowId, before } of deletes)
-        audits.set(
-          rowId,
-          repo.auditInput(
-            input.tableId,
-            input.requestId,
-            "row_deleted",
-            writtenValues(before),
-            null,
-            rowId,
-          ),
-        );
-      for (const { rowId, before } of updates) {
-        const diff = changedCells(
-          definition,
-          writtenValues(before),
-          writtenValues(afterRows.get(rowId)!.values),
-        );
-        if (!Object.keys(diff.before).length && !Object.keys(diff.after).length)
-          variantOnlyRows.add(rowId);
-        audits.set(
-          rowId,
-          repo.auditInput(
-            input.tableId,
-            input.requestId,
-            "row_updated",
-            diff.before,
-            diff.after,
-            rowId,
-          ),
-        );
-      }
-      const activities: Parameters<typeof recordActivities>[1] = [];
+      const rowAudit = (
+        rowId: string,
+        action: TableActivityAction,
+        before: RowValues | null,
+        after: RowValues | null,
+      ): NativeActivityInput => ({
+        entityId: input.tableId,
+        action,
+        relatedEntityId: rowId,
+        requestId: input.requestId,
+        changes: { before, after },
+        variantChange: variants?.changes.get(rowId),
+      });
+      const activities: NativeActivityInput[] = [];
       const resultRows: Awaited<ReturnType<typeof hydrate>> = [];
       let created = 0;
       for (const mutation of input.mutations) {
@@ -1253,30 +1202,24 @@ function tableOperations(ctx: RepositoryContext) {
           const entity = createdEntities[created++]!;
           activities.push(
             { entityId: entity.entityId, action: "created" },
-            {
-              ...repo.auditInput(
-                input.tableId,
-                input.requestId,
-                "row_created",
-                null,
-                set,
-                entity.entityId,
-              ),
-              variantChange: variants?.changes.get(entity.entityId),
-            },
+            rowAudit(entity.entityId, "row_created", null, set),
           );
           resultRows.push(afterRows.get(entity.entityId)!);
           continue;
         }
-        const activity = audits.get(mutation.rowId)!;
-        const variantActivity: (typeof activities)[number] = {
-          ...activity,
-          variantChange: variants?.changes.get(mutation.rowId),
-        };
-        if (variants && variantOnlyRows.has(mutation.rowId)) variantActivity.objectOnly = true;
-        activities.push(variantActivity);
-        const updated = afterRows.get(mutation.rowId);
-        if (updated) resultRows.push(updated);
+        const { rowId } = mutation;
+        const before = writtenValues(beforeRows.get(rowId)!.values);
+        if (mutation.action === "delete") {
+          activities.push(rowAudit(rowId, "row_deleted", before, null));
+          continue;
+        }
+        const updated = afterRows.get(rowId)!;
+        const diff = changedCells(definition, before, writtenValues(updated.values));
+        const activity = rowAudit(rowId, "row_updated", diff.before, diff.after);
+        if (variants && !Object.keys(diff.before).length && !Object.keys(diff.after).length)
+          activity.objectOnly = true;
+        activities.push(activity);
+        resultRows.push(updated);
       }
       const tableAspects: RecordAspect[] =
         creates.length || deletes.length ? ["activity", "rows", "count"] : ["activity", "rows"];
@@ -1351,7 +1294,6 @@ function tableOperations(ctx: RepositoryContext) {
     share,
     remove,
     audit,
-    auditInput,
     claim,
     columnsOf,
     catalogOf,

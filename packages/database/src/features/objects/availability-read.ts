@@ -5,6 +5,7 @@ import type {
 
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { isTableLookupField } from "./definitions";
 import { readNativeMetadata } from "./discovery";
 
 export async function readFieldAvailability(
@@ -28,23 +29,7 @@ export async function readFieldAvailability(
       .filter((field) => field.operations.includes("read"))
       .map(({ id, operations }) => ({ id, operations })),
     lookupFields: metadata.object.fields
-      .filter(
-        (field) =>
-          field.operations.includes("read") &&
-          !field.reference &&
-          [
-            "text",
-            "string",
-            "number",
-            "checkbox",
-            "boolean",
-            "date",
-            "datetime",
-            "select",
-            "multi_select",
-            "url",
-          ].includes(field.type),
-      )
+      .filter(isTableLookupField)
       .map(({ id, label }) => ({ id, label })),
   };
 }
