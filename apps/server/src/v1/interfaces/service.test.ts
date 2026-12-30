@@ -1,5 +1,6 @@
 import { AccessDeniedError } from "@substrate/database";
 
+import { serviceResult } from "../../shared/service-result";
 import { loadInterfaceData } from "./service";
 import { expect, test } from "bun:test";
 
@@ -8,7 +9,7 @@ const definition = { script: 'return Text("Orders")', sources: [{ ...source, opt
 const firstPage = { rows: [], nextCursor: "next", schemaVersion: 1 };
 
 test("an optional source still rejects a schema change on the final page", async () => {
-  await expect(
+  const result = await serviceResult(() =>
     loadInterfaceData(
       {
         query: async ({ cursor }) =>
@@ -16,7 +17,8 @@ test("an optional source still rejects a schema change on the final page", async
       },
       definition,
     ),
-  ).rejects.toMatchObject({ code: "CONFLICT" });
+  );
+  expect(result).toMatchObject({ success: false, error: { code: "CONFLICT" } });
 });
 
 test("losing access during pagination hides the optional source", async () => {

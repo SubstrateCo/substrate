@@ -5,8 +5,13 @@ import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError } from "../../shared/service-result";
 import { contentLinks } from "./link-content";
-import { Effect, Option, Stream, identity } from "effect";
+import { Effect, Option, Schema, Stream } from "effect";
 import type { z } from "zod";
+
+class LinkPageError extends Schema.TaggedError<
+  LinkPageError,
+  { readonly brand: unique symbol }
+>()("LinkPageError", { cause: Schema.Defect() }) {}
 
 export async function listConversationLinks(
   scope: WorkspaceScope,
@@ -19,7 +24,7 @@ export async function listConversationLinks(
       const page = yield* Effect.tryPromise({
         try: () =>
           scope.repositories.messaging.listLinkSources(input.conversationId, { beforeMessageId }),
-        catch: identity,
+        catch: (cause) => new LinkPageError({ cause }),
       });
       return [page.items, page.nextCursor ? Option.some(page.nextCursor) : Option.none()] as const;
     }),
@@ -30,6 +35,7 @@ export async function listConversationLinks(
     Stream.filter(({ links }) => links.length > 0),
     Stream.take(pageSize + 1),
     Stream.runCollect,
+    Effect.catch((error) => Effect.die(error.cause)),
     Effect.runPromise,
   );
   const items = matches.slice(0, pageSize);
