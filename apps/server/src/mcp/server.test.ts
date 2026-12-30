@@ -4,7 +4,7 @@ import type {
   ExternalAssistantSetup,
 } from "@substrate/database/external-assistants";
 
-import { handleMcpRequest, rpcBody } from "./server";
+import { handleMcpRequest, type RpcBody } from "./server";
 import type { ExternalMcpService } from "./service";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { expect, spyOn, test } from "bun:test";
@@ -42,7 +42,7 @@ const initializeResult = z.object({
   }),
 });
 
-function send(tools: ExternalMcpService, message: unknown) {
+function send(tools: ExternalMcpService, message: RpcBody) {
   const request = new Request("https://api.example.test/mcp", {
     method: "POST",
     headers: {
@@ -51,7 +51,7 @@ function send(tools: ExternalMcpService, message: unknown) {
     },
     body: JSON.stringify(message),
   });
-  return handleMcpRequest(tools, assistant, request, rpcBody.parse(message));
+  return handleMcpRequest(tools, assistant, request, message);
 }
 
 async function initialize(
@@ -125,9 +125,10 @@ test("a failed connection closes the request transport and preserves the error",
   const start = spyOn(transport, "start").mockRejectedValueOnce(error);
   const close = spyOn(transport, "close");
   try {
-    await expect(send(service(setup), { jsonrpc: "2.0", id: 1, method: "ping" })).rejects.toBe(
-      error,
+    const result = await send(service(setup), { jsonrpc: "2.0", id: 1, method: "ping" }).catch(
+      (cause) => cause,
     );
+    expect(result).toBe(error);
     expect(close).toHaveBeenCalledTimes(1);
   } finally {
     start.mockRestore();
