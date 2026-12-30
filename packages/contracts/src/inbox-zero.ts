@@ -47,6 +47,22 @@ export const inboxConfig = z.strictObject({
 });
 export type InboxConfig = z.infer<typeof inboxConfig>;
 
+// Only immutable source lists from a validated write can cross into the repository unchanged.
+const validatedSources = new WeakSet<object>();
+export const inboxConfigWrite = inboxConfig.extend({
+  sources: inboxConfig.shape.sources.transform((sources) => {
+    for (const source of sources) Object.freeze(source);
+    Object.freeze(sources);
+    validatedSources.add(sources);
+    return sources;
+  }),
+});
+export const inboxConfigForStorage = inboxConfig.extend({
+  sources: z
+    .custom<InboxSource[]>((value) => Array.isArray(value) && validatedSources.has(value))
+    .or(inboxConfig.shape.sources),
+});
+
 export const defaultInboxConfig: InboxConfig = {
   revision: 0,
   defaultView: false,

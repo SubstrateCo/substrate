@@ -1,4 +1,4 @@
-import type { InboxSource } from "@substrate/contracts/inbox-zero";
+import { inboxSource, type InboxConfig, type InboxSource } from "@substrate/contracts/inbox-zero";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { agentSubscriptions, agentTurns, agentWorkItems } from "../../../schema";
@@ -6,7 +6,7 @@ import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn, routineTurn, type TurnSpec } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
@@ -82,11 +82,19 @@ test("Inbox Zero MCP configures a passive owner queue and uses existing completi
       conversationId: channel.id,
     },
   ];
-  const configured = await x.call(
-    "configure_inbox_zero",
-    { requestId: crypto.randomUUID(), ...before.config, sources, defaultView: true },
-    x.spec,
-  );
+  const visits = spyOn(inboxSource._zod, "run");
+  let configured: InboxConfig;
+  try {
+    configured = await x.call(
+      "configure_inbox_zero",
+      { requestId: crypto.randomUUID(), ...before.config, sources, defaultView: true },
+      x.spec,
+    );
+    // One input validation and one output validation per source.
+    expect(visits).toHaveBeenCalledTimes(2 * sources.length);
+  } finally {
+    visits.mockRestore();
+  }
   expect(configured).toMatchObject({
     revision: before.config.revision + 1,
     sources,

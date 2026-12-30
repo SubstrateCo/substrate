@@ -1,5 +1,5 @@
 import {
-  inboxConfig,
+  inboxConfigForStorage,
   type InboxConfig,
   type InboxPage,
   type InboxQuery,
@@ -26,7 +26,7 @@ export function inboxZeroRepository(context: RepositoryContext) {
       return listInbox(context, await readInboxConfig(context, ownerId), input, ownerId);
     },
     async configure(input: InboxConfig): Promise<InboxConfig> {
-      const parsed = inboxConfig.safeParse(input);
+      const parsed = inboxConfigForStorage.safeParse(input);
       if (!parsed.success) throw new ValidationError("Invalid inbox settings.");
       input = parsed.data;
       void context.effects;

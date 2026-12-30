@@ -1,4 +1,4 @@
-import { inboxConfig, inboxQuery } from "@substrate/contracts/inbox-zero";
+import { inboxConfigWrite, inboxQuery } from "@substrate/contracts/inbox-zero";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { Endpoints } from "../../shared/endpoint";
@@ -9,7 +9,7 @@ const listInput = inboxQuery.extend({
   ...workspaceInput.shape,
   limit: z.coerce.number().pipe(inboxQuery.shape.limit.unwrap()).optional(),
 });
-const configureInput = inboxConfig.extend(workspaceInput.shape);
+const configureInput = inboxConfigWrite.extend(workspaceInput.shape);
 
 export function createInboxZeroRoutes(ep: Endpoints) {
   return new Hono()

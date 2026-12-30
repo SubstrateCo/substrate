@@ -1,5 +1,6 @@
 import {
   defaultInboxConfig,
+  inboxConfigWrite,
   type InboxConfig,
   type InboxSource,
 } from "@substrate/contracts/inbox-zero";
@@ -121,12 +122,25 @@ test("source references must be projects or channels, not another readable recor
   expect(await read()).toEqual(defaultInboxConfig);
 });
 
-test("invalid duplicate sources do not replace settings", async () => {
-  const source = tasks(null);
-  expect(
-    await rejection(f.forActor(f.alice).inboxZero.configure(config([source, { ...source }]))),
-  ).toBeInstanceOf(ValidationError);
+test("direct inbox writes reject blank and duplicate sources and normalize valid ones", async () => {
+  const repo = f.forActor(f.alice).inboxZero;
+  const source = tasks(null, "  Work  ");
+  for (const sources of [[tasks(null, "  ")], [source, { ...source }], [source, tasks(null)]])
+    expect(await rejection(repo.configure(config(sources)))).toBeInstanceOf(ValidationError);
   expect(await read()).toEqual(defaultInboxConfig);
+  await repo.configure(config([{ ...source, id: source.id.toUpperCase() }]));
+  expect((await read()).sources).toEqual([{ ...source, name: "Work" }]);
+});
+
+test("validated inbox sources stay immutable and edited copies are checked again", async () => {
+  const repo = f.forActor(f.alice).inboxZero;
+  const input = inboxConfigWrite.parse(config([tasks(null, "  Work  ")]));
+  const source = input.sources[0]!;
+  expect(Reflect.set(source, "name", "")).toBe(false);
+  expect(Reflect.set(input.sources, 0, tasks(null, ""))).toBe(false);
+  const edited = { ...input, sources: [{ ...source, name: "" }] };
+  expect(await rejection(repo.configure(edited))).toBeInstanceOf(ValidationError);
+  expect((await repo.configure(input)).sources).toEqual([{ ...source, name: "Work" }]);
 });
 
 test("a private channel source needs the owner's current channel access", async () => {
