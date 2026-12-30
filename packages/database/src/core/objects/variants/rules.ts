@@ -1,6 +1,7 @@
 import {
   variantCatalog,
   variantWrite,
+  type RecordVariant,
   type VariantCatalog,
   type VariantSelection,
   type VariantWrite,
@@ -11,6 +12,10 @@ import type { ObjectDefinition, ObjectRecord } from "../api";
 
 function unique(ids: readonly string[], label: string) {
   if (new Set(ids).size !== ids.length) throw new ValidationError(`Duplicate ${label}.`);
+}
+
+function variantFieldIds(variant: RecordVariant) {
+  return variant.fields.map((field) => field.fieldId);
 }
 
 export function validateVariantCatalog(
@@ -66,11 +71,9 @@ export function validateVariantCatalog(
       requiredFields(transition.requiredFieldIds);
     }
   }
-  const mentioned = new Set(
-    catalog.variants.flatMap((variant) => variant.fields.map((item) => item.fieldId)),
-  );
+  const mentioned = new Set(catalog.variants.flatMap(variantFieldIds));
   for (const variant of catalog.variants) {
-    const fieldIds = variant.fields.map((item) => item.fieldId);
+    const fieldIds = variantFieldIds(variant);
     unique(fieldIds, "variant field");
     for (const item of variant.fields) {
       const definitionField = field(item.fieldId);
@@ -159,12 +162,11 @@ export function planVariant(input: {
     throw new ValidationError(
       "Changing a lifecycle-backed variant requires a safe conversion policy.",
     );
-  if (variant?.retired && (creating || retyping))
+  const starting = creating || retyping;
+  if (variant?.retired && starting)
     throw new ValidationError("A retired variant cannot be selected.");
-  const applicable = new Set(variant?.fields.map((field) => field.fieldId) ?? []);
-  const mentioned = new Set(
-    catalog.variants.flatMap((item) => item.fields.map((field) => field.fieldId)),
-  );
+  const applicable = new Set(variant ? variantFieldIds(variant) : []);
+  const mentioned = new Set(catalog.variants.flatMap(variantFieldIds));
   for (const id of changedFieldIds) {
     if (mentioned.has(id) && !applicable.has(id))
       throw new ValidationError(`Field ${id} does not apply to the selected variant.`);
@@ -180,20 +182,19 @@ export function planVariant(input: {
   const lifecycle = catalog.lifecycles.find((item) => item.id === variant?.lifecycleId);
   if (variant?.lifecycleId !== undefined && !lifecycle)
     throw new ValidationError("Unknown variant lifecycle.");
-  const stateId =
-    write?.stateId ?? (creating || retyping ? lifecycle?.initialStateId : current?.stateId);
+  const stateId = write?.stateId ?? (starting ? lifecycle?.initialStateId : current?.stateId);
   if (!lifecycle && stateId !== undefined)
     throw new ValidationError("This variant has no lifecycle.");
   const state = lifecycle?.states.find((item) => item.id === stateId);
   if (lifecycle && !state) throw new ValidationError("Unknown lifecycle state.");
   if (
-    (creating || retyping) &&
+    starting &&
     stateId !== lifecycle?.initialStateId &&
     !(input.allowUnrestrictedInitialState && creating && lifecycle?.transitions === undefined)
   )
     throw new ValidationError("A new selection must start in the initial state.");
-  const moving = !creating && !retyping && stateId !== current?.stateId;
-  const entering = creating || retyping || moving;
+  const moving = !starting && stateId !== current?.stateId;
+  const entering = starting || moving;
   if (state?.retired && entering)
     throw new ValidationError("A retired lifecycle state cannot be selected.");
   const assigned = lifecycle?.states.find((item) => item.id === current?.stateId);

@@ -13,25 +13,24 @@ import { isDeepStrictEqual } from "node:util";
 export const equalCellValues: FieldCodec["equals"] = (before, after) =>
   before === after || (Array.isArray(before) && isDeepStrictEqual(before, after));
 
+function writableField(definition: ObjectDefinition, id: string) {
+  const field = objectField(definition, id, "write");
+  if (field.protected) throw new ValidationError(`Field ${id} requires its native command.`);
+  return field;
+}
+
 export function normalizeObjectPatch<Fields extends ObjectFields>(
   definition: ObjectDefinition<Fields>,
   patch: Readonly<ObjectRecord>,
 ): Partial<ObjectWritableValues<Fields>> {
-  const result: ObjectRecord = {};
-  for (const [id, value] of Object.entries(patch)) {
-    const field = objectField(definition, id, "write");
-    if (field.protected) throw new ValidationError(`Field ${id} requires its native command.`);
-    // An omitted value is not a clear. Null is accepted only by a nullable codec.
-    if (value !== undefined)
-      Object.defineProperty(result, id, {
-        value: field.codec.parse(value),
-        enumerable: true,
-        configurable: true,
-        writable: true,
-      });
-  }
   // SAFETY: Each own key was resolved against Fields and parsed by that field's codec.
-  return result as Partial<ObjectWritableValues<Fields>>;
+  return Object.fromEntries(
+    Object.entries(patch).flatMap(([id, value]) => {
+      const field = writableField(definition, id);
+      // An omitted value is not a clear. Null is accepted only by a nullable codec.
+      return value === undefined ? [] : [[id, field.codec.parse(value)] as const];
+    }),
+  ) as Partial<ObjectWritableValues<Fields>>;
 }
 
 export function detectObjectChanges(
@@ -81,8 +80,7 @@ export function prepareObjectPatch<Fields extends ObjectFields>(
   const normalized = normalizeObjectPatch(definition, patch);
   const after = { ...before, ...normalized };
   for (const id of clearFieldIds) {
-    const field = objectField(definition, id, "write");
-    if (field.protected) throw new ValidationError(`Field ${id} requires its native command.`);
+    writableField(definition, id);
     if (Object.hasOwn(normalized, id))
       throw new ValidationError(`Field ${id} cannot be set and cleared together.`);
     delete after[id];
