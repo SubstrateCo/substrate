@@ -1,5 +1,6 @@
 import { activityCursor } from "@substrate/contracts/activity";
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+import type { CalendarView } from "@substrate/contracts/calendar";
 import { contextEntityTypes } from "@substrate/contracts/context/input";
 import {
   archivableTypes,
@@ -135,6 +136,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
           "blocks and duplicates link two tasks. Use related_to for other records.",
         );
   }
+  type ReadBatch = { calendars?: Map<string, CalendarView> };
   async function getOne(
     recordId: string,
     {
@@ -142,6 +144,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       projection,
     }: Pick<McpInput<"get_records">, "includeMetadata" | "projection">,
     access?: AuthorizedAccess<"view">,
+    batch: ReadBatch = {},
   ) {
     // One authorized entity probe selects exactly one domain reader.
     const { entity, container } = access ?? (await ctx.requireAccess(recordId, "view"));
@@ -181,14 +184,15 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       file_folder: () => libraryRepository(ctx).get(recordId),
       interface: () => mcpInterfaceTools(ctx).get(recordId),
       calendar_event: () => calendarRepository(ctx).event(recordId),
-      calendar: () =>
-        calendarRepository(ctx)
-          .list()
-          .then((rows) => {
-            const row = rows.find((item) => item.entityId === recordId);
-            if (!row) throw new AccessDeniedError();
-            return row;
-          }),
+      calendar: async () => {
+        if (!batch.calendars) {
+          const rows = await calendarRepository(ctx).list();
+          batch.calendars = new Map(rows.map((row) => [row.entityId, row]));
+        }
+        const row = batch.calendars.get(recordId);
+        if (!row) throw new AccessDeniedError();
+        return row;
+      },
     };
     const detail = await loaders[entity.entityType]();
     let attachments: Awaited<ReturnType<typeof recordFiles>> = [];
@@ -214,8 +218,9 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
     if (input.recordIds) {
       const records = [];
       const accesses = await ctx.requireAccessAll(input.recordIds, "view");
+      const batch: ReadBatch = {};
       for (const access of accesses)
-        records.push(await getOne(access.entity.entityId, input, access));
+        records.push(await getOne(access.entity.entityId, input, access, batch));
       return { records };
     }
     if (!input.recordId) throw new ValidationError("Supply recordId or recordIds, not both.");
