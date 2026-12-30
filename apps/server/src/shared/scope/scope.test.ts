@@ -155,6 +155,38 @@ test("device scope binds the validated installation to a registered device of th
   expect(service).not.toHaveBeenCalled();
 });
 
+test("a preauthenticated request verifies once and still checks the named workspace", async () => {
+  const session = sessionFixture();
+  const verified = mock(() => true);
+  Object.defineProperty(session.user, "emailVerified", { get: verified });
+  const forSession = mock(async () => scopeFixture().repositories);
+  const scopes = createTestScopes({
+    api: { getSession: async () => session, getActiveMemberRole: async () => ({ role: "owner" }) },
+    repositories: { forSession },
+  });
+  const app = new Hono<ScopeEnv>().post(
+    "/",
+    scopes.authenticated(),
+    v("json", z.object({ organizationId: z.string(), expectedUserId: z.string() })),
+    scopes.member("json"),
+    (c) => c.json({ organizationId: c.var.scope.organizationId }),
+  );
+  const request = (expectedUserId: string) =>
+    app.request("/", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ organizationId: "other", expectedUserId }),
+    });
+  expect(await (await request("user-1")).json()).toEqual({ organizationId: "other" });
+  expect(forSession).toHaveBeenCalledWith(
+    { userId: "user-1", organizationId: "other" },
+    { allowLocked: false },
+  );
+  expect(verified).toHaveBeenCalledTimes(1);
+  expect((await request("wrong-user")).status).toBe(403);
+  expect(forSession).toHaveBeenCalledTimes(1);
+});
+
 test("member scope serves a named organization that is not the active one", async () => {
   const lines: string[] = [];
   const forSession = mock(async () => scopeFixture().repositories);

@@ -26,7 +26,7 @@ type Repositories = Pick<
   "forSession" | "forVerifiedOwner" | "forOwnerDevices" | "forDeviceSession"
 >;
 export type ScopeEnv<S = WorkspaceScope> = Env & {
-  Variables: { scope: S; session?: AuthSession; rateLimitChecked?: boolean };
+  Variables: { scope: S; verifiedSession?: AuthSession; rateLimitChecked?: boolean };
 };
 
 export interface ScopeDependencies {
@@ -37,6 +37,7 @@ export interface ScopeDependencies {
 
 type ScopeInput = { organizationId?: string; installationId?: string; expectedUserId?: string };
 type ValidatedScopeInput = { out: Record<keyof ValidationTargets, ScopeInput> };
+const installationHeader = z.uuid();
 
 export function createScopes(deps: ScopeDependencies) {
   function securitySession(session: AuthSession | null) {
@@ -56,10 +57,9 @@ export function createScopes(deps: ScopeDependencies) {
     await userLimit(deps.rateLimiter, c, session.user.id);
     c.set("rateLimitChecked", true);
   }
-  function identity(headers: Headers, result: AuthSession | null): IdentityScope {
-    securitySession(result);
-    const session = requireVerified(result);
-    const installationId = z.uuid().safeParse(headers.get(desktopInstallationHeader)).data;
+  function identity(headers: Headers, session: AuthSession): IdentityScope {
+    const header = headers.get(desktopInstallationHeader);
+    const installationId = header === null ? undefined : installationHeader.safeParse(header).data;
     const userId = session.user.id;
     return {
       session,
@@ -73,7 +73,7 @@ export function createScopes(deps: ScopeDependencies) {
       throw new ServiceError("FORBIDDEN", "Invalid desktop installation.");
     return scope.installationId;
   }
-  /** `identity` has just required the session's verified email, so the owner is not read again. */
+  /** The scope already required the session's verified email, so the owner is not read again. */
   function user(scope: IdentityScope): UserScope {
     const owner = deps.repositories.forVerifiedOwner({
       userId: scope.userId,
@@ -91,9 +91,16 @@ export function createScopes(deps: ScopeDependencies) {
     if (!input.organizationId) throw new ServiceError("INVALID_INPUT", "Name an organization.");
     return input.organizationId;
   }
+  function recordOrganization(scope: IdentityScope, organizationId: string) {
+    if (organizationId !== scope.organizationId)
+      setSecurityIdentity({
+        userId: scope.userId,
+        sessionId: scope.session.session.id,
+        organizationId,
+      });
+  }
   function workspace(mode: "active" | "member" | "billing", target?: keyof ValidationTargets) {
-    return middleware(async (headers, input, session): Promise<WorkspaceScope> => {
-      const scope = identity(headers, session);
+    return scoped(async (scope, input): Promise<WorkspaceScope> => {
       const organizationId =
         mode === "member"
           ? namedOrganization(input)
@@ -105,52 +112,55 @@ export function createScopes(deps: ScopeDependencies) {
         { userId: scope.userId, organizationId },
         { allowLocked: mode === "billing" },
       );
-      setSecurityIdentity({
-        userId: scope.userId,
-        sessionId: scope.session.session.id,
-        organizationId,
-      });
+      recordOrganization(scope, organizationId);
       return { ...scope, organizationId, repositories };
     }, target);
   }
-  function readSession(headers: Headers) {
-    return deps.api.getSession({
+  async function readSession(headers: Headers) {
+    const session = await deps.api.getSession({
       headers,
       query: {
         // Better Auth's own endpoint owns renewal and delivers the updated cookies.
         disableRefresh: true,
       },
     });
+    return securitySession(session);
   }
   function middleware<S>(
-    resolve: (headers: Headers, input: ScopeInput, session: AuthSession | null) => Promise<S>,
+    resolve: (c: Context<ScopeEnv<S>, string, ValidatedScopeInput>, input: ScopeInput) => Promise<S>,
     target?: keyof ValidationTargets,
   ) {
     return createMiddleware<ScopeEnv<S>, string, ValidatedScopeInput>(async (c, next) => {
       const input = target ? c.req.valid(target) : {};
-      const result = await serviceResult(async () => {
-        const session = securitySession(c.get("session") ?? (await readSession(c.req.raw.headers)));
-        await admitUser(c, session);
-        if (input.expectedUserId && session && input.expectedUserId !== session.user.id)
-          throw new ServiceError("FORBIDDEN", "The signed-in account changed.");
-        return resolve(c.req.raw.headers, input, session);
-      });
+      const result = await serviceResult(() => resolve(c, input));
       if (!result.success) return respond(c, result);
       c.set("scope", result.data);
       await next();
     });
   }
+  function scoped<S>(
+    resolve: (scope: IdentityScope, input: ScopeInput) => Promise<S>,
+    target?: keyof ValidationTargets,
+  ) {
+    return middleware<S>(async (c, input) => {
+      const headers = c.req.raw.headers;
+      const verified = c.get("verifiedSession");
+      const session = verified ?? (await readSession(headers));
+      if (!verified) await admitUser(c, session);
+      if (input.expectedUserId && session && input.expectedUserId !== session.user.id)
+        throw new ServiceError("FORBIDDEN", "The signed-in account changed.");
+      return resolve(identity(headers, verified ?? requireVerified(session)), input);
+    }, target);
+  }
   return {
     operator: () =>
       createMiddleware<ScopeEnv<IdentityScope>>(async (c, next) => {
         const result = await serviceResult(async () => {
-          const scope = identity(
-            c.req.raw.headers,
-            await deps.api.getSession({
-              headers: c.req.raw.headers,
-              query: { disableRefresh: true, disableCookieCache: true },
-            }),
-          );
+          const session = await deps.api.getSession({
+            headers: c.req.raw.headers,
+            query: { disableRefresh: true, disableCookieCache: true },
+          });
+          const scope = identity(c.req.raw.headers, requireVerified(securitySession(session)));
           await admitUser(c, scope.session);
           return scope;
         });
@@ -165,16 +175,19 @@ export function createScopes(deps: ScopeDependencies) {
     authenticated: () =>
       createMiddleware<ScopeEnv<unknown>>(async (c, next) => {
         const result = await serviceResult(async () => {
-          const session = requireVerified(securitySession(await readSession(c.req.raw.headers)));
+          const session = requireVerified(await readSession(c.req.raw.headers));
           await admitUser(c, session);
           return session;
         });
         if (!result.success) return respond(c, result);
-        c.set("session", result.data);
+        c.set("verifiedSession", result.data);
         await next();
       }),
     settings: () =>
-      middleware(async (headers, _input, session): Promise<SettingsScope> => {
+      middleware<SettingsScope>(async (c) => {
+        const headers = c.req.raw.headers;
+        const session = c.get("verifiedSession") ?? (await readSession(headers));
+        await admitUser(c, session);
         const organizationId = session?.session.activeOrganizationId;
         const role =
           session?.user.emailVerified && organizationId
@@ -182,11 +195,10 @@ export function createScopes(deps: ScopeDependencies) {
             : null;
         return { session, role };
       }),
-    identity: () => middleware(async (headers, _input, session) => identity(headers, session)),
-    user: () => middleware(async (headers, _input, session) => user(identity(headers, session))),
+    identity: () => scoped(async (scope) => scope),
+    user: () => scoped(async (scope) => user(scope)),
     installation: (target: keyof ValidationTargets) =>
-      middleware(async (headers, input, session): Promise<InstallationScope> => {
-        const scope = identity(headers, session);
+      scoped(async (scope, input): Promise<InstallationScope> => {
         const installationId = requireInstallation(scope, input.installationId);
         const devices = deps.repositories.forOwnerDevices({
           userId: scope.userId,
@@ -205,8 +217,7 @@ export function createScopes(deps: ScopeDependencies) {
     /** A workspace the request names, active or not, for the desktop host's agent calls. */
     member: (target: keyof ValidationTargets) => workspace("member", target),
     device: (target: keyof ValidationTargets) =>
-      middleware(async (headers, input, session): Promise<DeviceScope> => {
-        const scope = identity(headers, session);
+      scoped(async (scope, input): Promise<DeviceScope> => {
         const organizationId = namedOrganization(input);
         const installationId = requireInstallation(scope, input.installationId);
         const device = await deps.repositories.forDeviceSession({
@@ -214,11 +225,7 @@ export function createScopes(deps: ScopeDependencies) {
           organizationId,
           installationId,
         });
-        setSecurityIdentity({
-          userId: scope.userId,
-          sessionId: scope.session.session.id,
-          organizationId,
-        });
+        recordOrganization(scope, organizationId);
         return { ...scope, organizationId, installationId, device };
       }, target),
   };
