@@ -1,6 +1,8 @@
 import { runLifecycle } from "../native.ts";
 import { createUpdateChecks } from "./updates.ts";
 import { expect, test } from "bun:test";
+import { Effect, Fiber } from "effect";
+import { TestClock } from "effect/testing";
 
 const responses = new Map([
   ["https://downloads.claude.ai/claude-code-releases/latest", "2.1.336\n"],
@@ -17,22 +19,16 @@ const responses = new Map([
 function fixture(
   answer: (url: string) => Response | Promise<Response> = (url) => new Response(responses.get(url)),
 ) {
-  let time = 0;
   const requested: string[] = [];
-  const checks = createUpdateChecks({
-    now: () => time,
-    fetch: async (url) => {
-      requested.push(url);
-      return answer(url);
-    },
-  });
-  return {
-    checks,
-    requested,
-    advance(ms: number) {
-      time += ms;
-    },
-  };
+  const checks = Effect.runSync(
+    createUpdateChecks({
+      fetch: async (url) => {
+        requested.push(url);
+        return answer(url);
+      },
+    }),
+  );
+  return { checks, requested };
 }
 
 test("each CLI's latest version is read from the release source the CLI itself checks", async () => {
@@ -58,27 +54,38 @@ test("concurrent consumers share a check and reuse its version for six hours aft
     await response.promise;
     return new Response(responses.get(url));
   });
-  const first = runLifecycle(f.checks.latest("claude"));
-  f.advance(60_000);
-  const second = runLifecycle(f.checks.latest("claude"));
-  expect(f.requested).toHaveLength(1);
-  response.resolve();
-  expect(await Promise.all([first, second])).toEqual(["2.1.336", "2.1.336"]);
-  f.advance(6 * 60 * 60_000 - 1);
-  expect(await runLifecycle(f.checks.latest("claude"))).toBe("2.1.336");
-  expect(f.requested).toHaveLength(1);
-  f.advance(1);
-  await runLifecycle(f.checks.latest("claude"));
-  expect(f.requested).toHaveLength(2);
+  await runLifecycle(
+    Effect.gen(function* () {
+      const latest = f.checks.latest("claude");
+      const first = yield* Effect.forkChild(latest, { startImmediately: true });
+      yield* TestClock.adjust(60_000);
+      const second = yield* Effect.forkChild(latest, { startImmediately: true });
+      expect(f.requested).toHaveLength(1);
+      response.resolve();
+      expect(yield* Fiber.join(first)).toBe("2.1.336");
+      expect(yield* Fiber.join(second)).toBe("2.1.336");
+      yield* TestClock.adjust(6 * 60 * 60_000 - 1);
+      expect(yield* latest).toBe("2.1.336");
+      expect(f.requested).toHaveLength(1);
+      yield* TestClock.adjust(1);
+      yield* latest;
+      expect(f.requested).toHaveLength(2);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
 });
 
 test("a failed check reads as unknown and is retried after thirty minutes", async () => {
   const f = fixture(() => new Response("<html>blocked</html>", { status: 403 }));
-  expect(await runLifecycle(f.checks.latest("codex"))).toBeUndefined();
-  f.advance(30 * 60_000 - 1);
-  await runLifecycle(f.checks.latest("codex"));
-  expect(f.requested).toHaveLength(1);
-  f.advance(1);
-  await runLifecycle(f.checks.latest("codex"));
-  expect(f.requested).toHaveLength(2);
+  await runLifecycle(
+    Effect.gen(function* () {
+      const latest = f.checks.latest("codex");
+      expect(yield* latest).toBeUndefined();
+      yield* TestClock.adjust(30 * 60_000 - 1);
+      yield* latest;
+      expect(f.requested).toHaveLength(1);
+      yield* TestClock.adjust(1);
+      yield* latest;
+      expect(f.requested).toHaveLength(2);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
 });
