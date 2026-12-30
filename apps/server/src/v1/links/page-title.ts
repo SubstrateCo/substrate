@@ -2,7 +2,8 @@ import type { LinkMetadata } from "@substrate/contracts/urls";
 
 import { requestPage } from "./page-request";
 import type { PageReply } from "./page-request";
-import { resolvePublicUrl, type PublicTarget, type ResolveAddresses } from "./public-url";
+import { publicWebUrl, resolvePublicUrlEffect, type ResolveAddresses } from "./public-url";
+import { Effect, Exit } from "effect";
 import { decodeHTML } from "entities";
 import { z } from "zod";
 
@@ -161,21 +162,8 @@ function cleanText(value: string | undefined, limit = 320) {
 
 function imageUrl(value: string | undefined, base?: string) {
   if (!value) return undefined;
-  try {
-    const url = new URL(value, base);
-    const unsafeAuthority = !!url.username || !!url.password || !!url.port;
-    if (url.protocol !== "https:" || unsafeAuthority) return undefined;
-    if (
-      !url.hostname.includes(".") ||
-      /(?:^|\.)(?:localhost|local|internal|home|test|invalid|arpa)$/.test(url.hostname)
-    )
-      return undefined;
-    // Images are public web resources, never literal network addresses.
-    if (/^[\d.]+$/.test(url.hostname) || url.hostname.includes(":")) return undefined;
-    return url.href;
-  } catch {
-    return undefined;
-  }
+  const url = publicWebUrl(value, base);
+  return url?.protocol === "https:" ? url.href : undefined;
 }
 
 function loginDestination(url: URL) {
@@ -196,72 +184,60 @@ export async function readPublicPageMetadata(
   href: string,
   options: {
     resolve?: ResolveAddresses;
-    request?: (target: PublicTarget, signal: AbortSignal) => Promise<PageReply>;
+    request?: typeof requestPage;
     signal?: AbortSignal;
   } = {},
 ): Promise<LinkMetadata | null> {
-  const signal = options.signal ?? AbortSignal.timeout(3000);
+  if (options.signal?.aborted) return null;
   const request = options.request ?? requestPage;
-  const load = async () => {
-    try {
-      let embed: "X" | "YouTube" | "Reddit" | undefined;
-      for (let redirects = 0; redirects <= 3; redirects++) {
-        signal.throwIfAborted();
-        let target = await resolvePublicUrl(href, options.resolve);
-        if (!target || loginDestination(target.url)) return null;
-        const postUrl = postMetadataUrl(target.url);
-        const redditUrl = redditMetadataUrl(target.url);
-        const metadataUrl = postUrl ?? redditUrl ?? youtubeMetadataUrl(target.url);
-        if (metadataUrl) {
-          if (postUrl) embed = "X";
-          else if (redditUrl) embed = "Reddit";
-          else embed = "YouTube";
-          target = await resolvePublicUrl(metadataUrl, options.resolve);
-          if (!target) return null;
-        }
-        signal.throwIfAborted();
-        const response = await request(target, signal);
-        if ([301, 302, 303, 307, 308].includes(response.status) && response.location) {
-          const redirected = new URL(response.location, target.url);
-          if (target.url.protocol === "https:" && redirected.protocol !== "https:") return null;
-          href = redirected.href;
-          continue;
-        }
-        if (response.status < 200 || response.status >= 300) return null;
-        if (embed === "X") {
-          const post = postMetadata.safeParse(response.json);
-          return post.success ? extractPost(post.data) : null;
-        }
-        if (embed) {
-          const metadata = titledEmbed.safeParse(response.json);
-          if (!metadata.success) return null;
-          const title = usableTitle(metadata.data.title);
-          return title
-            ? {
-                title,
-                siteName: embed,
-                author: cleanText(metadata.data.author_name, 100),
-                image: imageUrl(metadata.data.thumbnail_url),
-              }
-            : null;
-        }
-        if (!response.html) return null;
-        return extractPageMetadata(response.html, target.url.href);
+  const load = Effect.gen(function* () {
+    let embed: "X" | "YouTube" | "Reddit" | undefined;
+    for (let redirects = 0; redirects <= 3; redirects++) {
+      const page = yield* resolvePublicUrlEffect(href, options.resolve);
+      if (!page || loginDestination(page.url)) return null;
+      const postUrl = postMetadataUrl(page.url);
+      const redditUrl = redditMetadataUrl(page.url);
+      const metadataUrl = postUrl ?? redditUrl ?? youtubeMetadataUrl(page.url);
+      const target = metadataUrl
+        ? yield* resolvePublicUrlEffect(metadataUrl, options.resolve)
+        : page;
+      if (!target) return null;
+      if (metadataUrl) {
+        if (postUrl) embed = "X";
+        else if (redditUrl) embed = "Reddit";
+        else embed = "YouTube";
       }
-    } catch {
-      return null;
+      const response: PageReply = yield* Effect.tryPromise((signal) => request(target, signal));
+      if ([301, 302, 303, 307, 308].includes(response.status) && response.location) {
+        const redirected = URL.parse(response.location, target.url);
+        if (!redirected) return null;
+        if (target.url.protocol === "https:" && redirected.protocol !== "https:") return null;
+        href = redirected.href;
+        continue;
+      }
+      if (response.status < 200 || response.status >= 300) return null;
+      if (embed === "X") {
+        const post = postMetadata.safeParse(response.json);
+        return post.success ? extractPost(post.data) : null;
+      }
+      if (embed) {
+        const metadata = titledEmbed.safeParse(response.json);
+        if (!metadata.success) return null;
+        const title = usableTitle(metadata.data.title);
+        return title
+          ? {
+              title,
+              siteName: embed,
+              author: cleanText(metadata.data.author_name, 100),
+              image: imageUrl(metadata.data.thumbnail_url),
+            }
+          : null;
+      }
+      if (!response.html) return null;
+      return extractPageMetadata(response.html, target.url.href);
     }
     return null;
-  };
-  if (signal.aborted) return null;
-  let stop: () => void = () => {};
-  const deadline = new Promise<null>((resolve) => {
-    stop = () => resolve(null);
-    signal.addEventListener("abort", stop, { once: true });
   });
-  try {
-    return await Promise.race([load(), deadline]);
-  } finally {
-    signal.removeEventListener("abort", stop);
-  }
+  const exit = await Effect.runPromiseExit(Effect.timeout(load, 3000), { signal: options.signal });
+  return Exit.isSuccess(exit) ? exit.value : null;
 }

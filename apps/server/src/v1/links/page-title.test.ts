@@ -28,6 +28,8 @@ test("extracts bounded OG metadata and resolves relative images without acceptin
     "javascript:alert(1)",
     "https://127.0.0.1/a",
     "https://localhost/a",
+    "https://service.internal./a",
+    "https://private.onion/a",
     "https://u:p@example.com/a",
   ]) {
     expect(
@@ -205,25 +207,28 @@ test("checks every redirect and never sends HTTP to a private destination", asyn
     ],
     request: async (target) => {
       requested.push(target.url.href);
-      return { status: 302, location: "http://metadata.example.org/secret" };
+      return { status: 302, location: "https://metadata.example.org/secret" };
     },
   });
   expect(title).toBeNull();
   expect(requested).toEqual(["https://example.com/shared"]);
 });
 
-test("keeps the checked address and does not follow sign-in redirects", async () => {
-  const addresses: string[] = [];
-  const title = await readPublicPageTitle("https://example.com/shared", {
-    resolve: async () => [{ address: "8.8.8.8", family: 4 }],
-    request: async (target) => {
-      addresses.push(target.address.address);
-      return { status: 302, location: "https://example.com/login" };
-    },
-  });
-  expect(title).toBeNull();
-  expect(addresses).toEqual(["8.8.8.8"]);
-});
+test.each(["https://example.com/login", "http://example.com/plain"])(
+  "keeps the checked address and refuses redirects to %s",
+  async (location) => {
+    const addresses: string[] = [];
+    const title = await readPublicPageTitle("https://example.com/shared", {
+      resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+      request: async (target) => {
+        addresses.push(target.address.address);
+        return { status: 302, location };
+      },
+    });
+    expect(title).toBeNull();
+    expect(addresses).toEqual(["8.8.8.8"]);
+  },
+);
 
 test("ignores unsuccessful pages and follows a bounded public redirect", async () => {
   const options = {
@@ -255,12 +260,17 @@ test("ignores unsuccessful pages and follows a bounded public redirect", async (
   expect(requests).toBeLessThanOrEqual(4);
 });
 
-test("the overall deadline includes DNS and cannot cause a later HTTP request", async () => {
+test("cancellation during DNS prevents late oEmbed lookups and HTTP requests", async () => {
   const controller = new AbortController();
+  const addresses = Promise.withResolvers<{ address: string; family: number }[]>();
+  const hosts: string[] = [];
   let requested = false;
-  const pending = readPublicPageTitle("https://example.com/", {
+  const pending = readPublicPageTitle("https://youtu.be/dQw4w9WgXcQ", {
     signal: controller.signal,
-    resolve: () => new Promise(() => {}),
+    resolve: (host) => {
+      hosts.push(host);
+      return addresses.promise;
+    },
     request: async () => {
       requested = true;
       return { status: 200, html: "<title>Too late</title>" };
@@ -268,7 +278,27 @@ test("the overall deadline includes DNS and cannot cause a later HTTP request", 
   });
   controller.abort();
   expect(await pending).toBeNull();
+  addresses.resolve([{ address: "8.8.8.8", family: 4 }]);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(hosts).toEqual(["youtu.be"]);
   expect(requested).toBe(false);
+});
+
+test("the deadline still aborts HTTP with a live caller signal", async () => {
+  const controller = new AbortController();
+  const started = Promise.withResolvers<AbortSignal>();
+  const pending = readPublicPageTitle("https://example.com/", {
+    signal: controller.signal,
+    resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+    request: (_, signal) => {
+      started.resolve(signal);
+      return new Promise(() => {});
+    },
+  });
+  const signal = await started.promise;
+  expect(await pending).toBeNull();
+  expect(signal.aborted).toBe(true);
+  expect(controller.signal.aborted).toBe(false);
 });
 
 test("loads YouTube video titles through oEmbed instead of the watch page", async () => {

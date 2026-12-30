@@ -43,15 +43,25 @@ test("metadata transport pins the checked address, sends no credentials, and bou
 
 test("metadata transport reads JSON but rejects malformed and oversized metadata", async () => {
   const server = createServer((request, response) => {
+    if (request.url === "/partial") {
+      response.writeHead(206, {
+        "content-type": "application/json",
+        "content-range": "bytes 0-12/100",
+      });
+      response.end('{"title":"A"}');
+      return;
+    }
     response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
     if (request.url === "/valid") response.end(JSON.stringify({ title: "Video title" }));
+    else if (request.url === "/prefix")
+      response.end('{"title":"Incomplete"}'.padEnd(256 * 1024) + "trailing data");
     else if (request.url === "/oversized")
       response.end(JSON.stringify({ title: "x".repeat(512 * 1024) }));
     else response.end("{invalid");
   });
   try {
     const address = await listen(server);
-    for (const path of ["/valid", "/invalid", "/oversized"]) {
+    for (const path of ["/valid", "/invalid", "/oversized", "/prefix", "/partial"]) {
       const result = await requestPage(
         {
           url: new URL(`http://does-not-resolve.invalid:${address.port}${path}`),

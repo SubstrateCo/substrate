@@ -1,5 +1,6 @@
 import { isPublicAddress } from "@substrate/contracts/urls/public-address";
 
+import { Effect, Exit } from "effect";
 import { lookup } from "node:dns/promises";
 import type { RequestOptions } from "node:http";
 import { isIP } from "node:net";
@@ -28,40 +29,38 @@ function publicAddress({ address, family }: Address) {
   return isIP(address) === family && isPublicAddress(address);
 }
 
-export async function resolvePublicUrl(
-  href: string,
-  resolve: ResolveAddresses = (hostname) => lookup(hostname, { all: true, order: "verbatim" }),
-  signal?: AbortSignal,
-): Promise<PublicTarget | null> {
-  signal?.throwIfAborted();
-  let url: URL;
-  try {
-    url = new URL(href);
-  } catch {
-    return null;
-  }
+export function publicWebUrl(href: string, base?: string) {
+  const url = URL.parse(href, base);
+  if (!url) return null;
   const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
   const unsafeAuthority = !!url.username || !!url.password || !!url.port;
   const localHostname =
     !hostname.includes(".") ||
+    hostname.endsWith(".") ||
     /(?:^|\.)(?:localhost|local|internal|home|test|invalid|onion|arpa)$/.test(hostname);
   const unsupportedTarget =
     !["https:", "http:"].includes(url.protocol) || !!isIP(hostname.replace(/^\[|\]$/g, ""));
-  if (unsafeAuthority || localHostname || unsupportedTarget) return null;
-  let abort: (() => void) | undefined;
-  try {
-    const addresses = await new Promise<Address[]>((resolved, reject) => {
-      abort = () => reject(signal?.reason);
-      signal?.addEventListener("abort", abort, { once: true });
-      resolve(hostname).then(resolved, reject);
-    });
-    signal?.throwIfAborted();
-    if (!addresses.length || addresses.some((address) => !publicAddress(address))) return null;
-    return { url, address: addresses[0]! };
-  } catch {
-    signal?.throwIfAborted();
-    return null;
-  } finally {
-    if (abort) signal?.removeEventListener("abort", abort);
-  }
+  return unsafeAuthority || localHostname || unsupportedTarget ? null : url;
+}
+
+export const resolvePublicUrlEffect = Effect.fnUntraced(function* (
+  href: string,
+  resolve: ResolveAddresses = (hostname) => lookup(hostname, { all: true, order: "verbatim" }),
+) {
+  const url = publicWebUrl(href);
+  if (!url) return null;
+  const addresses = yield* Effect.tryPromise(() => resolve(url.hostname.replace(/\.$/, "")));
+  if (!addresses[0] || !addresses.every(publicAddress)) return null;
+  return { url, address: addresses[0] };
+});
+
+export async function resolvePublicUrl(
+  href: string,
+  resolve?: ResolveAddresses,
+  signal?: AbortSignal,
+): Promise<PublicTarget | null> {
+  signal?.throwIfAborted();
+  const exit = await Effect.runPromiseExit(resolvePublicUrlEffect(href, resolve), { signal });
+  signal?.throwIfAborted();
+  return Exit.isSuccess(exit) ? exit.value : null;
 }

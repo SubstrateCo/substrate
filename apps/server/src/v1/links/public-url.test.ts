@@ -51,6 +51,19 @@ test.each([
   ).toBeNull();
 });
 
+test("DNS failure leaves no target without treating it as cancellation", async () => {
+  const signal = new AbortController().signal;
+  expect(
+    await resolvePublicUrl(
+      "https://example.com/",
+      async () => {
+        throw new Error("DNS unavailable");
+      },
+      signal,
+    ),
+  ).toBeNull();
+});
+
 test("returns the checked IP for the connection without changing the URL", async () => {
   const href = "https://example.com/page?share=abc#section";
   const target = await resolvePublicUrl(href, async () => [

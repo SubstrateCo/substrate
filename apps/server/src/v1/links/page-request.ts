@@ -38,6 +38,14 @@ export function requestPage(target: PublicTarget, signal: AbortSignal): Promise<
         const chunks: Buffer[] = [];
         let length = 0;
         const finish = () => {
+          if (
+            json &&
+            status === 206 &&
+            response.headers["content-range"] !== `bytes 0-${length - 1}/${length}`
+          ) {
+            resolve({ status });
+            return;
+          }
           const body = Buffer.concat(chunks, length).toString("utf8");
           if (html) resolve({ status, html: body });
           else {
@@ -49,10 +57,17 @@ export function requestPage(target: PublicTarget, signal: AbortSignal): Promise<
           }
         };
         response.on("data", (chunk: Buffer) => {
+          if (json && length + chunk.length > limit) {
+            response.off("end", finish);
+            resolve({ status });
+            response.destroy();
+            return;
+          }
           const part = chunk.subarray(0, limit - length);
           chunks.push(part);
           length += part.length;
-          if (length >= limit) {
+          if (html && length >= limit) {
+            response.off("end", finish);
             finish();
             response.destroy();
           }
