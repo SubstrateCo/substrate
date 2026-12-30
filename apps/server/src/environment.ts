@@ -118,8 +118,8 @@ const variables = z
     CLOUDFLARE_TURN_KEY_ID: nonblank,
     CLOUDFLARE_TURN_KEY_API_TOKEN: nonblank,
     GOOGLE_CLIENT_SECRET: nonblank,
-    MICROSOFT_CLIENT_ID: z.string().optional(),
-    MICROSOFT_CLIENT_SECRET: z.string().optional(),
+    MICROSOFT_CLIENT_ID: nonblank.optional(),
+    MICROSOFT_CLIENT_SECRET: nonblank.optional(),
     MICROSOFT_TENANT_ID: z
       .string()
       .regex(/^[A-Za-z0-9.-]{1,64}$/, "Use a tenant ID, a domain, or common.")

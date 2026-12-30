@@ -327,6 +327,12 @@ describe("server environment", () => {
     );
   });
 
+  test("Microsoft rejects whitespace-only credentials even when both are set", () => {
+    const credentials = { MICROSOFT_CLIENT_ID: "id", MICROSOFT_CLIENT_SECRET: "secret" };
+    for (const key of Object.keys(credentials))
+      expect(() => parse({ ...credentials, [key]: "   " })).toThrow(key);
+  });
+
   test("Web Push subjects allow HTTPS and mailto but reject insecure HTTP", () => {
     const vapid = {
       VAPID_PUBLIC_KEY: "public",
