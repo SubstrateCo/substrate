@@ -45,6 +45,7 @@ import { createOpenSessions } from "@substrate/harness-runtime/open-sessions";
 
 import type { AgentWorkServer, CatalogAgent, HostApi, HostFinish } from "../ports.ts";
 import { agentWorkFailure } from "./failures.ts";
+import type { AgentMetric } from "./metrics.ts";
 import { createAgentWorkRuntime } from "./runtime.ts";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -624,6 +625,7 @@ export async function runtimeFixture(
     now?: number;
     agents?: CatalogAgent[];
     transportAvailable?: () => boolean;
+    recordAgentMetric?: (sample: AgentMetric) => void;
   } = {},
 ) {
   const path = options.path ?? ":memory:";
@@ -841,6 +843,7 @@ export async function runtimeFixture(
         store,
         server,
         transportAvailable: options.transportAvailable ?? (() => true),
+        recordAgentMetric: options.recordAgentMetric,
         host: control.api,
         harness: {
           synchronize: async () => {

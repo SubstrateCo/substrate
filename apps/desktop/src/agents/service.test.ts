@@ -10,10 +10,11 @@ import {
   DesktopSessionAuthority,
   sessionVerificationMs,
 } from "../session/desktop-session-authority.ts";
+import { memoryMetricsIntervalMs } from "./memory-metrics.ts";
 import { createAgentWorkService } from "./service.ts";
 import { parsePrices } from "./usage/pricing.ts";
 import { afterEach, expect, jest, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { z } from "zod";
@@ -310,6 +311,54 @@ test("local memory reads try other organizations and preserve the last runtime e
       "Agent work is unavailable. Sign in and try again.",
     ),
   );
+});
+
+test("memory metrics use account-local logs and discard retired account samples", async () => {
+  jest.useFakeTimers();
+  const contexts: Parameters<typeof createAgentWorkRuntime>[0][] = [];
+  const paths: string[] = [];
+  const f = await serviceFixture({
+    createRuntime: (...args) => {
+      contexts.push(args[0]);
+      return createAgentWorkRuntime(...args);
+    },
+    openStore: async (path, migrationsDirectory) => {
+      paths.push(join(path, "..", "..", "logs", "memory-metrics.log"));
+      return AgentWorkStore.open(path, migrationsDirectory);
+    },
+  });
+  const sample = { kind: "cooldown" as const };
+  f.homeAgentsIn("org-1", "org-2");
+  f.service.start();
+  await f.service.call("homedAgents");
+  expect(contexts[0]?.recordAgentMetric).toBeDefined();
+  expect(contexts[1]?.recordAgentMetric).toBe(contexts[0]?.recordAgentMetric);
+  for (let index = 0; index < 10; index++) contexts[index % 2]!.recordAgentMetric!(sample);
+  expect(await Bun.file(paths[0]!).exists()).toBe(false);
+  await advanceTimersAsync(memoryMetricsIntervalMs);
+  const first = await readFile(paths[0]!, "utf8");
+  expect(JSON.parse(first)).toMatchObject({
+    event: "agent-cooldown-aggregate",
+    samples: 10,
+  });
+  for (let index = 0; index < 10; index++) contexts[0]!.recordAgentMetric!(sample);
+  f.account("user-2");
+  f.service.onRealtime(change("session"));
+  await f.service.call("homedAgents");
+  const replacement = contexts.at(-1)!;
+  expect(paths[1]).not.toBe(paths[0]);
+  for (let index = 0; index < 10; index++) contexts[0]!.recordAgentMetric!(sample);
+  for (let index = 0; index < 10; index++) replacement.recordAgentMetric!(sample);
+  await advanceTimersAsync(memoryMetricsIntervalMs);
+  expect(await readFile(paths[0]!, "utf8")).toBe(first);
+  expect(JSON.parse(await readFile(paths[1]!, "utf8"))).toMatchObject({
+    samples: 10,
+  });
+  await f.service.stop();
+  const second = await readFile(paths[1]!, "utf8");
+  for (let index = 0; index < 10; index++) replacement.recordAgentMetric!(sample);
+  await advanceTimersAsync(memoryMetricsIntervalMs);
+  expect(await readFile(paths[1]!, "utf8")).toBe(second);
 });
 
 test.each([401, 403, 404])(

@@ -2,6 +2,7 @@ import type { EpochRotationReason } from "@substrate/client-storage/agent-work";
 import { agentApps, appAvailability, POLICY_ROTATE_BELOW } from "@substrate/contracts/agent-tools";
 
 import type { RuntimeContext } from "./context.ts";
+import { recordMetric } from "./metrics.ts";
 import { runtimeCall } from "./work.ts";
 import { Effect } from "effect";
 
@@ -22,6 +23,7 @@ export function createEpochs(context: RuntimeContext) {
       yield* runtimeCall(() =>
         context.store.nativeSessions.rotate(context.organizationId, sessionId, now),
       );
+      recordMetric(context, { kind: "handoffAvoided" });
       return;
     }
     const request = yield* runtimeCall(() =>

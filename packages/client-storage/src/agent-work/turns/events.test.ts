@@ -1,5 +1,6 @@
 import { AgentWorkStore } from "../store.ts";
 import { openTestStore, turnRun } from "../test-support.ts";
+import type { NewTurnEvent } from "./events.ts";
 import type { NewTurnRun } from "./turn-runs.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -210,6 +211,193 @@ test("reflection work flags use structured events in the unreviewed attempt, wit
       (row) => row.work,
     ),
   ).toEqual([false]);
+});
+
+test("reflection pages bound quiet attempts before loading text but keep useful and unfinished evidence", async () => {
+  const { store } = fixture;
+  const kept: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const run = turnRun({
+      envelope: '<turn session="subscription" kind="unattended">quiet input</turn>',
+    });
+    await store.turnRuns.begin("org-1", run, i);
+    await store.events.append(
+      "org-1",
+      run,
+      [
+        { kind: "text", data: { text: "x".repeat(10_000) } },
+        { kind: "turn_finished", data: { status: "completed", outcome: null } },
+      ],
+      i,
+    );
+    if (i < 3) kept.push(run.turnId);
+  }
+  for (const kind of [
+    "owner",
+    "failed",
+    "input",
+    "note",
+    "output",
+    "tool",
+    "unfinished",
+  ] as const) {
+    const run = turnRun({
+      envelope:
+        kind === "owner"
+          ? '<turn session="dm" kind="interactive">owner input</turn>'
+          : '<turn session="subscription" kind="unattended">useful input</turn>',
+    });
+    await store.turnRuns.begin("org-1", run, 20);
+    const evidence = {
+      owner: [],
+      failed: [{ kind: "error", data: { code: "FAILED", message: "Keep failure." } }],
+      input: [{ kind: "input_submitted", data: { inputId: "owner", text: "Keep correction." } }],
+      note: [{ kind: "note", data: { text: "Keep note." } }],
+      output: [
+        {
+          kind: "output",
+          data: {
+            kind: "record",
+            entityType: "task",
+            id: "task",
+            createdAt: new Date(0).toISOString(),
+          },
+        },
+      ],
+      tool: [{ kind: "tool_completed", itemId: "tool", data: { status: "failed" } }],
+      unfinished: [{ kind: "text", data: { text: "Unfinished work." } }],
+    } satisfies Record<string, NewTurnEvent[]>;
+    const finish: NewTurnEvent = {
+      kind: "turn_finished",
+      data: { status: "completed", outcome: null },
+    };
+    await store.events.append(
+      "org-1",
+      run,
+      [...evidence[kind], ...(kind === "unfinished" ? [] : [finish])],
+      20,
+    );
+    kept.push(run.turnId);
+  }
+  const through = await store.events.cursor("org-1", "agent-1");
+  const found: string[] = [];
+  let after = "0";
+  for (;;) {
+    const page = await store.events.forAgent("org-1", "agent-1", {
+      after,
+      through,
+      limit: 2,
+      reflection: { after: "0", quietTurns: 3 },
+    });
+    found.push(...page.events.map((event) => event.turnId));
+    if (!page.nextCursor) break;
+    after = page.nextCursor;
+  }
+  expect([...new Set(found)]).toEqual(kept);
+  expect(
+    (await store.events.forAgent("org-1", "agent-1", { through })).events.length,
+  ).toBeGreaterThan(found.length);
+});
+
+test("unfinished evidence check respects the cursor, scope, and housekeeping", async () => {
+  const { store } = fixture;
+  const routine = turnRun({ envelope: '<turn session="routine" kind="unattended">routine</turn>' });
+  const owner = turnRun({ envelope: '<turn session="dm" kind="interactive">owner</turn>' });
+  const other = turnRun({ userAgentId: "other", envelope: owner.envelope });
+  for (const run of [routine, owner, other]) {
+    await store.turnRuns.begin("org-1", run, 1);
+    await store.events.append("org-1", run, [{ kind: "text", data: { text: "work" } }], 1);
+  }
+  const through = await store.events.cursor("org-1", owner.userAgentId);
+  expect(await store.events.hasUnfinishedEvidence("org-1", owner.userAgentId, "0", through)).toBe(
+    true,
+  );
+  expect(await store.events.hasUnfinishedEvidence("org-1", owner.userAgentId, through, through)).toBe(
+    false,
+  );
+  await store.events.append(
+    "org-1",
+    owner,
+    [{ kind: "turn_finished", data: { status: "completed", outcome: null } }],
+    2,
+  );
+  const finished = await store.events.cursor("org-1", owner.userAgentId);
+  expect(await store.events.hasUnfinishedEvidence("org-1", owner.userAgentId, "0", through)).toBe(
+    true,
+  );
+  expect(await store.events.hasUnfinishedEvidence("org-1", owner.userAgentId, "0", finished)).toBe(
+    false,
+  );
+});
+
+test("keeper history counts distinct local sessions, includes unfinished starts, and isolates agents and organizations", async () => {
+  const { store } = fixture;
+  const runs = Array.from({ length: 4 }, () =>
+    turnRun({
+      envelope: '<turn session="memory" kind="unattended">review</turn>',
+    }),
+  );
+  for (const [i, run] of runs.entries()) await store.turnRuns.begin("org-1", run, i);
+  await store.turnRuns.begin("org-1", { ...runs[3]!, attempt: 2 }, 5);
+  await store.turnRuns.begin("org-2", turnRun({ envelope: runs[0]!.envelope }), 10);
+  await store.turnRuns.begin(
+    "org-1",
+    turnRun({ userAgentId: "other", envelope: runs[0]!.envelope }),
+    10,
+  );
+  await store.turnRuns.begin(
+    "org-1",
+    turnRun({
+      envelope:
+        '<turn session="subscription" kind="unattended"><item>session="memory"</item></turn>',
+    }),
+    10,
+  );
+  expect(await store.events.recentReflections("org-1", "agent-1")).toEqual([
+    { turnId: runs[3]!.turnId, createdAt: 5 },
+    { turnId: runs[2]!.turnId, createdAt: 2 },
+    { turnId: runs[1]!.turnId, createdAt: 1 },
+  ]);
+});
+
+test("late evidence does not claim an omitted completed attempt's opening was reviewed", async () => {
+  const { store } = fixture;
+  const run = turnRun({
+    envelope: '<turn session="subscription" kind="unattended">original input</turn>',
+  });
+  await store.turnRuns.begin("org-1", run, 0);
+  await store.events.append(
+    "org-1",
+    run,
+    [
+      {
+        kind: "turn_finished",
+        data: { status: "completed", outcome: "silent" },
+      },
+    ],
+    1,
+  );
+  const after = await store.events.cursor("org-1", run.userAgentId);
+  expect(
+    (
+      await store.events.forAgent("org-1", run.userAgentId, {
+        through: after,
+        reflection: { after: "0", quietTurns: 0 },
+      })
+    ).events,
+  ).toEqual([]);
+  await store.events.append("org-1", run, [{ kind: "note", data: { text: "LATE_EVIDENCE" } }], 2);
+  const page = await store.events.forAgent("org-1", run.userAgentId, {
+    after,
+    reflection: { after, quietTurns: 3 },
+  });
+  expect(page.events).toEqual([
+    expect.objectContaining({
+      kind: "note",
+      data: { text: "LATE_EVIDENCE" },
+      openingReviewed: false,
+    }),
+  ]);
 });
 
 describe("retention", () => {

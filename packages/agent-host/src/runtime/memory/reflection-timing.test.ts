@@ -1,13 +1,16 @@
 import type { NewTurnEvent } from "@substrate/client-storage/agent-work";
 
 import { agentId, organizationId, runtimeFixture } from "../test-support.ts";
+import type { AgentMetric } from "../metrics.ts";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
 const minute = 60_000;
 type Fixture = Awaited<ReturnType<typeof runtimeFixture>>;
 let f: Fixture;
+let metrics: AgentMetric[];
 beforeEach(async () => {
-  f = await runtimeFixture();
+  metrics = [];
+  f = await runtimeFixture({ recordAgentMetric: (sample) => metrics.push(sample) });
   await f.runtime.start();
 });
 afterEach(() => f.close());
@@ -76,6 +79,9 @@ test("three silent record-producing turns review after fifteen idle minutes, not
   await f.advance(10 * minute);
   await f.tick();
   expect(f.hostCalls("submitReflect")).toHaveLength(1);
+  expect(metrics.filter((sample) => sample.kind === "reviewSubmitted")).toEqual([
+    { kind: "reviewSubmitted", reason: "work" },
+  ]);
 });
 
 test("structured errors qualify as work, while published messages alone stay in the background batch", async () => {
@@ -130,6 +136,58 @@ test("owner evidence waits fifteen idle minutes and brings accumulated backgroun
   const input = f.turnCommand(review.turn.id).input.text;
   expect(input).toContain(quiet);
   expect(input).toContain(owner.turnId);
+  expect(metrics.filter((sample) => sample.kind === "reviewSubmitted")).toEqual([
+    { kind: "reviewSubmitted", reason: "owner" },
+  ]);
+  const samples = metrics.filter((sample) => sample.kind === "evidence");
+  expect(samples).toHaveLength(1);
+  const sample = samples[0]!;
+  expect(sample.retained).toBeGreaterThan(0);
+  expect(sample.considered).toBeGreaterThanOrEqual(sample.retained);
+  expect(sample).toMatchObject({
+    removedChars: 0,
+    memoryChars: 0,
+  });
+  expect(sample.transcriptChars).toBeGreaterThan(0);
+  expect(input.split("Transcript:\n\n")[1]!.length).toBeGreaterThanOrEqual(sample.transcriptChars);
+});
+
+test("mixed evidence hydrates at most three quiet attempts and keeps the owner input", async () => {
+  for (let i = 0; i < 12; i++) await background([], `QUIET_${i}`);
+  const owner = await f.message({ body: "KEEP_OWNER_INPUT" });
+  await f.completeWithReply(owner.turnId);
+  const read = f.store.events.forAgent;
+  const hydrated = new Set<string>();
+  f.store.events.forAgent = async (...args) => {
+    const page = await read(...args);
+    for (const event of page.events) hydrated.add(event.turnId);
+    return page;
+  };
+  const runs = spyOn(f.store.turnRuns, "forTurn");
+  try {
+    await f.advance(15 * minute);
+    await f.tick();
+    const review = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;
+    expect(f.turnCommand(review.turn.id).input.text).toContain("KEEP_OWNER_INPUT");
+    expect(hydrated.size).toBe(4);
+    expect(runs.mock.calls.length).toBeLessThanOrEqual(5);
+  } finally {
+    runs.mockRestore();
+  }
+});
+
+test("a review acknowledges a filtered quiet suffix only after committing", async () => {
+  const owner = await f.message({ body: "OWNER_BEFORE_QUIET_SUFFIX" });
+  await f.completeWithReply(owner.turnId);
+  for (let i = 0; i < 8; i++) await background();
+  const through = await f.store.events.cursor(organizationId, agentId);
+  await f.advance(15 * minute);
+  await f.tick();
+  const review = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;
+  expect(f.turnCommand(review.turn.id).input.text).toContain("OWNER_BEFORE_QUIET_SUFFIX");
+  expect(await f.store.memoryReflections.get(organizationId, agentId)).toBeUndefined();
+  await f.emit(review.turn.id, { type: "turn.completed", result: { status: "completed" } });
+  expect((await f.store.memoryReflections.get(organizationId, agentId))?.through).toBe(through);
 });
 
 test("messages cannot promote quiet checks by forging turn tags or work-event text", async () => {

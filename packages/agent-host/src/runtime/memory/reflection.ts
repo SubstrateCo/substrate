@@ -11,6 +11,7 @@ import { turnEventsPageSize } from "@substrate/contracts/agent-work/desktop";
 import { memorySources, ownerInputSources } from "../../tools/memory-sources.ts";
 import { envelopeKinds, memoryLine, reviewEnvelope } from "../../turns/envelope.ts";
 import type { LiveTurn, RuntimeContext } from "../context.ts";
+import { recordMetric } from "../metrics.ts";
 import { runtimeCall, runRuntime, RuntimeWorkError } from "../work.ts";
 import type { MemoryContext } from "./memory.ts";
 import { Effect, Option, Stream } from "effect";
@@ -20,6 +21,8 @@ export const reflectionCheckMs = 60_000;
 const reflectionBackoffMs = 30 * 60_000;
 const reflectionMaxWaitMs = 2 * 60 * 60_000;
 const reflectionWorkTurns = 3;
+const reflectionQuietTurns = 3;
+const reflectionBurstCooldownMs = 60 * 60_000;
 /** Soft limit: one complete event and its envelope always fit, even when oversized. */
 export const reflectionTranscriptChars = 60_000;
 const reflectInstruction = [
@@ -35,7 +38,7 @@ const reflectInstruction = [
 /** What a memory review reads of the host. A runner without the full runtime can supply it. */
 export type ReviewContext = MemoryContext & {
   store: Pick<RuntimeContext["store"], "events" | "turnRuns" | "memoryReflections">;
-};
+} & Pick<RuntimeContext, "recordAgentMetric">;
 
 const transcript = Effect.fn("agentHost.transcript")(function* (
   context: ReviewContext,
@@ -45,7 +48,12 @@ const transcript = Effect.fn("agentHost.transcript")(function* (
 ) {
   const events = yield* Stream.paginate(after, (cursor) =>
     runtimeCall(async () => {
-      const range = { after: cursor, through, limit: turnEventsPageSize };
+      const range = {
+        after: cursor,
+        through,
+        limit: turnEventsPageSize,
+        reflection: { after, quietTurns: reflectionQuietTurns },
+      };
       const { events, nextCursor } = await context.store.events.forAgent(
         context.organizationId,
         agentId,
@@ -212,6 +220,11 @@ export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
     };
   let through = reflection?.through ?? "0";
   const { events, runs } = yield* transcript(context, userAgentId, ref.through, through);
+  const reviewedOpenings = new Set(
+    events
+      .filter((event) => event.openingReviewed)
+      .map((event) => `${event.turnId}:${event.attempt}`),
+  );
   const attempts = new Map(
     runs.map((run) => [
       `${run.turnId}:${run.attempt}`,
@@ -223,6 +236,8 @@ export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
   const ownerInputs = new Map<string, MemorySource[]>();
   let chars = 0;
   let previous: string | null = null;
+  let exhausted = true;
+  let removedChars = 0;
   for (const { key, line, cursor, consumedInput } of reviewEntries(events)) {
     const attempt = attempts.get(key);
     if (!attempt)
@@ -234,12 +249,28 @@ export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
     if (session !== "memory" && (line || !shown)) {
       const name = `Turn ${run.turnId}, attempt ${run.attempt}`;
       let label = "";
-      if (!shown) label = `${name}\n${reviewEnvelope(run.envelope)}`;
-      else if (previous !== key) label = `${name} (continued)`;
+      let omittedOpening = 0;
+      if (!shown) {
+        const opening = reviewEnvelope(run.envelope);
+        const continued =
+          reviewedOpenings.has(key) &&
+          session === "subscription" &&
+          envelopeKinds(run.envelope).kind === "unattended" &&
+          opening.length > reflectionTranscriptChars / 2 &&
+          !ownerInputSources(run.envelope, run.turnId, false).size;
+        label = continued
+          ? `${name} (continued; opening input reviewed earlier)`
+          : `${name}\n${opening}`;
+        if (continued) omittedOpening = opening.length;
+      } else if (previous !== key) label = `${name} (continued)`;
       const block = [label, line].filter(Boolean).join("\n");
       const size = block.length + (blocks.length ? 2 : 0);
-      if (blocks.length && chars + size > reflectionTranscriptChars) break;
+      if (blocks.length && chars + size > reflectionTranscriptChars) {
+        exhausted = false;
+        break;
+      }
       blocks.push(block);
+      removedChars += omittedOpening;
       attempt.shown = true;
       for (const envelope of [!shown && run.envelope, consumedInput]) {
         if (!envelope) continue;
@@ -260,9 +291,26 @@ export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
     }
     through = cursor;
   }
+  // Filtered quiet attempts still belong to this review, including a quiet suffix.
+  if (exhausted) through = ref.through;
   const entries = yield* runtimeCall(() =>
     store.memories.list(org, userAgentId, undefined, context.now()),
   );
+  const memoryLines = entries.map(
+    (entry) => `${memoryLine(entry)}${"id" in entry.scope ? ` (scope id ${entry.scope.id})` : ""}`,
+  );
+  recordMetric(context, {
+    kind: "evidence",
+    considered: events.length,
+    retained: events.filter(
+      (event) =>
+        Number(event.cursor) <= Number(through) &&
+        attempts.get(`${event.turnId}:${event.attempt}`)?.shown,
+    ).length,
+    removedChars,
+    transcriptChars: blocks.join("\n\n").length,
+    memoryChars: memoryLines.join("\n\n").length,
+  });
   return {
     through,
     committed: false,
@@ -282,10 +330,7 @@ export const prepareReflection = Effect.fn("agentHost.reflectInput")(function* (
           ]
         : []),
       "Current memory:",
-      ...entries.map(
-        (entry) =>
-          `${memoryLine(entry)}${"id" in entry.scope ? ` (scope id ${entry.scope.id})` : ""}`,
-      ),
+      ...memoryLines,
       "Transcript:",
       ...blocks,
     ].join("\n\n"),
@@ -334,6 +379,7 @@ export function createReflection(
     after: string;
     readyAt: number;
     blockedVersion?: number;
+    cooldownUntil?: number;
   };
   const checked = new Map<string, Check>();
   let purgedAt = -Infinity;
@@ -365,6 +411,8 @@ export function createReflection(
           continue;
         }
         const check: Check = { at: now, through, after, readyAt: now };
+        if (last?.cooldownUntil && now < last.cooldownUntil)
+          check.cooldownUntil = last.cooldownUntil;
         checked.set(agent.id, check);
         if (through === after) continue;
         // Classification reads trusted mode and structured evidence, never message or tool text.
@@ -405,6 +453,10 @@ export function createReflection(
         const newest = triggerable.at(-1);
         if (!newest) {
           if (!backlog) {
+            const unfinished = yield* runtimeCall(() =>
+              context.store.events.hasUnfinishedEvidence(org, agent.id, after, through),
+            );
+            if (unfinished) continue;
             check.readyAt = now;
             yield* runtimeCall(() =>
               context.store.memoryReflections.completed(org, agent.id, through, now),
@@ -434,6 +486,26 @@ export function createReflection(
         if (oldest === Infinity) continue;
         check.readyAt = Math.min(newest.createdAt + reflectionIdleMs, oldest + reflectionMaxWaitMs);
         if (now < check.readyAt) continue;
+        if (backlog) {
+          const recent = yield* runtimeCall(() =>
+            context.store.events.recentReflections(org, agent.id),
+          );
+          if (
+            recent.length === 3 &&
+            recent.every(
+              (review, index) =>
+                index === 0 ||
+                recent[index - 1]!.createdAt - review.createdAt < reflectionBurstCooldownMs,
+            ) &&
+            now < recent[0]!.createdAt + reflectionBurstCooldownMs
+          ) {
+            check.readyAt = recent[0]!.createdAt + reflectionBurstCooldownMs;
+            check.cooldownUntil = check.readyAt;
+            if (last?.cooldownUntil !== check.cooldownUntil)
+              recordMetric(context, { kind: "cooldown" });
+            continue;
+          }
+        }
         check.readyAt = now + reflectionBackoffMs;
         if (
           yield* runtimeCall(() =>
@@ -443,8 +515,16 @@ export function createReflection(
               ...(capacityRestored && { capacityRestored }),
             }),
           )
-        )
+        ) {
+          let reason: "owner" | "work" | "backlog" = "work";
+          if (backlog) reason = "backlog";
+          else if (oldestOwner !== Infinity) reason = "owner";
+          recordMetric(context, {
+            kind: "reviewSubmitted",
+            reason,
+          });
           context.changed({ userAgentId: agent.id });
+        }
       }
     }),
   };

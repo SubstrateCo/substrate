@@ -1,4 +1,5 @@
 export type * from "./ports.ts";
+export type { AgentMetric } from "./runtime/metrics.ts";
 export { handoffInstruction } from "./runtime/epochs.ts";
 export { MemoryBudget } from "./runtime/memory/budget.ts";
 export { createScopedMemory, memoryChanges } from "./runtime/memory/memory.ts";

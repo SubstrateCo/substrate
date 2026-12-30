@@ -27,6 +27,7 @@ import type {
   Logger,
 } from "../ports.ts";
 import type { NativeTurn } from "./harness.ts";
+import type { AgentMetric } from "./metrics.ts";
 import type { RuntimeLane, RuntimeTask } from "./work.ts";
 import type { Deferred } from "effect";
 
@@ -45,6 +46,7 @@ export interface RuntimeContext extends HostCapabilities, Clock, Logger {
    * agent's ID also refreshes its memory, so only memory writes name it.
    */
   progressed(change: AgentWorkChange): void;
+  recordAgentMetric?(sample: AgentMetric): void;
   later(callback: () => void | RuntimeTask<void>, milliseconds: number): () => void;
 }
 
@@ -86,6 +88,7 @@ export interface LiveTurn {
   released: boolean;
   wrappedUp: boolean;
   usage: Usage | null;
+  metricStarted?: boolean;
   activity: string | null;
   pendingReport?: {
     cancel: () => void;
@@ -104,6 +107,7 @@ export interface LiveTurn {
     through: string;
     entries: MemoryEntry[];
     committed: boolean;
+    applied?: number;
     attempted?: boolean;
     capacity?: MemoryCapacityError;
     correctionUsed?: boolean;

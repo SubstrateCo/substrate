@@ -1,6 +1,7 @@
 import { turnEventsPageSize } from "@substrate/contracts/agent-work/desktop";
 
 import { agentId, organizationId, runtimeFixture } from "../test-support.ts";
+import type { AgentMetric } from "../metrics.ts";
 import { reflectionCheckMs, reflectionIdleMs, reflectionTranscriptChars } from "./reflection.ts";
 import { expect, test } from "bun:test";
 
@@ -23,6 +24,26 @@ test("a failed transcript read retries without new evidence", async () => {
     await f.advance(reflectionCheckMs);
     await f.tick();
     expect(keeper(f)).toBeDefined();
+  } finally {
+    await f.close();
+  }
+});
+
+test("a failing metrics callback cannot prevent a review or its checkpoint", async () => {
+  const f = await runtimeFixture({
+    recordAgentMetric: () => {
+      throw new Error("metrics unavailable");
+    },
+  });
+  try {
+    await f.runtime.start();
+    const owner = await f.message({ body: "Keep this owner input." });
+    await f.completeWithReply(owner.turnId);
+    await f.advance(reflectionIdleMs);
+    await f.tick();
+    expect(f.turnCommand(keeper(f).turn.id).input.text).toContain("Keep this owner input.");
+    await commitReview(f);
+    expect(await f.store.memoryReflections.get(organizationId, agentId)).toBeDefined();
   } finally {
     await f.close();
   }
@@ -434,6 +455,57 @@ test("epoch handoffs, routines, and silent subscription turns do not trigger a c
   }
 });
 
+test("housekeeping does not checkpoint over an unfinished owner attempt", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const owner = {
+      turnId: crypto.randomUUID(),
+      attempt: 1,
+      sessionId: crypto.randomUUID(),
+      userAgentId: agentId,
+      epoch: 0,
+      envelope: '<turn session="dm" kind="interactive">UNFINISHED_OWNER</turn>',
+      prefixHash: "",
+      memoryCursor: null,
+    };
+    await f.store.turnRuns.begin(organizationId, owner, f.now());
+    await f.store.events.append(
+      organizationId,
+      owner,
+      [{ kind: "text", data: { text: "Unfinished owner work" } }],
+      f.now(),
+    );
+    const routine = {
+      ...owner,
+      turnId: crypto.randomUUID(),
+      sessionId: crypto.randomUUID(),
+      envelope: '<turn session="routine" kind="unattended">routine</turn>',
+    };
+    await f.store.turnRuns.begin(organizationId, routine, f.now());
+    await f.store.events.append(
+      organizationId,
+      routine,
+      [{ kind: "turn_finished", data: { status: "completed", outcome: null } }],
+      f.now(),
+    );
+    await f.advance(reflectionCheckMs);
+    await f.tick();
+    expect(await f.store.memoryReflections.get(organizationId, agentId)).toBeUndefined();
+    await f.store.events.append(
+      organizationId,
+      owner,
+      [{ kind: "turn_finished", data: { status: "completed", outcome: null } }],
+      f.now(),
+    );
+    await f.advance(reflectionIdleMs);
+    await f.tick();
+    expect(f.turnCommand(keeper(f).turn.id).input.text).toContain("UNFINISHED_OWNER");
+  } finally {
+    await f.close();
+  }
+});
+
 test("reviews drain old unattended transcript segments across restart without skipping work", async () => {
   const f = await runtimeFixture();
   try {
@@ -529,6 +601,56 @@ async function reviewInput(f: Fixture) {
   await f.tick();
   return f.turnCommand(keeper(f).turn.id).input.text;
 }
+
+test("three keeper sessions pause backlog for an hour across restart without acknowledging pending work", async () => {
+  const metrics: AgentMetric[] = [];
+  const f = await runtimeFixture({ recordAgentMetric: (sample) => metrics.push(sample) });
+  try {
+    await f.runtime.start();
+    const cursors: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const owner = await f.message({ body: `OWNER_${i}` });
+      await f.emit(owner.turnId, { type: "text", text: `BACKLOG_${i}${"x".repeat(35_000)}` });
+      await f.completeWithReply(owner.turnId);
+      cursors.push(await f.store.events.cursor(organizationId, agentId));
+    }
+    await f.advance(reflectionIdleMs);
+    for (let i = 0; i < 3; i++) {
+      await f.tick();
+      expect(f.turnCommand(keeper(f).turn.id).input.text).toContain(`BACKLOG_${i}`);
+      await commitReview(f);
+      if (i < 2) await f.advance(reflectionCheckMs);
+    }
+    const checkpoint = await f.store.memoryReflections.get(organizationId, agentId);
+    expect(Number(checkpoint?.through)).toBeLessThan(Number(cursors[3]));
+    await f.restart();
+    await f.advance(reflectionCheckMs);
+    await f.tick();
+    const freshOwner = await f.message({ body: "FRESH_OWNER_DURING_COOLDOWN" });
+    await f.completeWithReply(freshOwner.turnId);
+    await f.advance(reflectionCheckMs);
+    await f.tick();
+    await f.advance(reflectionIdleMs);
+    await f.tick();
+    expect(metrics.filter((sample) => sample.kind === "cooldown")).toEqual([{ kind: "cooldown" }]);
+    await f.advance(42 * 60_000);
+    await f.tick();
+    expect(f.hostCalls("submitReflect")).toHaveLength(3);
+    expect(await f.store.memoryReflections.get(organizationId, agentId)).toEqual(checkpoint);
+    await f.advance(60_000);
+    await f.tick();
+    expect(f.hostCalls("submitReflect")).toHaveLength(4);
+    expect(metrics.filter((sample) => sample.kind === "reviewSubmitted")).toEqual([
+      { kind: "reviewSubmitted", reason: "owner" },
+      { kind: "reviewSubmitted", reason: "backlog" },
+      { kind: "reviewSubmitted", reason: "backlog" },
+      { kind: "reviewSubmitted", reason: "backlog" },
+    ]);
+    expect(f.turnCommand(keeper(f).turn.id).input.text).toContain("BACKLOG_3");
+  } finally {
+    await f.close();
+  }
+});
 
 function occurrences(text: string, part: string) {
   return text.split(part).length - 1;
@@ -767,6 +889,73 @@ test("a single oversized transcript event is reviewed intact rather than discard
     expect(
       Number((await f.store.memoryReflections.get(organizationId, agentId))?.through),
     ).toBeGreaterThanOrEqual(Number(through));
+  } finally {
+    await f.close();
+  }
+});
+
+test("a continued background attempt does not replay its already reviewed oversized opening", async () => {
+  const metrics: AgentMetric[] = [];
+  const f = await runtimeFixture({ recordAgentMetric: (sample) => metrics.push(sample) });
+  try {
+    await f.runtime.start();
+    const session = f.control.session("subscription", crypto.randomUUID());
+    const turn = f.control.queueTurn({
+      session,
+      items: [
+        f.control.item(
+          session.id,
+          {
+            source: "subscription_event",
+            subscriptionId: crypto.randomUUID(),
+            activityIds: [],
+            messageIds: [],
+            more: 0,
+          },
+          `LARGE_OPENING${"x".repeat(reflectionTranscriptChars)}`,
+        ),
+      ],
+    });
+    await f.runtime.sync();
+    await f.settle();
+    await f.emit(turn.turn.id, { type: "text", text: "BACKGROUND_WORK" });
+    await f.store.events.append(
+      organizationId,
+      { turnId: turn.turn.id, attempt: 1 },
+      [
+        {
+          kind: "output",
+          data: {
+            kind: "record",
+            entityType: "task",
+            id: "KEPT_RECORD",
+            createdAt: new Date(f.now()).toISOString(),
+          },
+        },
+      ],
+      f.now(),
+    );
+    await f.emit(turn.turn.id, { type: "turn.completed", result: { status: "completed" } });
+    const owner = await f.message({ body: "KEPT_OWNER" });
+    await f.completeWithReply(owner.turnId);
+    expect(await reviewInput(f)).toContain("LARGE_OPENING");
+    await commitReview(f);
+    await f.restart();
+    await f.advance(reflectionCheckMs);
+    await f.tick();
+    const text = f.turnCommand(keeper(f).turn.id).input.text;
+    expect(text).toContain("KEPT_RECORD");
+    expect(text).toContain("KEPT_OWNER");
+    expect(text).not.toContain("LARGE_OPENING");
+    const evidence = metrics.filter((sample) => sample.kind === "evidence");
+    expect(evidence).toHaveLength(2);
+    expect(evidence[0]!.removedChars).toBe(0);
+    expect(evidence[1]!.removedChars).toBeGreaterThan(reflectionTranscriptChars);
+    expect(evidence[1]!.transcriptChars).toBeGreaterThan(0);
+    expect(text.split("Transcript:\n\n")[1]!.length).toBeGreaterThanOrEqual(
+      evidence[1]!.transcriptChars,
+    );
+    await commitReview(f);
   } finally {
     await f.close();
   }

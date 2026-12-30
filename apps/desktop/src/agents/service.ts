@@ -19,6 +19,7 @@ import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
 
+import { createDiagnosticLog } from "../app/diagnostic-log.ts";
 import type {
   LocalMcpServers,
   LocalWorkspaces,
@@ -30,6 +31,7 @@ import {
 } from "../session/desktop-session-authority.ts";
 import { accountCall, createAccountResources, stopRuntime } from "./account-resources.ts";
 import { dispatchAgentWork } from "./bridge/agent-work-bridge.ts";
+import { createMemoryMetrics } from "./memory-metrics.ts";
 import { agentWorkServiceMachine, type AgentWorkServiceState } from "./service-machine.ts";
 import { aggregateUsage, bucketStarts, usageModelIds } from "./usage/aggregate.ts";
 import type { PriceCatalog } from "./usage/pricing.ts";
@@ -47,6 +49,7 @@ type Active = Effect.Success<ReturnType<typeof createAccountResources>> & {
   /** The session's active organization, which the window shows. */
   organizationId: string;
   scope: Scope.Closeable;
+  memoryMetrics: ReturnType<typeof createMemoryMetrics>;
 };
 
 /**
@@ -175,6 +178,7 @@ export function createAgentWorkService(options: {
         enabledApps: async () => (await authority.appSettings(organizationId)).enabledApps,
         now: () => Date.now(),
         log,
+        recordAgentMetric: current.memoryMetrics.record,
         transportAvailable: () => !options.blocked(),
       },
       {
@@ -254,6 +258,15 @@ export function createAgentWorkService(options: {
         heartbeat: () => server.heartbeat(),
         log,
       });
+      const memoryMetrics = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          createMemoryMetrics({
+            log: createDiagnosticLog(join(accountDirectory, "logs", "memory-metrics.log")),
+            every: resources.every,
+          }),
+        ),
+        (metrics) => Effect.sync(() => metrics.close()),
+      );
       if (!accepting() || generation !== authority.generation) return undefined;
       authority.invalidateCatalog();
       const current = {
@@ -262,6 +275,7 @@ export function createAgentWorkService(options: {
         generation,
         organizationId: auth.organizationId,
         scope,
+        memoryMetrics,
       };
       active = current;
       yield* reconcileRuntimes(current, generation);

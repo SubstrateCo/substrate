@@ -33,6 +33,7 @@ import {
   unsentAnswerNudge,
 } from "../turns/envelope.ts";
 import { turnOutcome } from "../turns/outcome.ts";
+import { automationMetrics } from "./automation-metrics.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import {
   classifyFailure,
@@ -46,6 +47,7 @@ import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
 import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
 import { commitEmptyReview, prepareReflection } from "./memory/reflection.ts";
 import { memoryQuery } from "./memory/relevance.ts";
+import { recordMetric } from "./metrics.ts";
 import { createRequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { threadHistory } from "./thread-history.ts";
@@ -102,6 +104,9 @@ export function createTurnExecutor(
   },
 ) {
   const live = new Map<string, LiveTurn>();
+  // Best effort within this process: old IDs are evicted, and a restart forgets them.
+  const automationRecorded = new Set<string>();
+  const automationRecordedLimit = 1024;
   const starting = new Map<string, StartingTurn>();
   const ending = new Set<string>();
   const heldSessions = new Set<string>();
@@ -118,6 +123,37 @@ export function createTurnExecutor(
   const { nativeSessions, turnRuns } = context.store;
 
   const isLive = (state: LiveTurn) => live.get(state.turnId) === state;
+
+  function recordTurn(state: LiveTurn, failed: boolean, usage: LiveTurn["usage"]) {
+    if (state.kind !== "unattended" || !state.metricStarted) return;
+    state.metricStarted = false;
+    let workload: "memory" | "handoff" | "routine" | "subscription" | "other" = "other";
+    if (state.session.kind === "memory") workload = "memory";
+    else if (state.handoff) workload = "handoff";
+    else if (
+      state.session.kind === "routine" ||
+      state.items.some((item) => item.source === "routine")
+    )
+      workload = "routine";
+    else if (
+      state.session.kind === "subscription" ||
+      state.items.some(
+        (item) => item.source === "subscription_event" || item.source === "subscription_review",
+      )
+    )
+      workload = "subscription";
+    recordMetric(context, {
+      kind: "turn",
+      workload,
+      failed,
+      applied: state.reflection?.applied ?? null,
+      totalTokens: usage?.totalTokens ?? state.usage?.totalTokens ?? null,
+      inputTokens: usage?.inputTokens ?? state.usage?.inputTokens ?? null,
+      cachedInputTokens: usage?.cachedInputTokens ?? state.usage?.cachedInputTokens ?? null,
+      outputTokens: usage?.outputTokens ?? state.usage?.outputTokens ?? null,
+      reasoningTokens: usage?.reasoningTokens ?? state.usage?.reasoningTokens ?? null,
+    });
+  }
 
   function liveAttempt(turn: TurnContext) {
     const state = live.get(turn.turnId);
@@ -720,6 +756,15 @@ export function createTurnExecutor(
       context.changed({ userAgentId: turn.userAgentId, turnId: turn.id });
       return;
     }
+    if (turn.attempt === 1 && context.recordAgentMetric && !automationRecorded.has(turn.id)) {
+      const counts = automationMetrics({ ...hostTurn, items: loaded.remaining }, context.now());
+      if (counts.routineInputs || counts.subscriptionInputs) {
+        automationRecorded.add(turn.id);
+        if (automationRecorded.size > automationRecordedLimit)
+          automationRecorded.delete(automationRecorded.values().next().value!);
+        recordMetric(context, { kind: "automation", ...counts });
+      }
+    }
     const original = yield* prepared.record;
     pending.phase = "recorded";
     const handle = harnessSession(context, session.id);
@@ -881,7 +926,10 @@ export function createTurnExecutor(
   ) {
     if (state.reflection && !state.stopping && result.status === "completed") {
       // finishedStatus fails the review if the receipt could not be saved.
+      const wasCommitted = state.reflection.committed;
       yield* Effect.result(runtimeCall(() => commitEmptyReview(context, state)));
+      if (!wasCommitted && state.reflection.committed && state.reflection.applied === undefined)
+        state.reflection.applied = 0;
     }
     const status = finishedStatus(state, result);
     const storageFailure =
@@ -891,6 +939,7 @@ export function createTurnExecutor(
     const capacity =
       status === "failed" && !state.reflection?.committed ? state.reflection?.capacity : undefined;
     const usage = result.usage ?? state.usage;
+    recordTurn(state, status !== "completed", usage);
     takeReport(state);
     yield* requests.closeTurn(state.turnId);
     const discard = state.handoff || state.session.kind === "memory";
@@ -1003,6 +1052,7 @@ export function createTurnExecutor(
         if (options.close) yield* closeNative(state.sessionId);
         if (state.stopping || state.released) yield* finishLive(state, { status: "interrupted" });
         else {
+          recordTurn(state, true, state.usage);
           yield* flush(state);
           yield* requests.closeTurn(state.turnId, "orphaned");
           yield* recover(state);
@@ -1048,6 +1098,7 @@ export function createTurnExecutor(
   ) {
     switch (event.type) {
       case "turn.started":
+        state.metricStarted = true;
         yield* append(state, [{ kind: "turn_started", data: {} }]);
         return;
       case "text":

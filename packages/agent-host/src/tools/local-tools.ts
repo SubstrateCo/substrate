@@ -279,7 +279,10 @@ export function createLocalTools(
           }),
         ),
       );
-      if (review) review.committed = true;
+      if (review) {
+        review.committed = true;
+        review.applied = result.applied;
+      }
       return { applied: result.applied };
     }
     if (keeper) throw new ToolError("FORBIDDEN", "Handoffs are available only in the main folder.");

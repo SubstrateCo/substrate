@@ -190,11 +190,37 @@ export function eventRepository(run: RunTransaction) {
     forAgent: (
       organizationId: string,
       userAgentId: string,
-      input: { after?: string; through?: string; limit?: number } = {},
+      input: {
+        after?: string;
+        through?: string;
+        limit?: number;
+        reflection?: { after: string; quietTurns: number };
+      } = {},
     ) =>
       run(async (tx) => {
         const rows = await tx
-          .select({ event: turnEvents, position })
+          .select({
+            event: turnEvents,
+            position,
+            // A completed quiet attempt may have been omitted, not shown. Only unfinished
+            // slices prove their opening was included in an earlier committed review.
+            openingReviewed: input.reflection
+              ? sql<boolean>`EXISTS (
+                  SELECT 1 FROM turn_events prior
+                  WHERE prior.organization_id = ${turnEvents.organizationId}
+                    AND prior.turn_id = ${turnEvents.turnId}
+                    AND prior.attempt = ${turnEvents.attempt}
+                    AND prior.rowid <= ${cursorPosition(input.reflection.after)}
+                ) AND NOT EXISTS (
+                  SELECT 1 FROM turn_events finished
+                  WHERE finished.organization_id = ${turnEvents.organizationId}
+                    AND finished.turn_id = ${turnEvents.turnId}
+                    AND finished.attempt = ${turnEvents.attempt}
+                    AND finished.kind = 'turn_finished'
+                    AND finished.rowid <= ${cursorPosition(input.reflection.after)}
+                )`.mapWith(Boolean)
+              : sql<boolean>`0`.mapWith(Boolean),
+          })
           .from(turnEvents)
           .innerJoin(turnRuns, eventRun)
           .where(
@@ -204,16 +230,102 @@ export function eventRepository(run: RunTransaction) {
               input.through === undefined
                 ? undefined
                 : lte(position, cursorPosition(input.through)),
+              input.reflection
+                ? sql`(${turnEvents.turnId}, ${turnEvents.attempt}) NOT IN (
+                    SELECT turn_id, attempt FROM (
+                      SELECT e.turn_id, e.attempt,
+                        row_number() OVER (ORDER BY min(e.rowid)) AS quiet_number
+                      FROM turn_events e
+                      JOIN turn_runs r USING (organization_id, turn_id, attempt)
+                      WHERE e.organization_id = ${organizationId}
+                        AND r.user_agent_id = ${userAgentId}
+                        AND e.rowid > ${cursorPosition(input.reflection.after)}
+                        ${input.through === undefined ? sql`` : sql`AND e.rowid <= ${cursorPosition(input.through)}`}
+                        AND substr(r.envelope, 1, 6) = '<turn '
+                        AND instr(substr(r.envelope, 1, instr(r.envelope, '>')), ' session="subscription"') > 0
+                        AND instr(substr(r.envelope, 1, instr(r.envelope, '>')), ' kind="unattended"') > 0
+                      GROUP BY e.turn_id, e.attempt
+                      HAVING sum(e.kind = 'turn_finished') > 0
+                        AND sum(
+                          e.kind IN ('note', 'request', 'output', 'error', 'input_submitted', 'input_consumed')
+                          OR (e.kind = 'tool_completed' AND json_extract(e.data, '$.status') = 'failed')
+                          OR (e.kind = 'tool_started' AND NOT EXISTS (
+                            SELECT 1 FROM turn_events c
+                            WHERE c.organization_id = e.organization_id
+                              AND c.turn_id = e.turn_id AND c.attempt = e.attempt
+                              AND c.item_id IS e.item_id AND c.kind = 'tool_completed'
+                              AND c.seq > e.seq
+                              ${input.through === undefined ? sql`` : sql`AND c.rowid <= ${cursorPosition(input.through)}`}
+                          ))
+                          OR (e.kind = 'turn_finished' AND (
+                            json_extract(e.data, '$.status') IS NOT 'completed'
+                            OR coalesce(json_extract(e.data, '$.outcome'), 'silent') <> 'silent'))
+                        ) = 0
+                    ) WHERE quiet_number > ${input.reflection.quietTurns}
+                  )`
+                : undefined,
             ),
           )
           .orderBy(asc(position))
           .limit(input.limit ?? 1000)
           .all();
         return {
-          events: rows.map((row) => ({ ...eventView(row.event), cursor: String(row.position) })),
+          events: rows.map((row) => ({
+            ...eventView(row.event),
+            cursor: String(row.position),
+            openingReviewed: row.openingReviewed,
+          })),
           nextCursor: rows.length ? String(rows.at(-1)!.position) : null,
         };
       }),
+    /** Whether advancing this range would cross unfinished non-housekeeping evidence. */
+    hasUnfinishedEvidence: (organizationId: string, userAgentId: string, after: string, through: string) =>
+      run(async (tx) => {
+        const row = await tx.get<[number]>(sql`
+          SELECT EXISTS (
+            SELECT 1 FROM turn_events e
+            JOIN turn_runs r USING (organization_id, turn_id, attempt)
+            WHERE e.organization_id = ${organizationId}
+              AND r.user_agent_id = ${userAgentId}
+              AND e.rowid > ${cursorPosition(after)} AND e.rowid <= ${cursorPosition(through)}
+              AND NOT (
+                substr(r.envelope, 1, 6) = '<turn ' AND (
+                  instr(substr(r.envelope, 1, instr(r.envelope, '>')), ' session="routine"') > 0
+                  OR instr(substr(r.envelope, 1, instr(r.envelope, '>')), ' session="memory"') > 0
+                  OR instr(substr(r.envelope, 1, instr(r.envelope, '>')), ' handoff="true"') > 0
+                )
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM turn_events f
+                WHERE f.organization_id = e.organization_id
+                  AND f.turn_id = e.turn_id AND f.attempt = e.attempt
+                  AND f.kind = 'turn_finished' AND f.rowid <= ${cursorPosition(through)}
+              )
+          )`);
+        return Boolean(row[0]);
+      }),
+    /** The latest keeper sessions, including unfinished starts, for restart-safe burst limits. */
+    recentReflections: (organizationId: string, userAgentId: string) =>
+      run(async (tx) =>
+        tx
+          .select({
+            turnId: turnRuns.turnId,
+            createdAt: sql<number>`max(${turnRuns.createdAt})`.mapWith(Number),
+          })
+          .from(turnRuns)
+          .where(
+            and(
+              eq(turnRuns.organizationId, organizationId),
+              eq(turnRuns.userAgentId, userAgentId),
+              sql`substr(${turnRuns.envelope}, 1, 6) = '<turn '`,
+              sql`instr(substr(${turnRuns.envelope}, 1, instr(${turnRuns.envelope}, '>')), ' session="memory"') > 0`,
+            ),
+          )
+          .groupBy(turnRuns.turnId)
+          .orderBy(sql`max(${turnRuns.createdAt}) DESC`, sql`${turnRuns.turnId} DESC`)
+          .limit(3)
+          .all(),
+      ),
     /**
      * The agent's turn_finished events after an exclusive cursor through an inclusive cursor, in
      * append order, each with its attempt's opening envelope tag: what the memory review check
