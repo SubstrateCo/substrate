@@ -17,7 +17,7 @@ import { messagingConversations, messagingParticipants } from "../messaging/sche
 import { resolveReceiver } from "../realtime/audience";
 import type { ReceiverIdentity } from "../realtime/audience";
 import { presenceAccountPreferences, presencePreferences } from "./schema";
-import { and, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 export type PresenceIdentity = ReceiverIdentity & {
   organizationId: string;
@@ -54,27 +54,27 @@ function storedPreferences(
   };
 }
 
-export async function readPresenceAvailability(
-  db: DatabaseExecutor,
-  userId: string,
-  organizationIds: string[] = [],
-) {
-  const checkedAt = Date.now();
-  const rows = await db
+function preferenceRows(db: DatabaseExecutor, workspaceFilter: SQL) {
+  return db
     .select({
       account: presenceAccountPreferences,
       workspace: presencePreferences,
     })
     .from(user)
     .leftJoin(presenceAccountPreferences, eq(presenceAccountPreferences.userId, user.id))
-    .leftJoin(
-      presencePreferences,
-      and(
-        eq(presencePreferences.userId, user.id),
-        inArray(presencePreferences.organizationId, organizationIds),
-      ),
-    )
-    .where(and(eq(user.id, userId), eq(user.emailVerified, true)));
+    .leftJoin(presencePreferences, and(eq(presencePreferences.userId, user.id), workspaceFilter));
+}
+
+export async function readPresenceAvailability(
+  db: DatabaseExecutor,
+  userId: string,
+  organizationIds: string[] = [],
+) {
+  const checkedAt = Date.now();
+  const rows = await preferenceRows(
+    db,
+    inArray(presencePreferences.organizationId, organizationIds),
+  ).where(and(eq(user.id, userId), eq(user.emailVerified, true)));
   const first = rows[0];
   if (!first) throw new AccessDeniedError();
   return {
@@ -106,21 +106,10 @@ async function storedPresencePreferences(
   db: DatabaseExecutor,
   identity: PresenceIdentity,
 ): Promise<StoredPresencePreferences> {
-  const [row] = await db
-    .select({
-      account: presenceAccountPreferences,
-      workspace: presencePreferences,
-    })
-    .from(user)
-    .leftJoin(presenceAccountPreferences, eq(presenceAccountPreferences.userId, user.id))
-    .leftJoin(
-      presencePreferences,
-      and(
-        eq(presencePreferences.organizationId, identity.organizationId),
-        eq(presencePreferences.userId, user.id),
-      ),
-    )
-    .where(eq(user.id, identity.userId));
+  const [row] = await preferenceRows(
+    db,
+    eq(presencePreferences.organizationId, identity.organizationId),
+  ).where(eq(user.id, identity.userId));
   const stored = storedPreferences(row?.account, row?.workspace);
   if (
     stored.preferences.mode === "away" &&
@@ -199,12 +188,9 @@ export async function writePresencePreferences(
     }
     if (visibilityChanged) {
       // Write only supplied visibility fields, so concurrent partial edits do not clobber each other.
-      const visibility: Partial<Pick<PresencePreferences, "sharing" | "partnerSharing">> = {};
-      if (input.sharing !== undefined) visibility.sharing = input.sharing;
-      if (input.partnerSharing !== undefined) visibility.partnerSharing = input.partnerSharing;
       await tx
         .update(presencePreferences)
-        .set(visibility)
+        .set({ sharing: input.sharing, partnerSharing: input.partnerSharing })
         .where(
           and(
             eq(presencePreferences.organizationId, identity.organizationId),

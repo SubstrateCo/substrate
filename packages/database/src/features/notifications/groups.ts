@@ -26,10 +26,6 @@ type NotificationsHint = Extract<RealtimeHint, { domain: "notifications" }>;
 type FeedItem = NonNullable<ReturnType<typeof toFeedItem>>;
 type Page = { after?: string; limit: number };
 
-function groupKeyCondition(groupKey?: string) {
-  return groupKey ? sql`${notifications.groupKey} = ${groupKey}` : undefined;
-}
-
 function notificationAccessCtes(ctx: RepositoryContext, scope: SessionIdentity) {
   return sql`
     viewer_access AS (${viewerAccessQuery(ctx.scope)}),
@@ -42,17 +38,14 @@ function eligible(
   scope: SessionIdentity,
   {
     direct = false,
-    groupKey,
     unreadOnly = false,
     candidateIdsRef,
   }: {
     direct?: boolean;
-    groupKey?: string;
     unreadOnly?: boolean;
     candidateIdsRef?: SQLWrapper;
   } = {},
 ) {
-  const keyFilter = groupKeyCondition(groupKey);
   const access = notificationViewer(scope);
   return sql`
     SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,
@@ -71,9 +64,7 @@ function eligible(
       AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
       ${unreadOnly ? sql`AND ${notifications.readAt} IS NULL` : sql``}
     ${notificationMessageJoins(access)}
-    WHERE true
-      ${keyFilter ? sql`AND ${keyFilter}` : sql``}
-      AND ${notificationVisible(access)}
+    WHERE ${notificationVisible(access)}
       ${direct ? sql`AND ${directNotification()}` : sql``}`;
 }
 
@@ -326,7 +317,7 @@ export function createNotificationGroups(
     }: Page & { groupKey: string; kinds?: string }) {
       const rows = await db.execute<{ id: string; at: string }>(sql`
         WITH ${notificationAccessCtes(ctx, scope)},
-        eligible AS (${eligible(ctx, scope, { groupKey })})
+        eligible AS (${eligible(ctx, scope)})
         SELECT id, ${positionText} AS at FROM eligible
         WHERE group_key = ${groupKey} AND ${boundary(after)} AND ${matchingKinds(kinds)}
         ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}
@@ -365,7 +356,7 @@ export function createNotificationGroups(
       }>(sql`
         WITH ${notificationAccessCtes(ctx, scope)},
         eligible AS (
-          SELECT id, created_at, read_at FROM (${eligible(ctx, scope, { groupKey })}) visible
+          SELECT id, created_at, read_at FROM (${eligible(ctx, scope)}) visible
           WHERE group_key = ${groupKey}
         ), updated AS (
           UPDATE ${notifications} SET read_at = ${read ? sql`now()` : sql`NULL`}, push_due_at = NULL

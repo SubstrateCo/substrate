@@ -82,11 +82,10 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
     .where(eq(userAgents.userId, userId));
   if (!agents.length) return [];
   const agentWorkspaces = new Set(agents.map((agent) => agent.organizationId));
-  const workspaces = (await attentionWorkspaces(db, userId)).filter((workspace) =>
-    agentWorkspaces.has(workspace.organizationId),
-  );
-  if (!workspaces.length) return [];
-  const organizationIds = workspaces.map((workspace) => workspace.organizationId);
+  const organizationIds = (await attentionWorkspaces(db, userId))
+    .map((workspace) => workspace.organizationId)
+    .filter((id) => agentWorkspaces.has(id));
+  if (!organizationIds.length) return [];
   const [lists, [account], workspacePreferences] = await Promise.all([
     Promise.all(
       organizationIds.map(async (organizationId) => {
@@ -128,7 +127,7 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
       workspace: toWorkspace(ownWorkspaces.get(organizationId)),
       now,
     });
-  const rows = lists.flatMap(({ organizationId, list, limits, routines }) =>
+  return lists.flatMap(({ organizationId, list, limits, routines }) =>
     [
       ...list.requests.map(requestAlert),
       ...routines.map(({ routine, agent, updatedAt }): Alert => ({
@@ -174,7 +173,6 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
           status.updatedAt,
         ),
       ),
-    ].map((row) => ({ ...row, organizationId })),
+    ].map((row) => ({ ...row, organizationId, alert: allowed(organizationId) })),
   );
-  return rows.map((row) => ({ ...row, alert: allowed(row.organizationId) }));
 }
