@@ -29,7 +29,7 @@ import {
   unwrapNativeError,
 } from "../native.ts";
 import { connectHarness } from "../registry.ts";
-import { hostDelay } from "./lifecycle.ts";
+import { drainSession, hostDelay } from "./lifecycle.ts";
 import { folderKind, openNativeSession } from "./open-session.ts";
 import { nativeSessionMachine, transitionSession } from "./session-machine.ts";
 import { createTurnController } from "./turns.ts";
@@ -184,7 +184,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     interruptGraceMs: options.interruptGraceMs,
     emit,
     onDrained: (live) =>
-      closeSession(live, live.reason!).pipe(Effect.forkIn(background), Effect.asVoid),
+      closeSession(live, "closed").pipe(Effect.forkIn(background), Effect.asVoid),
   });
 
   const assertOpen = Effect.fnUntraced(function* () {
@@ -231,10 +231,10 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     if (live.closed) return yield* live.closed;
     if (sessions.get(live.ref.id) !== live) return;
     if (live.state !== "closing") transitionSession(live, "close");
-    live.reason ??= reason;
+    const closingReason = (live.reason ??= reason);
     live.closed = yield* Effect.cached(
       Effect.gen(function* () {
-        live.log("harness.session.closing", { level: "info", reason: live.reason! });
+        live.log("harness.session.closing", { level: "info", reason: closingReason });
         yield* Scope.close(live.credentials, Exit.void);
         yield* live.adapter.disconnect().pipe(
           Effect.raceFirst(
@@ -268,9 +268,8 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
   });
 
   function closeWhenIdle(live: LiveSession, reason: CloseReason) {
-    live.reason ??= reason;
-    if (nativeSessionMachine.canFire(live.state, "drain")) transitionSession(live, "drain");
-    return live.turn ? undefined : closeSession(live, live.reason);
+    const closingReason = drainSession(live, reason);
+    return live.turn ? undefined : closeSession(live, closingReason);
   }
 
   const open = Effect.fn("harness.open")(function* (

@@ -88,14 +88,18 @@ export interface RuntimeHarnessHost extends HarnessHost {
 
 export type CloseReason = Extract<HarnessEventBody, { type: "session.closed" }>["reason"];
 type SessionScope = { sessionId: string; organizationId: string };
-export type EmitHostEvent = (scope: SessionScope, body: HarnessEventBody, turn?: LiveTurn) => void;
+export type EmitHostEvent = (
+  scope: SessionScope,
+  body: HarnessEventBody,
+  turn?: Pick<LiveTurn, "turnId" | "generation">,
+) => void;
 
 export interface LiveTurn {
   turnId: string;
   generation: number;
   settled: Deferred.Deferred<void>;
   force(result: TurnResult): void;
-  escalateInterrupt?: () => void;
+  interruptRequested: Deferred.Deferred<void>;
 }
 
 export interface SessionLifecycle {

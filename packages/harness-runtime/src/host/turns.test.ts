@@ -1,7 +1,7 @@
 import type { HarnessAgent } from "@substrate/contracts/harness-runtime";
 
 import { createTurnController } from "./turns.ts";
-import type { LiveSession, LiveTurn } from "./types.ts";
+import type { LiveSession } from "./types.ts";
 import { expect, test } from "bun:test";
 import { Deferred, Effect, Exit, Scope } from "effect";
 
@@ -63,14 +63,10 @@ test("forcing a turn does not signal drained before terminal emission and cleanu
     prefixFile: "",
   };
   const events: string[] = [];
-  let started: LiveTurn | undefined;
   const controller = createTurnController({
     clock: { now: () => 42, later: () => () => {} },
-    emit: (_scope, event, turn) => {
+    emit: (_scope, event) => {
       events.push(event.type);
-      if (event.type === "turn.started" && turn) {
-        started = turn;
-      }
     },
     onDrained: () => Effect.void,
   });
@@ -87,7 +83,8 @@ test("forcing a turn does not signal drained before terminal emission and cleanu
         context: null,
       }),
     );
-    const turn = started!;
+    const turn = live.turn;
+    if (!turn) throw new Error("Expected a live turn");
     await Effect.runPromise(Deferred.await(nativeStarted));
     turn.force({ status: "interrupted" });
     expect(Effect.runSync(Deferred.isDone(turn.settled))).toBe(false);
