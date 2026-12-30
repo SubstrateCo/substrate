@@ -3,6 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { createOutboxFinisher, createRedisTransport, createRefreshPublisher } from "./publisher";
 import { expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
+import { rejects } from "node:assert/strict";
 
 function outboxFixture(available: boolean) {
   const sent: string[] = [];
@@ -174,7 +175,7 @@ test("Redis transport closes a client when connect throws synchronously", async 
       closes++;
     },
   }));
-  await expect(transport.send("a")).rejects.toThrow("connect failed");
+  await rejects(transport.send("a"), /connect failed/);
   expect(closes).toBe(1);
 });
 
@@ -196,7 +197,7 @@ test("Redis transport skips a timed-out send even if the connection opens later"
     }),
     30,
   );
-  await expect(transport.send("late")).rejects.toThrow("Realtime publish deadline exceeded.");
+  await rejects(transport.send("late"), /Realtime publish deadline exceeded/);
   expect(closes).toBe(1);
   ready.resolve();
   await transport.send("next");

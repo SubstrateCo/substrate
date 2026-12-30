@@ -4,7 +4,7 @@ import type { OutboxBatch, RealtimeChange } from "@substrate/database/trusted";
 import { environment } from "../../../environment";
 import { tryBackgroundWork } from "../../../shared/background-work-error";
 import { RedisClient } from "bun";
-import { Clock, Effect, Latch, Queue } from "effect";
+import { Clock, Effect, Latch, Queue, Result } from "effect";
 
 export interface OutboxStore {
   record: (hints: RealtimeHint[]) => Promise<void>;
@@ -164,27 +164,21 @@ export function createRedisTransport(
       current = { client, ready: connect(client), closed: false };
     }
     const active = current;
-    try {
-      await Effect.runPromise(
-        Effect.tryPromise({
-          try: async (signal) => {
-            await active.ready;
-            if (signal.aborted || active.closed) {
-              throw new Error("The realtime publisher connection closed.");
-            }
-            await active.client.publish(environment.realtimeChannel, message);
-          },
-          catch: (error) => error,
-        }).pipe(
-          Effect.timeoutOrElse({
-            duration: timeoutMs,
-            orElse: () => Effect.fail(new Error("Realtime publish deadline exceeded.")),
-          }),
-        ),
-      );
-    } catch (error) {
+    const result = await Effect.runPromise(
+      tryBackgroundWork(async (signal) => {
+        await active.ready;
+        if (signal.aborted || active.closed) {
+          throw new Error("The realtime publisher connection closed.");
+        }
+        await active.client.publish(environment.realtimeChannel, message);
+      }).pipe(Effect.timeout(timeoutMs), Effect.result),
+    );
+    if (Result.isFailure(result)) {
       drop(active);
-      throw error;
+      if (result.failure._tag === "TimeoutError") {
+        throw new Error("Realtime publish deadline exceeded.");
+      }
+      throw result.failure.cause;
     }
   }
   function close() {
