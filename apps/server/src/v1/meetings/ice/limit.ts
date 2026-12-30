@@ -8,12 +8,12 @@ export function createMeetingIceLimit(now: () => number = Date.now) {
   return (userId: string, consume = true) => {
     const timestamp = now();
     const cutoff = timestamp - windowMs;
-    for (const [id, timestamps] of issuances) {
-      const active = timestamps.filter((timestamp) => timestamp > cutoff);
-      if (active.length) issuances.set(id, active);
-      else issuances.delete(id);
+    // Users are ordered by last issuance, oldest first.
+    for (const [id, history] of issuances) {
+      if (history.some((time) => time > cutoff)) break;
+      issuances.delete(id);
     }
-    const timestamps = issuances.get(userId) ?? [];
+    const timestamps = issuances.get(userId)?.filter((time) => time > cutoff) ?? [];
     if (timestamps.length >= issuanceLimit)
       throw new ServiceError(
         "RATE_LIMITED",
@@ -21,6 +21,7 @@ export function createMeetingIceLimit(now: () => number = Date.now) {
       );
     if (consume) {
       timestamps.push(timestamp);
+      issuances.delete(userId);
       issuances.set(userId, timestamps);
     }
   };
