@@ -152,7 +152,7 @@ test("the default retires after 90 idle seconds without respawning between minut
     await advanceTimersAsync();
     // A spaced minute retry can arrive just after a 60-second idle deadline.
     for (let tick = 0; tick < 5; tick++) {
-      await advanceTimersAsync(60_001, 1_000);
+      await advanceTimersAsync(61_000, 1_000);
       expect(first.sent.some((entry) => entry.method === "dispose")).toBe(false);
       const sent = first.posted("scanSkillPackages");
       const scan = worker.request("scanSkillPackages", {
@@ -166,9 +166,12 @@ test("the default retires after 90 idle seconds without respawning between minut
       expect(await scan).toEqual({});
     }
     expect(forks).toBe(1);
-    await advanceTimersAsync(89_999, 1_000);
+    const state = Array.from(retention, (read) => read())[0]!;
+    expect(state.idleDeadlineAt! - Date.now()).toBe(90_000);
+    // Bun 1.4.4 can round an 89,999 ms advance up to the deadline.
+    await advanceTimersAsync(89_000, 1_000);
     expect(first.sent.some((entry) => entry.method === "dispose")).toBe(false);
-    await advanceTimersAsync(1);
+    await advanceTimersAsync(1_000, 1_000);
     expect(first.sent.at(-1)?.method).toBe("dispose");
     first.answer("dispose");
     await advanceTimersAsync();
