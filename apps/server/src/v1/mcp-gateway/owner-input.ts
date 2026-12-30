@@ -8,7 +8,7 @@ import type { DeviceScope } from "../../shared/scope/types";
 import { ServiceError } from "../../shared/service-result";
 import { redactText } from "./redaction";
 import type { ElicitResult } from "@modelcontextprotocol/sdk/types.js";
-import { Clock, Effect, Schedule } from "effect";
+import { Clock, Data, Effect, Schedule } from "effect";
 
 function unsupported(): never {
   throw new ServiceError("FORBIDDEN", "This provider prompt cannot be displayed safely.");
@@ -66,6 +66,8 @@ export function approvalCard(context: string, form?: Form) {
   return { payload: payload.data, answers };
 }
 
+class PromptReadError extends Data.TaggedError("PromptReadError")<{ cause: unknown }> {}
+
 export async function requestDecision(
   db: Database,
   scope: DeviceScope,
@@ -78,7 +80,8 @@ export async function requestDecision(
   const text = JSON.stringify(card.payload);
   if (redactText(text, secrets) !== text) unsupported();
   const deadline = input.expiresAt.getTime();
-  const remaining = () => deadline - Effect.runSync(Clock.currentTimeMillis);
+  const clock = Effect.runSync(Clock.Clock);
+  const remaining = () => deadline - clock.currentTimeMillisUnsafe();
   const expired = new ServiceError("CONFLICT", "The owner request expired.");
   const checkActive = () => {
     signal.throwIfAborted();
@@ -94,7 +97,7 @@ export async function requestDecision(
     checkActive();
     const poll = Effect.tryPromise({
       try: () => managedMcp.promptAnswer(db, { ...input, promptId }),
-      catch: (cause) => cause,
+      catch: (cause) => new PromptReadError({ cause }),
     }).pipe(
       Effect.repeat({ schedule: Schedule.spaced("1 second"), while: (id) => id === null }),
       Effect.timeoutOrElse({ duration: remaining(), orElse: () => Effect.fail(expired) }),
@@ -109,6 +112,6 @@ export async function requestDecision(
   } catch (error) {
     await close(error === expired || remaining() <= 0 ? "expired" : "orphaned");
     signal.throwIfAborted();
-    throw error;
+    throw error instanceof PromptReadError ? error.cause : error;
   }
 }

@@ -4,6 +4,7 @@ import type { Database } from "@substrate/database/trusted";
 import type { DeviceScope } from "../../shared/scope/types";
 import { approvalCard, requestDecision } from "./owner-input";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 
 afterEach(() => mock.restore());
 
@@ -13,8 +14,9 @@ function fixture() {
     result: { changed: true },
     hints: [],
   }));
-  // SAFETY: Both database calls are mocked and only closeRequest is used on the scope.
+  // SAFETY: Both database calls are mocked.
   const db = {} as Database;
+  // SAFETY: The decision handler uses only closeRequest on the scope.
   const scope = Object.assign({} as DeviceScope, { device: { agentWork: { closeRequest: close } } });
   spyOn(managedMcp, "openPrompt").mockResolvedValue({ result: "prompt", hints: [] });
   const answer = spyOn(managedMcp, "promptAnswer");
@@ -50,20 +52,28 @@ test("cancellation during an answer lookup orphans the prompt without delivering
     controller.abort(reason);
     return "choice-0";
   });
-  await expect(ask()).rejects.toBe(reason);
+  await rejects(ask(), (error) => error === reason);
   expect(close.mock.calls).toEqual([["prompt", "orphaned"]]);
 });
 
 test("an outstanding answer lookup cannot hold the prompt open past expiry", async () => {
   const { ask, answer, close } = fixture();
   answer.mockReturnValue(new Promise<never>(() => {}));
-  await expect(ask(50)).rejects.toThrow("The owner request expired.");
+  await rejects(ask(50), { code: "CONFLICT", message: "The owner request expired." });
   expect(close.mock.calls).toEqual([["prompt", "expired"]]);
 }, 1500);
 
 test("a pending prompt delivers the owner's eventual choice", async () => {
   const { ask, answer, close } = fixture();
   answer.mockResolvedValueOnce(null).mockResolvedValue("decline");
-  await expect(ask()).resolves.toEqual({ action: "decline" });
+  expect(await ask()).toEqual({ action: "decline" });
   expect(close.mock.calls).toEqual([["prompt", "delivered"]]);
+});
+
+test("a failed answer lookup preserves the repository error after cleanup", async () => {
+  const { ask, answer, close } = fixture();
+  const failure = new Error("Lookup failed");
+  answer.mockRejectedValue(failure);
+  await rejects(ask(), (error) => error === failure);
+  expect(close.mock.calls).toEqual([["prompt", "orphaned"]]);
 });
