@@ -16,12 +16,19 @@ test.each([
   expect(parseRetryAfterMs(header, 1_250)).toBe(750);
 });
 
-test.each(["", "-1", "1.5", "1e3", "1970-01-01T00:00:02Z", "Fri, 31 Feb 2023 00:00:00 GMT"])(
-  "Retry-After rejects malformed header %s",
-  (header) => {
-    expect(parseRetryAfterMs(header, 0)).toBeNull();
-  },
-);
+test.each([
+  "",
+  "-1",
+  "1.5",
+  "1e3",
+  "1970-01-01T00:00:02Z",
+  "Fri, 31 Feb 2023 00:00:00 GMT",
+  "Fri, 01 Jan 1970 00:00:02 GMT",
+  "Thu, 01 Jan 1970 24:00:00 GMT",
+  "Thu, 01 Jan 1970 00:00:02",
+])("Retry-After rejects malformed header %s", (header) => {
+  expect(parseRetryAfterMs(header, 0)).toBeNull();
+});
 
 test("Retry-After returns null when the delay overflows milliseconds", () => {
   expect(parseRetryAfterMs("9".repeat(400))).toBeNull();
