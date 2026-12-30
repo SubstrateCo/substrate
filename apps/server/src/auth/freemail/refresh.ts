@@ -1,8 +1,8 @@
 import { tryBackgroundWork } from "../../shared/background-work-error";
+import { readBoundedText } from "../../shared/bounded-stream";
 import { parseRetryAfterMs } from "../../shared/retry-after";
 import { createWakeLoop } from "../../shared/wake-loop";
-import { Clock, Effect, Stream } from "effect";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import { Clock, Effect } from "effect";
 import { z } from "zod";
 
 const hour = 60 * 60_000;
@@ -42,35 +42,20 @@ export const createFreemailRefresh = Effect.fn("createFreemailRefresh")(function
   const now = () => clock.currentTimeMillisUnsafe();
   const request = deps.fetch ?? fetch;
   let nextAttemptAt = 0;
-  const download = Effect.gen(function* () {
-    const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-    const response = yield* client.get("https://freemails.asteroid.ai/v1/domains", {
-      acceptJson: true,
+  const download = tryBackgroundWork(async (signal) => {
+    const response = await request("https://freemails.asteroid.ai/v1/domains", {
+      signal,
+      redirect: "error",
+      headers: { Accept: "application/json" },
     });
-    if (response.status < 200 || response.status >= 300) {
-      nextAttemptAt = retryAt(response.headers["retry-after"] ?? null, now());
-      return yield* Effect.fail(new Error("Freemail list unavailable"));
+    if (!response.ok) {
+      nextAttemptAt = retryAt(response.headers.get("Retry-After"), now());
+      await response.body?.cancel();
+      throw new Error("Freemail list unavailable");
     }
-    const text = yield* response.stream.pipe(
-      Stream.limitBytes<Error, never>("10 MiB", () =>
-        Stream.fail(new Error("Freemail list too large")),
-      ),
-      Stream.decodeText(),
-      Stream.mkString,
-    );
-    return yield* Effect.try(() => list.parse(JSON.parse(text)));
+    if (!response.body) throw new Error("Missing freemail list");
+    return list.parse(JSON.parse(await readBoundedText(response.body, 10 * 1024 * 1024)));
   }).pipe(
-    Effect.scoped,
-    Effect.provide(FetchHttpClient.layer),
-    Effect.provideService(
-      FetchHttpClient.Fetch,
-      Object.assign(
-        (url: URL | RequestInfo, init?: RequestInit) => request(String(url), init ?? {}),
-        { preconnect: fetch.preconnect },
-      ),
-    ),
-    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
-    Effect.provideService(HttpClient.TracerPropagationEnabled, false),
     // Only network I/O is interruptible; the wake loop still drains persistence.
     Effect.interruptible,
     Effect.timeout(15_000),

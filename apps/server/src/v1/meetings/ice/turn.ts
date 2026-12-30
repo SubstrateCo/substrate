@@ -2,7 +2,6 @@ import type { MeetingIceServer } from "@substrate/contracts/meetings";
 
 import { ServiceError } from "../../../shared/service-result";
 import { createMeetingHttp, type MeetingFetch } from "../sfu/sfu";
-import { HttpBody, HttpClientRequest } from "effect/http";
 import { z } from "zod";
 
 export type MeetingTurnConfig = { keyId: string; apiToken: string };
@@ -57,10 +56,15 @@ export function createMeetingIce(
   async function issue(organizationId: string): Promise<IssuedMeetingIce> {
     // Cloudflare's examples and PartyTracks use 24 h; credentials may last up to 48 h.
     const payload = { ttl: 86_400, customIdentifier: `org:${organizationId}` };
-    const message = HttpClientRequest.post(`${base()}/generate-ice-servers`, {
-      body: HttpBody.raw(JSON.stringify(payload), { contentType: "application/json" }),
-    });
-    const result = await send(message, (status) => status >= 200 && status < 300).catch(() => {
+    const result = await send(
+      `${base()}/generate-ice-servers`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+      (response) => response.ok,
+    ).catch(() => {
       throw unavailable();
     });
     const parsed = credentials.safeParse(result.data);
@@ -72,8 +76,11 @@ export function createMeetingIce(
     canRevoke: true,
     issue,
     async revoke(username) {
-      const message = HttpClientRequest.post(`${base()}/${segment(username)}/revoke`);
-      const result = await send(message, () => false).catch(() => {
+      const result = await send(
+        `${base()}/${segment(username)}/revoke`,
+        { method: "POST" },
+        () => false,
+      ).catch(() => {
         throw unavailable();
       });
       if (result.status !== 204 && result.status !== 404) throw unavailable();

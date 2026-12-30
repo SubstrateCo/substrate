@@ -86,13 +86,19 @@ test("missing SFU sessions retain the session-gone signal", async () => {
 });
 
 test("a gone session needs no provider body to classify the failure", async () => {
-  const gone = new Response("private", { status: 410 });
+  let cancelled = false;
+  const body = new ReadableStream({
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const gone = new Response(body, { status: 410 });
   const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, async () => gone);
   await rejects(
     sfu.inspect("missing"),
     (error: Error) => error instanceof SfuError && error.sessionGone && !error.rejected,
   );
-  expect(gone.bodyUsed).toBe(false);
+  expect(cancelled).toBe(true);
 });
 
 test("provider mutations use only the configured app path and server authentication", async () => {
