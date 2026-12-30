@@ -6,7 +6,7 @@ import { messagesQueryOptions } from "../options";
 import { refreshReplyCount, type MessageLocation } from "./new-messages";
 import { createReplyCountPatcher } from "./reply-count-patcher";
 import type { Message, loadMessageSummary } from "@/api/messaging/requests";
-import { afterEach, beforeEach, expect, test, vi } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test, vi } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -41,10 +41,10 @@ const row = (id: string, replyCount: number): Message => ({
   ...summary(replyCount),
 });
 
-function fixture(load: typeof loadMessageSummary) {
+function fixture(load: typeof loadMessageSummary, initial = [row("root", 0), row("other", 0)]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const options = messagesQueryOptions("org", "conversation");
-  client.setQueryData(options.queryKey, [row("root", 0), row("other", 0)]);
+  client.setQueryData(options.queryKey, initial);
   const observer = new QueryObserver(client, {
     ...options,
     staleTime: Infinity,
@@ -78,6 +78,109 @@ function fixture(load: typeof loadMessageSummary) {
     },
   };
 }
+
+test.each([2, 50])("a duplicate hint searches %i rows once per snapshot", async (size) => {
+  let reads = 0;
+  let ids = 0;
+  const rows = Array.from({ length: size }, (_, i) => {
+    const id = i === size - 1 ? "root" : `other-${i}`;
+    return {
+      ...row(id, 4),
+      get id() {
+        ids++;
+        return id;
+      },
+    };
+  });
+  const f = fixture(async () => {
+    reads++;
+    return summary(4);
+  }, rows);
+  const scans = spyOn(f.client.getQueryCache(), "findAll");
+  const writes = spyOn(f.client, "setQueryData");
+  try {
+    ids = 0;
+    f.hint();
+    await advanceTimersAsync(300);
+    expect(reads).toBe(1);
+    expect(f.fallbacks()).toBe(0);
+    expect(writes).not.toHaveBeenCalled();
+    expect(scans.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(ids).toBeLessThanOrEqual(2 * size);
+  } finally {
+    scans.mockRestore();
+    writes.mockRestore();
+    f.close();
+  }
+});
+
+test("a pending summary preserves a different thread's update on the same page", async () => {
+  const waiting = Promise.withResolvers<ReturnType<typeof summary>>();
+  const f = fixture(async (_org, _conversation, thread) =>
+    thread === "root" ? waiting.promise : summary(7),
+  );
+  try {
+    f.hint();
+    f.hint({ ...location, threadId: "other" });
+    await advanceTimersAsync(0);
+    expect(f.data()?.map((item) => item.replyCount)).toEqual([0, 7]);
+    waiting.resolve(summary(3));
+    await advanceTimersAsync(300);
+    expect(f.data()?.map((item) => item.replyCount)).toEqual([3, 7]);
+    expect(f.fallbacks()).toBe(0);
+  } finally {
+    f.close();
+  }
+});
+
+test("a root loaded on another page during a summary forces fallback before any write", async () => {
+  const waiting = Promise.withResolvers<ReturnType<typeof summary>>();
+  let reads = 0;
+  const f = fixture(async () => {
+    reads++;
+    return waiting.promise;
+  });
+  const older = messagesQueryOptions("org", "conversation", undefined, {
+    aroundMessageId: "root",
+  });
+  f.client.getQueryCache().build(f.client, older);
+  try {
+    f.hint();
+    expect(reads).toBe(1);
+    f.client.setQueryData(older.queryKey, [row("root", 2)]);
+    waiting.resolve(summary(3));
+    await advanceTimersAsync(300);
+    expect(f.fallbacks()).toBe(1);
+    expect(f.data()?.[0]?.replyCount).toBe(0);
+    expect(f.client.getQueryData(older.queryKey)?.[0]?.replyCount).toBe(2);
+  } finally {
+    f.close();
+  }
+});
+
+test("an unloaded page blocks a no-op but cannot supply an active root", async () => {
+  let reads = 0;
+  const f = fixture(async () => summary(++reads), []);
+  const older = messagesQueryOptions("org", "conversation", undefined, {
+    beforeMessageId: "other",
+  });
+  try {
+    f.hint();
+    await advanceTimersAsync(300);
+    expect(f.fallbacks()).toBe(0);
+    f.client.getQueryCache().build(f.client, older);
+    f.hint();
+    await advanceTimersAsync(300);
+    expect(f.fallbacks()).toBe(1);
+    f.client.setQueryData(older.queryKey, [row("root", 0)]);
+    f.hint();
+    await advanceTimersAsync(300);
+    expect(f.fallbacks()).toBe(2);
+    expect(reads).toBe(0);
+  } finally {
+    f.close();
+  }
+});
 
 test("21 reply hints use two summary reads and preserve the trailing count", async () => {
   const first = Promise.withResolvers<Awaited<ReturnType<typeof loadMessageSummary>>>();

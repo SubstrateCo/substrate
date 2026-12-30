@@ -1,6 +1,6 @@
 import { inFlightReads } from "@substrate/contracts/in-flight";
 
-import type { QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient } from "@tanstack/react-query";
 
 import { appendedMessages } from "../../context/empty-context";
 import { queryKeys } from "../../keys";
@@ -42,23 +42,28 @@ export function canAppendNewMessages(client: QueryClient, location: MessageLocat
 function rootPages(
   client: QueryClient,
   { organizationId, conversationId, threadId }: MessageLocation,
-  { unloaded = false }: { unloaded?: boolean } = {},
 ) {
-  return client
+  const pages: { query: Query; root: Message | undefined }[] = [];
+  const queries = client
     .getQueryCache()
-    .findAll({ queryKey: queryKeys.messages(organizationId, conversationId) })
-    .filter((query) => {
-      const rows = messageHistoryCache.read(query);
-      return rows ? rows.some((row) => row.id === threadId) : unloaded;
-    });
+    .findAll({ queryKey: queryKeys.messages(organizationId, conversationId) });
+  for (const query of queries) {
+    const rows = messageHistoryCache.read(query);
+    const root = rows?.find((row) => row.id === threadId);
+    if (root || !rows) pages.push({ query, root });
+  }
+  return pages;
 }
 
 export function replyCountUpdate(client: QueryClient, location: MessageLocation) {
-  const pages = rootPages(client, location, { unloaded: true });
+  return classifyReplyUpdate(rootPages(client, location));
+}
+
+function classifyReplyUpdate(pages: ReturnType<typeof rootPages>) {
   if (!pages.length) return "none";
-  if (!pages.some((query) => query.isActive())) return "full";
+  if (!pages.some(({ query }) => query.isActive())) return "full";
   const settled = pages.every(
-    (query) => query.state.fetchStatus === "idle" && !query.state.isInvalidated,
+    ({ query }) => query.state.fetchStatus === "idle" && !query.state.isInvalidated,
   );
   return settled ? "root" : "full";
 }
@@ -74,17 +79,14 @@ export async function refreshReplyCount(
   const { organizationId, conversationId, threadId } = location;
   if (!threadId) return false;
   const pages = rootPages(client, location);
-  if (!pages.some((query) => query.isActive())) return false;
+  const update = classifyReplyUpdate(pages);
+  if (update !== "root") return update === "none";
+  const loaded = pages.filter(({ root }) => root);
+  if (!loaded.some(({ query }) => query.isActive())) return false;
   const versions = new Map(
-    pages.map((query) => [
-      query,
-      {
-        root: messageHistoryCache.read(query)?.find((row) => row.id === threadId),
-        error: query.state.errorUpdateCount,
-      },
-    ]),
+    loaded.map(({ query, root }) => [query, { root, error: query.state.errorUpdateCount }]),
   );
-  const finish = startHistoryPatch(pages);
+  const finish = startHistoryPatch([...versions.keys()]);
   try {
     let count: number;
     let hasLiveReplies: boolean;
@@ -96,26 +98,18 @@ export async function refreshReplyCount(
       return false;
     }
     if (!shouldApply()) return false;
-    const current = rootPages(client, location);
-    if (
-      current.some((query) => {
-        const version = versions.get(query);
-        return (
-          !version ||
-          client.getQueryCache().get(query.queryHash) !== query ||
-          // A different thread can update the same page during this read.
-          messageHistoryCache.read(query)?.find((row) => row.id === threadId) !== version.root ||
-          query.state.errorUpdateCount !== version.error ||
-          query.state.status !== "success" ||
-          query.state.fetchStatus !== "idle" ||
-          query.state.isInvalidated
-        );
-      })
-    )
-      return false;
-    for (const query of current.filter((query) =>
-      messageHistoryCache.read(query)?.some((row) => row.id === threadId && row.replyCount < count),
-    ))
+    const changes: Query[] = [];
+    for (const { query, root } of rootPages(client, location)) {
+      if (!root) continue;
+      const version = versions.get(query);
+      if (!version || client.getQueryCache().get(query.queryHash) !== query) return false;
+      // A different thread can update the same page during this read.
+      if (root !== version.root || query.state.errorUpdateCount !== version.error) return false;
+      const { status, fetchStatus, isInvalidated } = query.state;
+      if (status !== "success" || fetchStatus !== "idle" || isInvalidated) return false;
+      if (root.replyCount < count) changes.push(query);
+    }
+    for (const query of changes)
       client.setQueryData<Message[]>(query.queryKey, (rows) =>
         rows?.map((row) =>
           row.id === threadId && row.replyCount < count
