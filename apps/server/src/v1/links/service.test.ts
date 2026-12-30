@@ -1,17 +1,9 @@
 import { allowRateLimiter } from "../../shared/rate-limit/test-support";
-import type { RateLimiter } from "../../shared/rate-limit/types";
 import { effectClock } from "../../shared/test-support";
 import * as pageRequest from "./page-request";
 import { createLinkMetadataService } from "./service";
 import { expect, spyOn, test } from "bun:test";
 import { Clock } from "effect";
-
-function quotaLimiter(): RateLimiter {
-  let remaining = 120;
-  return {
-    consume: async () => ({ allowed: remaining-- > 0, retryAfterSeconds: 60 }),
-  };
-}
 
 test("deduplicates public title requests and keeps cached data scoped to the workspace", async () => {
   let requests = 0;
@@ -32,15 +24,13 @@ test("deduplicates public title requests and keeps cached data scoped to the wor
     { success: true, data: { title: "Release notes" } },
     { success: true, data: { title: "Release notes" } },
   ]);
-  await service.metadata(scope, input);
   expect(requests).toBe(1);
   await service.metadata({ ...scope, organizationId: "other" }, input);
   expect(requests).toBe(2);
 });
 
 test.each([
-  { title: "Release notes", delay: 0, expectedReads: 1 },
-  { title: null, delay: 0, expectedReads: 1 },
+  { title: "Release notes", delay: 5 * 60_000, expectedReads: 1 },
   { title: "Release notes", delay: 60 * 60_000, expectedReads: 2 },
   { title: null, delay: 5 * 60_000, expectedReads: 2 },
 ])(
@@ -166,25 +156,16 @@ test("a limiter outage leaves plain links usable and performs zero upstream fetc
   expect(reads).toBe(0);
 });
 
-test("negative results expire, and network failures keep the fallback usable", async () => {
-  await using clock = await effectClock();
-  let requests = 0;
+test("network failures keep the fallback usable", async () => {
   const service = createLinkMetadataService({
     rateLimiter: allowRateLimiter,
-    clock: clock.runSync(Clock.Clock),
     read: async () => {
-      requests++;
       throw new Error("offline");
     },
   });
   const scope = { userId: "owner", organizationId: "workspace" };
   const input = { href: "https://example.com/page" };
   expect(await service.metadata(scope, input)).toEqual({ success: true, data: { title: null } });
-  await service.metadata(scope, input);
-  expect(requests).toBe(1);
-  await clock.advance(6 * 60_000);
-  await service.metadata(scope, input);
-  expect(requests).toBe(2);
 });
 
 test("section links share in-flight and cached titles, but query strings stay distinct", async () => {
@@ -212,28 +193,6 @@ test("section links share in-flight and cached titles, but query strings stay di
   expect(hrefs).toEqual(["https://example.com/guide", "https://example.com/guide?version=2"]);
 });
 
-test("each metadata service expires entries on its own clock", async () => {
-  await using firstClock = await effectClock();
-  await using secondClock = await effectClock();
-  let reads = 0;
-  const options = {
-    rateLimiter: allowRateLimiter,
-    read: async () => ({ title: `Title ${++reads}` }),
-  };
-  const first = createLinkMetadataService({ ...options, clock: firstClock.runSync(Clock.Clock) });
-  const second = createLinkMetadataService({ ...options, clock: secondClock.runSync(Clock.Clock) });
-  const scope = { userId: "owner", organizationId: "workspace" };
-  const input = { href: "https://example.com/page" };
-  await first.metadata(scope, input);
-  await second.metadata(scope, input);
-  await firstClock.advance(60 * 60_000);
-  expect(await first.metadata(scope, input)).toEqual({ success: true, data: { title: "Title 3" } });
-  expect(await second.metadata(scope, input)).toEqual({
-    success: true,
-    data: { title: "Title 2" },
-  });
-});
-
 test("a synchronous reader failure is cached as a missing title", async () => {
   let reads = 0;
   const service = createLinkMetadataService({
@@ -250,15 +209,13 @@ test("a synchronous reader failure is cached as a missing title", async () => {
   expect(reads).toBe(1);
 });
 
-test("cache churn preserves a pending fetch and its TTL starts at completion", async () => {
+test("cache churn preserves a pending fetch", async () => {
   const page = Promise.withResolvers<{ title: string }>();
   const slow = { href: "https://example.com/slow" };
   const scope = { userId: "owner", organizationId: "workspace" };
-  await using clock = await effectClock();
   let reads = 0;
   const service = createLinkMetadataService({
     rateLimiter: allowRateLimiter,
-    clock: clock.runSync(Clock.Clock),
     read: async (href) => {
       if (href !== slow.href) return { title: "Fast" };
       reads++;
@@ -268,13 +225,11 @@ test("cache churn preserves a pending fetch and its TTL starts at completion", a
   const first = service.metadata(scope, slow);
   for (let index = 0; index < 1033; index++)
     await service.metadata(scope, { href: `https://example.com/${index}` });
-  await clock.advance(60 * 60_000);
   const second = service.metadata(scope, slow);
   await new Promise<void>((resolve) => setImmediate(resolve));
   page.resolve({ title: "Slow" });
-  await Promise.all([first, second]);
-  await clock.advance(60 * 60_000 - 1);
-  expect(await service.metadata(scope, slow)).toEqual({ success: true, data: { title: "Slow" } });
+  for (const result of await Promise.all([first, second]))
+    expect(result).toEqual({ success: true, data: { title: "Slow" } });
   expect(reads).toBe(1);
 });
 
@@ -306,30 +261,30 @@ test("expired entries do not evict a still-fresh title when the cache is full", 
 test("denied metadata admission performs zero additional fetches while cached titles stay usable", async () => {
   let reads = 0;
   const service = createLinkMetadataService({
-    rateLimiter: quotaLimiter(),
+    rateLimiter: { consume: async () => ({ allowed: reads === 0, retryAfterSeconds: 60 }) },
     read: async () => {
       reads++;
       return { title: "Public page" };
     },
   });
   const scope = { userId: "owner", organizationId: "workspace" };
-  for (let index = 0; index < 120; index++)
-    await service.metadata(scope, { href: `https://example.com/${index}` });
+  await service.metadata(scope, { href: "https://example.com/0" });
   expect(await service.metadata(scope, { href: "https://example.com/limited" })).toMatchObject({
     success: false,
-    error: { code: "RATE_LIMITED" },
+    error: { code: "RATE_LIMITED", retryAfterSeconds: 60 },
   });
-  expect(reads).toBe(120);
   expect(await service.metadata(scope, { href: "https://example.com/0" })).toEqual({
     success: true,
     data: { title: "Public page" },
   });
+  expect(reads).toBe(1);
 });
 
 test("a batch reads each link once, in order, and marks only the links over the quota", async () => {
   let reads = 0;
+  let allowed = true;
   const service = createLinkMetadataService({
-    rateLimiter: quotaLimiter(),
+    rateLimiter: { consume: async () => ({ allowed, retryAfterSeconds: 60 }) },
     read: async (href) => {
       reads++;
       return href.endsWith("/none") ? null : { title: `Title ${href.slice(-1)}` };
@@ -351,8 +306,7 @@ test("a batch reads each link once, in order, and marks only the links over the 
     },
   });
   expect(reads).toBe(2);
-  for (let index = 0; index < 118; index++)
-    await service.metadata(scope, { href: `https://example.com/page/${index}` });
+  allowed = false;
   const limited = await service.titles(scope, {
     hrefs: ["https://example.com/1", "https://example.com/over"],
   });

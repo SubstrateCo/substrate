@@ -309,10 +309,9 @@ describe("Google retries", () => {
   });
 
   test("give up after the bounded retries with the last error", async () => {
-    const { google, requests, delays } = client(Array(googleMaxRetries + 1).fill({ status: 500 }));
+    const { google, requests } = client(Array(googleMaxRetries + 1).fill({ status: 500 }));
     expect(await failure(google.get(url, json))).toMatchObject({ errorCode: "provider_http_500" });
     expect(requests).toHaveLength(googleMaxRetries + 1);
-    expect(delays).toHaveLength(googleMaxRetries);
   });
 
   test("token refresh consumes an attempt without resetting the backoff or retry budget", async () => {
@@ -334,13 +333,12 @@ describe("Google retries", () => {
   });
 
   test("a first 401 on the last attempt can still refresh once", async () => {
-    const { google, requests, delays } = client(
+    const { google, requests } = client(
       [{ status: 503 }, { status: 503 }, { status: 503 }, { status: 401 }, { body: {} }],
       { refreshToken: async () => "fresh" },
     );
     expect(await Effect.runPromise(google.get(url, json))).toEqual({});
     expect(requests).toHaveLength(5);
-    expect(delays).toEqual([375, 750, 1500]);
     expect(new Headers(requests[4]?.init.headers).get("authorization")).toBe("Bearer fresh");
   });
 

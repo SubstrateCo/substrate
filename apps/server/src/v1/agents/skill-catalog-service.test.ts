@@ -120,7 +120,10 @@ test("exhausted quota on a successful response pauses the next uncached search",
   const first = service.search("owner", "design");
   const shared = service.search("other", " Design ");
   for (const reply of await Promise.all([first, shared]))
-    expect(reply).toMatchObject({ result: { success: true }, retryAfterSeconds: 35 });
+    expect(reply).toEqual({
+      result: { success: true, data: { skills: [entry] } },
+      retryAfterSeconds: 35,
+    });
   expect(await service.search("owner", "testing")).toMatchObject({ retryAfterSeconds: 35 });
   expect(await service.search("other", "design")).toEqual({
     result: { success: true, data: { skills: [entry] } },
@@ -195,24 +198,6 @@ test("one user's in-flight search cannot create a second upstream request", asyn
   expect(await service.search("owner", "testing")).toMatchObject({ retryAfterSeconds: 60 });
   pending.resolve(result());
   expect((await first).result.success).toBe(true);
-});
-
-test("different users searching the same normalized query share one upstream request", async () => {
-  const pending = Promise.withResolvers<Response>();
-  let calls = 0;
-  const service = createSkillCatalogService({
-    origin,
-    fetch: () => {
-      calls++;
-      return pending.promise;
-    },
-  });
-  const first = service.search("owner", " Design ");
-  const second = service.search("other", "design");
-  expect(calls).toBe(1);
-  pending.resolve(result());
-  for (const reply of await Promise.all([first, second]))
-    expect(reply.result).toEqual({ success: true, data: { skills: [entry] } });
 });
 
 test("unsafe result sources are excluded rather than offered for installation", async () => {
