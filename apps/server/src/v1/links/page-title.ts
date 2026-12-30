@@ -207,7 +207,10 @@ export async function readPublicPageMetadata(
         else if (redditUrl) embed = "Reddit";
         else embed = "YouTube";
       }
-      const response: PageReply = yield* Effect.tryPromise((signal) => request(target, signal));
+      const response: PageReply = yield* Effect.tryPromise({
+        try: (signal) => request(target, signal),
+        catch: () => null,
+      });
       if ([301, 302, 303, 307, 308].includes(response.status) && response.location) {
         const redirected = URL.parse(response.location, target.url);
         if (!redirected) return null;

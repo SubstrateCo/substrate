@@ -49,7 +49,10 @@ export const resolvePublicUrlEffect = Effect.fnUntraced(function* (
 ) {
   const url = publicWebUrl(href);
   if (!url) return null;
-  const addresses = yield* Effect.tryPromise(() => resolve(url.hostname.replace(/\.$/, "")));
+  const addresses = yield* Effect.tryPromise({
+    try: () => resolve(url.hostname.replace(/\.$/, "")),
+    catch: () => null,
+  });
   if (!addresses[0] || !addresses.every(publicAddress)) return null;
   return { url, address: addresses[0] };
 });
