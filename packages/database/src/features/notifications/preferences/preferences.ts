@@ -172,15 +172,16 @@ export function accountNotificationRepository(db: DatabaseExecutor, userId: stri
       const values: Partial<typeof notificationPreferences.$inferInsert> = { ...rest };
       if (pausedUntil !== undefined) values.pausedUntil = date(pausedUntil);
       if (schedule !== undefined) Object.assign(values, scheduleColumns(schedule));
-      await db
+      const [row] = await db
         .insert(notificationPreferences)
         .values({ userId, ...values })
         .onConflictDoUpdate({
           target: notificationPreferences.userId,
           set: Object.keys(values).length ? values : { userId },
-        });
+        })
+        .returning(accountColumns);
       changed(db, userId);
-      return readAccountPreferences(db, userId);
+      return toAccount(row);
     },
   };
 }
@@ -191,12 +192,13 @@ export function notificationPreferencesRepository(
   identity: SessionIdentity,
 ) {
   const { db } = ctx;
+  const conversationColumns = {
+    level: messagingParticipants.notificationLevel,
+    mutedUntil: messagingParticipants.notificationsMutedUntil,
+  };
   async function conversation(conversationId: string) {
     const [row] = await db
-      .select({
-        level: messagingParticipants.notificationLevel,
-        mutedUntil: messagingParticipants.notificationsMutedUntil,
-      })
+      .select(conversationColumns)
       .from(messagingParticipants)
       .where(
         and(
@@ -225,7 +227,7 @@ export function notificationPreferencesRepository(
       if (channels !== undefined) values.channels = channels;
       if (assignments !== undefined) values.assignments = assignments;
       if (mutedUntil !== undefined) values.mutedUntil = date(mutedUntil);
-      await db
+      const [row] = await db
         .insert(notificationWorkspacePreferences)
         .values({ organizationId: identity.organizationId, userId: identity.userId, ...values })
         .onConflictDoUpdate({
@@ -234,9 +236,10 @@ export function notificationPreferencesRepository(
             notificationWorkspacePreferences.userId,
           ],
           set: Object.keys(values).length ? values : { userId: identity.userId },
-        });
+        })
+        .returning(workspaceColumns);
       changed(db, identity.userId);
-      return readWorkspacePreferences(db, identity);
+      return { organizationId: identity.organizationId, ...toWorkspace(row) };
     },
     async updateConversation(
       conversationId: string,
@@ -252,7 +255,7 @@ export function notificationPreferencesRepository(
       const values: Partial<typeof messagingParticipants.$inferInsert> = {};
       if (level !== undefined) values.notificationLevel = level;
       if (mutedUntil !== undefined) values.notificationsMutedUntil = date(mutedUntil);
-      const written = await db
+      const [row] = await db
         .update(messagingParticipants)
         .set(values)
         .where(
@@ -262,10 +265,11 @@ export function notificationPreferencesRepository(
             isNull(messagingParticipants.leftAt),
           ),
         )
-        .returning({ conversationId: messagingParticipants.conversationId });
-      if (!written.length) throw new AccessDeniedError();
+        .returning(conversationColumns);
+      const saved = toConversation(row);
+      if (!saved) throw new AccessDeniedError();
       changed(db, identity.userId);
-      return conversation(conversationId);
+      return saved;
     },
   };
 }

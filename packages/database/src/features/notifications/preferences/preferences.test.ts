@@ -1,6 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
+import { measureDatabaseWork } from "../../../measurement";
 import { createRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -59,11 +60,14 @@ test("account settings start at the defaults, keep unchanged fields and reach ev
     timeZone: null,
   });
   const schedule = { days: [1, 2, 3, 4, 5], start: 540, end: 1020, timeZone: "Europe/Berlin" };
-  const saved = await settings.update({ schedule, sound: false });
+  const { result: saved, statements } = await measureDatabaseWork(() =>
+    settings.update({ schedule, sound: false }),
+  );
   expect(saved.result).toMatchObject({ schedule, sound: false, preview: "hidden" });
   expect(saved.hints).toEqual([
     { audience: realtimeKeys.user("bob"), domain: "notification-preferences" },
   ]);
+  expect(statements).toBeLessThanOrEqual(5);
   expect((await settings.update({ preview: "sender" })).result).toMatchObject({
     schedule,
     sound: false,
@@ -111,9 +115,12 @@ test("workspace settings belong to one membership", async () => {
     assignments: true,
   });
   const mutedUntil = hour();
-  const saved = await bob.notificationPreferences.updateWorkspace({ channels: "all", mutedUntil });
+  const { result: saved, statements } = await measureDatabaseWork(() =>
+    bob.notificationPreferences.updateWorkspace({ channels: "all", mutedUntil }),
+  );
   expect(saved.result).toMatchObject({ channels: "all", assignments: true });
   expect(Date.parse(saved.result.mutedUntil!)).toBe(Date.parse(mutedUntil));
+  expect(statements).toBeLessThanOrEqual(5);
   expect((await (await f.forSession("alice")).notificationPreferences.workspace()).channels).toBe(
     "mentions",
   );
@@ -128,9 +135,11 @@ test("conversation settings require the actor's own live membership", async () =
     level: null,
     mutedUntil: null,
   });
-  expect(
-    (await bob.notificationPreferences.updateConversation(dm.id, { level: "mentions" })).result,
-  ).toEqual({ level: "mentions", mutedUntil: null });
+  const { result: saved, statements } = await measureDatabaseWork(() =>
+    bob.notificationPreferences.updateConversation(dm.id, { level: "mentions" }),
+  );
+  expect(saved.result).toEqual({ level: "mentions", mutedUntil: null });
+  expect(statements).toBeLessThanOrEqual(5);
   expect(
     await rejection(bob.notificationPreferences.updateConversation(channel.id, { level: "all" })),
   ).toBeInstanceOf(AccessDeniedError);
