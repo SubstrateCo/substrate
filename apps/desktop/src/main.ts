@@ -21,6 +21,7 @@ import { composeDesktop } from "./app/composition.ts";
 import { createDiagnosticLog } from "./app/diagnostic-log.ts";
 import { drainShutdown, quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
 import { startPerformanceLog } from "./app/performance-log.ts";
+import { setDesktopUserData } from "./app/user-data.ts";
 import { sampleRenderer, trackWindowEvents } from "./app/window-performance.ts";
 import { createDesktopAuthClient } from "./auth/auth-client.ts";
 import { clearingHttpCache } from "./auth/http-cache.ts";
@@ -107,12 +108,8 @@ function main() {
   app.setName(identity.name);
   if (process.platform === "win32") app.setAppUserModelId(identity.appId);
   const smokeTest = app.commandLine.hasSwitch("desktop-smoke-test");
-  const testID = smokeTest ? process.env.SUBSTRATE_TEST_ID : undefined;
-  if (testID && !/^[a-zA-Z0-9-]+$/.test(testID)) throw new Error("Invalid desktop test ID.");
-  app.setPath(
-    "userData",
-    join(app.getPath("appData"), identity.directory, ...(testID ? ["tests", testID] : [])),
-  );
+  const lockedAtBoot = app.hasSingleInstanceLock();
+  if (!lockedAtBoot) setDesktopUserData();
   app.setPath("sessionData", app.getPath("userData"));
   const sessionPartition = smokeTest ? "substrate-smoke-test" : "persist:substrate";
   const publicConfig = resolvePublicConfig(process.env, {
@@ -390,7 +387,7 @@ function main() {
     tray.on("click", showWindow);
   }
 
-  if (!app.requestSingleInstanceLock()) {
+  if (!lockedAtBoot && !app.requestSingleInstanceLock()) {
     console.log(`${identity.name} is already running. Focusing the existing window.`);
     app.quit();
   } else {
