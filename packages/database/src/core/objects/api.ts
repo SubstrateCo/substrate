@@ -80,7 +80,7 @@ export type ObjectWritableValues<Fields extends ObjectFields> = {
       : "write" extends Fields[Key]["operations"][number]
         ? Key
         : never
-  ]: ReturnType<Fields[Key]["codec"]["parse"]>;
+  ]: ObjectValues<Fields>[Key];
 };
 
 export interface ObjectDefinition<Fields extends ObjectFields = ObjectFields> {

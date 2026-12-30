@@ -1,5 +1,4 @@
-import { fileEntryName } from "@substrate/contracts/files/library";
-import type { recordTypes } from "@substrate/contracts/records";
+import { fileEntryName, type LibraryRecord } from "@substrate/contracts/files/library";
 
 import { entities } from "../../core/entities/schema";
 import { defineObject, fieldCodec, type ObjectField } from "../../core/objects";
@@ -26,13 +25,7 @@ function nativeField<Selection extends AnyColumn | SQL>(key: string, select: Sel
   } satisfies ObjectField<unknown, Selection>;
 }
 
-type FileObjectKind = {
-  [Type in keyof typeof recordTypes]: (typeof recordTypes)[Type] extends { parent: "file_folder" }
-    ? Type
-    : never;
-}[keyof typeof recordTypes];
-
-export function fileObject(organizationId: string, kind: FileObjectKind) {
+export function fileObject(organizationId: string, kind: LibraryRecord["entityType"]) {
   return defineObject({
     organizationId,
     identity: { kind: "builtin", key: kind },

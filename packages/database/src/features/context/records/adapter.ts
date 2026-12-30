@@ -47,9 +47,9 @@ export interface RecordAdapter {
    */
   messages?: {
     /** Records whose message references also show on this record, such as a project's tasks. */
-    referencedIds?: (record: { organizationId: string; entityId: string }) => SQL;
+    referencedIds?: EdgeQuery;
     /** Conversations whose thread roots show on this record, such as its tasks' discussions. */
-    conversationIds?: (record: { organizationId: string; entityId: string }) => SQL;
+    conversationIds?: EdgeQuery;
   };
 }
 
