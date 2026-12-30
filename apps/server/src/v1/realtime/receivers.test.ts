@@ -57,7 +57,11 @@ test("a failed or malformed batch rejects every lookup in it, and later batches 
     async (identities) => {
       if (mode === "fail") throw new Error("database unavailable");
       if (mode === "short") return identities.slice(1).map(resolved);
-      if (mode === "sparse") return new Array<null>(identities.length);
+      if (mode === "sparse") {
+        const results = identities.slice(0, -1).map(resolved);
+        results.length = identities.length;
+        return results;
+      }
       return identities.map(resolved);
     },
     async (resolve) => {
@@ -124,7 +128,8 @@ test("shutdown rejects active, queued and future lookups without starting anothe
   );
   release.resolve();
   expect((await pending).map((result) => result.status)).toEqual(["rejected", "rejected"]);
-  await expect(resolve(identity)).rejects.toThrow();
+  const [future] = await Promise.allSettled([resolve(identity)]);
+  expect(future.status).toBe("rejected");
   expect(queries).toEqual(["a"]);
 });
 

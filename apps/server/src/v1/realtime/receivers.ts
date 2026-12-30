@@ -48,7 +48,7 @@ export const createReceiverCoalescer = Effect.fn("createReceiverCoalescer")(func
           entry.completeUnsafe(Exit.succeed(results[index] ?? null));
         }
       },
-      serial.withPermit,
+      Semaphore.withPermit(serial),
       Effect.forkIn(scope),
       Effect.flatMap(Fiber.join),
     ),
