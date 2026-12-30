@@ -6,10 +6,9 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { companiesRepository } from "../../contacts/companies";
 import { createContactFromMessageInContext } from "../../contacts/from-message";
 import { supplied } from "../formatting";
-import { writeThenReadBatch } from "../record-batch";
 import { withRecordExtensions } from "../record-extensions";
 import { linkSummary } from "../records/links";
-import { form, pageEntityList } from "./contacts";
+import { form, pageEntityList, writeCustomerBatch } from "./contacts";
 
 /** Companies and affiliations are core: every workspace has them. */
 export function mcpCompanyTools(context: RepositoryContext, identity: SessionIdentity) {
@@ -66,34 +65,22 @@ export function mcpCompanyTools(context: RepositoryContext, identity: SessionIde
       return { record, linked: await linkSummary(context, identity, input.entityId) };
     },
     async create({ requestId, records, returning }: McpInput<"create_companies">) {
-      const written = new Map<string, Awaited<ReturnType<typeof createCompany>>>();
-      return writeThenReadBatch(
+      return writeCustomerBatch(
         records,
-        async (record) => {
-          const result = await createCompany({ ...record, requestId });
-          written.set(result.record.entityId, result);
-          return result.record.entityId;
-        },
-        async (recordId, input) => {
-          const result = written.get(recordId)!;
-          return input.sourceMessageId
-            ? { ...result, record: (await companies.getCompany(recordId)).company }
-            : result;
-        },
         returning,
+        (record) => createCompany({ ...record, requestId }),
+        async (result, input, recordId) =>
+          input.sourceMessageId
+            ? { ...result, record: (await companies.getCompany(recordId)).company }
+            : result,
       );
     },
     async update({ updates, returning }: McpInput<"update_companies">) {
-      const written = new Map<string, Awaited<ReturnType<typeof updateCompany>>>();
-      return writeThenReadBatch(
+      return writeCustomerBatch(
         updates,
-        async ({ recordId, changes }) => {
-          const result = await updateCompany({ recordId, ...changes });
-          written.set(recordId, result);
-          return recordId;
-        },
-        async (recordId) => written.get(recordId)!,
         returning,
+        ({ recordId, changes }) => updateCompany({ recordId, ...changes }),
+        async (result) => result,
       );
     },
   };

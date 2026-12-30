@@ -95,18 +95,6 @@ export function contactApplicationRepository(context: RepositoryContext) {
     );
   }
 
-  /** Scope and cursor rules are shared by full and directory pages. */
-  function listWhere(options: RecordListOptions, page?: ReturnType<typeof namePage>) {
-    const afterEntityId = entityCursor(options.afterEntityId);
-    return and(
-      eq(contacts.organizationId, org),
-      context.readable(contacts.entityId, "view", "contact"),
-      page?.after,
-      !page && afterEntityId ? gt(contacts.entityId, afterEntityId) : undefined,
-      contactSearch(options),
-      archiveFilter(contactHeader, options.archived),
-    );
-  }
   function updateContact(id: string, input: Partial<ContactInput>) {
     const value = parseInput(contactProfileInput.partial(), input);
     return context.transaction(async (ctx) => {
@@ -146,11 +134,20 @@ export function contactApplicationRepository(context: RepositoryContext) {
             options.afterEntityId,
           )
         : undefined;
+    const afterId = page ? undefined : entityCursor(options.afterEntityId);
     return db
       .select({ contact, archivedAt: contactHeader.archivedAt })
       .from(contacts)
       .innerJoin(contactHeader, contactHeaderOn(contacts))
-      .where(listWhere(options, page))
+      .where(
+        and(
+          eq(contacts.organizationId, org),
+          context.readable(contacts.entityId, "view", "contact"),
+          afterId ? gt(contacts.entityId, afterId) : page?.after,
+          contactSearch(options),
+          archiveFilter(contactHeader, options.archived),
+        ),
+      )
       .orderBy(...(page?.order ?? [asc(contacts.entityId)]))
       .limit(pageSize(options.limit));
   }
