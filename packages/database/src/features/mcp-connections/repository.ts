@@ -33,7 +33,7 @@ import {
   managedMcpGrants,
   managedMcpOAuthStates,
 } from "./schema";
-import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 type ConnectionInput = WorkspaceIdentity & { connectionId: string };
 type TurnInput = WorkspaceIdentity & {
@@ -81,15 +81,30 @@ const ownsRefresh = (leaseId: string) =>
     sql`${managedMcpGrants.refreshLeaseExpiresAt} > clock_timestamp()`,
   );
 
-function availableToAgent(
-  connection: Pick<ManagedConnection, "tier" | "auth" | "connected" | "agentIds">,
-  agentId: string,
+function assignedTo(db: DatabaseExecutor, input: TurnInput) {
+  return exists(
+    db
+      .select({ id: managedMcpAssignments.agentId })
+      .from(managedMcpAssignments)
+      .where(
+        and(
+          eq(managedMcpAssignments.organizationId, input.organizationId),
+          eq(managedMcpAssignments.connectionId, managedMcpConnections.id),
+          eq(managedMcpAssignments.userId, input.userId),
+          eq(managedMcpAssignments.agentId, input.agentId),
+          eq(managedMcpAssignments.enabled, true),
+        ),
+      ),
+  );
+}
+
+function availableAtDestination(
+  connection: Pick<ManagedConnection, "tier" | "auth" | "connected">,
   privateDestination = false,
 ) {
   return (
     ((connection.tier !== "personal" && connection.auth !== "oauth") || privateDestination) &&
-    connection.connected &&
-    connection.agentIds.includes(agentId)
+    connection.connected
   );
 }
 
@@ -299,9 +314,16 @@ async function live(db: DatabaseExecutor, input: TurnInput) {
 
 async function authorizeWithCall(db: DatabaseExecutor, input: AuthorizedInput) {
   const call = await live(db, input);
-  const connection = await resolve(db, input);
+  const { canPublish } = await membership(db, input);
+  const [row] = await visibleConnections(
+    db,
+    input,
+    and(eq(managedMcpConnections.id, input.connectionId), assignedTo(db, input)),
+  );
+  if (!row) throw new AccessDeniedError();
+  const connection = formatConnection(row, input, canPublish);
   if (
-    !availableToAgent(connection, input.agentId, call.turn.privateDestination) ||
+    !availableAtDestination(connection, call.turn.privateDestination) ||
     (input.tool !== undefined && !connection.tools.includes(input.tool))
   )
     throw new AccessDeniedError();
@@ -310,6 +332,44 @@ async function authorizeWithCall(db: DatabaseExecutor, input: AuthorizedInput) {
 
 async function authorize(db: DatabaseExecutor, input: AuthorizedInput) {
   return (await authorizeWithCall(db, input)).connection;
+}
+
+async function listConnections(db: DatabaseExecutor, input: WorkspaceIdentity, filter?: SQL) {
+  const { canPublish } = await membership(db, input);
+  const rows = await visibleConnections(db, input, filter);
+  if (!rows.length) return { canPublish, connections: [] };
+  const assignments = await db
+    .select({
+      connectionId: managedMcpAssignments.connectionId,
+      agentId: managedMcpAssignments.agentId,
+    })
+    .from(managedMcpAssignments)
+    .where(
+      and(
+        eq(managedMcpAssignments.organizationId, input.organizationId),
+        inArray(
+          managedMcpAssignments.connectionId,
+          rows.map((row) => row.connection.id),
+        ),
+        eq(managedMcpAssignments.userId, input.userId),
+        eq(managedMcpAssignments.enabled, true),
+      ),
+    );
+  const agentsByConnection = new Map<string, string[]>();
+  for (const assignment of assignments) {
+    const list = agentsByConnection.get(assignment.connectionId);
+    if (list) list.push(assignment.agentId);
+    else agentsByConnection.set(assignment.connectionId, [assignment.agentId]);
+  }
+  return {
+    canPublish,
+    connections: rows.map((row) =>
+      redacted({
+        ...formatConnection(row, input, canPublish),
+        agentIds: agentsByConnection.get(row.connection.id) ?? [],
+      }),
+    ),
+  };
 }
 
 export const managedMcp = {
@@ -426,42 +486,8 @@ export const managedMcp = {
         throw new ValidationError("Confirm the new read tools for all assigned agents.");
     });
   },
-  async list(db: DatabaseExecutor, input: WorkspaceIdentity) {
-    const { canPublish } = await membership(db, input);
-    const rows = await visibleConnections(db, input);
-    if (!rows.length) return { canPublish, connections: [] };
-    const assignments = await db
-      .select({
-        connectionId: managedMcpAssignments.connectionId,
-        agentId: managedMcpAssignments.agentId,
-      })
-      .from(managedMcpAssignments)
-      .where(
-        and(
-          eq(managedMcpAssignments.organizationId, input.organizationId),
-          inArray(
-            managedMcpAssignments.connectionId,
-            rows.map((row) => row.connection.id),
-          ),
-          eq(managedMcpAssignments.userId, input.userId),
-          eq(managedMcpAssignments.enabled, true),
-        ),
-      );
-    const agentsByConnection = new Map<string, string[]>();
-    for (const assignment of assignments) {
-      const list = agentsByConnection.get(assignment.connectionId);
-      if (list) list.push(assignment.agentId);
-      else agentsByConnection.set(assignment.connectionId, [assignment.agentId]);
-    }
-    return {
-      canPublish,
-      connections: rows.map((row) =>
-        redacted({
-          ...formatConnection(row, input, canPublish),
-          agentIds: agentsByConnection.get(row.connection.id) ?? [],
-        }),
-      ),
-    };
+  list(db: DatabaseExecutor, input: WorkspaceIdentity) {
+    return listConnections(db, input);
   },
   async create(
     db: DatabaseExecutor,
@@ -679,8 +705,11 @@ export const managedMcp = {
   },
   async assigned(db: DatabaseExecutor, input: TurnInput) {
     const { turn } = await live(db, input);
-    const { connections: rows } = await this.list(db, input);
-    return rows.filter((c) => availableToAgent(c, input.agentId, turn.privateDestination));
+    const { connections: rows } = await listConnections(db, input, assignedTo(db, input));
+    return rows.filter(
+      (c) =>
+        c.agentIds.includes(input.agentId) && availableAtDestination(c, turn.privateDestination),
+    );
   },
   async createOAuthState(
     db: DatabaseExecutor,

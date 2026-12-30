@@ -6,9 +6,10 @@ import { idempotentRequests } from "../../core/requests/schema";
 import { AccessDeniedError, ConflictError } from "../../errors";
 import { agentTurns, userAgents } from "../../schema";
 import { deviceAgentWork, hostWork, ownerAgentWork } from "../../testing/agent-work/agent-work";
-import { ownedAgent } from "../../testing/agent-work/agents";
+import { agentIdentity, ownedAgent } from "../../testing/agent-work/agents";
 import { hostFixture } from "../../testing/agent-work/host";
 import { setupDatabase } from "../../testing/database/database";
+import { explainAnalyze } from "../../testing/plans";
 import { recordQueries, selectsFrom } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { managedMcp } from "./repository";
@@ -361,6 +362,88 @@ test("OAuth state consumes once and stale callbacks are denied", async () => {
   expect(
     await managedMcp.consumeOAuthState(f.db, { ...owner(), stateHash: "stale" }),
   ).toBeUndefined();
+});
+
+async function gatewayRows(recorded: ReturnType<typeof recordQueries>) {
+  let rows = 0;
+  for (const [i, query] of recorded.queries.entries()) {
+    if (query.startsWith("select") && query.includes('"managed_mcp_')) {
+      const plan = await explainAnalyze(query, recorded.parameters[i]!);
+      rows += plan["Actual Rows"];
+    }
+  }
+  return rows;
+}
+
+test("gateway reads stay scoped to the calling agent while discovery preserves shared assignments", async () => {
+  const { input } = await running();
+  const c = await create();
+  const call = { ...input, ...c, tool: "search" };
+  await managedMcp.assign(f.db, { ...call, enabled: true });
+  const agents = [input.agentId];
+  async function measure() {
+    const auth = recordQueries();
+    expect(await managedMcp.authorize(auth.db, call)).toMatchObject({
+      id: c.connectionId,
+      encryptedSecret: "ciphertext-secret",
+    });
+    const discovery = recordQueries();
+    const connections = await managedMcp.assigned(discovery.db, input);
+    expect(connections.map((row) => row.id)).toEqual([c.connectionId]);
+    expect(connections[0]!.agentIds.toSorted()).toEqual(agents.toSorted());
+    expect(JSON.stringify(connections)).not.toContain("ciphertext");
+    return { authorize: await gatewayRows(auth), assigned: await gatewayRows(discovery) };
+  }
+  const small = await measure();
+  for (let i = 0; i < 6; i++) {
+    const { agentId } = await agentIdentity(f, { name: `Other ${i}` });
+    agents.push(agentId);
+    const other = await create();
+    await f.db.insert(managedMcpAssignments).values([
+      { ...c, agentId },
+      { ...other, agentId },
+    ]);
+  }
+  const large = await measure();
+  expect((await managedMcp.list(f.db, owner())).connections).toHaveLength(7);
+  await managedMcp.assign(f.db, { ...call, enabled: false });
+  expect(await managedMcp.assigned(f.db, input)).toEqual([]);
+  expect(await rejection(managedMcp.authorize(f.db, call))).toBeInstanceOf(AccessDeniedError);
+  expect({ small, large }).toEqual({
+    small: { authorize: 1, assigned: 2 },
+    large: { authorize: 1, assigned: 8 },
+  });
+});
+
+test("gateway assignments cannot bypass personal visibility or revoked OAuth consent", async () => {
+  const { input } = await running();
+  const id = crypto.randomUUID();
+  await managedMcp.create(f.db, {
+    ...bob(),
+    id,
+    name: "Private",
+    tier: "personal",
+    endpoint: "https://mcp.example.com",
+    auth: "none",
+    tools: ["search"],
+  });
+  await f.db.insert(managedMcpAssignments).values({
+    ...owner(),
+    connectionId: id,
+    agentId: input.agentId,
+  });
+  expect(
+    await rejection(managedMcp.authorize(f.db, { ...input, connectionId: id })),
+  ).toBeInstanceOf(AccessDeniedError);
+  const c = await create("workspace", "oauth");
+  const call = { ...input, ...c };
+  await managedMcp.assign(f.db, { ...call, enabled: true });
+  await managedMcp.saveGrant(f.db, { ...c, revision: 1, grantVersion: 0, encryptedGrant: "token" });
+  expect((await managedMcp.authorize(f.db, call)).encryptedGrant).toBe("token");
+  expect((await managedMcp.assigned(f.db, input)).map((row) => row.id)).toEqual([c.connectionId]);
+  await managedMcp.disconnect(f.db, c);
+  expect(await managedMcp.assigned(f.db, input)).toEqual([]);
+  expect(await rejection(managedMcp.authorize(f.db, call))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("live admission permits a self-rooted owner turn but rejects stale attempts, wrong devices and lost membership", async () => {
