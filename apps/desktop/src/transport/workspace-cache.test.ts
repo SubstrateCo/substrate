@@ -221,6 +221,41 @@ test("a failed disk open costs one attempt until an explicit storage retry", asy
   expect((await cache.stats("org")).messaging).toBeGreaterThan(0);
 });
 
+test.each([1, 65_536])(
+  "a matching 304 measures the cached UTF-8 body once (%i emoji)",
+  async (count) => {
+    const directory = await mkdtemp(join(tmpdir(), "substrate-cache-size-"));
+    const text = JSON.stringify({ message: "🌍".repeat(count) });
+    const tag = `"${hash(text)}"`;
+    const cache = createWorkspaceCacheTransport({
+      directory,
+      backend,
+      cookie: () => "session=one",
+      openStore: async () => ({
+        get: async () => ({ etag: tag, body: text }),
+        put: async () => {},
+        remove: async () => {},
+        clear: async () => {},
+        stats: async () => ({ messaging: 0, projects: 0 }),
+        close: async () => {},
+      }),
+    });
+    resources.push({ directory, cache });
+    const lengths = spyOn(Buffer, "byteLength");
+    try {
+      const reply = await cache.fetch(url, {}, async (_, init) => {
+        expect(new Headers(init.headers).get("if-none-match")).toBe(tag);
+        return new Response(null, { status: 304, headers: { etag: tag } });
+      });
+      expect(await reply.text()).toBe(text);
+      expect(cache.metrics().decodedBytesReused).toBe(new TextEncoder().encode(text).length);
+      expect(lengths.mock.calls.filter(([value]) => value === text).length).toBe(1);
+    } finally {
+      lengths.mockRestore();
+    }
+  },
+);
+
 test("revalidates real persisted JSON before exposing cached bytes, including after reopen", async () => {
   const { cache, directory } = await fixture();
   await cache.fetch(url, {}, async (_value, init) => {

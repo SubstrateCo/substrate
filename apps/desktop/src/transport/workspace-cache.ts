@@ -22,13 +22,6 @@ function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function valid(value: { etag: string; body: string }) {
-  return (
-    Buffer.byteLength(value.body, "utf8") <= maximumBodyBytes &&
-    value.etag === `"${digest(value.body)}"`
-  );
-}
-
 async function readBody(response: Response, etag: string) {
   if (Number(response.headers.get("content-length")) > maximumBodyBytes) return;
   const reader = response.clone().body?.getReader();
@@ -217,7 +210,9 @@ export function createWorkspaceCacheTransport({
           const database = await store(token);
           const entry = await database.get(key);
           if (!entry) return;
-          if (valid(entry)) return entry;
+          const bytes = Buffer.byteLength(entry.body, "utf8");
+          if (bytes <= maximumBodyBytes && entry.etag === `"${digest(entry.body)}"`)
+            return { ...entry, bytes };
           await database.remove(key);
         });
         // A slow worker may still finish and serve later pages. The current page
@@ -238,7 +233,7 @@ export function createWorkspaceCacheTransport({
           assertCurrent();
           if (cached && response.headers.get("etag") === cached.etag) {
             metrics.validated++;
-            metrics.decodedBytesReused += Buffer.byteLength(cached.body);
+            metrics.decodedBytesReused += cached.bytes;
             const responseHeaders = new Headers(response.headers);
             responseHeaders.delete("content-length");
             responseHeaders.delete("content-encoding");
