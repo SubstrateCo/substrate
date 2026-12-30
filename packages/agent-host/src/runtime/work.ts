@@ -16,7 +16,7 @@ export async function runRuntime<A>(task: RuntimeTask<A>): Promise<A> {
   throw error instanceof RuntimeWorkError ? error.cause : error;
 }
 
-export function runtimeCall<A>(task: () => Promise<A>) {
+export function runtimeCall<A>(task: (signal: AbortSignal) => Promise<A>) {
   return Effect.tryPromise({
     try: task,
     catch: (cause) => (isAgentWorkFailure(cause) ? cause : new RuntimeWorkError({ cause })),

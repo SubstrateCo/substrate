@@ -78,22 +78,21 @@ export function createServerRequest(options: ServerOptions) {
     schema: T,
     method = "POST",
   ): Effect.fn.Return<z.output<T>, RuntimeWorkError | AgentWorkFailure> {
-    const json = yield* Effect.gen(function* () {
-      const signal = yield* Effect.abortSignal;
-      const response = yield* runtimeCall(() =>
-        fetchAPI(new URL(`/api/v1${path}`, options.backend).href, {
-          method,
-          headers: { "content-type": "application/json" },
-          body: method === "GET" ? undefined : JSON.stringify(body),
-          redirect: "error",
-          signal,
-        }),
-      );
-      return yield* runtimeCall(() => response.json()).pipe(
-        Effect.catch(() => Effect.succeed(null)),
-      );
+    const json = yield* runtimeCall(async (signal) => {
+      const response = await fetchAPI(new URL(`/api/v1${path}`, options.backend).href, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: method === "GET" ? undefined : JSON.stringify(body),
+        redirect: "error",
+        signal,
+      });
+      signal.throwIfAborted();
+      try {
+        return await response.json();
+      } catch {
+        return null;
+      }
     }).pipe(
-      Effect.scoped,
       Effect.timeoutOrElse({
         duration: 30_000,
         orElse: () =>
@@ -108,12 +107,9 @@ export function createServerRequest(options: ServerOptions) {
     const parsed = result.safeParse(json);
     if (!parsed.success) return yield* agentWorkFailure("INVALID_RESPONSE", path);
     if (!parsed.data.success) {
-      if (deniedCodes.has(parsed.data.error.code)) options.onDenied?.();
-      return yield* agentWorkFailure(
-        parsed.data.error.code,
-        parsed.data.error.message,
-        parsed.data.error.retryAfterSeconds,
-      );
+      const { code, message, retryAfterSeconds } = parsed.data.error;
+      if (deniedCodes.has(code)) options.onDenied?.();
+      return yield* agentWorkFailure(code, message, retryAfterSeconds);
     }
     const data = schema.safeParse(parsed.data.data);
     if (!data.success) return yield* agentWorkFailure("INVALID_RESPONSE", path);
@@ -152,29 +148,24 @@ export function createAgentWorkServer(options: {
         ignored,
       );
     },
-    catalog() {
-      return runRuntime(
-        runtimeCall(options.catalog).pipe(
-          Effect.map((catalog) => {
-            const home = new Set(
-              catalog.runSettings
-                .filter((settings) => settings.homeDevice?.current === true)
-                .map((settings) => settings.agentId),
-            );
-            return catalog.agents.map((agent) => ({
-              id: agent.id,
-              organizationId: agent.organizationId,
-              name: agent.name,
-              instructions: agent.instructions,
-              harness: agent.harness,
-              enabled: agent.enabled,
-              disabledApps: agent.disabledApps,
-              home: home.has(agent.id),
-            }));
-          }),
-        ),
+    catalog: Effect.fn("agentHost.catalog")(function* () {
+      const { agents, runSettings } = yield* runtimeCall(options.catalog);
+      const home = new Set(
+        runSettings
+          .filter((settings) => settings.homeDevice?.current === true)
+          .map((settings) => settings.agentId),
       );
-    },
+      return agents.map((agent) => ({
+        id: agent.id,
+        organizationId: agent.organizationId,
+        name: agent.name,
+        instructions: agent.instructions,
+        harness: agent.harness,
+        enabled: agent.enabled,
+        disabledApps: agent.disabledApps,
+        home: home.has(agent.id),
+      }));
+    }, runRuntime),
     sources(organizationId, messageIds) {
       if (!messageIds.length) return Promise.resolve({ messages: [], inaccessible: [] });
       const input: z.input<typeof sourcesInput> = { ...device(organizationId), messageIds };
