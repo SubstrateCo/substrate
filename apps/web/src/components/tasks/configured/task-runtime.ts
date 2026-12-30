@@ -22,10 +22,9 @@ export function taskForView(task: Task, catalogRevision: number): Task {
 
 export function taskVariant(task: Task) {
   const metadata = task.variants;
-  return metadata?.catalog.variants.find(
-    (variant) =>
-      variant.id === (metadata.selection?.variantId ?? metadata.catalog.defaultVariantId),
-  );
+  if (!metadata) return;
+  const id = metadata.selection?.variantId ?? metadata.catalog.defaultVariantId;
+  return metadata.catalog.variants.find((variant) => variant.id === id);
 }
 
 export function variantLifecycle(catalog: VariantMetadata["catalog"], variant?: RecordVariant) {
@@ -37,19 +36,35 @@ export function taskLifecycle(task: Task) {
 }
 
 export function taskState(task: Task) {
-  const lifecycle = taskLifecycle(task);
+  return currentState(task, taskLifecycle(task));
+}
+
+function currentState(task: Task, lifecycle: Lifecycle | undefined) {
   const id = task.variants?.selection?.stateId ?? lifecycle?.initialStateId;
   return lifecycle?.states.find((state) => state.id === id);
 }
 
+function taskWorkflow(task: Task) {
+  const variant = taskVariant(task);
+  const lifecycle = task.variants && variantLifecycle(task.variants.catalog, variant);
+  return { variant, lifecycle };
+}
+
 export function taskStateWrite(task: Task, stateId: string): VariantWrite | undefined {
+  return stateWrite(task, stateId);
+}
+
+function stateWrite(
+  task: Task,
+  stateId: string,
+  workflow?: ReturnType<typeof taskWorkflow>,
+): VariantWrite | undefined {
   const metadata = task.variants;
   if (!configuredTask(metadata) || !metadata || !metadata.availableStateIds.includes(stateId))
     return;
-  const variant = taskVariant(task);
-  const lifecycle = taskLifecycle(task);
+  const { variant, lifecycle } = workflow ?? taskWorkflow(task);
   const state = lifecycle?.states.find((candidate) => candidate.id === stateId);
-  const currentId = taskState(task)?.id;
+  const currentId = currentState(task, lifecycle)?.id;
   if (!state || state.retired || state.id === currentId) return;
   const required = requiredTaskFieldIds(variant, lifecycle, stateId, currentId);
   const values = new Map(Object.entries({ ...task, ...task.extensions?.values }));
@@ -73,8 +88,9 @@ export function taskStateWrite(task: Task, stateId: string): VariantWrite | unde
 }
 
 export function quickCompletion(task: Task) {
-  return taskLifecycle(task)?.states.find(
-    (state) => state.category === "completed" && !!taskStateWrite(task, state.id),
+  const workflow = taskWorkflow(task);
+  return workflow.lifecycle?.states.find(
+    (state) => state.category === "completed" && !!stateWrite(task, state.id, workflow),
   );
 }
 

@@ -115,6 +115,23 @@ test("configured task transitions use record versions and reject unavailable and
   expect(taskStateWrite(task, completed.id)).toBeUndefined();
 });
 
+test("quick completion resolves the task variant once across completion candidates", () => {
+  const { task, variant, lifecycle, completed } = fixture();
+  const blocked = { ...completed, id: "blocked", requiredFieldIds: ["estimate"] };
+  lifecycle.states.unshift(blocked);
+  task.variants!.availableStateIds.push(blocked.id);
+  let reads = 0;
+  task.variants!.selection = {
+    ...task.variants!.selection!,
+    get variantId() {
+      reads++;
+      return variant.id;
+    },
+  };
+  expect(quickCompletion(task)?.id).toBe(completed.id);
+  expect(reads).toBeLessThanOrEqual(1);
+});
+
 test("configured task completion and drag require state and transition fields without rejecting false or zero", () => {
   const { task, completed, initial, lifecycle } = fixture();
   completed.requiredFieldIds = ["estimate"];
