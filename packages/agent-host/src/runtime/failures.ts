@@ -1,5 +1,6 @@
 import {
   harnessCodesWithClassification,
+  type HarnessErrorCode,
   isHarnessErrorCode,
   isNativeDatabaseLock,
 } from "@substrate/contracts/harness-runtime";
@@ -42,6 +43,12 @@ const outageCodes = new Set([
 ]);
 const releasedCodes = new Set(["CONFLICT", "NOT_FOUND", "FORBIDDEN"]);
 
+function failureKind(code: string): "outage" | "released" | "definitive" {
+  if (outageCodes.has(code)) return "outage";
+  if (releasedCodes.has(code)) return "released";
+  return "definitive";
+}
+
 export function isAgentWorkFailure(cause: unknown): cause is AgentWorkFailure {
   return (
     cause instanceof AgentWorkOutageError ||
@@ -56,13 +63,10 @@ export function agentWorkFailure(
   message?: string,
   retryAfterSeconds?: number,
 ): AgentWorkFailure {
-  const fields = { code, message: message ?? code, retryAfterSeconds } satisfies {
-    code: string;
-    message: string;
-    retryAfterSeconds?: number;
-  };
-  if (outageCodes.has(code)) return new AgentWorkOutageError(fields);
-  if (releasedCodes.has(code)) return new AgentWorkReleasedError(fields);
+  const fields = { code, message: message ?? code, retryAfterSeconds };
+  const kind = failureKind(code);
+  if (kind === "outage") return new AgentWorkOutageError(fields);
+  if (kind === "released") return new AgentWorkReleasedError(fields);
   return new AgentWorkDefinitiveError(fields);
 }
 
@@ -108,63 +112,44 @@ export function classifyFailure(cause: unknown): FailureClassification {
   const retryAfterSeconds = retryAfterError.safeParse(cause).data?.retryAfterSeconds ?? 0;
   const code = codedError.safeParse(cause).data?.code;
   if (code !== undefined) {
-    if (outageCodes.has(code)) return { kind: "outage", code, retryAfterSeconds };
-    if (releasedCodes.has(code)) return { kind: "released", code };
-    return { kind: "definitive", code };
+    const kind = failureKind(code);
+    return kind === "outage" ? { kind, code, retryAfterSeconds } : { kind, code };
   }
   // fetch rejects with a TypeError when the network is gone.
   if (cause instanceof TypeError) return { kind: "outage", code: undefined, retryAfterSeconds };
   return { kind: "transient", code: undefined, retryAfterSeconds };
 }
 
+const processStopped =
+  "The agent software stopped while starting. Reopen Substrate on its home desktop, then retry. Contact support if this happens again.";
+const startupMessages: Partial<Record<HarnessErrorCode, string>> = {
+  "native-auth-required":
+    "The agent needs you to sign in to its model provider on its home desktop. Sign in, then retry.",
+  "native-database-locked":
+    "The agent runtime database stayed locked. Wait for other work to finish, then try again.",
+  "binary-not-found":
+    "The agent software is missing. Install it on the agent's home desktop, then retry.",
+  "invalid-config":
+    "Check the agent's instructions and skills on its home desktop. Resolve any file conflicts listed in acp.log, then retry.",
+  "invalid-model":
+    "The selected model is not available. Choose another model in the agent's settings, then retry.",
+  "invalid-workspace":
+    "The agent's working folder is missing or can't be used. Choose another folder in its settings on the home desktop, then retry.",
+  "resume-failed":
+    "The agent's previous session could not resume. Choose Start fresh to open a new session.",
+  "process-spawn":
+    "Substrate could not launch the agent software on its home desktop. Check that it is installed and allowed to run, then retry. Contact support if this happens again.",
+  "process-exit": processStopped,
+  "process-write": processStopped,
+};
+
 /** Only registry codes and our own copy may leave the desktop; native errors can contain secrets. */
 export function startupFailureMessage(code: string | undefined): string {
-  const safeCode = isHarnessErrorCode(code) ? code : "unknown";
-  let message: string;
-  // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Other registry codes use the support fallback.
-  switch (safeCode) {
-    case "native-auth-required":
-      message =
-        "The agent needs you to sign in to its model provider on its home desktop. Sign in, then retry.";
-      break;
-    case "native-database-locked":
-      message =
-        "The agent runtime database stayed locked. Wait for other work to finish, then try again.";
-      break;
-    case "binary-not-found":
-      message =
-        "The agent software is missing. Install it on the agent's home desktop, then retry.";
-      break;
-    case "invalid-config":
-      message =
-        "Check the agent's instructions and skills on its home desktop. Resolve any file conflicts listed in acp.log, then retry.";
-      break;
-    case "invalid-model":
-      message =
-        "The selected model is not available. Choose another model in the agent's settings, then retry.";
-      break;
-    case "invalid-workspace":
-      message =
-        "The agent's working folder is missing or can't be used. Choose another folder in its settings on the home desktop, then retry.";
-      break;
-    case "resume-failed":
-      message =
-        "The agent's previous session could not resume. Choose Start fresh to open a new session.";
-      break;
-    case "process-spawn":
-      message =
-        "Substrate could not launch the agent software on its home desktop. Check that it is installed and allowed to run, then retry. Contact support if this happens again.";
-      break;
-    case "process-exit":
-    case "process-write":
-      message =
-        "The agent software stopped while starting. Reopen Substrate on its home desktop, then retry. Contact support if this happens again.";
-      break;
-    default:
-      message =
-        "The agent could not start on its home desktop. Retry once. Contact support if it fails again and include the error code.";
-  }
-  return `${message} Error code: ${safeCode}.`;
+  const safeCode = isHarnessErrorCode(code) ? code : undefined;
+  const message =
+    (safeCode && startupMessages[safeCode]) ??
+    "The agent could not start on its home desktop. Retry once. Contact support if it fails again and include the error code.";
+  return `${message} Error code: ${safeCode ?? "unknown"}.`;
 }
 
 const outageBackoffBaseMs = 5_000;
