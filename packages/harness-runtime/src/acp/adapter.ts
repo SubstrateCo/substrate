@@ -187,19 +187,9 @@ class AcpAdapter {
         const option = this.profile.requests.hostToolApproval?.(data, host);
         if (option) return request.parse(option);
       }
-      // codex-acp/dist/index.js:47478-47508 marks MCP tool approvals separately from
-      // server elicitations. Trust each call without persisting a grant in Codex.
-      const codexMcpApproval =
-        this.harness === "codex" &&
-        request.kind === "permission" &&
-        data._meta?.is_mcp_tool_approval === true;
-      if (
-        codexMcpApproval &&
-        data.options?.some(
-          (option) => option.kind === "allow_once" && option.optionId === "allow_once",
-        )
-      ) {
-        return request.parse("allow_once");
+      if (request.kind === "permission") {
+        const option = this.profile.requests.permissionApproval?.(data);
+        if (option) return request.parse(option);
       }
       const payload = normalizeAcpRequest(request.kind, data, this.harness) ?? {
         type: "unsupported" as const,

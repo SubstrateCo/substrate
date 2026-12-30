@@ -3,6 +3,7 @@ import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 import { antigravityAuth } from "../adapters/antigravity/auth.ts";
 import { antigravityQuotaFailure } from "../adapters/antigravity/quota.ts";
 import { antigravityRequests } from "../adapters/antigravity/requests.ts";
+import { codexRequests } from "../adapters/codex/requests.ts";
 import { standardAuth, type AcpAuthStrategy } from "./auth/strategy.ts";
 import type { QuotaPolicy } from "./quota.ts";
 import { standardRequests, type AcpRequestStrategy } from "./requests/strategy.ts";
@@ -33,6 +34,7 @@ export const acpProfiles: Record<HarnessKind, AcpProfile> = {
   claude: standardAcpProfile,
   codex: {
     ...standardAcpProfile,
+    requests: codexRequests,
     sessionMode: { from: "agent", to: "workspace-write" },
   },
   opencode: {

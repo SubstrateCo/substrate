@@ -3,6 +3,7 @@ import type { McpToolEndpoint } from "../../mcp/mcp.ts";
 import type { AcpProperty, AcpRequestData, FormField } from "./requests.ts";
 
 export interface AcpRequestStrategy {
+  permissionApproval?(data: AcpRequestData): string | undefined;
   hostToolApproval?(data: AcpRequestData, host: McpToolEndpoint): string | undefined;
   permissionQuestionId?(data: AcpRequestData): string | undefined;
   permissionDetail?(call: NonNullable<AcpRequestData["toolCall"]>): string | undefined;
