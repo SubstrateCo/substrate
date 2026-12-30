@@ -103,12 +103,12 @@ function namedUuids(input: ActionInput) {
 const namedTargets = Effect.fn("namedTargets")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  ids: Set<string>,
+  ids: ReadonlySet<string>,
   recordTargetIds: ReadonlySet<string>,
 ): Effect.fn.Return<ProposalTargetBasis, WorkFailure> {
   const basis: ProposalTargetBasis = { entities: {}, conversations: {} };
-  let rest = [...ids];
-  if (!rest.length) return basis;
+  const rest = new Set(ids);
+  if (!rest.size) return basis;
   const named = yield* step(() =>
     ctx.db
       .select({
@@ -117,22 +117,25 @@ const namedTargets = Effect.fn("namedTargets")(function* (
         entityType: entities.entityType,
       })
       .from(entities)
-      .where(inArray(entities.entityId, rest)),
+      .where(inArray(entities.entityId, [...rest])),
   );
   const records = named.filter(
     (entity) => entity.entityType !== "channel" || recordTargetIds.has(entity.entityId),
   );
+  const recordIds: string[] = [];
   for (const entity of records) {
     if (entity.organizationId !== ctx.scope.organizationId)
       return yield* failWork(new AccessDeniedError());
     if (entity.entityType === "actor") yield* step(() => ctx.requireActiveActor(entity.entityId));
-    else {
-      const access = yield* step(() => ctx.requireAccess(entity.entityId, "view"));
-      basis.entities[entity.entityId] = access.entity.updatedAt.toISOString();
-    }
+    else recordIds.push(entity.entityId);
+    rest.delete(entity.entityId);
   }
-  rest = rest.filter((id) => !records.some((entity) => entity.entityId === id));
-  if (!rest.length) return basis;
+  if (recordIds.length) {
+    const accesses = yield* step(() => ctx.requireAccessAll(recordIds, "view"));
+    for (const { entity } of accesses)
+      basis.entities[entity.entityId] = entity.updatedAt.toISOString();
+  }
+  if (!rest.size) return basis;
   const conversations = yield* step(() =>
     ctx.db
       .select({
@@ -142,19 +145,19 @@ const namedTargets = Effect.fn("namedTargets")(function* (
         version: messagingConversations.version,
       })
       .from(messagingConversations)
-      .where(inArray(messagingConversations.id, rest)),
+      .where(inArray(messagingConversations.id, [...rest])),
   );
   for (const { id, ...audience } of conversations) {
     yield* step(() => requirePlace(ctx.db, identity, { conversationId: id }));
     basis.conversations[id] = audience;
+    rest.delete(id);
   }
-  rest = rest.filter((id) => !conversations.some((conversation) => conversation.id === id));
-  if (!rest.length) return basis;
+  if (!rest.size) return basis;
   const messages = yield* step(() =>
     ctx.db
       .select({ id: messagingMessages.id })
       .from(messagingMessages)
-      .where(inArray(messagingMessages.id, rest)),
+      .where(inArray(messagingMessages.id, [...rest])),
   );
   for (const { id } of messages) {
     const { conversation, message } = yield* step(() => requireMessage(ctx.db, identity, id));
@@ -327,40 +330,48 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
     const shares = input.updates ?? [
       { recordId: input.recordId!, actorId: input.actorId!, level: input.level },
     ];
+    if (shares.some(({ level }) => !level || level === "owner"))
+      return yield* failWork(new AccessDeniedError());
+    const recipients = new Set(shares.map(({ actorId }) => actorId.toLowerCase()));
+    const people = yield* step(() =>
+      ctx.db
+        .select({ id: actors.entityId })
+        .from(actors)
+        .where(
+          and(
+            eq(actors.organizationId, identity.organizationId),
+            inArray(actors.entityId, [...recipients]),
+            eq(actors.type, "human"),
+            isNull(actors.disabledAt),
+          ),
+        ),
+    );
+    if (people.length !== recipients.size) return yield* failWork(new AccessDeniedError());
+    const records = new Set(shares.map(({ recordId }) => recordId.toLowerCase()));
+    const grants = yield* step(() =>
+      ctx.db
+        .select({
+          recordId: entityGrants.entityId,
+          actorId: entityGrants.actorEntityId,
+          level: entityGrants.level,
+        })
+        .from(entityGrants)
+        .where(
+          and(
+            eq(entityGrants.organizationId, identity.organizationId),
+            inArray(entityGrants.entityId, [...records]),
+          ),
+        ),
+    );
+    const byRecord: Record<string, Record<string, string>> = {};
+    for (const grant of grants) (byRecord[grant.recordId] ??= {})[grant.actorId] = grant.level;
     const snapshots: Record<string, string> = {};
-    for (const { recordId, actorId, level } of shares) {
-      if (!level || level === "owner") return yield* failWork(new AccessDeniedError());
-      const [recipient] = yield* step(() =>
-        ctx.db
-          .select({ id: actors.entityId })
-          .from(actors)
-          .where(
-            and(
-              eq(actors.organizationId, identity.organizationId),
-              eq(actors.entityId, actorId),
-              eq(actors.type, "human"),
-              isNull(actors.disabledAt),
-            ),
-          ),
-      );
-      if (!recipient) return yield* failWork(new AccessDeniedError());
-      const grants = yield* step(() =>
-        ctx.db
-          .select()
-          .from(entityGrants)
-          .where(
-            and(
-              eq(entityGrants.organizationId, identity.organizationId),
-              eq(entityGrants.entityId, recordId),
-            ),
-          ),
-      );
-      const snapshot = Object.fromEntries(
-        grants.map((grant) => [grant.actorEntityId, grant.level]),
-      );
-      if (snapshot[actorId] === "owner") return yield* failWork(new AccessDeniedError());
+    for (const { recordId, actorId } of shares) {
+      const snapshot = byRecord[recordId.toLowerCase()] ?? {};
+      if (snapshot[actorId.toLowerCase()] === "owner")
+        return yield* failWork(new AccessDeniedError());
       // Keep the existing basis shape: batch entries bind a full grant map per record.
-      if (input.updates) snapshots[recordId] = canonicalJson(snapshot);
+      if (input.updates) snapshots[recordId] ??= canonicalJson(snapshot);
       else basis.shareGrants = snapshot;
     }
     if (input.updates) basis.shareGrants = snapshots;

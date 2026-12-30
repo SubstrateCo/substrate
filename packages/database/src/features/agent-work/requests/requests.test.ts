@@ -1,6 +1,6 @@
 import { staleProposalError } from "@substrate/contracts/agent-work";
 
-import { RepositoryContext, type PermissionLevel } from "../../../core/repository-context";
+import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import {
   agentRequests,
@@ -889,14 +889,14 @@ test("an approval fails when the target changes after its last check, before its
     dmTurn(dm.id, "unattended"),
   );
   // SAFETY: the descriptor holds the real method, which the spy below replaces.
-  const read = Object.getOwnPropertyDescriptor(RepositoryContext.prototype, "requireAccess")!
-    .value as RepositoryContext["requireAccess"];
+  const read = Object.getOwnPropertyDescriptor(RepositoryContext.prototype, "requireAccessAll")!
+    .value as RepositoryContext["requireAccessAll"];
   let armed = true;
-  const spy = spyOn(RepositoryContext.prototype, "requireAccess").mockImplementation(
+  const spy = spyOn(RepositoryContext.prototype, "requireAccessAll").mockImplementation(
     // SAFETY: the wrapper returns what the real method returns for the same arguments.
-    async function (this: RepositoryContext, entityId: string, minimum: PermissionLevel) {
-      const access = await read.call(this, entityId, minimum);
-      if (armed && entityId === task.entityId) {
+    async function (this: RepositoryContext, ...[ids, minimum, options]: Parameters<typeof read>) {
+      const access = await read.call(this, ids, minimum, options);
+      if (armed && minimum === "view" && ids.includes(task.entityId)) {
         armed = false;
         await f.forActor(f.alice).tasks.update(task.entityId, { priority: "high" });
       }

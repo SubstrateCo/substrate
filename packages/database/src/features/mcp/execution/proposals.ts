@@ -19,7 +19,7 @@ import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { failWork, runWorkflow, step } from "../../agent-work/workflow";
 import { reviewAgentChange } from "../agents";
 import { turnPlace, type ServerTurn } from "./turn";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 /** What a tool call that waits for the owner returns to the agent. */
@@ -78,29 +78,36 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
       ...action.input,
       requestId: crypto.randomUUID(),
     });
-    const summaries = [];
-    for (const { recordId, actorId, level } of input.updates ?? [
+    const shares = input.updates ?? [
       { recordId: input.recordId!, actorId: input.actorId!, level: input.level },
-    ]) {
-      const [details] = yield* step(() =>
-        ctx.db
-          .select({ title: entities.title, name: user.name, email: user.email })
-          .from(entities)
-          .innerJoin(actors, eq(actors.organizationId, entities.organizationId))
-          .innerJoin(user, eq(user.id, actors.userId))
-          .where(
-            and(
-              eq(entities.organizationId, identity.organizationId),
-              eq(entities.entityId, recordId),
-              eq(actors.entityId, actorId),
-            ),
+    ];
+    const pairs = shares.map(
+      ({ recordId, actorId }, index) => sql`(${index}::int, ${recordId}::uuid, ${actorId}::uuid)`,
+    );
+    const details = yield* step(() =>
+      ctx.db
+        .select({ title: entities.title, name: user.name, email: user.email })
+        .from(entities)
+        .innerJoin(
+          sql`(VALUES ${sql.join(pairs, sql`, `)}) AS share(position, record_id, actor_id)`,
+          eq(entities.entityId, sql`share.record_id`),
+        )
+        .innerJoin(
+          actors,
+          and(
+            eq(actors.organizationId, entities.organizationId),
+            eq(actors.entityId, sql`share.actor_id`),
           ),
-      );
-      if (!details) return yield* failWork(new AccessDeniedError());
-      summaries.push(
-        `Give ${JSON.stringify(details.name)} (${details.email}) ${level} access to ${JSON.stringify(details.title || recordId)}`,
-      );
-    }
+        )
+        .innerJoin(user, eq(user.id, actors.userId))
+        .where(eq(entities.organizationId, identity.organizationId))
+        .orderBy(sql`share.position`),
+    );
+    if (details.length !== shares.length) return yield* failWork(new AccessDeniedError());
+    const summaries = details.map(({ name, email, title }, index) => {
+      const { recordId, level } = shares[index]!;
+      return `Give ${JSON.stringify(name)} (${email}) ${level} access to ${JSON.stringify(title || recordId)}`;
+    });
     summary = summaries.join("; ").slice(0, 2000);
   }
   if (action.tool === "create_subscriptions") {

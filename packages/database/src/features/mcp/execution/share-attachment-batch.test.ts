@@ -1,12 +1,15 @@
 import { organizationApps } from "../../../core/apps/schema";
 import { AccessDeniedError } from "../../../errors";
+import { measureDatabaseWork } from "../../../measurement";
 import { entityAttachments, storedFiles } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { dmToolsFixture, mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -98,6 +101,40 @@ test("share batches roll back earlier grants on failure and replay ordered resul
   expect(result).toEqual({ records: input.updates });
   expect(await x.call("share_records", input, turn)).toEqual(result);
   expect(await f.accessLevel(f.bob, second.entityId)).toBe("view");
+});
+
+test("sharing more projects with one person keeps proposal reads bounded and review order intact", async () => {
+  const x = await mcpFixture(f);
+  const alice = f.forActor(f.alice);
+  const updates: { recordId: string; actorId: string; level: string }[] = [];
+  for (let i = 0; i < 10; i++) {
+    const project = await alice.projects.create({ name: `Project ${i}` });
+    updates.push({ recordId: project.entityId, actorId: f.bob, level: "edit" });
+  }
+  const turn = dmTurn(x.dm.id);
+  const propose = (size: number) =>
+    measureDatabaseWork(() =>
+      x.propose(
+        "share_records",
+        { requestId: crypto.randomUUID(), updates: updates.slice(0, size) },
+        turn,
+      ),
+    );
+  await x.turn(turn);
+  const one = await propose(1);
+  const many = await propose(10);
+  const [request] = await f.db
+    .select({ payload: agentRequests.payload, basis: agentRequests.targetBasis })
+    .from(agentRequests)
+    .where(eq(agentRequests.id, many.result));
+  expect(request?.payload).toMatchObject({
+    summary: expect.stringMatching(/Project 0.*Project 9/),
+  });
+  expect(Object.keys(request?.basis?.shareGrants ?? {}).sort()).toEqual(
+    updates.map((item) => item.recordId).sort(),
+  );
+  expect(many.statements).toBeLessThanOrEqual(one.statements);
+  expect(one.statements).toBeLessThanOrEqual(13);
 });
 
 test("share proposals snapshot every batch member's grants", async () => {
