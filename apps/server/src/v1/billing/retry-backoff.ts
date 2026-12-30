@@ -1,18 +1,23 @@
+export type Retry = { at: number; delayMs?: number };
+
+export function retryAfterFailure(now: number, maxRetryMs: number, previous?: Retry) {
+  const delayMs = Math.min(previous?.delayMs ? previous.delayMs * 2 : 60_000, maxRetryMs);
+  return { at: now + delayMs, delayMs };
+}
+
 /** Tracks per-key exponential retry backoff timestamps in memory. */
-export function createRetryBackoffMap(options: { firstRetryMs: number; maxRetryMs: number }) {
-  const entries = new Map<string, { at: number; delayMs: number }>();
-  const { firstRetryMs, maxRetryMs } = options;
+export function createRetryBackoffMap(maxRetryMs: number) {
+  const entries = new Map<string, Retry>();
   return {
     /** Records a failure and returns the next retry timestamp in milliseconds. */
     scheduleFailure(key: string, now: number) {
-      const delayMs = Math.min((entries.get(key)?.delayMs ?? firstRetryMs / 2) * 2, maxRetryMs);
-      const at = now + delayMs;
-      entries.set(key, { at, delayMs });
-      return at;
+      const retry = retryAfterFailure(now, maxRetryMs, entries.get(key));
+      entries.set(key, retry);
+      return retry.at;
     },
     /** Defers a key until `at` while resetting its failure backoff. */
     defer(key: string, at: number) {
-      entries.set(key, { at, delayMs: firstRetryMs / 2 });
+      entries.set(key, { at });
     },
     clear(key: string) {
       entries.delete(key);

@@ -9,7 +9,6 @@ import { Clock, Effect } from "effect";
 
 /** Finds work that no wake announced: another instance's write, or a crash before the wake. */
 const backstopMs = 15 * 60_000;
-const firstRetryMs = 60_000;
 const batchSize = 50;
 
 /**
@@ -27,7 +26,7 @@ export const createStripeBillingLoop = Effect.fn("createStripeBillingLoop")(func
 }) {
   const { db, work } = deps;
   const clock = yield* Clock.Clock;
-  const retries = createRetryBackoffMap({ firstRetryMs, maxRetryMs: backstopMs });
+  const retries = createRetryBackoffMap(backstopMs);
 
   const loop = yield* createWakeLoop(
     tryBackgroundWork(async () => {
@@ -36,7 +35,9 @@ export const createStripeBillingLoop = Effect.fn("createStripeBillingLoop")(func
         limit: batchSize,
         skip: retries.waiting(now),
       });
-      retries.prune(now, new Set(rows.map((row) => row.organizationId)));
+      // A full batch can hide due retries on the next page.
+      if (rows.length < batchSize)
+        retries.prune(now, new Set(rows.map((row) => row.organizationId)));
       for (const row of rows) {
         try {
           if (await work.provision(row))

@@ -397,16 +397,19 @@ test("while mail is down, mails are retried with backoff and the purge waits; no
 test("a failed deleted mail is retried after the purge", async () => {
   await warned(f.orgA, at(-7 * day));
   await using h = await harness();
-  h.state.failures = 1;
+  h.state.failures = 2;
   const stop = await h.start();
   await h.clock.settle();
   expect(await exists()).toBe(false);
   expect(h.sent).toEqual([]);
   await h.clock.advance(minute);
+  expect(h.deletion.nextRetry()).toBe(start + 3 * minute);
+  await h.clock.advance(2 * minute);
   await stop();
   expect(kinds(h.sent)).toEqual([
-    { kind: "workspaceDeleted", to: "alice@example.com", at: start + minute },
+    { kind: "workspaceDeleted", to: "alice@example.com", at: start + 3 * minute },
   ]);
+  expect(h.deletion.nextRetry()).toBeUndefined();
 });
 
 test("each mail goes out once per lock period, and again in a new lock period", async () => {

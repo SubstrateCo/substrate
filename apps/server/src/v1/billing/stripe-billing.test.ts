@@ -7,7 +7,12 @@ import {
   unmarkComplimentary,
 } from "@substrate/database/trusted";
 
-import { member, organizationBilling, user } from "../../../../../packages/database/src/schema";
+import {
+  member,
+  organization,
+  organizationBilling,
+  user,
+} from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { effectClock } from "../../shared/test-support";
 import { createStripeBillingLoop } from "./stripe-loop";
@@ -174,6 +179,33 @@ test("seats follow membership, and a failed update is reconciled on the retry", 
   const [subscription] = stripe.subscriptions.values();
   expect(subscription!.seatItem?.quantity).toBe(3);
   expect((await row()).stripeSeats).toBe(3);
+});
+
+test("a full Stripe batch preserves the backoff of a retry on the next page", async () => {
+  const { fixture } = await setUp();
+  await addMember("carol");
+  fixture.stripe.fail("setSeats", 2);
+  const provision = fixture.work.provision;
+  fixture.work.provision = async (item) => item.organizationId !== f.orgA || provision(item);
+  const { clock, stop } = await running(fixture);
+  try {
+    const ids = Array.from({ length: 50 }, (_, i) => `000-earlier-${i}`);
+    await f.db.insert(organization).values(ids.map((id) => ({ id, name: id, slug: id })));
+    await f.db.insert(organizationBilling).values(
+      ids.map((organizationId) => ({
+        organizationId,
+        trialEndsAt: new Date(),
+        complimentary: true,
+        stripeCustomerId: `cus_${organizationId}`,
+        stripeSubscriptionId: `sub_${organizationId}`,
+        subscriptionStatus: "active" as const,
+      })),
+    );
+    await clock.advance(minute + 1_000);
+    expect(clock.pending()).toEqual([clock.now() + 2 * minute]);
+  } finally {
+    await stop();
+  }
 });
 
 test("a failed seat retry stops when membership returns to the billed seat count", async () => {

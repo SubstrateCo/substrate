@@ -14,7 +14,7 @@ import type { MailDeliveryError } from "../../mail/errors";
 import type { LockReason } from "../../mail/messages";
 import type { BillingMail } from "../../mail/service";
 import type { OrganizationPurgeService } from "../organizations/purge-service";
-import { createRetryBackoffMap } from "./retry-backoff";
+import { createRetryBackoffMap, retryAfterFailure, type Retry } from "./retry-backoff";
 import { Effect } from "effect";
 
 /**
@@ -22,7 +22,6 @@ import { Effect } from "effect";
  * that runs longer can meet a second one; both are safe to run, as every purge step is.
  */
 const leaseMs = 60 * 60_000;
-const firstRetryMs = 60_000;
 const maxRetryMs = 60 * 60_000;
 export const deletionBatchSize = 5;
 
@@ -43,15 +42,12 @@ export function createOrganizationDeletion(deps: {
 }) {
   const { db, mail, now: currentTime = Date.now } = deps;
   /** Failing organizations: when their lease lets a retry in, and the last delay. */
-  const retries = createRetryBackoffMap({ firstRetryMs, maxRetryMs });
+  const retries = createRetryBackoffMap(maxRetryMs);
   /**
    * "Deleted" mails that failed. Their organization's row is gone, so they wait here; a restart
    * loses them.
    */
-  const deletedMails = new Map<
-    string,
-    { name: string; emails: string[]; at: number; delayMs: number }
-  >();
+  const deletedMails = new Map<string, { name: string; emails: string[] } & Retry>();
 
   /** Sends to every address; a failure stops at once, so the whole step is retried. */
   async function sendAll(
@@ -69,8 +65,10 @@ export function createOrganizationDeletion(deps: {
       );
       deletedMails.delete(organizationId);
     } catch (error) {
-      const delayMs = Math.min(pending.delayMs * 2, maxRetryMs);
-      deletedMails.set(organizationId, { ...pending, at: currentTime() + delayMs, delayMs });
+      deletedMails.set(organizationId, {
+        ...pending,
+        ...retryAfterFailure(currentTime(), maxRetryMs, pending),
+      });
       console.warn(
         "Workspace deleted mail failed",
         organizationId,
@@ -104,11 +102,7 @@ export function createOrganizationDeletion(deps: {
         });
         console.info(`${purgeLog} purged`);
         retries.clear(organizationId);
-        deletedMails.set(organizationId, {
-          ...owners,
-          at: currentTime(),
-          delayMs: firstRetryMs / 2,
-        });
+        deletedMails.set(organizationId, { ...owners, at: currentTime() });
         await sendDeleted(organizationId);
         return "purged";
       }
