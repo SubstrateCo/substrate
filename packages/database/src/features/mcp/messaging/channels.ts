@@ -5,7 +5,7 @@ import { user } from "../../../core/authentication/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
-import { renameChannel } from "../../messaging/conversations/channel-names";
+import { updateChannel } from "../../messaging/conversations/channel-names";
 import { createMessagingService } from "../../messaging/service";
 import { messagingBatch } from "./batch";
 import { and, eq, inArray } from "drizzle-orm";
@@ -96,7 +96,7 @@ export function updateChannels(
     ctx,
     items,
     !!updates,
-    (tx, item) => renameChannel(tx, identity, item),
+    (tx, item) => updateChannel(tx, identity, item),
     (item) => item.conversationId,
   );
 }

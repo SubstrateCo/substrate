@@ -64,11 +64,12 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - The new channel is empty. When your owner asks for a first message, post it with \`reply\`, \`to.conversationId\` and \`topLevel: true\`. Tell your owner the channel is ready and mention it as \`@[channel:<conversationId>]\`.
 - It runs at once in either work mode. You cannot add or remove members later, or delete a channel: your owner does that in Messages.
 
-## Channel names
+## Channel updates
 
 - Use \`list_conversations\` with kind channel to find the channel, then \`update_channels\` with requestId, conversationId and name to rename it.
 - Your owner must own the channel. Renaming runs immediately and does not change membership, privacy or sharing.
 - Names must be 1 to 80 characters. DMs, groups and record discussions cannot be renamed with this tool.
+- To make an existing private channel public, use \`update_channels\` with requestId, conversationId and \`private: false\`. Your owner must own it. Existing messages become readable to workspace readers, including connected workspaces already sharing the channel. Omit name to keep it. Membership and sharing links stay unchanged. This tool cannot make a public channel private.
 
 ## Batch changes
 

@@ -2,6 +2,29 @@ import { messagingTools } from "./messaging.ts";
 import { fieldValues } from "./shared.ts";
 import { expect, test } from "bun:test";
 
+test("channel updates require a change for each single or batch item", () => {
+  const requestId = crypto.randomUUID();
+  const conversationId = crypto.randomUUID();
+  const schema = messagingTools.update_channels.input;
+  for (const item of [
+    { conversationId, name: "Launch" },
+    { conversationId, private: false },
+    { conversationId, name: "Launch", private: false },
+  ]) {
+    expect(schema.safeParse({ requestId, ...item }).success).toBe(true);
+    expect(schema.safeParse({ requestId, updates: [item] }).success).toBe(true);
+  }
+  for (const input of [
+    { conversationId },
+    { updates: [{ conversationId, name: "Launch" }, { conversationId }] },
+  ]) {
+    const result = schema.safeParse({ requestId, ...input });
+    expect(result.success).toBe(false);
+    if (!result.success)
+      expect(result.error.issues.some((issue) => issue.message.includes("Supply name"))).toBe(true);
+  }
+});
+
 test("messaging batches reject mixed single and batch intent before execution", () => {
   const requestId = crypto.randomUUID();
   const conversationId = crypto.randomUUID();

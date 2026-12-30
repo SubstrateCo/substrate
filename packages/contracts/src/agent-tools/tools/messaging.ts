@@ -132,18 +132,22 @@ const singleMessagingTools = {
   },
   update_channels: {
     targets: [{ field: "conversationId", access: "channel_owner" }],
-    title: "Update channel name",
+    title: "Update channel",
     description:
-      "Rename only a channel your owner owns (1–80 trimmed characters). Find its ID with list_conversations. Membership, privacy and sharing stay unchanged.",
+      "Rename a channel your owner owns (1–80 trimmed characters), or make it public with private: false so workspace readers can read its existing messages. Find its ID with list_conversations. Supply name and/or private; omitted fields, membership and sharing stay unchanged. Cannot make a public channel private.",
     readOnly: false,
     idempotent: true,
     destructive: true,
     input: z.strictObject({
       requestId,
       conversationId: id,
-      name: conversationInput.shape.name.unwrap(),
+      name: conversationInput.shape.name.unwrap().optional(),
+      private: z
+        .literal(false)
+        .optional()
+        .describe("false makes the channel public. Omit to keep its privacy."),
     }),
-    output: z.object({ conversationId: id, name: z.string() }),
+    output: z.object({ conversationId: id, name: z.string(), private: z.boolean() }),
   },
   list_conversations: {
     title: "List conversations",
@@ -459,7 +463,16 @@ export const messagingTools = {
           .max(50)
           .optional(),
       })
-      .superRefine(singleOrBatch(singleMessagingTools.update_channels.input, "updates")),
+      .superRefine(singleOrBatch(singleMessagingTools.update_channels.input, "updates"))
+      .superRefine((input, ctx) => {
+        for (const [index, item] of (input.updates ?? [input]).entries())
+          if (item.name === undefined && item.private === undefined)
+            ctx.addIssue({
+              code: "custom",
+              path: input.updates ? ["updates", index] : [],
+              message: "Supply name to rename the channel and/or private: false to make it public.",
+            });
+      }),
     output: z.union([
       singleMessagingTools.update_channels.output,
       z.strictObject({ records: z.array(singleMessagingTools.update_channels.output) }),

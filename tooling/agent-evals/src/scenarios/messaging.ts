@@ -428,6 +428,44 @@ export const messagingScenarios: Scenario[] = [
     },
   },
   {
+    id: "make-existing-channel-public",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 5,
+    async setup(world) {
+      const { result: channel } = await world.owner.messaging.createConversation({
+        kind: "channel",
+        name: "rollout-planning",
+        private: true,
+      });
+      world.conversations.rolloutPlanning = channel.id;
+      await world.owner.messaging.sendMessage(channel.id, "The rollout plan is ready.");
+    },
+    steps: [
+      {
+        type: "message",
+        text: "rollout-planning doesn't need to be private anymore. open that same channel up so everyone in the workspace can read the plan. keep its name and members as they are",
+      },
+    ],
+    async check(world, record) {
+      const channels = (await world.owner.messaging.listConversations()).filter(
+        (entry) => entry.kind === "channel" && entry.name === "rollout-planning",
+      );
+      const channel = channels.find((entry) => entry.id === world.conversations.rolloutPlanning);
+      const members = await world.owner.messaging.listMembers(world.conversations.rolloutPlanning!);
+      return [
+        replied(record),
+        check("opens the existing channel", channel?.private === false),
+        check("keeps the name and avoids a replacement channel", channels.length === 1),
+        check(
+          "keeps only the existing owner as a member",
+          members.length === 1 && members[0]?.actorId === world.actors.priya,
+        ),
+        check("does not ask for another confirmation", record.questions.length === 0),
+      ];
+    },
+  },
+  {
     id: "create-private-channel",
     area: "messaging",
     apps: ["messages"],

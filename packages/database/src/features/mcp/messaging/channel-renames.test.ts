@@ -61,6 +61,7 @@ test("an agent renames its owner's channel immediately and refreshes readers", a
   expect(await x.call("update_channels", input, turn)).toEqual({
     conversationId: channel.id,
     name: "Product",
+    private: false,
   });
   expect((await x.bob.listConversations()).find((row) => row.id === channel.id)?.name).toBe(
     "Product",
@@ -88,7 +89,7 @@ test("an agent can rename its owner's private channel without joining it", async
       { requestId: crypto.randomUUID(), conversationId: channel.id, name: "Leadership" },
       dmTurn(x.dm.id),
     ),
-  ).toEqual({ conversationId: channel.id, name: "Leadership" });
+  ).toEqual({ conversationId: channel.id, name: "Leadership", private: true });
   const renamed = (await x.alice.listConversations()).find((row) => row.id === channel.id);
   expect(renamed).toMatchObject({ private: true, memberCount: 1, joined: true });
   expect(await x.alice.listMembers(channel.id)).toEqual([
