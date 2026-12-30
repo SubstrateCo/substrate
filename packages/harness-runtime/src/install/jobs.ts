@@ -8,6 +8,7 @@ import type {
 import { compareVersions, type AgentDetection } from "../acp/detect/detect.ts";
 import { HarnessError } from "../errors.ts";
 import { readJob } from "../host/job-history.ts";
+import { createJobOutput } from "../host/job-output.ts";
 import { runtimeLimits } from "../limits.ts";
 import { closeFailures, type Lifecycle } from "../native.ts";
 import { launch, stopProcess } from "../process/process.ts";
@@ -23,8 +24,7 @@ interface Job {
   harness: HarnessKind;
   action: HarnessInstallAction;
   status: HarnessRunStatus;
-  output: string;
-  dropped: number;
+  output: ReturnType<typeof createJobOutput>;
   version?: string;
   error?: string;
   task?: Fiber.Fiber<void>;
@@ -63,15 +63,16 @@ export function createInstalls(options: InstallOptions) {
   const stop = options.stop ?? stopProcess;
 
   function snapshot(job: Job): HarnessInstallState {
+    const { output, cursor } = job.output.snapshot();
     const result: HarnessInstallState = {
       jobId: job.id,
       harness: job.harness,
       action: job.action,
       status: job.status,
-      output: job.output,
-      cursor: job.dropped + job.output.length,
+      output,
+      cursor,
       hasMore: false,
-      outputTruncated: job.dropped > 0,
+      outputTruncated: cursor > output.length,
     };
     if (job.version) result.version = job.version;
     if (job.error) result.error = job.error;
@@ -80,15 +81,6 @@ export function createInstalls(options: InstallOptions) {
 
   function state(job: Job, cursor = 0) {
     return readJob(snapshot(job), cursor);
-  }
-
-  function append(job: Job, text: string) {
-    job.output += text;
-    const excess = job.output.length - outputMaxCharacters;
-    if (excess > 0) {
-      job.output = job.output.slice(excess);
-      job.dropped += excess;
-    }
   }
 
   function finish(
@@ -116,7 +108,7 @@ export function createInstalls(options: InstallOptions) {
       command,
       path,
       cwd: options.cwd,
-      append: (text) => append(job, text),
+      append: job.output.append,
       launch: start,
       stop,
     }).pipe(Effect.scoped, Effect.ensuring(Effect.sync(() => options.resetSearchPath())));
@@ -184,8 +176,7 @@ export function createInstalls(options: InstallOptions) {
       harness,
       action,
       status: "running",
-      output: `> ${command.display}\n`,
-      dropped: 0,
+      output: createJobOutput(outputMaxCharacters, `> ${command.display}\n`),
     };
     jobs.set(harness, job);
     options.onJobChange?.(snapshot(job));

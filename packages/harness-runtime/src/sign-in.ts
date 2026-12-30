@@ -14,6 +14,7 @@ import {
 import { acpProfiles } from "./acp/profiles.ts";
 import { HarnessError } from "./errors.ts";
 import { readJob } from "./host/job-history.ts";
+import { createJobOutput } from "./host/job-output.ts";
 import { runtimeLimits } from "./limits.ts";
 import { NativeLifecycleError, type Lifecycle } from "./native.ts";
 import { Effect, Exit, Fiber, Scope } from "effect";
@@ -27,8 +28,7 @@ interface Login {
   harness: HarnessKind;
   type: HarnessSignInState["type"];
   status: HarnessRunStatus;
-  output: string;
-  dropped: number;
+  output: ReturnType<typeof createJobOutput>;
   terminal?: TerminalLogin;
   verification?: HarnessSignInState["verification"];
   verify?: () => void;
@@ -53,30 +53,19 @@ export function createSignIns(options: SignInOptions) {
   const startTerminal = options.startTerminal ?? startTerminalLogin;
 
   function snapshot(login: Login): HarnessSignInState {
-    const result: HarnessSignInState = {
+    return {
       loginId: login.id,
       harness: login.harness,
       type: login.type,
       status: login.status,
-      output: login.output,
-      cursor: login.dropped + login.output.length,
+      ...login.output.snapshot(),
     };
-    return result;
   }
 
   function state(login: Login, cursor = 0) {
     const result = readJob(snapshot(login), cursor);
     if (login.verification) result.verification = login.verification;
     return result;
-  }
-
-  function append(login: Login, text: string) {
-    login.output += text;
-    const excess = login.output.length - outputMaxCharacters;
-    if (excess > 0) {
-      login.output = login.output.slice(excess);
-      login.dropped += excess;
-    }
   }
 
   function settle(login: Login, status: HarnessRunStatus) {
@@ -203,8 +192,7 @@ export function createSignIns(options: SignInOptions) {
       harness: input.harness,
       type: method.type,
       status: "running",
-      output: "",
-      dropped: 0,
+      output: createJobOutput(outputMaxCharacters),
       abort,
     };
     const active = login;
@@ -235,7 +223,7 @@ export function createSignIns(options: SignInOptions) {
       try: () =>
         startTerminal(launch, method, {
           cwd: options.cwd,
-          onOutput: (text) => append(active, text),
+          onOutput: active.output.append,
         }),
       catch: (cause) => {
         log("acp.operation.failed", {
@@ -261,7 +249,7 @@ export function createSignIns(options: SignInOptions) {
               status,
             });
             if (auth.terminalFailureMessage && !succeeded && !cancelled)
-              append(active, auth.terminalFailureMessage);
+              active.output.append(auth.terminalFailureMessage);
             finish(active, succeeded ? "succeeded" : "failed");
           }),
         ),
