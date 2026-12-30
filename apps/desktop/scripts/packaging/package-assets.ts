@@ -239,6 +239,7 @@ export async function bundleLaunchPackage(source: string, destination: string) {
       entrypoints: [join(source, path)],
       outdir: dirname(output),
       naming: basename(output),
+      minify: { whitespace: true },
       target: "node",
       format: "esm",
     });

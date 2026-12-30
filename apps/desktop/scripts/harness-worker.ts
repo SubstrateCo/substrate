@@ -96,15 +96,17 @@ export async function writeHarnessWorkerLoader(outdir: string) {
   );
 }
 
-export async function bundleHarnessWorker(
-  outdir = fileURLToPath(new URL("../.runtime/", import.meta.url)),
-) {
+const developmentDirectory = fileURLToPath(new URL("../.runtime/", import.meta.url));
+
+export async function bundleHarnessWorker(outdir = developmentDirectory) {
+  const development = resolve(outdir) === resolve(developmentDirectory);
   const result = await Bun.build({
     entrypoints: [
       fileURLToPath(new URL("../src/harness/worker/harness-worker.ts", import.meta.url)),
     ],
     outdir,
     naming: "harness-worker-entry.mjs",
+    minify: { whitespace: !development },
     target: "node",
     format: "esm",
     // No externals: production ships launch packages only as their bin scripts. The worker
@@ -118,8 +120,7 @@ export async function bundleHarnessWorker(
     join(outdir, "client-storage-migrations"),
     { recursive: true },
   );
-  const developmentDirectory = fileURLToPath(new URL("../.runtime/", import.meta.url));
-  if (resolve(outdir) === resolve(developmentDirectory)) {
+  if (development) {
     const dependencies = join(harnessRuntimeDirectory, "node_modules");
     const destination = join(outdir, "node_modules");
     const existing = await lstat(destination).catch(() => undefined);
