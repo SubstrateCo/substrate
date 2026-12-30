@@ -19,7 +19,7 @@ import { serviceResult } from "../../shared/service-result";
 import { scopeFixture } from "../../test-support";
 import { storageFileReader } from "../files/agent-file-reader";
 import { createSharpImageCodec } from "../files/images/image";
-import { createMcpService } from "./service";
+import { createMcpService, type McpService } from "./service";
 import { memoryStorage } from "./test-support";
 import { expect, test } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
@@ -87,7 +87,7 @@ const uploadInput = () => ({
   data: Buffer.from("report").toString("base64"),
 });
 
-function data(result: Awaited<ReturnType<Awaited<ReturnType<typeof fixture>>["call"]>>) {
+function data(result: Awaited<ReturnType<McpService["callAgentTool"]>>) {
   if ("pending" in result || !result.success) throw new Error(JSON.stringify(result));
   return result.data;
 }

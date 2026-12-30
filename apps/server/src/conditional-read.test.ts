@@ -2,6 +2,7 @@ import { success, type ServiceErrorCode } from "@substrate/contracts/result";
 import { workspaceCacheHeader } from "@substrate/contracts/workspace-cache";
 
 import { createApp } from "./app";
+import type { AuthSession } from "./shared/scope/types";
 import { ServiceError } from "./shared/service-result";
 import { appFixture, createClientApp, createTestScopes, scopeFixture } from "./test-support";
 import { describe, expect, spyOn, test } from "bun:test";
@@ -49,7 +50,7 @@ function fixture() {
     links: [],
   };
   let taskRead = async () => ({ description: "Private café 🐈" });
-  const repositories: ReturnType<typeof scopeFixture>["repositories"] = {
+  const repositories: typeof base.repositories = {
     ...base.repositories,
     messaging: {
       ...base.repositories.messaging,
@@ -212,7 +213,7 @@ test("hashes uncompressed JSON and leaves successful compression intact", async 
 
 test("rechecks authentication and workspace admission before using a validator", async () => {
   const { deps, repositories } = fixture();
-  let session: ReturnType<typeof scopeFixture>["session"] | null = scopeFixture().session;
+  let session: AuthSession | null = scopeFixture().session;
   let allowed = true;
   deps.scopes = createTestScopes({
     api: {

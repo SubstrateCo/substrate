@@ -1,13 +1,14 @@
 import { createRepositories } from "../../../../../packages/database/src/repositories";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
+import type { WorkspaceScope } from "../../shared/scope/types";
 import { taskRoutes } from "./test-support";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
 async function readLocation(
-  repositories: Awaited<ReturnType<ReturnType<typeof createRepositories>["forSession"]>>,
+  repositories: WorkspaceScope["repositories"],
   userId: string,
   organizationId: string,
   taskEntityId: string,

@@ -4,10 +4,6 @@ import { scopeFixture } from "../../test-support";
 import { listConversationLinks, sendConversationMessage } from "./service";
 import { expect, test } from "bun:test";
 
-type SourcePage = Awaited<
-  ReturnType<ReturnType<typeof scopeFixture>["repositories"]["messaging"]["listLinkSources"]>
->;
-
 /** Serves `bodies`, newest first, in source pages of 50; the repository's pages hold 100. */
 function linkSourceScope(bodies: string[]) {
   const scope = scopeFixture();
@@ -29,7 +25,7 @@ function linkSourceScope(bodies: string[]) {
         return {
           items,
           nextCursor: sources.length > start + 50 ? items.at(-1)!.messageId : null,
-        } satisfies SourcePage;
+        };
       },
     },
   };

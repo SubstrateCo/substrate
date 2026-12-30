@@ -1,9 +1,10 @@
 import { sessionFixture } from "../../auth/test-support";
-import { createTestEndpoints, createTestScopes, type scopeFixture } from "../../test-support";
+import type { WorkspaceScope } from "../../shared/scope/types";
+import { createTestEndpoints, createTestScopes } from "../../test-support";
 import { createTasksRoutes } from "./routes";
 
 export function taskRoutes(
-  repositories: ReturnType<typeof scopeFixture>["repositories"],
+  repositories: WorkspaceScope["repositories"],
   organizationId: string,
   userId = "alice",
 ) {
