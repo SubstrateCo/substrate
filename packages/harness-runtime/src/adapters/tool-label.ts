@@ -86,8 +86,6 @@ function text(input: ToolInput, ...keys: TextField[]) {
   return undefined;
 }
 
-const fileName = (path: string | undefined) => path?.split(/[\\/]/).at(-1);
-
 function host(url: string | undefined) {
   if (!url) return undefined;
   try {
@@ -158,6 +156,11 @@ function humanize(name: string) {
 
 const detail = (verb: string, value: string | undefined) => (value ? `${verb} · ${value}` : verb);
 
+function fileLabel(verb: string, input: ToolInput) {
+  const path = text(input, "filePath", "file_path", "path");
+  return detail(verb, path?.split(/[\\/]/).at(-1));
+}
+
 function describe(
   name: string,
   input: ToolInput,
@@ -166,7 +169,8 @@ function describe(
 ) {
   const mcp = mcpTitle(name, servers, hostTools);
   if (mcp) return mcp;
-  switch (name.toLowerCase()) {
+  const native = name.toLowerCase();
+  switch (native) {
     case "execute": {
       const called = input.code ? calledTools(input.code, hostTools) : [];
       return called.length ? called.join(", ") : "Run code";
@@ -177,12 +181,11 @@ function describe(
     case "shell":
       return detail("Run", command(input));
     case "read":
-      return detail("Read", fileName(text(input, "filePath", "file_path", "path")));
     case "write":
-      return detail("Write", fileName(text(input, "filePath", "file_path", "path")));
     case "edit":
+      return fileLabel(humanize(native), input);
     case "multiedit":
-      return detail("Edit", fileName(text(input, "filePath", "file_path", "path")));
+      return fileLabel("Edit", input);
     case "grep":
     case "glob":
       return detail("Search files", text(input, "pattern"));
@@ -213,48 +216,26 @@ export function toolLabel(
 
 const genericTitles = new Set(["", "tool", "tool call", "toolcall", "terminal"]);
 
-const toolKind = z
-  .enum([
-    "read",
-    "edit",
-    "delete",
-    "move",
-    "search",
-    "execute",
-    "think",
+const kindLabels = new Map<string, (input: ToolInput) => string>([
+  ["execute", (input) => detail("Run", command(input))],
+  ["read", (input) => fileLabel("Read", input)],
+  ["edit", (input) => fileLabel("Edit", input)],
+  ["delete", (input) => fileLabel("Delete", input)],
+  ["move", (input) => fileLabel("Move", input)],
+  ["search", (input) => detail("Search files", text(input, "pattern", "query"))],
+  [
     "fetch",
-    "switch_mode",
-    "other",
-  ])
-  .optional()
-  .catch(undefined);
-
-function kindLabel(kind: z.output<typeof toolKind>, input: ToolInput) {
-  const path = fileName(text(input, "filePath", "file_path", "path"));
-  switch (kind) {
-    case "execute":
-      return detail("Run", command(input));
-    case "read":
-      return detail("Read", path);
-    case "edit":
-      return detail("Edit", path);
-    case "delete":
-      return detail("Delete", path);
-    case "move":
-      return detail("Move", path);
-    case "search":
-      return detail("Search files", text(input, "pattern", "query"));
-    case "fetch":
-      return input.url
+    (input) =>
+      input.url
         ? detail("Fetch", host(text(input, "url")))
-        : detail("Search the web", text(input, "query"));
-    case "think":
-      return "Think";
-    case "switch_mode":
-    case "other":
-    case undefined:
-      return "Tool";
-  }
+        : detail("Search the web", text(input, "query")),
+  ],
+  ["think", () => "Think"],
+  ["switch_mode", () => "Tool"],
+]);
+
+function kindLabel({ kind, input }: ToolCall, fallback = "Tool") {
+  return kindLabels.get(kind ?? "")?.(input) ?? fallback;
 }
 
 export interface ToolCall {
@@ -285,19 +266,16 @@ export function toolCallLabel(
   servers: readonly string[] = [],
   hostTools?: HostTools,
 ): string {
-  const { input } = call;
-  const kind = toolKind.parse(call.kind);
+  const { input, kind } = call;
   if (call.name) {
     const label = toolLabel(call.name, input, servers, hostTools);
-    return kind && kind !== "other" && label === short(humanize(call.name))
-      ? short(kindLabel(kind, input))
-      : label;
+    return kind && label === short(humanize(call.name)) ? short(kindLabel(call, label)) : label;
   }
   const title = call.title?.trim() ?? "";
-  if (genericTitles.has(title.toLowerCase())) return short(kindLabel(kind, input));
+  if (genericTitles.has(title.toLowerCase())) return short(kindLabel(call));
   if (kind === "execute") {
     if (input.command || input.description || /^(?:bash|shell)$/i.test(title))
-      return short(kindLabel(kind, input));
+      return short(kindLabel(call));
     if (/^run\b/i.test(title)) return short(title);
     // Claude titles a command `ls -la`; Codex titles it with the command line itself.
     const script = unwrapShell(/^`([^`]+)`$/.exec(title)?.[1] ?? title).split("\n")[0];

@@ -162,6 +162,14 @@ test("ACP kinds supply targets for unfamiliar native tool names without replacin
   ).toBe("List projects");
 });
 
+test("unknown ACP kinds keep named labels and use Tool for generic titles", () => {
+  for (const kind of ["other", "future_kind"]) {
+    expect(toolCallLabel({ name: "custom_tool", kind, input: {} })).toBe("Custom tool");
+    expect(call("terminal", kind)).toBe("Tool");
+  }
+  expect(toolCallLabel({ name: "custom_tool", kind: "switch_mode", input: {} })).toBe("Tool");
+});
+
 test("ACP command titles show the command without its wrapper", () => {
   expect(call("pwsh.exe -Command 'bun test src'", "execute")).toBe("Run · bun test src");
   expect(call("`git status`", "execute", { command: "git status" })).toBe("Run · git status");
