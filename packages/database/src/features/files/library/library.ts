@@ -312,10 +312,10 @@ export function libraryRepository(ctx: RepositoryContext) {
       if (prior) return repo.get(prior);
       const destination = await requireFolder(tx, input.parentFolderId);
       let fileId: string;
-      let publish = false;
-      if (input.file.type === "uploaded_file") {
-        fileId = input.file.fileId;
-        publish = true;
+      const source = input.file;
+      const publish = source.type === "uploaded_file";
+      if (publish) {
+        fileId = source.fileId;
       } else {
         if (!scope.userId) throw new AccessDeniedError();
         const resolved = await resolveAgentAttachments(
@@ -325,7 +325,7 @@ export function libraryRepository(ctx: RepositoryContext) {
             organizationId: org,
             actorEntityId: scope.actorEntityId,
           },
-          [input.file],
+          [source],
         );
         fileId = resolved.fileIds[0]!;
       }
@@ -383,14 +383,14 @@ export function libraryRepository(ctx: RepositoryContext) {
       });
       await recordActivity(tx, { entityId: entity.entityId, action: "created" }, entity);
       await recordRequest(tx, "save_file", input.requestId, entity.entityId);
-      if (input.file.type === "message_attachment")
+      if (source.type === "message_attachment")
         await recordSource(
           tx,
-          { messageId: input.file.messageId },
+          { messageId: source.messageId },
           { entityId: entity.entityId, entityType: "file", accessEntityId: entity.accessEntityId },
         );
-      if (input.file.type === "record_attachment" || input.file.type === "file_record")
-        await recordCreatedFrom(tx, entity.entityId, input.file.recordId);
+      if (source.type === "record_attachment" || source.type === "file_record")
+        await recordCreatedFrom(tx, entity.entityId, source.recordId);
       return repo.get(entity.entityId);
     });
   }

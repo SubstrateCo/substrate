@@ -4,7 +4,7 @@ import { attachmentTypes, recordTypes, type EntityType } from "@substrate/contra
 import { archivedRecordMessage } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
-import type { EntityAccess, RepositoryContext } from "../../core/repository-context";
+import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { messagingSession } from "../../core/session/messaging";
 import { storedFiles } from "../../core/storage/schema";
@@ -119,12 +119,19 @@ export function createAttachmentRepository(context: RepositoryContext) {
 
   async function attachOne(
     ctx: RepositoryContext,
-    access: EntityAccess,
+    { access, existing, next }: Awaited<ReturnType<typeof editableRecord>>,
     fileId: string,
-    position: number,
+    reused: boolean,
   ) {
+    const attached = existing.find((file) => file.fileId === fileId);
+    if (attached) return { id: attached.id, changed: false };
+    if (existing.length >= MAX_ATTACHMENTS) throw tooManyFiles(access.entity.entityType);
+    if (!reused) {
+      await publishFiles(ctx, access, [fileId]);
+      await createAttachmentFiles(ctx, [fileId]);
+    }
     const entityId = access.entity.entityId;
-    const [row] = await attach(ctx, entityId, [fileId], position);
+    const [row] = await attach(ctx, entityId, [fileId], next);
     if (!row) {
       const [winner] = await ctx.db
         .select({ id: entityAttachments.id })
@@ -180,17 +187,9 @@ export function createAttachmentRepository(context: RepositoryContext) {
     },
     /** The caller resolved and authorized this existing attachment in the same transaction. */
     addResolvedFile(entityId: string, fileId: string, reused: boolean) {
-      return context.transaction(async (ctx) => {
-        const { access, existing, next } = await editableRecord(ctx, entityId);
-        const attached = existing.find((file) => file.fileId === fileId);
-        if (attached) return { id: attached.id, changed: false };
-        if (existing.length >= MAX_ATTACHMENTS) throw tooManyFiles(access.entity.entityType);
-        if (!reused) {
-          await publishFiles(ctx, access, [fileId]);
-          await createAttachmentFiles(ctx, [fileId]);
-        }
-        return attachOne(ctx, access, fileId, next);
-      });
+      return context.transaction(async (ctx) =>
+        attachOne(ctx, await editableRecord(ctx, entityId), fileId, reused),
+      );
     },
     /**
      * Shares a file that is already attached to a message with a record's readers. The caller
@@ -200,17 +199,14 @@ export function createAttachmentRepository(context: RepositoryContext) {
      */
     addFromMessage(input: { entityId: string; messageId: string; attachmentId: string }) {
       return context.transaction(async (ctx) => {
-        const { access, existing, next } = await editableRecord(ctx, input.entityId);
+        const record = await editableRecord(ctx, input.entityId);
         const source = await resolveMessageAttachment(
           ctx.db,
           identity,
           input.messageId,
           input.attachmentId,
         );
-        const attached = existing.find((item) => item.fileId === source.id);
-        if (attached) return { id: attached.id, changed: false };
-        if (existing.length >= MAX_ATTACHMENTS) throw tooManyFiles(access.entity.entityType);
-        return attachOne(ctx, access, source.id, next);
+        return attachOne(ctx, record, source.id, true);
       });
     },
     remove(entityId: string, attachmentId: string) {

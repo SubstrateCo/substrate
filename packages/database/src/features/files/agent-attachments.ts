@@ -15,7 +15,8 @@ export async function resolveAgentAttachments(
   identity: SessionIdentity,
   sources: FileSource[],
 ) {
-  const files: { id: string; uploaded: boolean }[] = [];
+  const fileIds: string[] = [];
+  const reusedFileIds: string[] = [];
   for (const source of sources) {
     let fileId: string | undefined;
     let uploaded = false;
@@ -66,14 +67,12 @@ export async function resolveAgentAttachments(
       fileId = file?.id;
     }
     if (!fileId) throw new AccessDeniedError();
-    files.push({ id: fileId, uploaded });
+    fileIds.push(fileId);
+    if (!uploaded) reusedFileIds.push(fileId);
   }
-  if (!attachmentFileIds.safeParse(files.map((file) => file.id)).success)
+  if (!attachmentFileIds.safeParse(fileIds).success)
     throw new ValidationError(
       "Select up to 10 distinct files. Do not attach the same file through two sources.",
     );
-  return {
-    fileIds: files.map((file) => file.id),
-    reusedFileIds: files.flatMap((file) => (file.uploaded ? [] : [file.id])),
-  };
+  return { fileIds, reusedFileIds };
 }
