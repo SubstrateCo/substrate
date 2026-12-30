@@ -1,5 +1,8 @@
 import { meetingConnections, meetingEndpoints } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { createMeetingIce } from "./ice/turn";
+import { createMeetingService } from "./service";
+import { createCloudflareSfu } from "./sfu/sfu";
 import { meetingFixture, offer, value } from "./test-support";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -115,14 +118,40 @@ test("overlapping background passes inspect each retired session only once", asy
   expect([...state.sessions.values()].flat().every((t) => t.status === "inactive")).toBe(true);
 });
 
-test("TURN retries advance past a full pass of failures", async () => {
+test("SFU cleanup finishes sibling sessions and reports a publish failure without replaying writes", async () => {
+  const state = await fixture();
+  await state.alice.repositories.meetings.leave(state.a);
+  const failure = new Error("Publish failed");
+  let publications = 0;
+  const service = createMeetingService({
+    db: f.db,
+    ice: createMeetingIce(),
+    sfu: createCloudflareSfu({ appId: "test", appSecret: "test" }, async () =>
+      Response.json({ tracks: [] }),
+    ),
+    publish: async (committed) => {
+      if (++publications === 1) throw failure;
+      return committed.result;
+    },
+  });
+  await expect(service.cleanupSfu()).rejects.toBe(failure);
+  expect(publications).toBe(2);
+  const connections = await f.db.select().from(meetingConnections);
+  expect(connections.map((connection) => connection.providerSessionId)).toEqual([null, null]);
+});
+
+test("TURN retries wait for each group of five and advance past a full pass of failures", async () => {
   const attempts = new Set<string>();
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
   const state = await fixture({
     ice: {
       canRevoke: true,
       issue: async () => ({ iceServers: [] }),
       revoke: async (username) => {
         attempts.add(username);
+        if (attempts.size === 1) await resume.promise;
+        if (attempts.size === 5) started.resolve();
         throw new Error("Unavailable");
       },
     },
@@ -137,7 +166,15 @@ test("TURN retries advance past a full pass of failures", async () => {
       turnUsername: `failed-${i}`,
     })),
   );
-  await state.service.cleanupTurn();
+  const first = state.service.cleanupTurn();
+  try {
+    await started.promise;
+    await Bun.sleep(0);
+    expect(attempts.size).toBe(5);
+  } finally {
+    resume.resolve();
+    await first;
+  }
   expect(attempts.size).toBe(250);
   await state.service.cleanupTurn();
   expect(attempts.size).toBe(251);

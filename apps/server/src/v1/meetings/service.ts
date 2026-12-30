@@ -36,10 +36,18 @@ import { createPartytracksService } from "./partytracks-service";
 import { cleanupSfuConnection } from "./sfu/cleanup";
 import { validateMediaDescription, validatePublication } from "./sfu/publication";
 import { SfuError, withSfuError, type MeetingSfu, type SfuTrack } from "./sfu/sfu";
+import { Array, Effect } from "effect";
 import type { z } from "zod";
 
 type Target = z.output<typeof meetingTargetInput>;
 type Participant = z.output<typeof meetingParticipantInput>;
+type TurnCleanup = Awaited<ReturnType<typeof meetingTurnCleanupWork>>[number];
+
+async function settleCleanup(tasks: Promise<void>[]) {
+  const results = await Promise.allSettled(tasks);
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
+}
 
 export function createMeetingService({
   db,
@@ -159,22 +167,24 @@ export function createMeetingService({
     });
   }
   let turnCursor: string | undefined;
+  function revokeTurn({ endpointId, username }: TurnCleanup) {
+    // Retain failed work for the next pass. Never log relay credentials.
+    return Effect.ignore(
+      Effect.tryPromise(async () => {
+        if (!username) return;
+        await ice.revoke(username);
+        await finishMeetingTurnCleanup(db, endpointId, username).then(publish);
+      }),
+    );
+  }
   async function cleanupTurn(scope?: Parameters<typeof meetingTurnCleanupWork>[1]) {
     if (ice.canRevoke) {
       let after = scope ? undefined : turnCursor;
       for (let batch = 0; batch < 5; batch++) {
         const work = await meetingTurnCleanupWork(db, scope, 50, after);
-        for (let i = 0; i < work.length; i += 5) {
-          await Promise.all(
-            work.slice(i, i + 5).map(async ({ endpointId, username }) => {
-              if (!username) return;
-              try {
-                await ice.revoke(username);
-                await finishMeetingTurnCleanup(db, endpointId, username).then(publish);
-              } catch {
-                // Retain the username for the next cleanup pass. Never log relay credentials.
-              }
-            }),
+        for (const group of Array.chunksOf(work, 5)) {
+          await Effect.runPromise(
+            Effect.forEach(group, revokeTurn, { concurrency: "unbounded", discard: true }),
           );
         }
         after = work.at(-1)?.endpointId;
@@ -197,7 +207,7 @@ export function createMeetingService({
             db,
             work.flatMap(({ connection }) => (connection.retiredAt ? [connection.id] : [])),
           );
-      const results = await Promise.allSettled(
+      await settleCleanup(
         work.map(async ({ connection, tracks }) => {
           processed.add(connection.id);
           if (!connection.providerSessionId) return;
@@ -205,41 +215,30 @@ export function createMeetingService({
           if (!connection.retiredAt && connection.operationId) return;
           const claim = await claimMeetingCleanup(db, connection);
           if (!claim) return;
-          try {
-            const uncertain =
-              !!connection.operationId &&
-              (!connection.operationUntil || connection.operationUntil.getTime() > Date.now());
-            const result = await cleanupSfuConnection(
-              sfu,
-              connection.providerSessionId,
-              tracks,
-              !!connection.retiredAt,
-              uncertain,
-            );
-            await finishMeetingCleanup(
-              db,
-              connection.id,
-              result.closedTrackIds,
-              result.sessionGone,
-              claim.operationId,
-            ).then(publish);
-          } catch {
-            // Keep durable work for the next sweep. Do not leak provider responses or SDP.
-            await finishMeetingCleanup(db, connection.id, [], false, claim.operationId).then(
-              publish,
-            );
-          }
+          const uncertain =
+            !!connection.operationId &&
+            (!connection.operationUntil || connection.operationUntil.getTime() > Date.now());
+          const result = await cleanupSfuConnection(
+            sfu,
+            connection.providerSessionId,
+            tracks,
+            !!connection.retiredAt,
+            uncertain,
+          ).catch(() => ({ closedTrackIds: [], sessionGone: false }));
+          await finishMeetingCleanup(
+            db,
+            connection.id,
+            result.closedTrackIds,
+            result.sessionGone,
+            claim.operationId,
+          ).then(publish);
         }),
       );
-      const failed = results.find((result) => result.status === "rejected");
-      if (failed?.status === "rejected") throw failed.reason;
       if (work.length < 50) break;
     }
   }
   async function cleanup(scope?: Parameters<typeof meetingTurnCleanupWork>[1]) {
-    const results = await Promise.allSettled([cleanupTurn(scope), cleanupSfu(scope)]);
-    const failed = results.find((result) => result.status === "rejected");
-    if (failed?.status === "rejected") throw failed.reason;
+    await settleCleanup([cleanupTurn(scope), cleanupSfu(scope)]);
   }
   return {
     partytracks: createPartytracksService({ db, publish, sfu }),
