@@ -9,7 +9,7 @@ import type {
 import { harnessSessionInspectionSchema } from "@substrate/contracts/harness-runtime";
 
 import { PendingRequests } from "../adapters/requests.ts";
-import type { AdapterContext, SessionAdapter, TurnOptions } from "../adapters/types.ts";
+import type { AdapterContext, SessionAdapter } from "../adapters/types.ts";
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
 import { nativeCall, NativeLifecycleError, type Lifecycle } from "../native.ts";
@@ -21,7 +21,6 @@ import { diagnosticError } from "./connection/diagnostics.ts";
 import type {
   AcpClientRequest,
   AcpDriverConnection,
-  AcpDriverHandlers,
   AcpMcpRegistration,
   AcpMcpServer,
   AcpSessionSetup,
@@ -37,7 +36,7 @@ import {
   normalizeAcpRequest,
 } from "./requests/requests.ts";
 import { AcpTranscript } from "./transcript.ts";
-import { Deferred, Effect, Result, type Scope } from "effect";
+import { Deferred, Effect, Fiber, FiberSet, Result, type Scope } from "effect";
 import { randomUUID } from "node:crypto";
 
 export interface AcpAdapterDeps extends AcpConnectDeps {
@@ -47,10 +46,9 @@ export interface AcpAdapterDeps extends AcpConnectDeps {
 const { setupTimeoutMs, closeTimeoutMs } = runtimeLimits.acp;
 
 interface LiveTurn {
-  mode: TurnOptions["mode"];
   consumed: string[];
   interrupted: boolean;
-  promptSteers?: { scope: Scope.Scope; pending: Set<Deferred.Deferred<void>> };
+  promptSteers?: FiberSet.FiberSet<void, never>;
 }
 
 type EarlyStop = NonNullable<TurnResult["stopReason"]>;
@@ -118,7 +116,7 @@ class AcpAdapter {
   private readonly requests = new PendingRequests<AgentRequestResponse | null>();
   private readonly transcript: AcpTranscript;
   private readonly profile: AcpProfile;
-  readonly client = new AcpClient((update) => this.update(update));
+  readonly client: AcpClient;
   private turnState: LiveTurn | undefined;
   private compactCommandActive = false;
   private readonly compactions = new Set<string>();
@@ -133,19 +131,19 @@ class AcpAdapter {
   ) {
     this.transcript = new AcpTranscript(context, () => this.scope());
     this.profile = acpProfiles[harness];
+    this.client = new AcpClient(this.profile, {
+      update: (update) => this.update(update),
+      authStatus: () => context.authChanged?.(),
+      quotaStatus: (snapshot) => {
+        if (!this.closed)
+          context.emit(
+            { type: "quota.updated", connectionId: this.connectionId, snapshot },
+            "session",
+          );
+      },
+      request: (request, signal) => this.request(request, signal),
+    });
   }
-
-  readonly handlers: Omit<AcpDriverHandlers, "update"> = {
-    authStatus: () => this.context.authChanged?.(),
-    quotaStatus: (snapshot) => {
-      if (!this.closed)
-        this.context.emit(
-          { type: "quota.updated", connectionId: this.connectionId, snapshot },
-          "session",
-        );
-    },
-    request: (request, signal) => this.request(request, signal),
-  };
 
   private get connection(): AcpDriverConnection {
     return this.client.connection;
@@ -308,15 +306,6 @@ class AcpAdapter {
         model: context.model,
         title: context.sessionTitle,
       });
-      // A missing quota source must not fail session setup.
-      yield* this.client.quotaStatus().pipe(
-        Effect.tap((snapshot) =>
-          Effect.sync(() => {
-            if (snapshot) this.handlers.quotaStatus?.(snapshot);
-          }),
-        ),
-        Effect.ignore,
-      );
       yield* Effect.promise(() => connection.closed).pipe(
         Effect.andThen(Effect.sync(() => this.lost())),
         Effect.andThen(Effect.uninterruptible(cleanup)),
@@ -373,7 +362,7 @@ class AcpAdapter {
     );
   }
 
-  private turn(input: TurnInput, options: TurnOptions) {
+  private turn(input: TurnInput) {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<
       TurnResult,
       HarnessError,
@@ -386,7 +375,6 @@ class AcpAdapter {
       if (this.turnState || this.isCompacting())
         return yield* Effect.fail(new HarnessError("turn-active", "A turn is already running."));
       const turn: LiveTurn = {
-        mode: options.mode,
         consumed: [...input.inputIds],
         interrupted: false,
       };
@@ -394,7 +382,7 @@ class AcpAdapter {
         this.connection.protocolVersion === 1 &&
         this.connection.capabilities.steering === "native"
       )
-        turn.promptSteers = { scope: yield* Effect.scope, pending: new Set() };
+        turn.promptSteers = yield* FiberSet.make<void, never>();
       this.transcript.flush();
       this.turnState = turn;
       yield* Effect.addFinalizer(() =>
@@ -409,11 +397,7 @@ class AcpAdapter {
       );
       // The last steer's reply can also end the native turn. Record its receipt
       // before returning the terminal event, which clears the turn's event scope.
-      if (turn.promptSteers?.pending.size)
-        yield* Effect.forEach(turn.promptSteers.pending, Deferred.await, {
-          concurrency: "unbounded",
-          discard: true,
-        });
+      if (turn.promptSteers) yield* Fiber.awaitAll(turn.promptSteers);
       this.transcript.flush();
       if (Result.isFailure(outcome)) {
         const error = outcome.failure.cause;
@@ -475,8 +459,6 @@ class AcpAdapter {
         return yield* Effect.fail(new HarnessError("turn-not-live", "No turn is running."));
       const steers = turn.promptSteers;
       if (!steers) return yield* this.confirmSteer(turn, input);
-      const done = Deferred.makeUnsafe<void>();
-      steers.pending.add(done);
       yield* this.confirmSteer(turn, input).pipe(
         Effect.catch(() =>
           Effect.sync(() => {
@@ -491,13 +473,7 @@ class AcpAdapter {
             );
           }),
         ),
-        Effect.ensuring(
-          Effect.sync(() => {
-            steers.pending.delete(done);
-            Deferred.doneUnsafe(done, Effect.void);
-          }),
-        ),
-        Effect.forkIn(steers.scope, { startImmediately: true }),
+        FiberSet.run(steers),
       );
     },
   );
@@ -611,11 +587,11 @@ class AcpAdapter {
         return isCompacting();
       },
       nativeSessionId: this.client.sessionId,
-      turn: (input, options) => this.turn(input, options),
-      compact: () => this.compact(),
-      inspect: () => this.inspect(),
-      cancelWork: (target) => this.cancelWork(target),
-      interrupt: () => this.interrupt(),
+      turn: (input) => this.turn(input),
+      compact: this.compact,
+      inspect: this.inspect,
+      cancelWork: this.cancelWork,
+      interrupt: this.interrupt,
       respond: (requestId, response) =>
         Effect.try({
           try: () => this.requests.respond(requestId, response),
@@ -627,7 +603,7 @@ class AcpAdapter {
         Deferred.await(this.retired),
       ),
     };
-    if (connection.capabilities.steering !== "none") adapter.steer = (input) => this.steer(input);
+    if (connection.capabilities.steering !== "none") adapter.steer = this.steer;
     return adapter;
   }
 }
@@ -646,7 +622,6 @@ export function createAcpAdapter(
             ? { ...options.launch, env: { ...options.launch.env, ...options.launchEnvironment } }
             : options.launch,
           options.context.directory,
-          session.handlers,
           setupSignal,
           { log: options.log, model: options.context.model, ...deps },
         )

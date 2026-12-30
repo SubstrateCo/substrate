@@ -20,7 +20,7 @@ import type {
   AcpUpdate,
 } from "./driver.ts";
 import { normalizePromptUsage } from "./events.ts";
-import { acpProfiles, type AcpProfile } from "./profiles.ts";
+import type { AcpProfile } from "./profiles.ts";
 import { quotaFallback } from "./quota-fallback.ts";
 import { openRequestError } from "./requests/request-errors.ts";
 import { Effect } from "effect";
@@ -58,13 +58,17 @@ export class AcpClient {
   private opening: string | undefined;
   private id: string | undefined;
   private live: AcpConnection | undefined;
-  private profile: AcpProfile | undefined;
-  private disconnected = false;
   private statusSnapshot: HarnessSessionStatus | undefined;
   private refreshQuota: Effect.Effect<void> = Effect.void;
-  private invalidateQuota: (state: AcpAuthStatus["state"]) => void = () => {};
 
-  constructor(private readonly onUpdate: (update: AcpOutput) => void) {}
+  constructor(
+    private readonly profile: AcpProfile,
+    private readonly handlers: Required<
+      Pick<AcpDriverHandlers, "authStatus" | "quotaStatus" | "request">
+    > & {
+      update(update: AcpOutput): void;
+    },
+  ) {}
 
   get connection() {
     if (!this.live) throw new HarnessError("not-connected", "The ACP client is not connected.");
@@ -100,22 +104,13 @@ export class AcpClient {
     });
   }
 
-  quotaStatus() {
-    return Effect.gen({ self: this }, function* () {
-      const connection = this.connection;
-      yield* this.refreshQuota;
-      if (!connection.capabilities.quota || !connection.quotaStatus) return undefined;
-      return yield* setupCall((signal) => connection.quotaStatus!(signal));
-    });
-  }
-
   prompt(text: string, submissionId?: string, awaitFollowUp?: boolean) {
     return this.refreshQuota.pipe(
       Effect.andThen(() =>
         this.connection.prompt(this.sessionId, text, submissionId, awaitFollowUp),
       ),
       Effect.map((result) =>
-        this.profile && result.usage
+        result.usage
           ? { ...result, usage: normalizePromptUsage(result.usage, this.profile.usage) }
           : result,
       ),
@@ -130,68 +125,63 @@ export class AcpClient {
     this.live?.log(event, fields);
   }
 
-  connect(
-    launch: AcpLaunch,
-    cwd: string,
-    handlers: Omit<AcpDriverHandlers, "update">,
-    signal: AbortSignal,
-    deps: AcpConnectDeps,
-  ) {
-    let authState: AcpAuthStatus["state"] | undefined;
-    return acquireConnection(
-      launch,
-      cwd,
-      {
-        ...handlers,
-        authStatus: (status) => {
-          authState = status.state;
-          this.invalidateQuota(authState);
-          handlers.authStatus?.(status);
+  readonly connect = Effect.fnUntraced(
+    { self: this },
+    function* (launch: AcpLaunch, cwd: string, signal: AbortSignal, deps: AcpConnectDeps) {
+      const { handlers } = this;
+      let authState: AcpAuthStatus["state"] | undefined;
+      let invalidateQuota: ((state: AcpAuthStatus["state"]) => void) | undefined;
+      const live = yield* acquireConnection(
+        launch,
+        cwd,
+        {
+          ...handlers,
+          authStatus: (status) => {
+            authState = status.state;
+            invalidateQuota?.(authState);
+            handlers.authStatus(status);
+          },
+          opened: (sessionId) => {
+            this.opening = sessionId;
+          },
+          update: (sessionId, update) => {
+            if (sessionId === (this.id ?? this.opening)) this.update(update);
+          },
         },
-        opened: (sessionId) => {
-          this.opening = sessionId;
-        },
-        update: (sessionId, update) => {
-          if (sessionId === (this.id ?? this.opening)) this.update(update);
-        },
-      },
-      signal,
-      deps,
-    ).pipe(
-      Effect.flatMap((live) => {
-        this.live = live;
-        this.profile = acpProfiles[launch.harness];
-        return Effect.gen({ self: this }, function* () {
-          const onQuota = handlers.quotaStatus;
-          const fallback =
-            !live.connection.capabilities.quota && (!deps.spawn || deps.usageCommand)
-              ? quotaFallback(launch)
-              : undefined;
-          if (onQuota && fallback) {
-            const quota = yield* fallback(
-              launch,
-              live.connection.closed,
-              onQuota,
-              deps.usageCommand,
-            );
-            this.refreshQuota = quota.refresh;
-            this.invalidateQuota = quota.authChanged;
-            if (authState) this.invalidateQuota(authState);
-          }
-          yield* Effect.addFinalizer(() => this.closeSession());
-          yield* Effect.promise(() => live.connection.closed).pipe(
-            Effect.tap(() =>
-              Effect.sync(() => {
-                this.disconnected = true;
-                this.statusSnapshot = undefined;
-              }),
-            ),
-            Effect.forkScoped,
+        signal,
+        deps,
+      );
+      this.live = live;
+      const { connection } = live;
+      if (!connection.capabilities.quota && (!deps.spawn || deps.usageCommand)) {
+        const fallback = quotaFallback(launch);
+        if (fallback) {
+          const quota = yield* fallback(
+            launch,
+            connection.closed,
+            handlers.quotaStatus,
+            deps.usageCommand,
           );
-        });
-      }),
-    );
-  }
+          this.refreshQuota = quota.refresh;
+          invalidateQuota = quota.authChanged;
+          if (authState) invalidateQuota(authState);
+        }
+      }
+      let disconnected = false;
+      yield* Effect.addFinalizer(() => {
+        const id = this.id;
+        if (!connection.capabilities.close || disconnected || !id) return Effect.void;
+        return cleanupCall((signal) => connection.closeSession(id, signal));
+      });
+      yield* Effect.promise(() => connection.closed).pipe(
+        Effect.map(() => {
+          disconnected = true;
+          this.statusSnapshot = undefined;
+        }),
+        Effect.forkScoped,
+      );
+    },
+  );
 
   private update(update: AcpUpdate) {
     if (update.type === "commands") {
@@ -201,7 +191,7 @@ export class AcpClient {
     } else if (update.type === "config") this.configOptions = update.options;
     else if (update.type === "cursor") this.cursors.set(update.cursor.cursorId, update.cursor);
     else if (update.type === "cursors.reset") this.cursors.clear();
-    else if (!this.replaying) this.onUpdate(update);
+    else if (!this.replaying) this.handlers.update(update);
   }
 
   openSession(options: OpenSessionOptions) {
@@ -262,7 +252,7 @@ export class AcpClient {
         );
       }
       if (!this.configOptions.length) this.configOptions = opened.configOptions;
-      const mode = this.profile?.sessionMode;
+      const mode = this.profile.sessionMode;
       if (mode) {
         const modeOption = this.configOptions.find(
           (entry) =>
@@ -327,6 +317,13 @@ export class AcpClient {
         commandsReceived: this.receivedCommands,
         commandCount: this.commands.size,
       });
+      // A missing quota source must not fail session setup.
+      if (connection.capabilities.quota && connection.quotaStatus) {
+        const snapshot = yield* setupCall(connection.quotaStatus.bind(connection)).pipe(
+          Effect.catch(() => Effect.succeed(undefined)),
+        );
+        if (snapshot) this.handlers.quotaStatus(snapshot);
+      } else yield* this.refreshQuota;
     });
   }
 
@@ -341,12 +338,5 @@ export class AcpClient {
         new HarnessError("invalid-model", `The agent does not offer model ${model}.`),
       );
     return Effect.succeed(option);
-  }
-
-  private closeSession() {
-    const live = this.live;
-    const id = this.id;
-    if (!live?.connection.capabilities.close || this.disconnected || !id) return Effect.void;
-    return cleanupCall((signal) => live.connection.closeSession(id, signal));
   }
 }
