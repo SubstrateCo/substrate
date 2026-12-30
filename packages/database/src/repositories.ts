@@ -1,8 +1,10 @@
 import type { ActivityPageOptions } from "@substrate/contracts/activity";
 import { billingNotice } from "@substrate/contracts/billing";
 import type { ContactFromMessage } from "@substrate/contracts/contacts/from-message";
-import type { FieldAvailabilityInput } from "@substrate/contracts/objects/availability";
-import type { ChangeObjectFieldAvailability } from "@substrate/contracts/objects/fields";
+import type {
+  FieldAvailabilityInput,
+  FieldChangeInput,
+} from "@substrate/contracts/objects/availability";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { requireBillingAccess } from "./core/billing/access";
@@ -156,8 +158,7 @@ function workspaceDomainFactories(identity: SessionIdentity, resolved: ResolvedW
     resources: () => resourceRepository(context),
     fieldManagement: () => ({
       get: (input: FieldAvailabilityInput) => readFieldManagement(context, input),
-      change: (input: ChangeObjectFieldAvailability) =>
-        changeObjectFieldAvailability(context, input),
+      change: (input: FieldChangeInput) => changeObjectFieldAvailability(context, input),
     }),
     context: () => createContextRepository(context, identity),
     sharing: () => createSharingRepository(context.db, identity, resolved),

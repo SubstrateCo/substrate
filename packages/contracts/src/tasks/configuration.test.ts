@@ -1,12 +1,29 @@
 import {
   projectTaskConfiguration,
   publishProjectTaskConfiguration,
+  readTaskPublication,
   standardTaskConfiguration,
+  taskConfigurationRequest,
 } from "./configuration.ts";
 import { taskStatusValues } from "./status.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 const projectId = "00000000-0000-4000-8000-000000000001";
+
+test("task publication transfers the normalized request once and validates direct edits", () => {
+  const { catalog, layouts, layoutByVariant, positions, fields } =
+    standardTaskConfiguration(projectId);
+  const body = { catalog, layouts, layoutByVariant, positions, fields, expectedRevision: 0 };
+  catalog.variants[0]!.name = "  Review  ";
+  const request = taskConfigurationRequest.parse(body);
+  catalog.variants[0]!.name = "";
+  using parse = spyOn(publishProjectTaskConfiguration, "safeParse");
+  expect(readTaskPublication(request)?.catalog.variants[0]!.name).toBe("Review");
+  expect(parse).not.toHaveBeenCalled();
+  expect(readTaskPublication(request)).toBeUndefined();
+  expect(readTaskPublication(body)).toBeUndefined();
+  expect(parse).toHaveBeenCalledTimes(1);
+});
 
 test("implicit task configuration is stable, unrestricted, and has the five native states", () => {
   const configuration = standardTaskConfiguration(projectId);

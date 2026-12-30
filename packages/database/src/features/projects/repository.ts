@@ -7,7 +7,7 @@ import {
 } from "@substrate/contracts/files/pictures";
 import type { ActorType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
-import type { PublishProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+import type { TaskPublicationInput } from "@substrate/contracts/tasks/configuration";
 import type { ProjectLabel, TaskLabelChanges } from "@substrate/contracts/tasks/labels";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
 import {
@@ -397,7 +397,7 @@ export function projectRepository(context: RepositoryContext) {
     get,
     taskConfiguration: (projectEntityId: string) =>
       readProjectTaskConfiguration(context, projectEntityId),
-    publishTaskConfiguration: (projectEntityId: string, input: PublishProjectTaskConfiguration) =>
+    publishTaskConfiguration: (projectEntityId: string, input: TaskPublicationInput) =>
       publishProjectTaskConfiguration(context, projectEntityId, input),
     /** get, with the caller's level, members and live task counts by status in one statement. */
     async getWithTaskCounts(entityId: string) {

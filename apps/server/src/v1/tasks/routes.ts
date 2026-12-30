@@ -1,4 +1,4 @@
-import { publishProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+import { taskConfigurationRequest } from "@substrate/contracts/tasks/configuration";
 import {
   projectArchivedRequest,
   projectExport,
@@ -84,7 +84,7 @@ export function createTasksRoutes(ep: Endpoints) {
       "/projects/:projectEntityId/task-configuration",
       v("param", projectRequest.pick({ projectEntityId: true })),
       v("query", workspaceInput),
-      v("json", publishProjectTaskConfiguration),
+      v("json", taskConfigurationRequest),
       ep.scopes.workspace("query"),
       async (c) => {
         const result = await serviceResult(async () =>

@@ -1,6 +1,6 @@
 import {
   fieldAvailabilityRequest,
-  fieldManagementMutation,
+  fieldManagementRequest,
 } from "@substrate/contracts/objects/availability";
 import {
   createRelationFieldInput,
@@ -65,9 +65,8 @@ export function createObjectRoutes(ep: Endpoints) {
       "/field-management",
       ...ep.workspaceWrite(
         "json",
-        fieldManagementMutation,
-        (s, { organizationId: _organizationId, ...input }) =>
-          s.repositories.fieldManagement.change(input),
+        fieldManagementRequest,
+        (s, { change }) => s.repositories.fieldManagement.change(change),
       ),
     );
 }

@@ -1,8 +1,9 @@
-import type { FieldManagementResult } from "@substrate/contracts/objects/availability";
 import {
-  changeObjectFieldAvailabilityInput,
-  type ChangeObjectFieldAvailability,
-} from "@substrate/contracts/objects/fields";
+  readFieldChange,
+  type FieldChangeInput,
+  type FieldManagementResult,
+} from "@substrate/contracts/objects/availability";
+import type { ChangeObjectFieldAvailability } from "@substrate/contracts/objects/fields";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
@@ -105,14 +106,14 @@ async function invalidateTaskConfiguration(
 /** Internal catalog command. Retain native bindings, extension definitions and all stored cells. */
 export function changeObjectFieldAvailability(
   ctx: RepositoryContext,
-  supplied: ChangeObjectFieldAvailability,
+  supplied: FieldChangeInput,
 ): Promise<FieldManagementResult> {
   return ctx.transaction(async (tx) => {
     void tx.effects;
-    const parsed = changeObjectFieldAvailabilityInput.safeParse(supplied);
-    if (!parsed.success) throw new ValidationError("Invalid field availability change.");
-    const { objectKey, fieldId, projectEntityId, expectedSchemaVersion, action } = parsed.data;
-    const { schema, fields } = await loadFieldManagement(tx, parsed.data, true);
+    const input = readFieldChange(supplied);
+    if (!input) throw new ValidationError("Invalid field availability change.");
+    const { objectKey, fieldId, projectEntityId, expectedSchemaVersion, action } = input;
+    const { schema, fields } = await loadFieldManagement(tx, input, true);
     if (schema.revision !== expectedSchemaVersion)
       throw new ConflictError("The object schema changed. Reload it and try again.");
     const field = fields.find(({ id }) => id === fieldId);
@@ -135,7 +136,7 @@ export function changeObjectFieldAvailability(
     } else {
       await claimExtensionSchema(tx, schema, expectedSchemaVersion);
     }
-    if (retired) await requireUnusedField(tx, parsed.data, extension);
+    if (retired) await requireUnusedField(tx, input, extension);
     if (objectKey === "task") await invalidateTaskConfiguration(tx, fieldId, extension, retired);
     const schemaVersion = schema.revision + 1;
     // Claims protect the schema and project grant, but membership and actor status

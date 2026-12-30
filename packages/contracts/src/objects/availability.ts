@@ -1,3 +1,4 @@
+import { inputOwnership } from "../owned-input";
 import { organizationId } from "../workspace";
 import { changeObjectFieldAvailabilityInput, fieldAvailabilityObject } from "./fields";
 import type { LookupTargets } from "./relations";
@@ -28,6 +29,13 @@ export interface FieldAvailability {
 export const fieldManagementMutation = changeObjectFieldAvailabilityInput.safeExtend({
   organizationId,
 });
+
+const fieldChange = inputOwnership(changeObjectFieldAvailabilityInput);
+export const fieldManagementRequest = fieldManagementMutation.transform(
+  ({ organizationId, ...input }) => ({ organizationId, change: fieldChange.own(input) }),
+);
+export const readFieldChange = fieldChange.read;
+export type FieldChangeInput = Parameters<typeof readFieldChange>[0];
 
 /** Supported targets in this exact scope. Live dependencies can still block retirement. */
 export interface FieldManagement {

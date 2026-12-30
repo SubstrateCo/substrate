@@ -1,6 +1,7 @@
 import { fieldAvailabilityObject, lookupField } from "../objects/fields.ts";
 import { lookupTargets } from "../objects/relations.ts";
 import { variantCatalog } from "../objects/variants.ts";
+import { inputOwnership } from "../owned-input.ts";
 import { standardTaskLayout, taskLayout } from "./layouts.ts";
 import { taskStatusLabels, taskStatusValues } from "./status.ts";
 import { z } from "zod";
@@ -49,6 +50,11 @@ export const publishProjectTaskConfiguration = projectTaskConfiguration
   })
   .extend({ expectedRevision: z.number().int().nonnegative() });
 export type PublishProjectTaskConfiguration = z.infer<typeof publishProjectTaskConfiguration>;
+
+const publication = inputOwnership(publishProjectTaskConfiguration);
+export const taskConfigurationRequest = publishProjectTaskConfiguration.transform(publication.own);
+export const readTaskPublication = publication.read;
+export type TaskPublicationInput = Parameters<typeof readTaskPublication>[0];
 
 function implicitId(projectEntityId: string, index: number): string {
   const suffix = (BigInt(`0x${projectEntityId.slice(-12)}`) ^ BigInt(index))

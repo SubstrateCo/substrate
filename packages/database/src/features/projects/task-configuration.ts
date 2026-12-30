@@ -2,11 +2,12 @@ import { recordCapabilities } from "@substrate/contracts/access/capabilities";
 import { requiredAppsForEntityType } from "@substrate/contracts/apps";
 import { columnDefinition } from "@substrate/contracts/objects/fields";
 import {
-  publishProjectTaskConfiguration as configurationInput,
+  readTaskPublication,
   standardTaskConfiguration,
   taskConfigurationLimits,
   type ProjectTaskConfiguration,
   type PublishProjectTaskConfiguration,
+  type TaskPublicationInput,
 } from "@substrate/contracts/tasks/configuration";
 import { taskLayoutItemValues } from "@substrate/contracts/tasks/layouts";
 
@@ -380,7 +381,7 @@ export async function validateAgentProjectTaskConfiguration(
 export function publishProjectTaskConfiguration(
   ctx: RepositoryContext,
   projectEntityId: string,
-  supplied: PublishProjectTaskConfiguration,
+  supplied: TaskPublicationInput,
 ) {
   return publishConfiguration(ctx, projectEntityId, supplied, "human");
 }
@@ -397,7 +398,7 @@ export function publishAgentProjectTaskConfiguration(
 function publishConfiguration(
   ctx: RepositoryContext,
   projectEntityId: string,
-  supplied: PublishProjectTaskConfiguration,
+  supplied: TaskPublicationInput,
   actorType: "human" | "agent",
 ) {
   projectEntityId = projectEntityId.toLowerCase();
@@ -408,9 +409,8 @@ function publishConfiguration(
     await requireAppsEnabled(tx, requiredAppsForEntityType("task"));
     const access = await tx.authorize(projectEntityId, "manage", { type: "project" });
     await tx.claimRoot(access);
-    const parsed = configurationInput.safeParse(supplied);
-    if (!parsed.success) throw new ValidationError("Invalid project task configuration.");
-    const input = parsed.data;
+    const input = readTaskPublication(supplied);
+    if (!input) throw new ValidationError("Invalid project task configuration.");
     const row = await load(tx, projectEntityId);
     const layouts = validateProjectTaskConfiguration(input, row);
     const schema = await provisionFields(tx, projectEntityId, input, row, actorType);
