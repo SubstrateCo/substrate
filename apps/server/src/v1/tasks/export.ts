@@ -1,7 +1,7 @@
 import type { ProjectExport } from "@substrate/contracts/tasks/input";
 
 import type { ExportRecord } from "../../shared/export/types";
-import { paginate } from "../../shared/pagination";
+import { iteratePages, paginate } from "../../shared/pagination";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import { Option } from "effect";
@@ -45,7 +45,7 @@ export function exportProject(scope: WorkspaceScope, input: ProjectExport) {
         seen.add(next);
         return [rows, Option.some(next)] as const;
       });
-      for await (const { task, assignee, updatedAt } of pages) {
+      for await (const { task, assignee, updatedAt } of iteratePages(pages)) {
         yield {
           recordType: "task",
           entityId: task.entityId,

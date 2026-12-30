@@ -1,7 +1,7 @@
 import type { ContactsExport } from "@substrate/contracts/contacts/records";
 
 import type { ExportRecord } from "../../shared/export/types";
-import { paginate } from "../../shared/pagination";
+import { iteratePages, paginate } from "../../shared/pagination";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import { Option } from "effect";
@@ -50,7 +50,7 @@ export function exportContacts(scope: WorkspaceScope, input: ContactsExport) {
         seen.add(next);
         return [rows, Option.some(next)] as const;
       });
-      for await (const row of pages)
+      for await (const row of iteratePages(pages))
         yield Object.fromEntries(columns.map((key) => [key, row[key]]));
     }
   });

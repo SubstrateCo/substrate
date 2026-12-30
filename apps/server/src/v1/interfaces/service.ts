@@ -5,16 +5,12 @@ import type {
 } from "@substrate/contracts/interfaces";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "@substrate/database";
 
+import { collectPages, paginate } from "../../shared/pagination";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError } from "../../shared/service-result";
 import { InterfaceRenderError } from "./runtime/limits";
 import { renderInterface } from "./runtime/render";
-import { Effect, Option, Schema, Stream } from "effect";
-
-class SourcePageError extends Schema.TaggedError<
-  SourcePageError,
-  { readonly brand: unique symbol }
->()("SourcePageError", { cause: Schema.Defect() }) {}
+import { Option } from "effect";
 
 // Pick the public header explicitly. Neither the script nor source IDs belong in snapshots.
 export function summary({
@@ -56,16 +52,7 @@ function readSource(
       : Option.none();
     return [rows, next] as const;
   }
-  return Stream.paginate(undefined, (position: Position) =>
-    Effect.tryPromise({
-      try: () => readPage(position),
-      catch: (cause) => new SourcePageError({ cause }),
-    }),
-  ).pipe(
-    Stream.runCollect,
-    Effect.catch((error) => Effect.die(error.cause)),
-    Effect.runPromise,
-  );
+  return collectPages(paginate(readPage));
 }
 
 export async function snapshot(

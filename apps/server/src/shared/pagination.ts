@@ -5,17 +5,30 @@ class PaginationError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("PaginationError", { cause: Schema.Defect() }) {}
 
-export function paginate<T>(
-  page: (cursor: string | undefined) => Promise<readonly [readonly T[], Option.Option<string>]>,
+export function paginate<T, Cursor = string>(
+  page: (cursor: Cursor | undefined) => Promise<readonly [readonly T[], Option.Option<Cursor>]>,
+  initial?: Cursor,
 ) {
-  return Stream.paginate<string | undefined, T, PaginationError>(undefined, (cursor) =>
+  return Stream.paginate<Cursor | undefined, T, PaginationError>(initial, (cursor) =>
     Effect.tryPromise({
       try: () => page(cursor),
       catch: (cause) => new PaginationError({ cause }),
     }),
-  ).pipe(
-    // Async iterator callers handle the original provider or repository error.
-    Stream.catch((error) => Stream.die(error.cause)),
-    Stream.toAsyncIterable,
   );
+}
+
+export async function collectPages<T>(pages: Stream.Stream<T, PaginationError>) {
+  try {
+    return await Effect.runPromise(Stream.runCollect(pages));
+  } catch (error) {
+    throw error instanceof PaginationError ? error.cause : error;
+  }
+}
+
+export async function* iteratePages<T>(pages: Stream.Stream<T, PaginationError>) {
+  try {
+    yield* Stream.toAsyncIterable(pages);
+  } catch (error) {
+    throw error instanceof PaginationError ? error.cause : error;
+  }
 }

@@ -4,7 +4,7 @@ import {
   type SubscriptionStatus,
 } from "@substrate/contracts/billing";
 
-import { paginate } from "../../shared/pagination";
+import { iteratePages, paginate } from "../../shared/pagination";
 import {
   StripeSignatureError,
   StripeCheckoutPendingError,
@@ -167,7 +167,7 @@ export function createStripeBilling(
       // Validate the cursor only if the caller needs another page.
       const next = page.has_more ? Option.some(page.data.at(-1)?.id ?? "") : Option.none();
       return [page.data, next] as const;
-    });
+    }).pipe(iteratePages);
   }
   const read = (subscription: Stripe.Subscription) =>
     seatSubscription(subscription, config.seatPriceId);
