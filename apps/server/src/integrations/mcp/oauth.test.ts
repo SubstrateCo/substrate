@@ -466,6 +466,50 @@ test("concurrent refresh sends one request and persists the rotated refresh toke
   expect(f.calls).toBe(1);
 });
 
+test("a completed exchange cannot supply a bearer for a later stale read", async () => {
+  const f = fixture();
+  f.expired();
+  const stale = { ...f.connection };
+  await f.client.oauthHeaders(db, identity);
+  f.repository.resolveCredential = async () => stale;
+  f.repository.claimGrantRefresh = async () => false;
+  expect(await failure(f.client.oauthHeaders(db, identity))).toMatchObject({
+    code: "oauth_unavailable",
+  });
+});
+
+test("refresh waiters must match the database and exact encrypted grant", async () => {
+  const f = fixture();
+  f.expired();
+  const original = f.connection.encryptedGrant;
+  const gate = Promise.withResolvers<Response>();
+  f.respond(() => gate.promise);
+  const first = f.client.oauthHeaders(db, identity);
+  await f.requested;
+  // The fixture holds the lease, so independent requests must lose the claim.
+  const otherDb = f.client.oauthHeaders(structuredClone(db), identity);
+  f.expired();
+  const replacement = f.client.oauthHeaders(db, identity);
+  f.connection.encryptedGrant = original;
+  gate.resolve(tokenResponse({ access_token: "first" }));
+  for (const error of await Promise.all([failure(otherDb), failure(replacement)]))
+    expect(error).toMatchObject({ code: "oauth_unavailable" });
+  expect((await first).headers.Authorization).toBe("Bearer first");
+});
+
+test("refresh rejects a version change after saving even if ciphertext is unchanged", async () => {
+  const f = fixture();
+  f.expired();
+  const save = f.repository.saveGrant;
+  f.repository.saveGrant = async (db, input) => {
+    await save(db, input);
+    f.connection.grantVersion++;
+  };
+  expect(await failure(f.client.oauthHeaders(db, identity))).toMatchObject({
+    code: "reconnect_required",
+  });
+});
+
 test("a lost claim reuses only a committed successor without a second exchange", async () => {
   const f = fixture();
   f.expired();

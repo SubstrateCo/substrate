@@ -12,6 +12,7 @@ import { readBoundedText } from "../../shared/bounded-stream";
 import { digest, nonce } from "../../shared/security/oauth";
 import { safeFetch } from "./egress";
 import { openSecret, sealSecret } from "./vault";
+import { Cache, Context, Duration, Effect } from "effect";
 import { z } from "zod";
 
 type Identity = { organizationId: string; userId: string; connectionId: string };
@@ -396,7 +397,20 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     });
   }
 
-  const pending = new WeakMap<Database, Map<string, ReturnType<typeof refresh>>>();
+  const Refresh = Context.Service<() => ReturnType<typeof refresh>>("server/mcp/oauth/Refresh");
+  function makeRefreshCache() {
+    return Effect.runSync(
+      Cache.make({
+        // Never evict active exchanges. Both successes and failures leave before waiters resume.
+        capacity: Infinity,
+        timeToLive: Duration.zero,
+        requireServicesAt: "lookup",
+        lookup: (_key: string) =>
+          Refresh.use((run) => Effect.tryPromise({ try: run, catch: (error) => error })),
+      }),
+    );
+  }
+  const pending = new WeakMap<Database, ReturnType<typeof makeRefreshCache>>();
 
   function readGrant(input: Identity, connection: Credential) {
     if (connection.auth !== "oauth" || !connection.encryptedGrant) {
@@ -433,18 +447,14 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     ]);
     let active = pending.get(db);
     if (!active) {
-      active = new Map<string, ReturnType<typeof refresh>>();
+      active = makeRefreshCache();
       pending.set(db, active);
     }
-    const existing = active.get(key);
-    if (existing) return existing;
-    const work = refresh(db, input, connection, config, grant);
-    active.set(key, work);
-    try {
-      return await work;
-    } finally {
-      active.delete(key);
-    }
+    return Effect.runPromise(
+      Effect.provideService(Cache.get(active, key), Refresh, () =>
+        refresh(db, input, connection, config, grant),
+      ),
+    );
   }
 
   async function refresh(
@@ -493,7 +503,11 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     }
     // Do not release an access token if disconnect or membership loss won the race.
     const current = await repository.resolveCredential(db, input);
-    if (current.encryptedGrant !== encryptedGrant || current.revision !== connection.revision)
+    if (
+      current.encryptedGrant !== encryptedGrant ||
+      current.revision !== lease.revision ||
+      current.grantVersion !== lease.grantVersion + 1
+    )
       throw new ManagedOAuthError("reconnect_required");
     return bearer(refreshed, current.grantVersion);
   }
