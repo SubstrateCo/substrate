@@ -2,6 +2,7 @@ import type { ExportFormat } from "@substrate/contracts/workspace";
 
 import type { ExportRecord, ExportValue } from "./types";
 import { stringify } from "csv-stringify/sync";
+import { Stream } from "effect";
 import type { Context } from "hono";
 
 function csvValue(value: ExportValue | undefined) {
@@ -43,25 +44,13 @@ export function exportResponse(
   filename: string,
 ) {
   const chunks = exportChunks(data.records, data.columns, format);
-  const encoder = new TextEncoder();
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const next = await chunks.next();
-        if (next.done) controller.close();
-        else controller.enqueue(encoder.encode(next.value));
-      } catch (error) {
-        console.error(
-          "Export stream failed",
-          error instanceof Error ? error.name : "Unknown error",
-        );
-        controller.error(new Error("Export failed."));
-      }
-    },
-    async cancel() {
-      await chunks.return();
-    },
-  });
+  const body = Stream.fromAsyncIterable(chunks, (error) => {
+    console.error("Export stream failed", error instanceof Error ? error.name : "Unknown error");
+    return new Error("Export failed.");
+  }).pipe(
+    Stream.encodeText,
+    Stream.toReadableStream({ strategy: { highWaterMark: 0 } }),
+  );
   return c.body(body, 200, {
     "Content-Type":
       format === "json" ? "application/json; charset=utf-8" : "text/csv; charset=utf-8",

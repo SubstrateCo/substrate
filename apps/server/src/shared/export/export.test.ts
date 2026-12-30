@@ -41,6 +41,34 @@ test("JSON exports preserve structured values and read records only as consumed"
   ]);
 });
 
+test("exportResponse reads CSV rows on demand and closes the iterator on cancellation", async () => {
+  let reads = 0;
+  let closed = false;
+  async function* records() {
+    try {
+      reads++;
+      yield { name: "Café" };
+      reads++;
+      yield { name: "Second" };
+    } finally {
+      closed = true;
+    }
+  }
+  const app = new Hono().get("/export", (c) =>
+    exportResponse(c, { records: records(), columns: ["name"] }, "csv", "test"),
+  );
+  const response = await app.request("/export");
+  const reader = response.body!.getReader();
+  const encoder = new TextEncoder();
+  expect((await reader.read()).value).toEqual(encoder.encode('"name"\r\n'));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(reads).toBe(0);
+  expect((await reader.read()).value).toEqual(encoder.encode('"Café"\r\n'));
+  await reader.cancel();
+  expect(reads).toBe(1);
+  expect(closed).toBe(true);
+});
+
 test("exportResponse sanitizes mid-stream errors instead of leaking internal error details", async () => {
   const errorLog = spyOn(console, "error").mockImplementation(() => {});
   try {
