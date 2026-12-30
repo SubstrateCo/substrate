@@ -19,9 +19,7 @@ type QueryOptionsFactory = (...args: never[]) => { queryKey: QueryKey };
 
 /** The data type a query options factory caches, from its tagged query key. */
 type CachedDataOf<TOptions extends QueryOptionsFactory> =
-  ReturnType<TOptions> extends QueryKeyWithDataTag<QueryKey, infer TData, unknown>
-    ? TData
-    : never;
+  ReturnType<TOptions> extends QueryKeyWithDataTag<QueryKey, infer TData, unknown> ? TData : never;
 
 export interface CachedQuery<TData> {
   /** Whether a cached key belongs to this query, in any organization. */
