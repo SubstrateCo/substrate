@@ -27,6 +27,7 @@ export const recordKeys = {
       project ? queryKeys.project(org, project) : queryKeys.taskLocation(org, id),
   },
   project: { list: queryKeys.projects, detail: queryKeys.project },
+  label: { list: queryKeys.labels, detail: queryKeys.labels },
   contact: {
     list: (org) => [...queryKeys.contacts(org), "list"],
     detail: (org, id) => [...queryKeys.contacts(org), "record", id],

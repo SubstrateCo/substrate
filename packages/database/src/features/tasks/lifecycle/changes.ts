@@ -62,10 +62,10 @@ export function taskChanges(
   if (changed.has("description")) changes.push("description_changed");
   if (changed.has("priority")) changes.push("priority_changed");
   if (changed.has("dueDate")) changes.push("due_date_changed");
+  const { labelIds } = input;
   if (
-    input.labelIds !== undefined &&
-    (input.labelIds.length !== task.labelIds.length ||
-      input.labelIds.some((id) => !task.labelIds.includes(id)))
+    labelIds !== undefined &&
+    (labelIds.length !== task.labelIds.length || task.labelIds.some((id) => !labelIds.includes(id)))
   )
     changes.push("labels_changed");
   return changes;

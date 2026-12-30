@@ -49,7 +49,7 @@ async function snapshot(sql: postgres.Sql, namespace: string) {
     [namespace, "tasks"],
   ])
     result[`${schema}.${table}`] = (
-      await sql`SELECT to_jsonb(t) AS row FROM ${sql(schema!)}.${sql(table!)} t
+      await sql`SELECT to_jsonb(t) - 'task_labels' - 'label_ids' AS row FROM ${sql(schema!)}.${sql(table!)} t
         WHERE organization_id = ${organizationId} ORDER BY to_jsonb(t)::text`
     ).map(({ row }) => row);
   return result;

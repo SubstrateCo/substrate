@@ -61,7 +61,7 @@ test("search validation corrects a discovery misroute without exposing submitted
   }
   expect(error).toMatchObject({
     name: "DiscoveryError",
-    message: "Invalid query: expected a string. To discover a tool, call Substrate search {name}.",
+    message: "To discover a tool, call Substrate search {name}.",
   });
   expect(searchOperations(operations, { name: "create_tasks" }).tool).toMatchObject({
     name: "create_tasks",
@@ -69,9 +69,10 @@ test("search validation corrects a discovery misroute without exposing submitted
   });
   expect(searchOperations(operations, { name: "search" }).tool).toMatchObject({
     name: "search",
-    inputSchema: { required: ["query"] },
+    inputSchema: { properties: { labelIds: { type: "array" } } },
   });
-  const selected = selectOperation(operations, { name: "search", input: { query: "launch" } });
+  const labelIds = [crypto.randomUUID(), crypto.randomUUID()];
+  const selected = selectOperation(operations, { name: "search", input: { labelIds } });
   expect(await tools.call({ ...scope, tool: selected.name, input: selected.input })).toEqual({
     success: true,
     data: { items: [], nextCursor: null },
@@ -82,14 +83,18 @@ test("search validation corrects a discovery misroute without exposing submitted
       organizationId: scope.organizationId,
       agentId: scope.agentId,
       turn,
-      input: selected.input,
+      input: { labelIds, query: "", match: "content", limit: 20 },
     },
   ]);
 });
 
 const invalidSearchInputs: Array<[JsonObject, string]> = [
-  [{}, "Invalid query: expected a string. To discover a tool, call Substrate search {name}."],
-  [{ query: "" }, "Invalid query: use at least 1 character."],
+  [{}, "Supply a search query or labelIds."],
+  [{ query: "" }, "Supply a search query or labelIds."],
+  [
+    { query: "launch", type: "message", labelIds: [crypto.randomUUID()] },
+    'With labelIds, omit type or choose "task" or "file".',
+  ],
   [{ query: "private".repeat(30) }, "Invalid query: use at most 200 characters."],
   [{ query: "launch", "private-key": "private-value" }, "Invalid request input."],
 ];

@@ -869,6 +869,13 @@
       "when": 1798522369837,
       "tag": "0123_romantic_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1798593928187,
+      "tag": "0124_workspace_labels",
+      "breakpoints": true
     }
   ]
 }

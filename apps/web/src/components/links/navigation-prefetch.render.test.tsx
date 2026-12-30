@@ -196,7 +196,6 @@ async function fixture(kind: "project" | "conversation") {
               entityId: id,
               name: id,
               description: "",
-              taskLabels: [],
               level: id === "inaccessible" ? undefined : "view",
             }))}
             selectedId="selected"

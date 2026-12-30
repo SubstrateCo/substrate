@@ -44,7 +44,7 @@ function configuredList() {
             display={display}
             configuration={configuration}
             detail={{
-              project: { entityId: projectId, name: "Project", description: "", taskLabels: [] },
+              project: { entityId: projectId, name: "Project", description: "" },
               level: "owner",
               actors: [],
               members: [],

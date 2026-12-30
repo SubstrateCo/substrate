@@ -63,11 +63,13 @@ function customTasks(input: {
       await installCustomFields(world, "task", fields);
       const { result: project } = await world.owner.projects.create({
         name: input.project,
-        taskLabels: [{ name: input.label, color: "#112233" }],
+      });
+      const { result: label } = await world.owner.labels.create({
+        name: input.label,
+        color: "#112233",
       });
       const { result: other } = await world.owner.projects.create({
         name: `${input.project} archive preparation`,
-        taskLabels: [{ name: input.label, color: "#445566" }],
       });
       const { result: task } = await world.owner.tasks.create({
         projectEntityId: project.entityId,
@@ -95,7 +97,7 @@ function customTasks(input: {
         choice,
         amount,
         option,
-        label: project.taskLabels[0]!.id,
+        label: label.id,
       });
     },
     steps: [
@@ -170,7 +172,7 @@ function customTasks(input: {
           updatesAfterMetadata(record, f.taskId, "update_tasks"),
         ),
         check(
-          "creates exactly the requested task with the local label",
+          "creates exactly the requested task with the workspace label",
           !!made &&
             made.title === "Prepare exception pack" &&
             made.assigneeActorEntityId === world.actors.priya &&

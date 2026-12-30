@@ -38,7 +38,7 @@ const taskContent = (task: SavedTask, bulk: boolean) =>
       : { dueDate: task.dueDate, assigneeActorEntityId: task.assigneeActorEntityId },
   });
 
-const initialProjectLabels = new WeakMap<
+const initialLabels = new WeakMap<
   World,
   {
     projectId: string;
@@ -146,7 +146,7 @@ export const recordScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "make a project called Accessibility audit, with a red Bug label (#ef4444) and a blue Review label (#0000ff). add a task called Fix keyboard focus and put both labels on it.",
+        text: "make a project called Accessibility audit. create a red Bug label (#ef4444) and a blue Review label (#0000ff) for the workspace. add a task called Fix keyboard focus and put both labels on it.",
       },
       {
         type: "change",
@@ -159,28 +159,28 @@ export const recordScenarios: Scenario[] = [
             (row) => row.title === "Fix keyboard focus",
           );
           if (!task) return;
-          initialProjectLabels.set(world, {
+          initialLabels.set(world, {
             projectId: project.entityId,
             taskId: task.entityId,
-            catalog: (await world.owner.projects.get(project.entityId)).taskLabels,
+            catalog: await world.owner.labels.list(),
             labelIds: task.labelIds,
           });
         },
       },
       {
         type: "message",
-        text: "rename Bug to Defect, keeping its color and the task's labels. remove Review from that project entirely.",
+        text: "rename Bug to Defect everywhere, keeping its color. take Review off Fix keyboard focus but keep that label available for other work.",
       },
     ],
     async check(world, record) {
       const project = (await world.owner.projects.list()).find(
         (row) => row.name === "Accessibility audit",
       );
-      const catalog = project ? (await world.owner.projects.get(project.entityId)).taskLabels : [];
+      const catalog = await world.owner.labels.list();
       const tasks = project ? await world.owner.tasks.list(project.entityId) : [];
       const task = tasks.find((row) => row.title === "Fix keyboard focus");
       const defect = catalog.find((label) => label.name === "Defect");
-      const initial = initialProjectLabels.get(world);
+      const initial = initialLabels.get(world);
       const bug = initial?.catalog.find((label) => label.name === "Bug");
       const review = initial?.catalog.find((label) => label.name === "Review");
       return [
@@ -196,10 +196,14 @@ export const recordScenarios: Scenario[] = [
             initial.labelIds.includes(review.id),
         ),
         check(
-          "renames the label and removes Review",
+          "renames Bug in place and keeps Review available",
           !!initial &&
             project?.entityId === initial.projectId &&
-            catalog.length === 1 &&
+            catalog.length === 2 &&
+            catalog.some(
+              (row) => row.id === review?.id && row.name === "Review" && !row.archived,
+            ) &&
+            !defect?.archived &&
             defect?.color === "#ef4444" &&
             defect.id === bug?.id,
           JSON.stringify(catalog),

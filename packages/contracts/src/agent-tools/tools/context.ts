@@ -1,5 +1,5 @@
 import { activityActions, activityFields } from "../../activity/activity.ts";
-import { contextEntityTypes } from "../../context/input.ts";
+import { contextEntityTypes, searchLabelIds } from "../../context/input.ts";
 import { storedConversationKind } from "../../messaging/input.ts";
 import { entityTypes, recordTypesWith } from "../../records/registry.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
@@ -165,9 +165,12 @@ export const contextTools = {
       query: z
         .string()
         .trim()
-        .min(1)
         .max(200)
-        .describe("1 to 3 distinctive words that appear in what you want to find."),
+        .default("")
+        .describe("1 to 3 distinctive words. Omit to search by labelIds alone."),
+      labelIds: searchLabelIds.describe(
+        "Only tasks and files with any of these active labels. Combine with query to narrow the results.",
+      ),
       match: z
         .enum(["content", "name"])
         .default("content")
@@ -188,12 +191,21 @@ export const contextTools = {
         .describe(
           "Messages only: true for settled threads, false for open threads. Omit for both. Replies use their root's state.",
         ),
-    }).refine(
-      (value) =>
-        (value.since === undefined && value.until === undefined && value.settled === undefined) ||
-        (value.type === "message" && value.match === "content"),
-      'since, until and settled require type "message" and match "content".',
-    ),
+    })
+      .refine(({ query, labelIds }) => !!query || !!labelIds, {
+        message: "Supply a search query or labelIds.",
+        path: ["query"],
+      })
+      .refine(({ type, labelIds }) => !labelIds || !type || type === "task" || type === "file", {
+        message: 'With labelIds, omit type or choose "task" or "file".',
+        path: ["type"],
+      })
+      .refine(
+        (value) =>
+          (value.since === undefined && value.until === undefined && value.settled === undefined) ||
+          (value.type === "message" && value.match === "content"),
+        'since, until and settled require type "message" and match "content".',
+      ),
     output: page(
       z.discriminatedUnion("type", [
         taskHit,

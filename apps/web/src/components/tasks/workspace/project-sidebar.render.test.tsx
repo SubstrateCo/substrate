@@ -43,7 +43,6 @@ test("grouped project navigation stays available without active projects and pre
     entityId: "archived",
     name: "Archived project",
     description: "",
-    taskLabels: [],
     level: "owner",
     archivedAt: "2026-12-01T00:00:00Z",
   };

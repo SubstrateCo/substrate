@@ -9,7 +9,6 @@ import { relationField, type RelationValues } from "../../objects/relations.ts";
 import { variantMetadata } from "../../objects/variants.ts";
 import { entityTypes } from "../../records/registry.ts";
 import { createTable } from "../../tables/input.ts";
-import { projectLabels } from "../../tasks/labels.ts";
 import { id } from "./shared.ts";
 import { z } from "zod";
 
@@ -103,7 +102,6 @@ export const recordMetadata = z.object({
   project: z
     .object({
       id,
-      taskLabels: projectLabels,
       taskExtensions: extensionDefinition,
     })
     .optional(),

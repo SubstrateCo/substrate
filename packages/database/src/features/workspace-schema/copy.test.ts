@@ -33,7 +33,6 @@ const choices = field("multi_select", { options });
 const reference = field("record", { types: ["task"] });
 const taskFields = [hidden, choice, choices, reference];
 const selected = options.map((option) => option.id).reverse();
-const labels = [crypto.randomUUID(), crypto.randomUUID()];
 
 async function seed() {
   const organizationId = f.orgA;
@@ -48,10 +47,10 @@ async function seed() {
   `);
   await f.db.execute(sql`
     INSERT INTO public.tasks (organization_id, entity_id, project_entity_id, parent_task_entity_id,
-      label_ids, source_thread_discussion, due_date)
+      source_thread_discussion, due_date)
     VALUES (${organizationId}, ${child.entityId}, ${project.entityId}, ${parent.entityId},
-      ${sql.param(labels)}::uuid[], true, '2028-02-29'),
-      (${organizationId}, ${parent.entityId}, ${project.entityId}, NULL, '{}', false, NULL)
+      true, '2028-02-29'),
+      (${organizationId}, ${parent.entityId}, ${project.entityId}, NULL, false, NULL)
   `);
   await setArchived(ctx, { entity: child }, true);
   for (const objectKey of ["task", "project"] as const) {
@@ -132,7 +131,7 @@ test("copy preserves archived children, hidden cells, versions and ordered refer
     cells: { [stamp.id]: "2026-02-02T00:00:00.000Z" },
   });
   const tasks = await f.db.execute(sql`
-    SELECT entity_id, parent_task_entity_id, to_jsonb(label_ids) AS labels, due_date::text,
+    SELECT entity_id, parent_task_entity_id, due_date::text,
       source_thread_discussion, extension_version, ${workspaceValues(f.orgA, "task", taskFields)} AS cells
     FROM ${schema}.tasks ORDER BY extension_version
   `);
@@ -140,7 +139,6 @@ test("copy preserves archived children, hidden cells, versions and ordered refer
     {
       entity_id: parent.entityId,
       parent_task_entity_id: null,
-      labels: [],
       due_date: null,
       source_thread_discussion: false,
       extension_version: 0,
@@ -149,7 +147,6 @@ test("copy preserves archived children, hidden cells, versions and ordered refer
     {
       entity_id: child.entityId,
       parent_task_entity_id: parent.entityId,
-      labels,
       due_date: "2028-02-29",
       source_thread_discussion: true,
       extension_version: 7,

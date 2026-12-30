@@ -14,7 +14,7 @@ export const searchOptions = (input: SearchInput) =>
   });
 
 export const searchPagesOptions = (input: SearchPagesInput) => {
-  const normalized = { ...input, query: input.query.trim() };
+  const normalized = { ...input, query: input.query?.trim() ?? "" };
   return infiniteQueryOptions({
     queryKey: [...queryKeys.searchPages(input.organizationId), normalized],
     // SAFETY: The first page has no cursor; later pages use result IDs.

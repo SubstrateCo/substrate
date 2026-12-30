@@ -14,11 +14,14 @@ import {
 import { SearchResult, SearchResultLoading } from "./results/search-result";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { OptionEditor } from "@/components/filters/editors/option-editor";
 import { PageTabBar } from "@/components/layout/page-layout";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { ActorAvatar } from "@/components/people/actor-avatar";
+import { Button } from "@/components/ui/button";
 import { CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
@@ -27,16 +30,90 @@ import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useSearchLauncher } from "@/queries/context/launcher";
 import { searchPagesOptions, useJoinSearchConversation } from "@/queries/context/search";
+import { useLabels } from "@/queries/labels";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
+import { Tag } from "lucide-react";
 
 const kindLabels = {
   all: "All",
   task: "Tasks",
+  file: "Files",
   project: "Projects",
   message: "Messages",
   channel: "Channels",
 } as const satisfies Partial<Record<ContextSearchKind, string>>;
 export type SearchKind = keyof typeof kindLabels;
+
+function SearchLabels({
+  organizationId,
+  values,
+  onChange,
+}: {
+  organizationId: string;
+  values: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const labels = useLabels(organizationId);
+  const [open, setOpen] = useState(false);
+  const active = resourceState(labels).data?.filter((label) => !label.archived) ?? [];
+  const selected = active.filter((label) => values.includes(label.id));
+  return (
+    <div className="flex min-w-0 items-center gap-2 px-3 py-1">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" size="sm">
+            <Tag aria-hidden="true" />
+            {values.length ? `Any label (${values.length})` : "Filter by label"}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          variant="reference"
+          align="start"
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <OptionEditor
+            field={{
+              kind: "option",
+              id: "labels",
+              label: "Labels",
+              icon: Tag,
+              multiple: true,
+              operators: ["is"],
+              loading: labels.isPending,
+              error: labels.error ? "Couldn’t load labels." : undefined,
+              emptyLabel: "No active labels.",
+              options: (values.length >= 100 ? selected : active).map((label) => ({
+                value: label.id,
+                label: label.name,
+              })),
+            }}
+            clause={{ operator: "is", values }}
+            onChange={(clause) => onChange(clause ? [...clause.values].sort() : [])}
+            onDone={() => setOpen(false)}
+          />
+          {values.length >= 100 && (
+            <p role="status" className="p-2">
+              Choose up to 100 labels.
+            </p>
+          )}
+          {labels.error && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => void labels.refetch()}>
+              Retry loading labels
+            </Button>
+          )}
+        </PopoverContent>
+      </Popover>
+      {values.length > 0 && (
+        <>
+          <span className="truncate text-xs">{selected.map((label) => label.name).join(", ")}</span>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onChange([])}>
+            Clear labels
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
 
 function Hint({ keys, label }: { keys: string[]; label: string }) {
   return (
@@ -116,15 +193,16 @@ function useSearchResults(
   kind: SearchKind,
   query: string,
   apps: ReturnType<typeof useOrganizationApps>,
+  labelIds: string[],
 ) {
   const client = useQueryClient();
   const search = useSearchDebounce(query, organizationId);
-  const input = { organizationId, query, kind };
+  const input = { organizationId, query, kind, labelIds: labelIds.length ? labelIds : undefined };
   const join = useJoinSearchConversation(input);
   const pages = searchPagesOptions(input);
   const cached = client.getQueryState(pages.queryKey)?.data !== undefined;
   const pending = !!query && search.pending && !cached;
-  const launcher = !query && kind !== "channel";
+  const launcher = !query && !labelIds.length && kind !== "channel";
   const suggestions = useSearchLauncher(organizationId, kind);
   const searching = !launcher && !pending;
   const results = useInfiniteQuery({ ...pages, enabled: apps.ready && searching });
@@ -176,17 +254,29 @@ export function WorkspaceSearch({
   selectedId?: string;
 }) {
   const apps = useOrganizationApps();
-  const kinds: SearchKind[] = apps.enabled("tasks")
-    ? ["all", "task", "project", "message", "channel"]
-    : ["all", "message", "channel"];
+  const [labelIds, setLabelIds] = useState<string[]>([]);
+  const filtered = labelIds.length > 0;
+  const kinds: SearchKind[] = ["all"];
+  if (apps.enabled("tasks")) kinds.push("task");
+  if (filtered) kinds.push("file");
+  else {
+    if (apps.enabled("tasks")) kinds.push("project");
+    kinds.push("message", "channel");
+  }
   const kind = kinds.includes(selectedKind) ? selectedKind : "all";
   const trimmed = query.trim();
-  const people = usePeopleResults(organizationId, userId, kind === "all" ? trimmed : "", onClose);
+  const people = usePeopleResults(
+    organizationId,
+    userId,
+    kind === "all" && !filtered ? trimmed : "",
+    onClose,
+  );
   const { items, results, join, loading, errorState, hasMore } = useSearchResults(
     organizationId,
     kind,
     trimmed,
     apps,
+    labelIds,
   );
   const panel = useRef<HTMLElement>(null);
   const [panelTop, setPanelTop] = useState(0);
@@ -215,7 +305,13 @@ export function WorkspaceSearch({
     ],
     { target: container },
   );
-  const { heading, title, hint } = searchLabels(trimmed, kind);
+  const { heading, title, hint } = filtered
+    ? {
+        heading: "Results",
+        title: "No results for these labels",
+        hint: "Try another label or clear the filter.",
+      }
+    : searchLabels(trimmed, kind);
   const hasItems = items.length > 0;
   const showGroup = hasItems || (loading && !errorState);
   return (
@@ -256,6 +352,16 @@ export function WorkspaceSearch({
             </TabsList>
           </PageTabBar>
         </div>
+        {(kind === "all" || kind === "task" || kind === "file") && (
+          <SearchLabels
+            organizationId={organizationId}
+            values={labelIds}
+            onChange={(ids) => {
+              if (kind === "file" && !ids.length) setKind("all");
+              setLabelIds(ids);
+            }}
+          />
+        )}
         <TabsContent value={kind}>
           <CommandList label="Search results">
             {hasItems && errorState && <div className="px-3">{errorState}</div>}

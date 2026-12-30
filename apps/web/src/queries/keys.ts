@@ -47,6 +47,7 @@ export const queryKeys = {
   presencePreferences: workspaceKey("presence", "preferences"),
   presenceSnapshot: workspaceKey("presence", "snapshot"),
   connections: workspaceKey("connections"),
+  labels: workspaceKey("labels"),
   fileLibrary: workspaceKey("file-library"),
   fileLibraryList: (organizationId: string, input?: ListLibrary) =>
     [

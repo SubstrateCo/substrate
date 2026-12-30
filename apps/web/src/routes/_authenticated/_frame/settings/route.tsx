@@ -27,6 +27,7 @@ import {
   Mail,
   Send,
   SlidersHorizontal,
+  Tags,
   UserRound,
   Users,
   Video,
@@ -67,7 +68,10 @@ function SettingsLayout() {
     },
   ];
   if (organizationId) {
-    const items = [item("/settings/organization/apps", "Apps", Blocks)];
+    const items = [
+      item("/settings/organization/apps", "Apps", Blocks),
+      item("/settings/organization/labels", "Labels", Tags),
+    ];
     if (access.allowed) {
       items.push(item("/settings/organization", "General", Building2));
       if (access.isOwner) items.push(item("/settings/organization/billing", "Billing", CreditCard));

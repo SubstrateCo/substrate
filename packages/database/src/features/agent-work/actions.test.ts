@@ -6,13 +6,11 @@ import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
-test("fields, a move and destination labels read the task once plus the post-claim move checks", async () => {
+test("fields, a move and workspace labels read the task once plus the post-claim move checks", async () => {
   const repos = f.forActor(f.alice);
   const source = await repos.projects.create({ name: "Source" });
-  const destination = await repos.projects.create({
-    name: "Destination",
-    taskLabels: [{ name: "Ready", color: "#0000ff" }],
-  });
+  const destination = await repos.projects.create({ name: "Destination" });
+  const label = await repos.labels.create({ name: "Ready", color: "#0000ff" });
   const task = await repos.tasks.create({
     projectEntityId: source.entityId,
     title: "Before",
@@ -24,7 +22,7 @@ test("fields, a move and destination labels read the task once plus the post-cla
     { organizationId: f.orgA, userId: "alice" },
     { entityId: f.alice, name: "Alice", type: "human" },
   );
-  const labelIds = destination.taskLabels.map((label) => label.id);
+  const labelIds = [label.id];
   const updated = await actions.updateTask({
     taskId: task.entityId,
     changes: { title: "After", projectId: destination.entityId, labelIds },
@@ -45,10 +43,8 @@ test("fields, a move and destination labels read the task once plus the post-cla
 
 test("field and label updates share one editable snapshot", async () => {
   const repos = f.forActor(f.alice);
-  const project = await repos.projects.create({
-    name: "Project",
-    taskLabels: [{ name: "Ready", color: "#0000ff" }],
-  });
+  const project = await repos.projects.create({ name: "Project" });
+  const label = await repos.labels.create({ name: "Ready", color: "#0000ff" });
   const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Before" });
   const recorded = recordQueries();
   const actions = agentActions(
@@ -56,7 +52,7 @@ test("field and label updates share one editable snapshot", async () => {
     { organizationId: f.orgA, userId: "alice" },
     { entityId: f.alice, name: "Alice", type: "human" },
   );
-  const labelIds = project.taskLabels.map((label) => label.id);
+  const labelIds = [label.id];
   expect(
     await actions.updateTask({ taskId: task.entityId, changes: { title: "After", labelIds } }),
   ).toMatchObject({ title: "After", labelIds });

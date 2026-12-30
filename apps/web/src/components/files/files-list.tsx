@@ -18,6 +18,7 @@ import { createAppColumnHelper } from "@/components/data-table/table";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
+import { LabelBadge } from "@/components/labels/label-badge";
 import { IntentLink } from "@/components/links/intent-link";
 import { Timestamp } from "@/components/time/timestamp";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -178,6 +179,21 @@ export function FileName({ item, props }: { item: LibraryRecord; props: FilesVie
   );
 }
 
+function FileLabels({ item }: { item: LibraryRecord }) {
+  const labels = item.labels;
+  if (!labels?.length) return null;
+  return (
+    <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+      {labels.slice(0, 2).map((label) => (
+        <LabelBadge key={label.id} label={label} />
+      ))}
+      {labels.length > 2 && (
+        <span className="text-xs text-muted-foreground">+{labels.length - 2}</span>
+      )}
+    </span>
+  );
+}
+
 export function FileItem({
   item,
   props,
@@ -197,6 +213,7 @@ export function FileItem({
       </ItemMedia>
       <ItemContent>
         <FileName item={item} props={props} />
+        <FileLabels item={item} />
         {!compact && (
           <p className="text-xs text-muted-foreground">
             {item.entityType === "file_folder" ? "Folder" : formatFileSize(item.size)}
@@ -240,6 +257,7 @@ function DesktopFileName({ item }: { item: LibraryRecord }) {
       </FileVideoLink>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <FileName item={item} props={props} />
+        <FileLabels item={item} />
         <FileLocation item={item} props={props} />
       </div>
     </div>,

@@ -40,6 +40,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useLatestCallback } from "@/hooks/lifecycle/use-latest-callback";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { isArchivedTask } from "@/lib/tasks/task-status";
+import { useLabels } from "@/queries/labels";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { useTaskConfiguration } from "@/queries/tasks/use-task-configuration";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
@@ -127,12 +128,13 @@ function NativeTaskList({
   onCreate?: (status?: TaskStatus) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
+  const { data: labels = [] } = useLabels(organizationId);
   const { view, filters: saved, onViewChange, onFiltersChange } = useTaskListSearch();
   const liveTasks = detail.tasks.filter((task) => !isArchivedTask(task));
   const { filters, fields, groupBy, swimlane, controls } = useTaskViewOptions(
     view,
     liveTasks,
-    detail.project.taskLabels,
+    labels,
     saved,
     display,
   );
@@ -162,7 +164,7 @@ function NativeTaskList({
   const filtered = hasActiveFilters(filters);
   const blocked = blockedTaskIds(detail.links, detail.tasks);
   const tasks = filterTasks(liveTasks, filters, blocked);
-  const labelsForTask = useTaskLabels(detail.project.taskLabels);
+  const labelsForTask = useTaskLabels(labels);
   const cues: TaskRowsProps["cues"] = (task) => ({
     labelsForTask,
     assignee: task.assigneeActorEntityId ? actorsById.get(task.assigneeActorEntityId) : undefined,
@@ -206,7 +208,7 @@ function NativeTaskList({
         {...rows}
         swimlane={swimlane}
         grouping={grouping}
-        labels={detail.project.taskLabels}
+        labels={labels}
         actors={detail.actors}
       />
     );
@@ -256,7 +258,7 @@ function NativeTaskList({
               filters={filters}
               onChange={onFiltersChange}
               assignees={assignees}
-              labels={detail.project.taskLabels}
+              labels={labels}
               filtered={filtered}
               shown={tasks.length}
               total={liveTasks.length}

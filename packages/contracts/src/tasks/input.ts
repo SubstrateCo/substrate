@@ -2,9 +2,9 @@ import { permissionLevels } from "../access/levels.ts";
 import { scalarExtensionWrite } from "../agent-tools/tools/extensions.ts";
 import { attachmentFileIds } from "../files/attachments.ts";
 import { projectIcon } from "../files/pictures.ts";
+import { workspaceLabelIds } from "../labels.ts";
 import { variantWrite } from "../objects/variants.ts";
 import { exportFormat, recordListFields, workspaceInput } from "../workspace.ts";
-import { newProjectLabel, taskLabelChanges, taskLabelIds } from "./labels.ts";
 import { taskLinkRelations } from "./links.ts";
 import { projectAudiences } from "./project-access.ts";
 import { taskPriorityValues, taskStatusValues } from "./status.ts";
@@ -37,32 +37,29 @@ export const taskFields = z.object({
   priority: z.enum(taskPriorityValues),
   assigneeActorEntityId: z.uuid().nullable(),
   dueDate: z.iso.date().nullable(),
-  labelIds: taskLabelIds.optional(),
+  labelIds: workspaceLabelIds.optional(),
   variant: variantWrite.optional(),
   extensions: scalarExtensionWrite.optional(),
 });
 export const createTaskFields = taskFields.partial().extend({ title });
 
 export const tasksWrite = z.discriminatedUnion("action", [
-  workspaceInput.extend({
-    action: z.literal("createProject"),
-    audience: z.enum(projectAudiences).optional(),
-    name: projectName,
-    description: description.optional(),
-    taskLabels: z.array(newProjectLabel).max(100).optional(),
-  }),
+  workspaceInput
+    .extend({
+      action: z.literal("createProject"),
+      audience: z.enum(projectAudiences).optional(),
+      name: projectName,
+      description: description.optional(),
+    })
+    .strict(),
   projectRequest
     .extend({
       action: z.literal("updateProject"),
       ...projectFields.partial().shape,
-      taskLabelChanges: taskLabelChanges.optional(),
     })
     .strict()
     .refine(
-      (input) =>
-        input.name !== undefined ||
-        input.description !== undefined ||
-        input.taskLabelChanges !== undefined,
+      (input) => input.name !== undefined || input.description !== undefined,
       "Change at least one project field.",
     ),
   projectRequest

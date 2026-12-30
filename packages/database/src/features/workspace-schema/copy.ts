@@ -15,10 +15,10 @@ import { provisionWorkspaceTables } from "./provision";
 import { sql } from "drizzle-orm";
 
 const native = {
-  project: sql`entity_id, organization_id, description, image, task_labels,
+  project: sql`entity_id, organization_id, description, image,
     task_configuration, task_configuration_revision`,
   task: sql`entity_id, organization_id, project_entity_id, parent_task_entity_id,
-    description, status, priority, due_date, label_ids, source_thread_discussion`,
+    description, status, priority, due_date, source_thread_discussion`,
 };
 type Key = keyof typeof native;
 

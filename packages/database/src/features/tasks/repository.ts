@@ -17,10 +17,10 @@ import { applicationEvents } from "../events";
 import { createAttachmentFiles } from "../files/library/attachment-files";
 import { insertRecordAttachments } from "../files/metadata";
 import { publishFiles } from "../files/publication";
+import { replaceLabels } from "../labels/repository";
 import { prepareVariant } from "../objects/variants/records";
 import { objectVariantCatalogs } from "../objects/variants/schema";
 import { archivedProjectMessage, inArchivedProject } from "../projects/archive";
-import { requireTaskLabels } from "../projects/labels";
 import { archivedTaskMessage, claimProjectChange } from "./access";
 import { nativeTaskSelection, nativeTaskStatus } from "./configuration";
 import type { CreateTaskInput, TaskFields } from "./contracts";
@@ -116,7 +116,6 @@ async function validate(
   input: Partial<TaskFields>,
   currentAssigneeActorEntityId: string | null = null,
 ) {
-  if (input.labelIds !== undefined) await requireTaskLabels(ctx, projectEntityId, input.labelIds);
   if (input.status !== undefined && !taskStatusValues.includes(input.status))
     throw new ValidationError("Select a standard task status.");
   if (
@@ -180,7 +179,6 @@ export async function createTaskInProject(
       status: input.status ?? "not_started",
       priority: fields.priority ?? "none",
       dueDate: fields.dueDate,
-      labelIds: input.labelIds,
     })
     .returning({
       ...getTableColumns(tasks),
@@ -222,7 +220,9 @@ export async function createTaskInProject(
         );
     }
   }
-  const task: TaskRow = { ...row, title, assigneeActorEntityId };
+  const labelIds = input.labelIds ?? [];
+  if (labelIds.length) await replaceLabels(ctx, entity.entityId, labelIds);
+  const task: TaskRow = { ...row, title, assigneeActorEntityId, labelIds };
   await prepared?.save();
   await applicationEvents.emit("task.created", {
     context: ctx,
@@ -304,7 +304,6 @@ export async function updateTaskFields(
       status: input.status,
       priority: input.priority,
       dueDate: input.dueDate,
-      labelIds: input.labelIds,
       // Keeps the update valid when only header fields change.
       projectEntityId: task.projectEntityId,
     })
@@ -319,6 +318,8 @@ export async function updateTaskFields(
     )
     .returning({ ...getTableColumns(tasks), ...taskScalars(scope.organizationId) });
   if (!row) throw new ConflictError("This record changed. Try again.");
+  if (input.labelIds !== undefined && changes.includes("labels_changed"))
+    await replaceLabels(ctx, entityId, input.labelIds);
   await ctx.updateHeader(
     entityId,
     // A full form can echo an unchanged assignee after another transaction revoked access.
@@ -333,6 +334,7 @@ export async function updateTaskFields(
   const updated = {
     ...task,
     ...row,
+    labelIds: input.labelIds ?? task.labelIds,
     title: title ?? task.title,
     assigneeActorEntityId:
       input.assigneeActorEntityId === undefined

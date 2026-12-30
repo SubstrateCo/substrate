@@ -16,6 +16,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   index,
   type PgTableExtraConfigValue,
@@ -91,6 +92,9 @@ export const entities = pgTable(
       foreignColumns: [actors.organizationId, actors.entityId],
     }),
     check("entities_title_check", sql`length(${table.title}) <= 500`),
+    uniqueIndex("entities_label_title_unique")
+      .on(table.organizationId, sql`lower(${table.title})`)
+      .where(sql`${table.entityType} = 'label' AND ${table.deletedAt} IS NULL`),
     check(
       "entities_archive_check",
       sql`${table.archivedByActorEntityId} IS NULL OR ${table.archivedAt} IS NOT NULL`,

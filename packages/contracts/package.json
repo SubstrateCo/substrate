@@ -87,7 +87,6 @@
     "./tasks/configuration": "./src/tasks/configuration.ts",
     "./tasks/layouts": "./src/tasks/layouts.ts",
     "./tasks/records": "./src/tasks/records.ts",
-    "./tasks/labels": "./src/tasks/labels.ts",
     "./tasks/forms": "./src/tasks/forms.ts",
     "./messaging/forms": "./src/messaging/forms.ts",
     "./contacts/follow-up-forms": "./src/contacts/follow-up-forms.ts",
@@ -131,6 +130,7 @@
     "./testing/timers": "./src/testing/timers.ts",
     "./state-machine": "./src/state-machine.ts",
     "./timestamps": "./src/timestamps.ts",
+    "./labels": "./src/labels.ts",
     "./workspace": "./src/workspace.ts",
     "./filters": "./src/filters.ts",
     "./formatting": "./src/formatting.ts"
