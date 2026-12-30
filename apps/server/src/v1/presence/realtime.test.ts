@@ -103,6 +103,70 @@ test("disconnect finishes an in-flight renewal before releasing the lease", asyn
   expect(completed).toEqual(["renew", "close"]);
 });
 
+test("a workspace joining an account read gets its own privacy settings without a spurious change", async () => {
+  const s = await fixture();
+  await writePresencePreferences(f.db, s.alice, { sharing: false });
+  const account = await resolveReceiver(f.db, { userId: "alice", organizationId: null });
+  const workspace = await resolveReceiver(f.db, s.alice);
+  if (!account || !workspace) throw new Error("Missing receiver");
+  const started = Promise.withResolvers<void>();
+  const { db, queries } = recordQueries(() => started.resolve());
+  const manager = createPresenceRealtime(db, s.store);
+  const events: RealtimeEvent[] = [];
+  const send = (event: RealtimeEvent) => events.push(event);
+  let failures = 0;
+  const fail = () => failures++;
+  const opening = manager.open("account", account, send, fail);
+  await started.promise;
+  const joining = manager.open("workspace", workspace, send, fail);
+  await Promise.all([opening, joining, manager.close("account")]);
+  expect(failures).toBe(0);
+  expect(queries).toHaveLength(2);
+  expect(events).toEqual([]);
+  await writePresencePreferences(f.db, s.alice, { sharing: true });
+  await manager.preferencesChanged("alice");
+  expect(events).toMatchObject([{ domain: "presence-preferences", organizationId: f.orgA }]);
+  await manager.close("workspace");
+});
+
+test("preference changes during a read share a follow-up read after the first device closes", async () => {
+  const s = await fixture();
+  const identity = await resolveReceiver(f.db, s.alice);
+  if (!identity) throw new Error("Missing receiver");
+  const started = Promise.withResolvers<void>();
+  const { db, queries } = recordQueries(() => started.resolve());
+  const manager = createPresenceRealtime(db, s.store);
+  const operations: string[] = [];
+  s.store.mutate = async (_, operation, id) => {
+    operations.push(`${operation}:${id}`);
+    return "active";
+  };
+  let failures = 0;
+  const open = (id: string) =>
+    manager.open(
+      id,
+      identity,
+      () => {},
+      () => {
+        failures++;
+      },
+    );
+  const first = open("one");
+  await started.promise;
+  await Promise.all([
+    first,
+    open("two"),
+    manager.preferencesChanged("alice"),
+    manager.preferencesChanged("alice"),
+    manager.close("one"),
+  ]);
+  expect(failures).toBe(0);
+  expect(operations).toContain("open:two");
+  expect(operations).not.toContain("open:one");
+  expect(queries).toHaveLength(2);
+  await manager.close("two");
+});
+
 test("shutdown drains a shared preference write after its last device disconnects", async () => {
   const s = await fixture();
   const identity = await resolveReceiver(f.db, s.alice);

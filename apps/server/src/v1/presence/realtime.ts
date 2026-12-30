@@ -18,7 +18,7 @@ import { createPeerWorker, type PeerError } from "./peer-worker";
 import { presenceCheckMs, presenceDeadlineMs } from "./store/lease-script";
 import type { PresencePublication, PresenceStore } from "./store/store";
 import type { PresenceInterests } from "./subscription";
-import { Clock, Effect, Equal, Fiber, Scope } from "effect";
+import { Clock, Effect, Equal, Fiber, FiberMap, Option, Scope } from "effect";
 
 type WatchedPerson = Awaited<ReturnType<typeof authorizedPresencePeople>>[number];
 
@@ -90,7 +90,10 @@ export function createPresenceRealtime(
   const availability = new Map<string, Availability>();
   const checkedOrganizations = new Map<string, Set<string>>();
   const clock = Effect.runSync(Clock.Clock);
-  const refreshing = new Map<string, Fiber.Fiber<Availability, PeerError>>();
+  // A device disconnect must not interrupt reads shared by other devices.
+  const refreshing = Effect.runSync(
+    FiberMap.make<string, Availability, PeerError>().pipe(Scope.provide(sharedReads)),
+  );
   const awayExpired = (stored: Availability) =>
     stored.preferences.mode === "away" &&
     stored.preferences.expiresAt !== null &&
@@ -109,7 +112,9 @@ export function createPresenceRealtime(
   }
   /** Tells each owner connection whose effective preferences changed to read them again. */
   function notifyOwners(userId: string, stored: Availability) {
+    const checked = checkedOrganizations.get(userId);
     for (const peer of owners.get(userId) ?? []) {
+      if (peer.person.organizationId && !checked?.has(peer.person.organizationId)) continue;
       const previous = peer.preferences;
       peer.preferences = effectivePreferences(peer, stored);
       if (previous && !Equal.equals(previous, peer.preferences) && !isClosed(peer)) {
@@ -131,6 +136,10 @@ export function createPresenceRealtime(
     userId: string,
     force = false,
   ): Effect.fn.Return<Availability, PeerError> {
+    if (force) {
+      const earlier = yield* FiberMap.get(refreshing, userId);
+      if (Option.isSome(earlier)) yield* Fiber.join(earlier.value);
+    }
     const organizationIds = [
       ...new Set(
         [...(owners.get(userId) ?? [])].flatMap((peer) =>
@@ -144,14 +153,11 @@ export function createPresenceRealtime(
       clock.currentTimeMillisUnsafe() - cached.checkedAt < presenceCheckMs &&
       organizationIds.every((id) => checkedOrganizations.get(userId)?.has(id));
     if (!force && fresh) return cached;
-    let pending = refreshing.get(userId);
-    if (force && pending) {
-      yield* Fiber.join(pending);
-      pending = refreshing.get(userId);
-    }
+    let pending = Option.getOrUndefined(FiberMap.getUnsafe(refreshing, userId));
     if (!pending) {
-      // One device disconnecting must not interrupt a read shared by other devices.
-      pending = yield* Effect.forkIn(
+      pending = yield* FiberMap.run(
+        refreshing,
+        userId,
         readWithinFreshness(() => readPresenceAvailability(db, userId, organizationIds)).pipe(
           Effect.tap((stored) =>
             Effect.sync(() => {
@@ -162,15 +168,9 @@ export function createPresenceRealtime(
               notifyOwners(userId, stored);
             }),
           ),
-          Effect.ensuring(
-            Effect.sync(() => {
-              refreshing.delete(userId);
-            }),
-          ),
         ),
-        sharedReads,
+        { startImmediately: false },
       );
-      refreshing.set(userId, pending);
     }
     const stored = yield* Fiber.join(pending);
     if (
