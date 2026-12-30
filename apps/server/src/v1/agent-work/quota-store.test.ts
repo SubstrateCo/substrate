@@ -132,7 +132,7 @@ test("concurrent quota requests share a failed connection and the next request r
   const close = spyOn(RedisClient.prototype, "close");
   try {
     const read = store.read([scope]);
-    await expect(store.report(scope, report)).rejects.toBe(outage);
+    expect(await store.report(scope, report).catch((error: Error) => error)).toBe(outage);
     expect(await read).toEqual([null]);
     expect(connect).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(1);
@@ -156,10 +156,10 @@ test("closing the quota store prevents a pending connection from sending a repor
       receivedAt: "2026-12-14T12:00:00Z",
       snapshot: null,
     });
-    const rejected = expect(result).rejects.toThrow();
+    const settled = Promise.allSettled([result]);
     await store.close();
     pending.resolve();
-    await rejected;
+    expect((await settled)[0].status).toBe("rejected");
     expect(await store.read([quotaScope()])).toEqual([null]);
     expect(connect).toHaveBeenCalledTimes(1);
     expect(send).not.toHaveBeenCalled();

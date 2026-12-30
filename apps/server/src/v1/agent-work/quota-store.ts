@@ -8,7 +8,7 @@ import { utcTimestamp } from "@substrate/contracts/timestamps";
 
 import { environment } from "../../environment";
 import { RedisClient } from "bun";
-import { Duration, Effect, Exit, RcRef, Scope, identity } from "effect";
+import { Duration, Effect, Exit, RcRef, Schema, Scope } from "effect";
 import { z } from "zod";
 
 export interface QuotaScope {
@@ -61,6 +61,13 @@ if old == ARGV[1] then return 0 end
 return 1
 `;
 
+class QuotaStoreError extends Schema.TaggedError<
+  QuotaStoreError,
+  { readonly brand: unique symbol }
+>()("QuotaStoreError", { cause: Schema.Defect() }) {}
+
+const quotaError = (cause: unknown) => new QuotaStoreError({ cause });
+
 export function createQuotaStore(options: { url?: string; prefix?: string } = {}) {
   const lifetime = Scope.makeUnsafe();
   const prefix = options.prefix ?? `${environment.realtimeChannel}:agent-quota`;
@@ -75,11 +82,11 @@ export function createQuotaStore(options: { url?: string; prefix?: string } = {}
             autoReconnect: true,
             connectionTimeout: 1_000,
           }),
-        catch: identity,
+        catch: quotaError,
       }),
       (client) => Effect.sync(() => client.close()),
     );
-    yield* Effect.tryPromise({ try: () => client.connect(), catch: identity });
+    yield* Effect.tryPromise({ try: () => client.connect(), catch: quotaError });
     return client;
   });
   const connection = Effect.runSync(
@@ -92,9 +99,13 @@ export function createQuotaStore(options: { url?: string; prefix?: string } = {}
         yield* RcRef.invalidate(connection);
         client = yield* RcRef.get(connection);
       }
-      return yield* Effect.tryPromise({ try: () => client.send(command, args), catch: identity });
+      return yield* Effect.tryPromise({ try: () => client.send(command, args), catch: quotaError });
     },
-    (effect) => Effect.runPromise(Effect.scoped(effect)),
+    async (effect) => {
+      const result = await Effect.runPromise(Effect.result(Effect.scoped(effect)));
+      if (result._tag === "Failure") throw result.failure.cause;
+      return result.success;
+    },
   );
   return {
     async read(scopes: QuotaScope[]): Promise<(AgentQuotaView | null)[]> {

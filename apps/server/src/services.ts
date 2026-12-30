@@ -19,7 +19,7 @@ import type { RateLimiter } from "./shared/rate-limit/types";
 import type { SecretBox } from "./shared/secret-box";
 import { createSignalReader } from "./signals/route";
 import type { ObjectStorage } from "./storage/types";
-import { createQuotaStore } from "./v1/agent-work/quota-store";
+import { createQuotaStore, type QuotaStore } from "./v1/agent-work/quota-store";
 import { createAgentWorkService } from "./v1/agent-work/service";
 import { createAgentService } from "./v1/agents/service";
 import { createSkillCatalogService } from "./v1/agents/skill-catalog-service";
@@ -79,6 +79,7 @@ export function createServices(deps: {
   skillCatalogURL: string;
   fetchLinkTitles: boolean;
   rateLimiter: RateLimiter;
+  quotas?: QuotaStore;
   /** Stripe billing; without it, organizations keep their local trial and nobody can pay. */
   stripe?: { client: StripeBilling; work: StripeBillingWorkService };
 }) {
@@ -89,7 +90,7 @@ export function createServices(deps: {
     gateway: deps.externalOAuth,
   });
   const stripeWork = deps.stripe?.work;
-  const quotas = createQuotaStore();
+  const quotas = deps.quotas ?? createQuotaStore();
   const organizationPurge = createOrganizationPurgeService({
     db: deps.db,
     meetingAnalyticsRole: deps.meetingAnalyticsRole,

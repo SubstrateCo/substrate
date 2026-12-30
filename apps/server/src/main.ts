@@ -41,6 +41,7 @@ import { changesWorkspace } from "./shared/workspace-changes";
 import { createS3Storage } from "./storage/s3";
 import { decisionModel } from "./v1/agent-work/decision-gateway";
 import { createLeaseSweeper } from "./v1/agent-work/lease-sweeper";
+import { createQuotaStore } from "./v1/agent-work/quota-store";
 import { createRoutineScheduler } from "./v1/agent-work/routine-scheduler";
 import { createThreadDecisions } from "./v1/agent-work/thread-decisions";
 import { createOrganizationDeletion } from "./v1/billing/deletion";
@@ -207,7 +208,12 @@ const program = runServer(
       });
       // Only API scopes use this cache; realtime and Better Auth's own routes read sessions themselves.
       const sessions = cacheSessions(createSessionApi(auth.api), { ttlMs: 60_000 });
+      const quotas = yield* Effect.acquireRelease(
+        Effect.sync(() => createQuotaStore()),
+        (store) => Effect.promise(() => store.close()),
+      ).pipe(Effect.provideService(Scope.Scope, lifecycle.clients));
       const services = createServices({
+        quotas,
         rateLimiter,
         db,
         readOnlyDb,
