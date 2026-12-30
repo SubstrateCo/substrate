@@ -11,6 +11,7 @@ import {
   type StripeBillingEvent,
   type StripeSeatSubscription,
 } from "./types";
+import { Effect, Option, Stream } from "effect";
 import { createHash } from "node:crypto";
 import Stripe from "stripe";
 import { z } from "zod";
@@ -150,18 +151,30 @@ export function createStripeBilling(
       throw error;
     }
   }
-  async function* history<T extends { id: string }>(
+  function history<T extends { id: string }>(
     operation: string,
     request: (startingAfter?: string) => Promise<{ data: T[]; has_more: boolean }>,
   ) {
-    let startingAfter: string | undefined;
-    for (;;) {
-      const page = await attempt(operation, () => request(startingAfter));
-      yield* page.data;
-      if (!page.has_more) return;
-      startingAfter = page.data.at(-1)?.id;
-      if (!startingAfter) throw new Error("Stripe history has no continuation cursor.");
-    }
+    const seen = new Set<string>();
+    return Stream.paginate<string | undefined, T, unknown>(
+      undefined,
+      Effect.fnUntraced(function* (startingAfter: string | undefined) {
+        if (startingAfter !== undefined) {
+          if (!startingAfter)
+            return yield* Effect.fail(new Error("Stripe history has no continuation cursor."));
+          if (seen.has(startingAfter))
+            return yield* Effect.fail(new Error("Stripe history repeated a cursor."));
+          seen.add(startingAfter);
+        }
+        const page = yield* Effect.tryPromise({
+          try: () => attempt(operation, () => request(startingAfter)),
+          catch: (error) => error,
+        });
+        // Validate the cursor only if the caller needs another page.
+        const next = page.has_more ? Option.some(page.data.at(-1)?.id ?? "") : Option.none();
+        return [page.data, next] as const;
+      }),
+    ).pipe(Stream.toAsyncIterable);
   }
   const read = (subscription: Stripe.Subscription) =>
     seatSubscription(subscription, config.seatPriceId);
@@ -233,18 +246,23 @@ export function createStripeBilling(
     async checkout(input) {
       // Stripe orders this list newest first. Its last actual session is the durable generation
       // of the next attempt, including after cancellation, expiration, or a process crash.
-      const sessions = await attempt("checkout.sessions.list", () =>
+      let latest: Stripe.Checkout.Session | undefined;
+      for await (const session of history("checkout.sessions.list", (starting_after) =>
         stripe.checkout.sessions.list({
           customer: input.customerId,
           ...(input.incompleteSubscriptionId && { subscription: input.incompleteSubscriptionId }),
           limit: 100,
+          ...(starting_after && { starting_after }),
         }),
-      );
-      const latest = sessions.data.find(
-        (session) =>
+      )) {
+        if (
           session.mode === "subscription" &&
-          session.metadata?.organization_id === input.organizationId,
-      );
+          session.metadata?.organization_id === input.organizationId
+        ) {
+          latest = session;
+          break;
+        }
+      }
       if (input.incompleteSubscriptionId) {
         if (latest?.status === "open" && latest.url) return latest.url;
         throw new StripeCheckoutPendingError();

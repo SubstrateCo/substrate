@@ -207,6 +207,24 @@ test("export startup reads only the first page and consumption reads the remaini
   expect(listCompanies).toHaveBeenCalledTimes(2);
 });
 
+test("a repeated company page fails before emitting duplicate records", async () => {
+  const { scope, listCompanies } = fixture();
+  const page = Array.from({ length: 100 }, (_, i) => account(String(i)));
+  listCompanies.mockResolvedValueOnce(page).mockResolvedValueOnce(page);
+  const result = await exportContacts(scope, {
+    organizationId: "org",
+    kind: "companies",
+    archived: "all",
+  });
+  if (!result.success) throw new Error("Expected an export stream");
+  const records = result.data.records;
+  const ids = [];
+  for (let i = 0; i < page.length; i++) ids.push((await records.next()).value?.entityId);
+  expect(ids).toEqual(page.map((row) => row.entityId));
+  expect(listCompanies).toHaveBeenCalledTimes(1);
+  await expect(records.next()).rejects.toThrow("cursor");
+});
+
 test("first-page app and access errors fail inside serviceResult before HTTP 200 streaming starts", async () => {
   for (const [error, status, code] of [
     [new AppDisabledError(), 403, "APP_DISABLED"],

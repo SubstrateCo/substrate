@@ -329,6 +329,51 @@ test.each([0, 100, 101])(
   },
 );
 
+test("Checkout recovers the latest matching session beyond unrelated sessions", async () => {
+  const r = recordedCheckout();
+  const url = "https://checkout.stripe.com/c/pay/cs_test_existing";
+  const session = {
+    id: "cs_existing",
+    mode: "subscription",
+    status: "open",
+    metadata: { organization_id: "org_1" },
+    url,
+  };
+  // SAFETY: Checkout reads only the session and pagination fields below.
+  r.listed
+    .mockResolvedValueOnce({
+      data: [{ ...session, id: "cs_other", metadata: { organization_id: "other" } }],
+      has_more: true,
+    } as never)
+    .mockResolvedValueOnce({ data: [session], has_more: true } as never);
+  expect(
+    await r.stripe.checkout({
+      ...checkoutInput,
+      trialEnd: null,
+      incompleteSubscriptionId: "sub_pending",
+    }),
+  ).toBe(url);
+  expect(r.listed.mock.calls[1]?.[0]).toMatchObject({
+    customer: "cus_1",
+    subscription: "sub_pending",
+    starting_after: "cs_other",
+  });
+  expect(r.listed).toHaveBeenCalledTimes(2);
+});
+
+test("a cyclic subscription cursor cannot clear the Checkout fence", async () => {
+  const r = recordedCheckout();
+  for (const id of ["sub_a", "sub_b", "sub_a"]) {
+    // SAFETY: the Checkout fence reads only list fields and subscription status.
+    r.subscriptions.mockResolvedValueOnce({
+      data: [{ id, status: "canceled" }],
+      has_more: true,
+    } as never);
+  }
+  await expect(r.stripe.checkout({ ...checkoutInput, trialEnd: null })).rejects.toThrow("cursor");
+  expect(r.created).not.toHaveBeenCalled();
+});
+
 test("positive history decisions stop before requesting an unnecessary continuation", async () => {
   const r = recordedCheckout();
   // SAFETY: the Checkout fence reads only list fields and subscription status.
