@@ -23,7 +23,6 @@ Each app's skill says what its records mean. These rules hold for every record.
 - Use \`list_activity { recordId, cursor? }\` for change history, not communications.
 - Use \`update_record_links\` with \`{ requestId, updates: [{ recordId, otherRecordId?, messageId?, relation?, linked }] }\` and 1–100 entries. Each entry sets linked true to add or false to remove. Mixed changes are atomic. Results are \`{ records: [{ ...update }] }\` in input order.
 - relation defaults to related_to; between two tasks it can also be blocks, blocked_by, duplicates or duplicated_by, read from recordId to otherRecordId. Edit access is required on recordId and view access on the other end. Linking grants no access and sends no notification.
-- To ask for access to several known records, use \`request_record_access { requestId, records: [{ recordId, reason, level? }] }\` with 1–100 distinct IDs. Do not combine records with the single-record fields. The batch is atomic and returns \`{ records: [{ recordId, accessRequestId, status }] }\` in input order. It grants no access.
 - Mention any linkable record as \`@[<type>:<id>]\`, with the exact type and ID returned by tools. A mention grants no access.
 
 ## What counts as approval

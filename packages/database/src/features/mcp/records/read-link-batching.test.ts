@@ -7,7 +7,6 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
-import { accessRequests } from "../../access-requests/schema";
 import { mcpRecordTools } from "./records";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
@@ -242,80 +241,5 @@ test("mixed task and message updates preserve direction, input order and task st
   const removed = await x.call("list_related", { recordId: first.entityId }, turn);
   expect(removed.links?.items).toEqual([]);
   expect(removed.messages?.items).toEqual([]);
-});
-
-test("access request batches are atomic, preserve owner identity and check every replayed request", async () => {
-  const x = await mcpFixture(f);
-  const turn = dmTurn(x.dm.id);
-  const bob = await f.forSession("bob");
-  const { result: first } = await bob.projects.create({ name: "First private" });
-  const { result: second } = await bob.projects.create({ name: "Second private" });
-  const requests = [first, second].map((record) => ({
-    recordId: record.entityId,
-    reason: "Review the launch.",
-  }));
-  expect(
-    await rejection(
-      x.call(
-        "request_record_access",
-        {
-          requestId: crypto.randomUUID(),
-          records: [requests[0]!, { recordId: crypto.randomUUID(), reason: "Missing" }],
-        },
-        turn,
-      ),
-    ),
-  ).toBeInstanceOf(AccessDeniedError);
-  expect(await f.db.select().from(accessRequests)).toEqual([]);
-  expect(await bob.feed.list()).toEqual([]);
-  const input = { requestId: crypto.randomUUID(), records: requests };
-  const result = await x.call("request_record_access", input, turn);
-  expect(result.records).toEqual(
-    requests.map((request) => ({
-      recordId: request.recordId,
-      accessRequestId: expect.any(String),
-      status: "pending",
-    })),
-  );
-  expect(await x.call("request_record_access", input, turn)).toEqual(result);
-  expect(await bob.feed.list()).toHaveLength(2);
-  expect(
-    (await f.db.select().from(accessRequests)).map((request) => request.requesterActorEntityId),
-  ).toEqual([f.alice, f.alice]);
-  await f.db
-    .delete(accessRequests)
-    .where(eq(accessRequests.id, result.records[1]!.accessRequestId!));
-  expect(await rejection(x.call("request_record_access", input, turn))).toBeInstanceOf(
-    AccessDeniedError,
-  );
-});
-
-test("already-granted access request batches recheck every record on replay", async () => {
-  const x = await mcpFixture(f);
-  const turn = dmTurn(x.dm.id);
-  const bob = await f.forSession("bob");
-  const { result: first } = await bob.projects.create({ name: "First shared" });
-  const { result: second } = await bob.projects.create({ name: "Second shared" });
-  for (const project of [first, second])
-    await f.forActor(f.bob).permissions.grant({
-      entityId: project.entityId,
-      actorEntityId: f.alice,
-      level: "view",
-    });
-  const input = {
-    requestId: crypto.randomUUID(),
-    records: [first, second].map((record) => ({ recordId: record.entityId, reason: "Review" })),
-  };
-  expect(await x.call("request_record_access", input, turn)).toEqual({
-    records: [first, second].map((record) => ({
-      recordId: record.entityId,
-      accessRequestId: null,
-      status: "already_granted",
-    })),
-  });
-  await bob.projects.revoke(second.entityId, f.alice);
-  expect(await rejection(x.call("request_record_access", input, turn))).toBeInstanceOf(
-    AccessDeniedError,
-  );
 });
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";

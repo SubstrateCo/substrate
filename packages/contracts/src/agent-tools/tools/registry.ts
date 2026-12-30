@@ -95,7 +95,6 @@ export const toolBatches: BatchCapabilities = {
   create_companies: creates,
   update_companies: updates,
   get_records: byId,
-  request_record_access: creates,
   update_record_links: updates,
   share_records: updates,
   attach_files: creates,

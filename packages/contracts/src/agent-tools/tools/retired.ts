@@ -4,7 +4,6 @@
  */
 export const retiredTools = {
   get_record: "get_records",
-  request_access: "request_record_access",
   share_record: "share_records",
   attach_file: "attach_files",
   create_interface: "create_interfaces",

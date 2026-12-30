@@ -28,11 +28,7 @@ export type CallOutput<K extends ServerToolName, Input> = K extends "get_records
     : Input extends { projection: "header" }
       ? Exclude<McpOutput<K>, { records: unknown[] } | { detail: unknown }>
       : FullRecord
-  : K extends "request_record_access"
-    ? Input extends { records: unknown[] }
-      ? Extract<McpOutput<K>, { records: unknown[] }>
-      : Extract<McpOutput<K>, { status: string }>
-    : AuthoringCallOutput<K, Input>;
+  : AuthoringCallOutput<K, Input>;
 /** Narrow a generic read while checking that the server resolved the expected record kind. */
 export function detail<Type extends keyof RecordDetails>(
   type: Type,

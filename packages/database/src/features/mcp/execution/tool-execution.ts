@@ -9,7 +9,6 @@ import {
 import { isOptionalApp, requiredAppsForEntityType } from "@substrate/contracts/apps";
 import type { JsonValue } from "@substrate/contracts/json";
 
-import { permissionActorEntityId } from "../../../core/actors/access";
 import { requireAppsEnabled } from "../../../core/apps/access";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -29,7 +28,6 @@ import {
   ConflictError,
   ValidationError,
 } from "../../../errors";
-import { accessRequests } from "../../access-requests/schema";
 import {
   chargeToolEffect,
   collaborationLimitReachedMessage,
@@ -318,40 +316,6 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
         requireConfigurationReplay(saved.configuration, current);
       }
     });
-  }
-  if (tool === "request_record_access") {
-    const saved = mcpTools.request_record_access.output.parse(result);
-    const requested = mcpTools.request_record_access.input.parse(input);
-    const entries = "records" in saved ? saved.records : [saved];
-    const requests = requested.records ?? [
-      {
-        recordId: requested.recordId!,
-        level: requested.level ?? "view",
-      },
-    ];
-    if (entries.length !== requests.length) return yield* failWork(new AccessDeniedError());
-    for (const [index, entry] of entries.entries()) {
-      const original = requests[index]!;
-      if ("recordId" in entry && entry.recordId !== original.recordId)
-        return yield* failWork(new AccessDeniedError());
-      if (entry.accessRequestId) {
-        const [request] = yield* step(() =>
-          tx
-            .select({ id: accessRequests.id })
-            .from(accessRequests)
-            .where(
-              and(
-                eq(accessRequests.organizationId, ctx.scope.organizationId),
-                eq(accessRequests.id, entry.accessRequestId!),
-                eq(accessRequests.requesterActorEntityId, permissionActorEntityId(ctx.scope)),
-              ),
-            ),
-        );
-        if (!request) return yield* failWork(new AccessDeniedError());
-      } else {
-        yield* step(() => ctx.requireAccess(original.recordId, original.level));
-      }
-    }
   }
   if (tool === "reply")
     yield* step(() => requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId));

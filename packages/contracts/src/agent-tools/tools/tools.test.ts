@@ -146,7 +146,6 @@ const externalTable = {
     "read_object_configuration",
     "read_thread",
     "remove_message_attachments",
-    "request_record_access",
     "search",
     "share_records",
     "update_agent",
@@ -222,7 +221,7 @@ test("external server tools follow the policy and leave out tools of disabled ap
   const withTasks = externalServerTools(["tasks"]);
   expect(withTasks).toContain("create_tasks");
   expect(withTasks).toContain("search");
-  expect(withTasks).toContain("request_record_access");
+  expect(withTasks).not.toContain("request_record_access");
   expect(withTasks).toContain("list_agents");
   expect(withTasks).toContain("update_agent");
   expect(withTasks).not.toContain("create_agent");
@@ -287,8 +286,6 @@ test("every write with a requestId names what a replay or proposal must check", 
     "upload_file",
     // Configuration replay checks access to the scope through its domain reader.
     "publish_object_configuration",
-    // Access requests check the request receipt, not readability of the requested record.
-    "request_record_access",
   ];
   const unchecked = Object.entries(mcpTools)
     .filter(([name, tool]: [string, ToolDefinition]) => {

@@ -262,8 +262,6 @@ test("a tool of a disabled app reports the app before any input check", async ()
 
 test("search returns an operation's schema by name and never offers a denied tool", async () => {
   const { app, key } = await connected();
-  const access = await callTool(app, key, "search", { name: "request_record_access" });
-  expect(access.structuredContent).toMatchObject({ tool: { name: "request_record_access" } });
   const task = await callTool(app, key, "search", { subject: "task" });
   expect(task.structuredContent).toMatchObject({
     operations: expect.arrayContaining([

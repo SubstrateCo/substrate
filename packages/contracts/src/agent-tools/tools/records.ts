@@ -94,15 +94,6 @@ const recordIds = recordBatch(id).refine(
   (ids) => new Set(ids).size === ids.length,
   "Supply each record ID only once.",
 );
-const accessRequest = z.strictObject({
-  recordId: id,
-  level: level.default("view"),
-  reason: z.string().trim().min(1).max(2000),
-});
-const accessResult = z.object({
-  accessRequestId: id.nullable(),
-  status: z.enum(["pending", "already_granted"]),
-});
 const fullRecord = z.discriminatedUnion("type", [
   record("channel", channelRecordDetail),
   record("task", recordDetails.task),
@@ -146,35 +137,6 @@ const shareResult = share.extend({
 });
 
 export const recordTools = {
-  request_record_access: {
-    title: "Request access for your owner",
-    description:
-      "Ask a resource's owners to give your human owner access in this workspace. Supply recordId, level (view by default), and reason, or records with 1–100 such entries. The whole batch succeeds or nothing changes; batch results are records in input order. Agents inherit their owner's access. For a child record, this requests access to its sharing container. Owners approve or deny in Inbox Focus; your owner receives the result in Inbox Updates. No access is granted by this call. One pending request per person and container; repeating it does not send another notification. Works for shareable records, not conversations or personal integrations. Do not guess IDs or poll for approval.",
-    readOnly: false,
-    idempotent: true,
-    // Requests must work without read access. The result contains no private record metadata.
-    targets: [],
-    input: z
-      .strictObject({
-        requestId,
-        ...accessRequest.partial().shape,
-        level: level.optional(),
-        records: recordBatch(accessRequest, "recordId").optional(),
-      })
-      .refine(
-        (input) =>
-          input.records
-            ? input.recordId === undefined &&
-              input.level === undefined &&
-              input.reason === undefined
-            : input.recordId !== undefined && input.reason !== undefined,
-        "Supply either records or recordId, reason and optional level, not both.",
-      ),
-    output: z.union([
-      accessResult,
-      z.object({ records: z.array(accessResult.extend({ recordId: id })) }),
-    ]),
-  },
   get_records: {
     title: "Read a record",
     description:

@@ -15,7 +15,6 @@ import { linkRepository } from "../../../core/links/repository";
 import type { AuthorizedAccess, RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { accessRequestRepository } from "../../access-requests/repository";
 import { listActivity } from "../../activity/activity";
 import { calendarRepository } from "../../calendar/repository";
 import { companiesRepository } from "../../contacts/companies";
@@ -228,27 +227,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
   }
   return {
     get,
-    async requestAccess(input: McpInput<"request_record_access">) {
-      if (!input.records) {
-        if (!input.recordId || !input.reason)
-          throw new ValidationError("Supply recordId and reason, or records.");
-        return accessRequestRepository(ctx).request({
-          recordId: input.recordId,
-          reason: input.reason,
-          level: input.level ?? "view",
-        });
-      }
-      const entries = input.records;
-      return ctx.transaction(async (tx) => {
-        const records = [];
-        for (const request of entries)
-          records.push({
-            recordId: request.recordId,
-            ...(await accessRequestRepository(tx).request(request)),
-          });
-        return { records };
-      });
-    },
     async related({ recordId, ...options }: McpInput<"list_related">) {
       const result = await related(ctx, identity, recordId, options);
       return {

@@ -3,7 +3,6 @@ import { notifications } from "@substrate/database/schema";
 
 import { repliedInSteps, repliesForStep } from "./attribution.ts";
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
-import { accessRequestScenarios } from "./scenarios/access-requests.ts";
 import { agentWorkScenarios } from "./scenarios/agent-work.ts";
 import { automaticThreadFollowScenarios } from "./scenarios/automatic-thread-follow.ts";
 import { autonomyScenarios } from "./scenarios/autonomy.ts";
@@ -67,7 +66,6 @@ const paperworkDay = spokenDay(4);
 const certificateDay = spokenDay(6);
 
 export const scenarios: Scenario[] = [
-  ...accessRequestScenarios,
   ...autonomyScenarios,
   browserScenario,
   researchContinuation,

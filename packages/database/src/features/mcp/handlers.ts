@@ -138,7 +138,6 @@ export function serverToolHandlers(
         run.kind === "proposal" || (run.kind === "external" && !!run.approvedProposalId),
       ),
     }),
-    request_record_access: (input) => records.requestAccess(input),
     remove_message_attachments: async (value) => {
       const result = await removeMessageAttachments(ctx, identity, value.attachments);
       const ids = [...new Set(value.attachments.map((item) => item.messageId))];

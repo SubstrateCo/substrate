@@ -15,7 +15,6 @@ const coverage = {
     "describe_interface_components preview_interface list_interfaces create_interfaces update_interfaces",
   "create-and-revise-specialist": "create_agent update_agent",
   "bounded-peer-handoff": "list_agents",
-  "request-private-project-access": "request_record_access",
   "my-finished-work": "list_my_work",
   "check-back-later": "wake_me",
   "cancel-check-back": "list_scheduled_work cancel_wake",

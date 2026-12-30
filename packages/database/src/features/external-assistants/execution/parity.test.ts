@@ -2,7 +2,7 @@ import type { McpOutput } from "@substrate/contracts/agent-tools/tools";
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { accessRequests, externalInboxItems, messagingMessages } from "../../../schema";
+import { externalInboxItems, messagingMessages } from "../../../schema";
 import { detail } from "../../../testing/agent-work/mcp";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -51,43 +51,6 @@ async function subscriptionItem(assistant: Assistant) {
 }
 
 const requestId = () => crypto.randomUUID();
-
-test("request_record_access requests the human owner's grant and checks both kinds of replay", async () => {
-  const assistant = await externalAssistant(f);
-  const bob = await f.forSession("bob");
-  const { result: project } = await bob.projects.create({ name: "Private launch" });
-  const input = {
-    requestId: requestId(),
-    recordId: project.entityId,
-    level: "view",
-    reason: "Review the launch.",
-  };
-  const request = () =>
-    call<Extract<McpOutput<"request_record_access">, { status: string }>>(
-      assistant,
-      "request_record_access",
-      input,
-    );
-  const pending = await request();
-  expect(pending).toEqual({ status: "pending", accessRequestId: expect.any(String) });
-  expect(await request()).toEqual(pending);
-  expect(await f.db.select().from(accessRequests)).toMatchObject([
-    { id: pending.accessRequestId, requesterActorEntityId: f.alice },
-  ]);
-  expect(await bob.feed.list()).toHaveLength(1);
-  await bob.accessRequests.decide(pending.accessRequestId!, "approve");
-  const granted = { ...input, requestId: requestId() };
-  expect(await call(assistant, "request_record_access", granted)).toEqual({
-    status: "already_granted",
-    accessRequestId: null,
-  });
-  await bob.projects.revoke(project.entityId, f.alice);
-  expect(await rejection(call(assistant, "request_record_access", granted))).toBeInstanceOf(
-    AccessDeniedError,
-  );
-  await f.db.delete(accessRequests).where(eq(accessRequests.id, pending.accessRequestId!));
-  expect(await rejection(request())).toBeInstanceOf(AccessDeniedError);
-});
 
 test("share_records runs with the owner's access without an inbox item", async () => {
   const assistant = await externalAssistant(f);

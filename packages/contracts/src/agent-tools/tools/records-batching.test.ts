@@ -35,15 +35,6 @@ test("link updates check every target path for mixed add and remove intent", () 
   ]);
 });
 
-test("access request batches do not merge single-record fields or duplicate record intent", () => {
-  const schema = recordTools.request_record_access.input;
-  const request = { recordId, reason: "Review" };
-  expect(schema.safeParse({ requestId, records: [request] }).success).toBe(true);
-  expect(schema.safeParse({ requestId, ...request, records: [request] }).success).toBe(false);
-  expect(schema.safeParse({ requestId, records: [request], level: "edit" }).success).toBe(false);
-  expect(schema.safeParse({ requestId, records: [request, request] }).success).toBe(false);
-});
-
 test("malformed full records cannot be silently accepted as header projections", () => {
   const header = {
     recordId,
