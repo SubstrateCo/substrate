@@ -1,21 +1,23 @@
 import type { BackgroundWorkError } from "../../shared/background-work-error";
-import { type Cause, Effect, Exit, Queue, Scope } from "effect";
+import { type Cause, Deferred, Effect, Exit, Queue, Scope } from "effect";
 
 export type PeerError = BackgroundWorkError | Cause.TimeoutError;
 type Command = Effect.Effect<void, PeerError>;
+type Work = { command: Command; done: Deferred.Deferred<void> };
 
 /** The budget includes the running command. Closing never needs a free queue slot. */
 const capacity = 64;
 
 export function createPeerWorker(fail: () => void, release: Command) {
   const scope = Scope.makeUnsafe();
-  const queue = Effect.runSync(Queue.bounded<Command>(capacity));
-  const pending = new Set<() => void>();
-  let closed = false;
+  const queue = Effect.runSync(Queue.bounded<Work>(capacity));
+  let closing: Promise<void> | undefined;
   const worker = Effect.gen(function* () {
     for (;;) {
-      const command = yield* Queue.take(queue);
+      const { command, done } = yield* Queue.peek(queue);
       const result = yield* Effect.exit(command);
+      Queue.takeUnsafe(queue);
+      Deferred.doneUnsafe(done, Exit.void);
       if (Exit.isFailure(result)) fail();
     }
   });
@@ -24,9 +26,8 @@ export function createPeerWorker(fail: () => void, release: Command) {
       yield* Scope.addFinalizer(
         scope,
         Effect.gen(function* () {
+          for (const { done } of yield* Queue.clear(queue)) Deferred.doneUnsafe(done, Exit.void);
           yield* Queue.shutdown(queue);
-          for (const done of pending) done();
-          pending.clear();
           const result = yield* Effect.exit(release);
           if (Exit.isFailure(result)) fail();
         }),
@@ -36,29 +37,16 @@ export function createPeerWorker(fail: () => void, release: Command) {
   );
   return {
     enqueue(command: Command) {
-      if (closed) return Promise.resolve();
-      if (pending.size >= capacity) {
+      if (closing) return Promise.resolve();
+      const done = Deferred.makeUnsafe<void>();
+      if (!Queue.offerUnsafe(queue, { command, done })) {
         fail();
         return Promise.resolve();
       }
-      const { promise, resolve } = Promise.withResolvers<void>();
-      pending.add(resolve);
-      Queue.offerUnsafe(
-        queue,
-        command.pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              pending.delete(resolve);
-              resolve();
-            }),
-          ),
-        ),
-      );
-      return promise;
+      return Effect.runPromise(Deferred.await(done));
     },
     close() {
-      closed = true;
-      return Effect.runPromise(Scope.close(scope, Exit.void));
+      return (closing ??= Effect.runPromise(Scope.close(scope, Exit.void)));
     },
   };
 }
