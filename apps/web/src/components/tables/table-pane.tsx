@@ -111,10 +111,16 @@ function TableHeader({
     <PageHeader
       leading={back}
       title={
-        <>
-          <span title={table.description || undefined}>{table.name}</span>
-          {table.archived && <Tag icon={<Archive aria-hidden="true" />}>Archived</Tag>}
-        </>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate" title={table.description || undefined}>
+            {table.name}
+          </span>
+          {table.archived && (
+            <Tag className="shrink-0" icon={<Archive aria-hidden="true" className="size-3" />}>
+              Archived
+            </Tag>
+          )}
+        </span>
       }
       actions={
         <>

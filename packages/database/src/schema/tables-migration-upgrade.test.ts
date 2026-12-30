@@ -6,6 +6,35 @@ import type postgres from "postgres";
 
 const organizationId = "tables-upgrade";
 
+test("a deployed runtime can remove table catalogs after the grant migration", async () => {
+  await withMigrationUpgrade(async (sql, upgrade) => {
+    const role = sql(`tables_runtime_${crypto.randomUUID().replaceAll("-", "")}`);
+    await sql`CREATE ROLE ${role} NOLOGIN`;
+    try {
+      await upgrade(
+        { after: "0114_tables_entity_types", run: async () => {} },
+        {
+          after: "0125_resource_permissions",
+          async run() {
+            await sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`;
+            await sql`GRANT SELECT, INSERT, UPDATE ON public.object_variant_catalogs TO ${role}`;
+          },
+        },
+      );
+      await sql.begin(async (tx) => {
+        await tx`SET LOCAL ROLE ${role}`;
+        await tx`DELETE FROM public.object_variant_catalogs WHERE object_key = 'table_row'`;
+        const [access] = await tx`SELECT has_table_privilege(current_user,
+          'public.object_variant_catalogs', 'TRUNCATE,REFERENCES,TRIGGER') AS elevated`;
+        expect(access?.elevated).toBe(false);
+      });
+    } finally {
+      await sql`DROP OWNED BY ${role}`;
+      await sql`DROP ROLE ${role}`;
+    }
+  });
+}, 60_000);
+
 async function seed(sql: postgres.Sql) {
   const project = crypto.randomUUID();
   const task = crypto.randomUUID();

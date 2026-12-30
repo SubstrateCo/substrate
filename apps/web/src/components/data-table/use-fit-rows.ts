@@ -18,12 +18,19 @@ export function useFitRows(
     });
     const measure = () => {
       const body = element.querySelector("tbody");
-      const frame = body?.closest("[data-slot=table-container]")?.parentElement;
-      const row = body?.querySelector("tr")?.getBoundingClientRect().height;
-      if (!body || !frame || !row) return;
+      if (!body) return;
+      const scroller = body.closest("[data-slot=table-container]");
+      const frame = scroller?.parentElement;
+      const row = body.querySelector("tr")?.getBoundingClientRect().height;
+      if (!scroller || !frame || !row) return;
       // Loaded rows can be taller than skeleton rows, so measure again when the body changes.
       observer.observe(body);
-      const chrome = frame.getBoundingClientRect().height - body.getBoundingClientRect().height;
+      // Include the header even when the frame is shorter than its scrollable content.
+      const chrome =
+        frame.getBoundingClientRect().height -
+        scroller.clientHeight +
+        scroller.scrollHeight -
+        body.getBoundingClientRect().height;
       report(Math.max(1, Math.floor((element.clientHeight - chrome) / row)));
     };
     measure();

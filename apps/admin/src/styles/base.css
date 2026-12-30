@@ -19,7 +19,8 @@
     background: transparent;
     background-clip: padding-box;
   }
-  [data-scrolling]::-webkit-scrollbar-thumb {
+  [data-scrolling]::-webkit-scrollbar-thumb,
+  [data-slot="table-container"]::-webkit-scrollbar-thumb:horizontal {
     background-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
   }
   [data-page-outlet] {

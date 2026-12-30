@@ -16,6 +16,7 @@ import {
 import { entityGrants } from "../../core/permissions/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { discardEffects } from "../../testing/database/connection";
 import { setupDatabase } from "../../testing/database/database";
 import { setupPurgeRuntime } from "../../testing/purge-runtime";
 import { recordFixtures } from "../../testing/records";
@@ -96,7 +97,14 @@ test("owner teardown removes all domain values, including deleted rows, but keep
     .from(entityGrants)
     .orderBy(asc(entityGrants.entityId), asc(entityGrants.actorEntityId));
 
-  expect(await repo().delete(table.entityId)).toEqual({ tableId: table.entityId });
+  const owner = tablesRepository(
+    new RepositoryContext(discardEffects(runtime().db), {
+      organizationId: f.orgA,
+      actorEntityId: f.alice,
+      userId: "alice",
+    }),
+  );
+  expect(await owner.delete(table.entityId)).toEqual({ tableId: table.entityId });
   expect(await f.db.select().from(dataTables)).toEqual([
     expect.objectContaining({ entityId: other.entityId }),
   ]);

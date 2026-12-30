@@ -302,7 +302,12 @@ function AppTableFrame<TData extends RowData>({
   onRowClick?: (row: TData) => void;
 }) {
   return (
-    <div className={cn("min-w-0 rounded-xl border", desktopOnly && "hidden @min-[40rem]:block")}>
+    <div
+      className={cn(
+        "flex max-h-full min-w-0 flex-col rounded-xl border",
+        desktopOnly && "hidden @min-[40rem]:flex",
+      )}
+    >
       <Table
         aria-label={name}
         aria-busy={loading}

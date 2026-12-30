@@ -883,6 +883,13 @@
       "when": 1798596094475,
       "tag": "0125_resource_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798656885244,
+      "tag": "0126_table_catalog_delete",
+      "breakpoints": true
     }
   ]
 }
