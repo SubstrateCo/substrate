@@ -1,5 +1,5 @@
-import type { AcpUpdate } from "../driver.ts";
-import { toolSummary } from "../progress.ts";
+import type { AcpUpdate } from "../../acp/driver.ts";
+import { toolSummary } from "../../acp/progress.ts";
 import { z } from "zod";
 
 // OpenCode v2.4.3 packages/cli/src/acp/child.ts:3 and capabilities.ts:3,11.

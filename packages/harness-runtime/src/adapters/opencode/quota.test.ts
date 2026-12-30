@@ -1,4 +1,4 @@
-import { parseOpenCodeQuota } from "./opencode-quota.ts";
+import { parseOpenCodeQuota } from "./quota.ts";
 import { expect, test } from "bun:test";
 
 test("OpenCode Go windows and individual model budgets remain distinct", () => {

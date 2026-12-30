@@ -1,6 +1,6 @@
-import { open } from "../adapter-test-support.ts";
-import type { AcpLaunch } from "../api.ts";
-import { acpManifest } from "../detect/manifest.ts";
+import { open } from "../../acp/adapter-test-support.ts";
+import type { AcpLaunch } from "../../acp/api.ts";
+import { acpManifest } from "../../acp/detect/manifest.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 

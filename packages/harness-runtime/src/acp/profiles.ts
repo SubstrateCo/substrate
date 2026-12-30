@@ -1,12 +1,11 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import { antigravityAuth, standardAuth, type AcpAuthStrategy } from "./auth/strategy.ts";
-import { antigravityQuotaFailure, type QuotaPolicy } from "./quota.ts";
-import {
-  antigravityRequests,
-  standardRequests,
-  type AcpRequestStrategy,
-} from "./requests/strategy.ts";
+import { antigravityAuth } from "../adapters/antigravity/auth.ts";
+import { antigravityQuotaFailure } from "../adapters/antigravity/quota.ts";
+import { antigravityRequests } from "../adapters/antigravity/requests.ts";
+import { standardAuth, type AcpAuthStrategy } from "./auth/strategy.ts";
+import type { QuotaPolicy } from "./quota.ts";
+import { standardRequests, type AcpRequestStrategy } from "./requests/strategy.ts";
 
 export interface AcpProfile {
   requests: AcpRequestStrategy;

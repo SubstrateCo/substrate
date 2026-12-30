@@ -1,6 +1,6 @@
+import { AntigravityChildWork } from "../../adapters/antigravity/children.ts";
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
-import { AntigravityChildWork } from "./antigravity-children.ts";
 import { SessionTurnsV1 } from "./turns.ts";
 import { expect, test } from "bun:test";
 import { Effect, Fiber, Result } from "effect";

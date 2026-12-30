@@ -35,21 +35,16 @@ export function quotaResetTime(value: string | undefined) {
   return timestamp > 0 ? new Date(timestamp).toISOString() : undefined;
 }
 
-const antigravityLimit = /\b(?:QUOTA_EXHAUSTED|RESOURCE_EXHAUSTED)\b|\b[A-Z_]+ \(code 429\):/;
-const antigravityReset = /\bquotaResetTimeStamp"?\s*:\s*"?([^\s\]",}]+)/;
-const antigravityData = z.object({
-  status: z.string().optional(),
-  reason: z.string().optional(),
-  quotaResetTimeStamp: z.string().optional(),
-});
-
 // oxlint-disable-next-line deslop/no-unknown-parameters -- Parses ACP wire quota snapshots.
 export function quotaSnapshot(value: unknown) {
   return quotaSnapshotSchema.parse(wireSnapshot.parse(value));
 }
 
 export interface QuotaPolicy {
-  providerErrors?: typeof antigravityQuotaFailure;
+  providerErrors?(
+    native: z.output<typeof nativeError> | undefined,
+    details: QuotaFailure,
+  ): QuotaFailure | undefined;
   cliUsage?: "antigravity";
 }
 
@@ -59,21 +54,4 @@ export function quotaFailure(error: unknown, policy: QuotaPolicy = {}) {
   const details = quotaFailureSchema.safeParse(optionalFields(native?.data ?? {})).data ?? {};
   if (native?.code === -32003) return details;
   return policy.providerErrors?.(native, details);
-}
-
-export function antigravityQuotaFailure(
-  native: z.output<typeof nativeError> | undefined,
-  details: QuotaFailure,
-) {
-  const message = native?.message ?? "";
-  const data = antigravityData.safeParse(native?.data).data;
-  const providerLimit = [message, data?.status, data?.reason].some((value) =>
-    antigravityLimit.test(value ?? ""),
-  );
-  if (native?.code !== 429 && !providerLimit) return undefined;
-
-  const resetsAt =
-    details.resetsAt ??
-    quotaResetTime(data?.quotaResetTimeStamp ?? antigravityReset.exec(message)?.[1]);
-  return { ...details, ...(resetsAt && { resetsAt }) };
 }

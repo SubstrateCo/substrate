@@ -1,11 +1,14 @@
 import type { HarnessKind, LocalQuota } from "@substrate/contracts/harness-runtime";
 
+import {
+  canReadAntigravityQuota,
+  readLocalAntigravityQuota,
+} from "../adapters/antigravity/quota.ts";
+import { readOpenCodeQuota } from "../adapters/opencode/quota.ts";
 import { runtimeLimits } from "../limits.ts";
-import { canReadAntigravityQuota, readLocalAntigravityQuota } from "./antigravity-quota.ts";
 import type { AcpPeer } from "./api.ts";
 import { requireAgent } from "./detect/detect.ts";
 import { openAcpPeer } from "./index.ts";
-import { readOpenCodeQuota } from "./opencode-quota.ts";
 import { Effect, Schedule } from "effect";
 
 export const readPeerQuota = Effect.fnUntraced(function* (

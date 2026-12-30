@@ -1,3 +1,10 @@
+import {
+  openCodeChildCapability,
+  openCodeChildMethod,
+  openCodeChildProgress,
+  openCodeChildUpdate,
+  type OpenCodeChildUpdate,
+} from "../../adapters/opencode/children.ts";
 import { HarnessError } from "../../errors.ts";
 import { type AcpAuthMethod } from "../api.ts";
 import { requestUrl } from "../auth/auth.ts";
@@ -27,13 +34,6 @@ import {
   sessionOperations,
 } from "../session-operations.ts";
 import { childUpdateV1, configOptionsV1, updateV1 } from "./events.ts";
-import {
-  openCodeChildCapability,
-  openCodeChildMethod,
-  openCodeChildProgress,
-  openCodeChildUpdate,
-  type OpenCodeChildUpdate,
-} from "./opencode-children.ts";
 import { peerStrategyV1, standardPeerV1 } from "./peer-strategy.ts";
 import { SessionTurnsV1 } from "./turns.ts";
 import {

@@ -1,4 +1,7 @@
-import { canReadAntigravityQuota, makeAntigravityQuotaRefresh } from "./antigravity-quota.ts";
+import {
+  canReadAntigravityQuota,
+  makeAntigravityQuotaRefresh,
+} from "../adapters/antigravity/quota.ts";
 import type { AcpLaunch } from "./api.ts";
 import { acpProfiles } from "./profiles.ts";
 

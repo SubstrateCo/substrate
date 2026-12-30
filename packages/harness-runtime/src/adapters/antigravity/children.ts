@@ -1,4 +1,4 @@
-import { childUpdateV1 } from "./events.ts";
+import { childUpdateV1 } from "../../acp/v1/events.ts";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { z } from "zod";
 

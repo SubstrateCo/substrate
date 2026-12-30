@@ -1,8 +1,8 @@
 import type { QuotaSnapshot } from "@substrate/contracts/harness-runtime";
 
-import { nativeCall } from "../native.ts";
-import { overrideEnvironment } from "../process/process.ts";
-import type { AcpLaunch } from "./api.ts";
+import type { AcpLaunch } from "../../acp/api.ts";
+import { nativeCall } from "../../native.ts";
+import { overrideEnvironment } from "../../process/process.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";

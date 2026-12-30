@@ -1,12 +1,33 @@
-import { open } from "./adapter-test-support.ts";
+import { open } from "../../acp/adapter-test-support.ts";
+import type { AcpLaunch } from "../../acp/api.ts";
+import { acpProfiles } from "../../acp/profiles.ts";
+import { quotaFallback } from "../../acp/quota-fallback.ts";
+import { quotaFailure } from "../../acp/quota.ts";
+import { HarnessError } from "../../errors.ts";
 import {
   canReadAntigravityQuota,
   parseAntigravityQuota,
   parseAntigravityAccount,
-} from "./antigravity-quota.ts";
-import type { AcpLaunch } from "./api.ts";
-import { quotaFallback } from "./quota-fallback.ts";
+} from "./quota.ts";
 import { expect, test } from "bun:test";
+
+test("Antigravity classifies provider quota failures without an ACP quota capability", () => {
+  expect(
+    quotaFailure(
+      new HarnessError("native-request", "Provider error", {
+        cause: {
+          code: -32603,
+          message: "RESOURCE_EXHAUSTED (code 429): quotaResetTimeStamp:2026-12-18T09:00:00Z}",
+        },
+      }),
+      acpProfiles.antigravity.quota,
+    ),
+  ).toEqual({ resetsAt: "2026-12-18T09:00:00.000Z" });
+  expect(quotaFailure({ code: 429 }, acpProfiles.antigravity.quota)).toEqual({});
+  expect(
+    quotaFailure({ code: 500, message: "Missing credentials" }, acpProfiles.antigravity.quota),
+  ).toBeUndefined();
+});
 
 const launch: AcpLaunch = {
   harness: "antigravity",

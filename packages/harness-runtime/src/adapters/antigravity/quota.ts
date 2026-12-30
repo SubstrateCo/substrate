@@ -1,11 +1,11 @@
 import type { QuotaSnapshot } from "@substrate/contracts/harness-runtime";
 
-import { nativeCall } from "../native.ts";
-import { overrideEnvironment } from "../process/process.ts";
-import type { AcpAuthStatus, AcpLaunch } from "./api.ts";
-import { compareVersions, parseVersion } from "./detect/detect.ts";
-import type { UsageCommand } from "./quota-fallback.ts";
-import { quotaResetTime } from "./quota.ts";
+import type { AcpAuthStatus, AcpLaunch } from "../../acp/api.ts";
+import { compareVersions, parseVersion } from "../../acp/detect/detect.ts";
+import type { UsageCommand } from "../../acp/quota-fallback.ts";
+import { quotaResetTime, type QuotaPolicy } from "../../acp/quota.ts";
+import { nativeCall } from "../../native.ts";
+import { overrideEnvironment } from "../../process/process.ts";
 import { Cache, Clock, Effect } from "effect";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -32,6 +32,31 @@ const usageBucket = z.object({
   reset_time: z.string().optional().catch(undefined),
 });
 const quotaRefreshMs = 5 * 60_000;
+
+const antigravityLimit = /\b(?:QUOTA_EXHAUSTED|RESOURCE_EXHAUSTED)\b|\b[A-Z_]+ \(code 429\):/;
+const antigravityReset = /\bquotaResetTimeStamp"?\s*:\s*"?([^\s\]",}]+)/;
+const antigravityData = z.object({
+  status: z.string().optional(),
+  reason: z.string().optional(),
+  quotaResetTimeStamp: z.string().optional(),
+});
+
+export const antigravityQuotaFailure: NonNullable<QuotaPolicy["providerErrors"]> = (
+  native,
+  details,
+) => {
+  const message = native?.message ?? "";
+  const data = antigravityData.safeParse(native?.data).data;
+  const providerLimit = [message, data?.status, data?.reason].some((value) =>
+    antigravityLimit.test(value ?? ""),
+  );
+  if (native?.code !== 429 && !providerLimit) return undefined;
+
+  const resetsAt =
+    details.resetsAt ??
+    quotaResetTime(data?.quotaResetTimeStamp ?? antigravityReset.exec(message)?.[1]);
+  return { ...details, ...(resetsAt && { resetsAt }) };
+};
 
 export function parseAntigravityQuota(stdout: string): QuotaSnapshot | undefined {
   let decoded: z.infer<typeof usageOutput> | undefined;
