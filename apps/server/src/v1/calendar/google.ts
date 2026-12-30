@@ -122,7 +122,7 @@ const calendarListPage = z.object({
     .default([]),
   nextPageToken: z.string().optional(),
 });
-const dateOnly = z.iso.date();
+export const dateOnly = z.iso.date();
 function instant(time: z.output<typeof eventTime> | undefined) {
   if (time?.date !== undefined)
     return dateOnly.safeParse(time.date).success
@@ -175,9 +175,8 @@ function attendees(event: GoogleEvent): ProviderCalendarAttendee[] {
 export function normalizeGoogleEvent(event: GoogleEvent): ProviderCalendarEvent | undefined {
   const start = instant(event.start);
   if (!start) return undefined;
-  if (event.end?.date !== undefined && !dateOnly.safeParse(event.end.date).success)
-    return undefined;
-  const end = instant(event.end) ?? start;
+  const end = instant(event.end);
+  if (!end && event.end?.date !== undefined) return undefined;
   const video = event.conferenceData?.entryPoints?.find(
     (entry) => entry.entryPointType === "video" && entry.uri,
   );
@@ -194,7 +193,7 @@ export function normalizeGoogleEvent(event: GoogleEvent): ProviderCalendarEvent 
     htmlLink: event.htmlLink ?? null,
     visibility: event.visibility,
     startsAt: start.at,
-    endsAt: end.at,
+    endsAt: end?.at ?? start.at,
     allDay: start.allDay,
     timeZone: event.start?.timeZone ?? null,
     providerUpdatedAt: event.updated ?? null,

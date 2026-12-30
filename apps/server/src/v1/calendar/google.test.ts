@@ -13,8 +13,14 @@ import {
   CalendarProviderFailure,
   ProviderNotConfigured,
 } from "./errors";
-import { calendarError, createGoogleCalendar, googleEvent, normalizeGoogleEvent } from "./google";
-import { describe, expect, test } from "bun:test";
+import {
+  calendarError,
+  createGoogleCalendar,
+  dateOnly,
+  googleEvent,
+  normalizeGoogleEvent,
+} from "./google";
+import { describe, expect, spyOn, test } from "bun:test";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 
@@ -22,6 +28,26 @@ type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 const normalize = (event: Json) => normalizeGoogleEvent(googleEvent.parse(event));
 
 describe("Google event normalization", () => {
+  test("validates each all-day boundary once and keeps the exclusive end", () => {
+    const checks = spyOn(dateOnly, "safeParse");
+    try {
+      expect(
+        normalize({
+          id: "all-day",
+          start: { date: "2026-11-23" },
+          end: { date: "2026-11-25" },
+        }),
+      ).toMatchObject({
+        startsAt: "2026-11-23T00:00:00.000Z",
+        endsAt: "2026-11-25T00:00:00.000Z",
+        allDay: true,
+      });
+      expect(checks).toHaveBeenCalledTimes(2);
+    } finally {
+      checks.mockRestore();
+    }
+  });
+
   test("impossible date-only starts and ends cannot become provider timestamps", () => {
     for (const date of [
       "2026-02-31",
