@@ -129,20 +129,8 @@ export function createRefreshPublisher(
 
 const redisPublishTimeoutMs = 1_000;
 
-function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(message)), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
+async function connect(client: Pick<RedisClient, "connected" | "connect">) {
+  if (!client.connected) await client.connect();
 }
 
 export function createRedisTransport(
@@ -173,19 +161,26 @@ export function createRedisTransport(
     if (closed) throw new Error("The realtime publisher is closed.");
     if (!current || current.closed) {
       const client = createClient();
-      const ready = client.connected ? Promise.resolve() : client.connect();
-      current = { client, ready, closed: false };
+      current = { client, ready: connect(client), closed: false };
     }
     const active = current;
     try {
-      await withTimeout(
-        (async () => {
-          await active.ready;
-          if (active.closed) throw new Error("The realtime publisher connection closed.");
-          await active.client.publish(environment.realtimeChannel, message);
-        })(),
-        timeoutMs,
-        "Realtime publish deadline exceeded.",
+      await Effect.runPromise(
+        Effect.tryPromise({
+          try: async (signal) => {
+            await active.ready;
+            if (signal.aborted || active.closed) {
+              throw new Error("The realtime publisher connection closed.");
+            }
+            await active.client.publish(environment.realtimeChannel, message);
+          },
+          catch: (error) => error,
+        }).pipe(
+          Effect.timeoutOrElse({
+            duration: timeoutMs,
+            orElse: () => Effect.fail(new Error("Realtime publish deadline exceeded.")),
+          }),
+        ),
       );
     } catch (error) {
       drop(active);

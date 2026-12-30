@@ -162,6 +162,48 @@ test("a failed outbox delete leaves the rows for the relay without failing later
   expect(deletes).toEqual([["next"]]);
 });
 
+test("Redis transport closes a client when connect throws synchronously", async () => {
+  let closes = 0;
+  const transport = createRedisTransport(() => ({
+    connected: false,
+    connect: () => {
+      throw new Error("connect failed");
+    },
+    publish: async () => 1,
+    close: () => {
+      closes++;
+    },
+  }));
+  await expect(transport.send("a")).rejects.toThrow("connect failed");
+  expect(closes).toBe(1);
+});
+
+test("Redis transport skips a timed-out send even if the connection opens later", async () => {
+  const ready = Promise.withResolvers<void>();
+  const published: string[] = [];
+  let closes = 0;
+  const transport = createRedisTransport(
+    () => ({
+      connected: false,
+      connect: () => ready.promise,
+      publish: async (_channel: string, message: string) => {
+        published.push(message);
+        return 1;
+      },
+      close: () => {
+        closes++;
+      },
+    }),
+    30,
+  );
+  await expect(transport.send("late")).rejects.toThrow("Realtime publish deadline exceeded.");
+  expect(closes).toBe(1);
+  ready.resolve();
+  await transport.send("next");
+  expect(published).toEqual(["next"]);
+  transport.close();
+});
+
 test("Redis transport coalesces concurrent connects and recovers after a publish timeout", async () => {
   let connects = 0;
   let closes = 0;
