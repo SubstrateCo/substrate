@@ -73,6 +73,10 @@ type EgressDependencies = {
   ): EgressRequest;
 };
 
+function checkTimeout(signal: AbortSignal) {
+  if (signal.aborted) throw new ManagedMcpTransportError("timeout");
+}
+
 export function createSafeFetch(dependencies: EgressDependencies) {
   return async function fetchPinned(
     endpoint: string,
@@ -99,7 +103,7 @@ export function createSafeFetch(dependencies: EgressDependencies) {
       AbortSignal.timeout(interactive ? 50_000 : TIMEOUT_MS),
       ...(init.signal ? [init.signal] : []),
     ]);
-    if (signal.aborted) throw new ManagedMcpTransportError("timeout");
+    checkTimeout(signal);
     if (!Effect.runSync(requests.takeIfAvailable(1))) {
       throw new ManagedMcpTransportError("concurrency");
     }
@@ -107,10 +111,13 @@ export function createSafeFetch(dependencies: EgressDependencies) {
     let failStream: (() => void) | undefined;
     try {
       const lookupResult = await Effect.runPromiseExit(
-        Effect.tryPromise(() => dependencies.lookup(url.hostname, { all: true, family: 4 })),
+        Effect.tryPromise({
+          try: () => dependencies.lookup(url.hostname, { all: true, family: 4 }),
+          catch: () => new ManagedMcpTransportError("network"),
+        }),
         { signal },
       );
-      if (signal.aborted) throw new ManagedMcpTransportError("timeout");
+      checkTimeout(signal);
       if (Exit.isFailure(lookupResult)) throw new ManagedMcpTransportError("network");
       const addresses = lookupResult.value;
       if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) {

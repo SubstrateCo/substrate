@@ -67,24 +67,30 @@ async function withClient<T>(
         return action(client, signal);
       },
       catch: (error) => {
-        if (error instanceof DispatchDenied) return error.denial;
+        if (error instanceof DispatchDenied) return error;
         if (error instanceof ManagedMcpTransportError) return error;
         // SDK errors may contain upstream bodies, URLs, or credentials.
         return new ManagedMcpTransportError("upstream");
       },
     });
   });
-  const result = await Effect.runPromise(
-    operation.pipe(Effect.scoped, operations.withPermitsIfAvailable(1)),
-  );
-  if (Option.isNone(result)) throw new ManagedMcpTransportError("concurrency");
-  return result.value;
+  try {
+    const result = await Effect.runPromise(
+      operation.pipe(Effect.scoped, operations.withPermitsIfAvailable(1)),
+    );
+    if (Option.isNone(result)) throw new ManagedMcpTransportError("concurrency");
+    return result.value;
+  } catch (error) {
+    if (error instanceof DispatchDenied) throw error.denial;
+    throw error;
+  }
 }
 
 function cleanup(close: () => Promise<void>, warning: string) {
-  return Effect.tryPromise(close).pipe(
-    Effect.catch(() => Effect.sync(() => console.warn(warning))),
-  );
+  return Effect.tryPromise({
+    try: close,
+    catch: () => warning,
+  }).pipe(Effect.catch((message) => Effect.sync(() => console.warn(message))));
 }
 
 function createTransport(
