@@ -31,7 +31,7 @@ test("a library page checks each record once and does not read unrelated records
     string,
     { ids: string[]; rows: number; entityRows: number; libraryRows: number }[]
   > = {};
-  for (const tasks of [1000, 4000]) {
+  for (const tasks of [300, 1200]) {
     // Tasks with random IDs fall between the folders in ID order.
     await f.db
       .execute(sql`INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)

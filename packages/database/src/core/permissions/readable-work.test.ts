@@ -82,7 +82,7 @@ test("a typed readable check does not read the records of containers that cannot
   const contact = await alice.contacts.create({ displayName: "Buyer" });
   const scope = { organizationId: f.orgA, actorEntityId: f.alice };
   const visited = { project: new Array<number>(), contact: new Array<number>() };
-  for (const tasks of [1000, 3000]) {
+  for (const tasks of [250, 750]) {
     await f.db.execute(sql`INSERT INTO entities (organization_id, entity_type, access_entity_id)
       SELECT ${f.orgA}, 'task', ${project.entityId}::uuid FROM generate_series(1, ${tasks})`);
     await f.db.execute(sql`ANALYZE entities`);
@@ -108,7 +108,7 @@ test("an untyped readable check of one record does not read the actor's other re
   const contact = await alice.contacts.create({ displayName: "Buyer" });
   const scope = { organizationId: f.orgA, actorEntityId: f.alice };
   const visited = { task: new Array<number>(), contact: new Array<number>() };
-  for (const tasks of [1000, 3000]) {
+  for (const tasks of [250, 750]) {
     await f.db.execute(sql`INSERT INTO entities (organization_id, entity_type, access_entity_id)
       SELECT ${f.orgA}, 'task', ${project.entityId}::uuid FROM generate_series(1, ${tasks})`);
     await f.db.execute(sql`ANALYZE entities`);

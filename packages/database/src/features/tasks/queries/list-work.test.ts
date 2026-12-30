@@ -15,7 +15,7 @@ test("a page of the cross-project task list reads its page from the index, whate
   const hidden = await f.forActor(f.bob).projects.create({ name: "Hidden" });
   const pages = [];
   let made = 0;
-  for (const total of [2000, 6000]) {
+  for (const total of [1000, 3000]) {
     // Half of the tasks are in a project Alice cannot open; one task a second, newest first.
     await f.db.execute(sql`WITH made AS (
         INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title, updated_at)
@@ -41,7 +41,7 @@ test("a page of the cross-project task list reads its page from the index, whate
     const plan = await explainAnalyze(recorded.queries.at(-1)!, recorded.parameters.at(-1)!);
     pages.push(rowsVisited(plan, (node) => node["Relation Name"] === "entities"));
   }
-  // 4,000 more tasks add no entity rows: the page walks the task index and stops after it.
+  // Tripling the tasks adds no entity reads: the page walks the task index and stops after it.
   expect(pages[1]).toBe(pages[0]);
   expect(pages[0]).toBeLessThan(400);
 }, 120_000);

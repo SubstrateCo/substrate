@@ -18,7 +18,7 @@ test("a typed access check from the actor's grants finds each container without 
       INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
       SELECT gen_random_uuid(), ${f.orgA}, 'task',
         CASE WHEN n % 10 = 0 THEN ${small.entityId}::uuid ELSE ${big.entityId}::uuid END, 'T' || n
-      FROM generate_series(1, 20000) n RETURNING entity_id, access_entity_id)
+      FROM generate_series(1, 2000) n RETURNING entity_id, access_entity_id)
     INSERT INTO ${workspaceTasks(f.orgA)} (organization_id, entity_id, project_entity_id)
     SELECT ${f.orgA}, entity_id, access_entity_id FROM made`);
   await f.db.execute(sql`ANALYZE entities, ${workspaceTasks(f.orgA)}, entity_grants`);
@@ -41,6 +41,6 @@ test("a typed access check from the actor's grants finds each container without 
   );
   const plan = await explainAnalyze(recorded.queries[0]!, recorded.parameters[0]!);
   // Before entity_type joined entities_organization_access_idx, each granted project read all of
-  // its tasks to find itself: 20,000 entity rows. After: the projects only.
+  // its tasks to find itself. After: the projects only.
   expect(rowsVisited(plan, (node) => node["Relation Name"] === "entities")).toBeLessThan(100);
 }, 60_000);

@@ -13,7 +13,7 @@ import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("wide 10,000-row tables filter, sort and hydrate bounded pages without losing null rows", async () => {
+test("wide tables filter, sort and hydrate bounded pages without losing null rows", async () => {
   await f.db
     .insert(organizationApps)
     .values({ organizationId: f.orgA, appId: "tables", enabled: true });
@@ -30,6 +30,8 @@ test("wide 10,000-row tables filter, sort and hydrate bounded pages without losi
   const sortColumn = columns[0]!,
     filterColumn = columns[1]!;
   const storage = tableStorage(f.orgA, table.entityId);
+  // Three repeats of each sort key put a tie across the 50-row cursor boundary.
+  const rowCount = process.env.DATABASE_BASELINES === "1" ? 10_000 : 3_000;
   const values = sql.join(
     columns.map((_, index) =>
       index === 0
@@ -41,7 +43,7 @@ test("wide 10,000-row tables filter, sort and hydrate bounded pages without losi
   );
   await f.db.execute(sql`
     WITH source AS (
-      SELECT gen_random_uuid() AS id, position FROM generate_series(1, 10000) AS position
+      SELECT gen_random_uuid() AS id, position FROM generate_series(1, ${rowCount}::int) AS position
     ), inserted AS (
       INSERT INTO ${entities} (entity_id, organization_id, entity_type, access_entity_id)
       SELECT id, ${f.orgA}, 'table_row', ${table.entityId}::uuid FROM source
@@ -60,12 +62,9 @@ test("wide 10,000-row tables filter, sort and hydrate bounded pages without losi
     FROM source JOIN metadata ON metadata.entity_id = source.id
   `);
   // Statistics from before the bulk load say every access container is unique. Foreign-key checks
-  // then probe 10,000 rows by their shared container, and the next reset can pass the test timeout.
+  // then probe all rows by their shared container, and the next reset can pass the test timeout.
   await f.db.execute(sql`ANALYZE ${entities}, ${tableRows}, ${storage.table}`);
-  await f.db
-    .update(dataTables)
-    .set({ rowCount: 10_000 })
-    .where(eq(dataTables.entityId, table.entityId));
+  await f.db.update(dataTables).set({ rowCount }).where(eq(dataTables.entityId, table.entityId));
   const input = queryRows.parse({
     tableId: table.entityId,
     sort: { fieldId: sortColumn.id, direction: "asc" },
