@@ -82,10 +82,13 @@ test("a blocked relay pass cannot hold later SFU cleanup passes behind it", asyn
   try {
     await s.clock.advance(15_000);
     expect(s.cleanups).toEqual([0, 5_000, 10_000, 15_000]);
+    expect(s.sweeps).toEqual(s.cleanups);
     expect(s.turnCleanups).toEqual([0]);
   } finally {
     release.resolve();
   }
+  await s.clock.advance(5_000);
+  expect(s.turnCleanups).toEqual([0, 20_000]);
 });
 
 test("shutdown cancels the next sweep before waiting for a running provider cleanup", async () => {

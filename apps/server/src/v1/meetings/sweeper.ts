@@ -2,7 +2,7 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 
 import { tryBackgroundWork } from "../../shared/background-work-error";
 import { createWakeLoop } from "../../shared/wake-loop";
-import { Clock, Effect, Scope } from "effect";
+import { Clock, Effect, FiberMap } from "effect";
 
 /** While a call, ring or cleanup exists, the sweep and the cleanup run this often. */
 const meetingSweepMs =
@@ -23,24 +23,23 @@ export const createMeetingSweeper = Effect.fn("createMeetingSweeper")(function* 
   cleanupTurn(): Promise<void>;
 }) {
   const clock = yield* Clock.Clock;
-  const cleanupScope = yield* Scope.fork(yield* Effect.scope);
-  function singleFlight(run: () => Promise<void>, failure: string) {
-    let running = false;
-    return Effect.promise(async () => {
-      if (running) return;
-      running = true;
-      try {
-        await run();
-      } catch (error) {
-        console.error(failure, error instanceof Error ? error.name : "Unknown error");
-      } finally {
-        running = false;
-      }
-    }).pipe(Effect.uninterruptible, Effect.forkIn(cleanupScope));
+  type Job = "sweep" | "cleanupSfu" | "cleanupTurn";
+  const jobs = yield* FiberMap.make<Job>();
+  function runJob(job: Job) {
+    const failure = job === "sweep" ? "Meeting cleanup failed" : "Meeting media cleanup failed";
+    const work = tryBackgroundWork(() => meetings[job]()).pipe(
+      Effect.catch(({ cause }) =>
+        Effect.sync(() =>
+          console.error(failure, cause instanceof Error ? cause.name : "Unknown error"),
+        ),
+      ),
+      Effect.uninterruptible,
+    );
+    return FiberMap.run(jobs, job, work, { onlyIfMissing: true });
   }
-  const sweep = singleFlight(() => meetings.sweep(), "Meeting cleanup failed");
-  const cleanupSfu = singleFlight(() => meetings.cleanupSfu(), "Meeting media cleanup failed");
-  const cleanupTurn = singleFlight(() => meetings.cleanupTurn(), "Meeting media cleanup failed");
+  const sweep = runJob("sweep");
+  const cleanupSfu = runJob("cleanupSfu");
+  const cleanupTurn = runJob("cleanupTurn");
   const loop = yield* createWakeLoop(
     Effect.gen(function* () {
       const hasWork = yield* tryBackgroundWork(() => meetings.hasWork());
