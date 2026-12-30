@@ -91,6 +91,12 @@ interface Turn extends TurnScope {
 
 export type SendPrompt = (signal?: AbortSignal) => Promise<PromptResponse>;
 
+/** Only an explicit empty idle snapshot releases a child. Missing data preserves its state. */
+export function childTurnActivity(state: StateUpdate): boolean | undefined {
+  if (StateUpdate.isRunning(state) || StateUpdate.isRequiresAction(state)) return true;
+  if (StateUpdate.isIdle(state) && state.background) return state.background.length > 0;
+}
+
 export class SessionTurns {
   private readonly log;
   private state: "idle" | "active" | "unknown" = "idle";
@@ -109,16 +115,12 @@ export class SessionTurns {
   onSubagent({ sessionId, state }: SubagentUpdate) {
     const turn = this.turn;
     if (!turn || !state) return;
-    if (
-      StateUpdate.isRunning(state) ||
-      StateUpdate.isRequiresAction(state) ||
-      (StateUpdate.isIdle(state) && state.background?.length)
-    ) {
+    const active = childTurnActivity(state);
+    if (active === undefined) return;
+    if (active) {
       turn.subagents.add(sessionId);
       turn.heldForSubagents = true;
-    } else if (StateUpdate.isIdle(state) && state.background?.length === 0) {
-      turn.subagents.delete(sessionId);
-    } else return;
+    } else turn.subagents.delete(sessionId);
     if (turn.idle) this.finish(turn);
   }
 

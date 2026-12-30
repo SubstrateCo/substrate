@@ -36,7 +36,7 @@ import {
   sessionOperations,
 } from "../session-operations.ts";
 import { childUpdateV2, commandNamesV2, configOptionsV2, SessionUpdatesV2 } from "./events.ts";
-import { SessionTurns } from "./turns.ts";
+import { childTurnActivity, SessionTurns } from "./turns.ts";
 import {
   AuthMethod,
   client,
@@ -88,12 +88,10 @@ function isKnownState(
   return StateUpdate.isIdle(state) || StateUpdate.isUnknown(state);
 }
 
-function childActivity(state: StateUpdate | null | undefined) {
+function cancellableChildActivity(state: StateUpdate | null | undefined) {
   if (!state) return;
-  if (StateUpdate.isRunning(state) || StateUpdate.isRequiresAction(state)) return true;
-  if (StateUpdate.isIdle(state)) {
-    if (state.background) return state.background.length > 0;
-  } else if (StateUpdate.isUnknown(state) && state.background?.length) return true;
+  if (StateUpdate.isUnknown(state) && state.background?.length) return true;
+  return childTurnActivity(state);
 }
 
 function authMethodsV2(methods: AuthMethod[] | undefined): AcpAuthMethod[] {
@@ -253,28 +251,26 @@ class Sessions extends DriverSessions<SessionUpdate> {
     this.trackState(child, state);
     if (this.associations.isNested(child)) {
       let nested = this.nested.get(root);
-      if (
-        StateUpdate.isRunning(state) ||
-        StateUpdate.isRequiresAction(state) ||
-        (StateUpdate.isIdle(state) && state.background?.length)
-      ) {
+      const active = childTurnActivity(state);
+      if (active) {
         if (!nested) {
           nested = new Set();
           this.nested.set(root, nested);
         }
         nested.add(child);
-      } else if (StateUpdate.isIdle(state) && state.background?.length === 0) nested?.delete(child);
+      } else if (active === false) nested?.delete(child);
     }
-    this.entries.get(root)?.turns.onSubagent({
-      sessionId: child,
-      state,
-    });
+    this.entries.get(root)?.turns.onSubagent({ sessionId: child, state });
   }
 
   private trackState(sessionId: string, state: StateUpdate) {
     if (!isKnownState(state)) return;
     if (!this.associations.isRoot(sessionId))
-      this.cancellation.update({ type: "subagent", sessionId }, undefined, childActivity(state));
+      this.cancellation.update(
+        { type: "subagent", sessionId },
+        undefined,
+        cancellableChildActivity(state),
+      );
     if (!state.background) return;
     // Lists report activity, not ownership or cancellation capabilities (:3700, :3772).
     const listed: HarnessCancellationTarget[] = [];
@@ -309,7 +305,7 @@ class Sessions extends DriverSessions<SessionUpdate> {
       this.cancellation.update(
         { type: "subagent", sessionId: update.sessionId },
         update.capabilities,
-        childActivity(update.state),
+        cancellableChildActivity(update.state),
       );
       if (update.state)
         this.childState(root, update.sessionId, this.state(update.sessionId, update.state));
@@ -339,13 +335,15 @@ class Sessions extends DriverSessions<SessionUpdate> {
     }
     if (!this.associations.isRoot(sessionId)) {
       const root = this.associations.root(sessionId);
-      if (root && !this.replaying.has(sessionId) && SessionUpdate.isStateUpdate(update)) {
+      if (!root) return this.buffer(sessionId, update);
+      if (this.replaying.has(sessionId)) return;
+      if (SessionUpdate.isStateUpdate(update)) {
         this.childState(root, sessionId, this.state(sessionId, update));
         this.handlers.update(root, this.progress.association({ sessionId, state: update }));
-      } else if (root && !this.replaying.has(sessionId)) {
+      } else {
         const progress = this.progress.update(sessionId, childUpdateV2(update));
         if (progress) this.handlers.update(root, progress);
-      } else if (!root) this.buffer(sessionId, update);
+      }
       return;
     }
     const session = this.get(sessionId);
@@ -441,7 +439,7 @@ function connectionV2(
       );
       return opened(sessionId, resumed);
     });
-  const driverConnection: AcpDriverConnection = {
+  return {
     protocolVersion: 2,
     capabilities: peerCapabilitiesV2(initialized),
     authMethods: authMethodsV2(initialized.authMethods),
@@ -522,10 +520,8 @@ function connectionV2(
         const state = snapshot.state;
         if (result.status !== "open" || !state) return result;
         const normalized: HarnessSessionState = { state: "unknown" };
-        if (StateUpdate.isRunning(state)) normalized.state = "running";
-        else if (StateUpdate.isIdle(state)) normalized.state = "idle";
-        else if (StateUpdate.isRequiresAction(state)) normalized.state = "requires_action";
         if (isKnownState(state)) {
+          normalized.state = state.state;
           if (state.background != null)
             normalized.background = state.background.map<HarnessSessionBackgroundWork>((work) => {
               if (BackgroundWork.isTerminal(work))
@@ -546,7 +542,6 @@ function connectionV2(
       }),
     provideMcpServer: (name, handler) => mcp.registerServer(agent, { name, handler }),
   };
-  return driverConnection;
 }
 
 async function initialize(
@@ -593,7 +588,7 @@ async function initialize(
   const connection = app.connect({ writable: wire.writable, readable });
   let initialized: InitializeResponse;
   try {
-    const snapshot = connection.agent.request(
+    initialized = await connection.agent.request(
       "initialize",
       {
         protocolVersion: PROTOCOL_VERSION,
@@ -602,7 +597,6 @@ async function initialize(
       },
       bounded(signal),
     );
-    initialized = await snapshot;
   } catch (error) {
     connection.close();
     if (offered !== undefined && offered !== PROTOCOL_VERSION)
