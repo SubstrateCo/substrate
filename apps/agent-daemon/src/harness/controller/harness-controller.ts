@@ -44,7 +44,7 @@ import type {
 import type { PreviewCapture } from "@substrate/contracts/interfaces";
 import { workspaceDirectory } from "@substrate/harness-runtime/paths";
 
-import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import {
   DesktopSessionAuthority,
   HarnessAccessDenied,

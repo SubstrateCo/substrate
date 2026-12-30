@@ -1,0 +1,4 @@
+{
+  "extends": "../../packages/agent-daemon-client/tsconfig.json",
+  "include": ["src", "scripts"]
+}

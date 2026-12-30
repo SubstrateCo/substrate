@@ -19,7 +19,7 @@ import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
 
-import { createDiagnosticLog } from "../app/diagnostic-log.ts";
+import { createDiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import type {
   LocalMcpServers,
   LocalWorkspaces,

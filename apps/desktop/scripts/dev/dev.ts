@@ -1,6 +1,7 @@
+import { bundleDaemon } from "@substrate/agent-daemon/build";
+
 import { applicationURL } from "../../src/shell/navigation.ts";
 import { backendURL } from "../../src/transport/protocols/bundled-renderer.ts";
-import { bundleHarnessWorker } from "../harness-worker.ts";
 import { bundlePreload } from "../preload.js";
 import { prepareDevelopmentProtocol } from "./dev-protocol.ts";
 import { developmentServices, ensureDevelopmentServices } from "./dev-services.js";
@@ -25,7 +26,7 @@ process.on("SIGTERM", stop);
 
 try {
   await bundlePreload();
-  await bundleHarnessWorker();
+  await bundleDaemon(`${desktop}/.runtime`, true);
   const executable = z.string().safeParse(electron);
   if (!executable.success) throw new Error("Electron did not provide an executable path.");
   prepareDevelopmentProtocol(executable.data);

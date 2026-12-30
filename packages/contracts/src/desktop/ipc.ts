@@ -93,3 +93,26 @@ export function exposeBridge<M extends BridgeMethods>(
   }
   return api;
 }
+
+/** Check values on both sides of a JSON transport, before lossy conversion and after decoding. */
+export function remoteBridge<M extends BridgeMethods>(
+  channel: string,
+  methods: M,
+  request: (method: string, value?: IpcValue) => Promise<IpcValue>,
+) {
+  async function invoke(method: string, value?: IpcValue): Promise<BridgeResults<M>> {
+    const definition = Object.hasOwn(methods, method) ? methods[method] : undefined;
+    if (!definition) throw new Error("Invalid bridge operation.");
+    definition.input.parse(value);
+    // Optional trailing tuple arguments would otherwise turn into null on the wire.
+    if (Array.isArray(value) && value.length && value.at(-1) === undefined)
+      value = value.slice(0, -1);
+    const result = await request(method, value);
+    // SAFETY: the output parser belongs to the validated method; void methods have no output.
+    return definition.output?.parse(result) as BridgeResults<M>;
+  }
+  return {
+    invoke,
+    api: exposeBridge(channel, methods, (_, method, value) => invoke(method, value)),
+  };
+}

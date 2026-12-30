@@ -1,3 +1,4 @@
+import { createDiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import * as agentWorkIPC from "@substrate/contracts/agent-work/ipc";
 import * as attentionIPC from "@substrate/contracts/desktop/attention-ipc";
 import * as compatibilityIPC from "@substrate/contracts/desktop/compatibility-ipc";
@@ -15,10 +16,10 @@ import * as harnessIPC from "@substrate/contracts/harness/ipc";
 import { noticeURL } from "@substrate/contracts/notifications/notice";
 import { realtimeChannel, realtimeMethods } from "@substrate/contracts/realtime";
 
+import { daemonEntry } from "./agents/daemon-entry.ts";
 import { installationId } from "./agents/installation.ts";
 import { pickWorkspace } from "./agents/workspace-picker.ts";
 import { composeDesktop } from "./app/composition.ts";
-import { createDiagnosticLog } from "./app/diagnostic-log.ts";
 import { drainShutdown, quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
 import { startPerformanceLog } from "./app/performance-log.ts";
 import { setDesktopUserData } from "./app/user-data.ts";
@@ -29,7 +30,6 @@ import { sessionTokenCookie } from "./auth/session-token.ts";
 import { createCacheRecovery } from "./cache/recovery.ts";
 import { openThreadedWorkspaceCache } from "./cache/threaded-store.ts";
 import { registerDictationBridge } from "./dictation/bridge.ts";
-import { HarnessCommandError } from "./harness/controller/command-runtime.ts";
 import { createPreviewCapture } from "./harness/mcp/interface-preview.ts";
 import { createNativeAttentionBadge } from "./notifications/attention/native-badge.ts";
 import { createAttentionSession } from "./notifications/attention/session.ts";
@@ -125,7 +125,6 @@ function main() {
   const backend = publicConfig.apiURL;
   const allowedStorageOrigins = publicConfig.storageOrigins;
   let realtime: ReturnType<typeof composeDesktop>["realtime"] | undefined;
-  let agentWork: ReturnType<typeof composeDesktop>["agentWork"] | undefined;
   let services: ReturnType<typeof composeDesktop> | undefined;
   let dictation: ReturnType<typeof registerDictationBridge> | undefined;
   let tray: Tray | undefined;
@@ -139,7 +138,7 @@ function main() {
         emitToRenderer(window, compatibilityIPC.statusChannel, state, rendererURL);
       if (state.status === "compatible" && !smokeTest && !quitting) {
         attentionSession?.resume();
-        agentWork?.start();
+        services?.daemon.start();
       }
     },
     suspend: async () => {
@@ -195,7 +194,7 @@ function main() {
     clearingHttpCache(appSession, async () => {
       await Promise.all([stopSession(), workspaceCache?.reset().catch(console.error)]);
       attentionSession?.resume();
-      if (!smokeTest && compatibility.available()) agentWork?.start();
+      if (!smokeTest && compatibility.available()) services?.daemon.start();
       const contents = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
       if (contents && !contents.isDestroyed() && target(contents.getURL()) === "internal")
         contents.reload();
@@ -574,17 +573,9 @@ function main() {
           cacheDirectory: join(app.getPath("userData"), "cache", "agent-usage"),
           fetchAPI,
           getCookie: () => authClient.getCookie(),
-          workerEntry: fileURLToPath(
-            new URL(
-              app.isPackaged ? "./harness-worker.js" : "../.runtime/harness-worker.js",
-              import.meta.url,
-            ),
-          ),
+          daemonEntry: daemonEntry(import.meta.url, app.isPackaged),
           installationId: installation,
           device: { name: hostname(), platform: process.platform },
-          migrationsDirectory: app.isPackaged
-            ? fileURLToPath(new URL("./client-storage-migrations/", import.meta.url))
-            : undefined,
           emit: (channel, value) => emitToRenderer(mainWindow, channel, value, rendererURL),
           showNotification: ({ title, body, silent, flash }, onClick) => {
             if (!Notification.isSupported() || mainWindow?.isFocused()) return undefined;
@@ -631,10 +622,10 @@ function main() {
           backend,
           getWindow: () => mainWindow,
           fetchAPI,
-          organization: async () => (await composed.authority.verify()).organizationId,
+          organization: () => composed.daemon.organization(),
         });
-        composed.authority.onChange(clearMeetingAlert);
-        ({ agentWork, realtime } = composed);
+        composed.daemon.onChange(clearMeetingAlert);
+        realtime = composed.realtime;
         const dispatchRealtime = handleBridge(realtimeChannel, realtimeMethods, {
           connect: (input) => composed.realtime.connect(input),
           disconnect: () => composed.realtime.disconnect(),
@@ -654,7 +645,7 @@ function main() {
           () => new Error("Agent work unavailable."),
           (method, value) => {
             if (!compatibility.available()) throw new Error("Update the app to continue.");
-            return composed.agentWork.call(method, value);
+            return composed.daemon.agentWork.invoke(method, value);
           },
         );
         const userSettings = createUserSettingsStore(
@@ -691,51 +682,16 @@ function main() {
           () => new Error("Settings unavailable."),
           dispatchSettings,
         );
-        const dispatchHarness = handleBridge(harnessIPC.channel, harnessIPC.methods, {
-          status: (input) => composed.harness.run("status", input),
-          synchronize: () => composed.harness.run("synchronize"),
-          disconnect: () => composed.shutdown(),
-          listModels: (input) => composed.harness.run("listModels", input),
-          readQuota: (input) => composed.harness.run("readQuota", input),
-          scanConfiguration: (input) => composed.harness.run("scanConfiguration", input),
-          scanSkillPackages: (input) => composed.harness.run("scanSkillPackages", input),
-          previewSkillSource: (input) => composed.harness.run("previewSkillSource", input),
-          installSkillPackage: (input) => composed.harness.run("installSkillPackage", input),
-          removeSkillPackage: (input) => composed.harness.run("removeSkillPackage", input),
-          updateSkillPackages: (input) => composed.harness.run("updateSkillPackages", input),
-          setSkillUpdateFrequency: (input) =>
-            composed.harness.run("setSkillUpdateFrequency", input),
-          saveSkill: (input) => composed.harness.run("saveSkill", input),
-          deleteSkill: (input) => composed.harness.run("deleteSkill", input),
-          resetDefaults: (input) => composed.harness.run("resetDefaults", input),
-          "mcp.list": () => composed.mcp.list(),
-          "mcp.save": (input) => composed.mcp.save(input),
-          "mcp.delete": (input) => composed.mcp.delete(input),
-          "mcp.setAgent": (input) => composed.mcp.setAgent(input),
-          "mcp.test": (input) => composed.mcp.test(input),
-          "mcp.signIn": (input) => composed.mcp.signIn(input),
-          "mcp.cancelSignIn": (input) => composed.mcp.cancelSignIn(input),
-          "mcp.signOut": (input) => composed.mcp.signOut(input),
-          "mcp.catalogLogos": () => composed.mcp.catalogLogos(),
-          "mcp.favicon": (input) => composed.mcp.favicon(input),
-          chooseWorkspace: (input) => composed.harness.run("chooseWorkspace", input),
-          clearWorkspace: (input) => composed.harness.run("clearWorkspace", input),
-          signIn: (input) => composed.harness.run("signIn", input),
-          readSignIn: (input) => composed.harness.run("readSignIn", input),
-          sendSignInInput: (input) => composed.harness.run("sendSignInInput", input),
-          cancelSignIn: (input) => composed.harness.run("cancelSignIn", input),
-          signOut: (input) => composed.harness.run("signOut", input),
-          installHarness: (input) => composed.harness.run("installHarness", input),
-          readInstall: (input) => composed.harness.run("readInstall", input),
-          cancelInstall: (input) => composed.harness.run("cancelInstall", input),
-        });
         handleTrustedIpc(
           harnessIPC.channel,
-          () => new HarnessCommandError("harness-unavailable", "Harness unavailable."),
+          () => new Error("Harness unavailable."),
           (method, value) => {
-            if (!compatibility.available())
-              throw new HarnessCommandError("harness-unavailable", "Update the app to continue.");
-            return dispatchHarness(method, value);
+            if (!compatibility.available()) throw new Error("Update the app to continue.");
+            if (method === "disconnect") {
+              harnessIPC.methods.disconnect.input.parse(value);
+              return composed.shutdown();
+            }
+            return composed.daemon.harness.invoke(method, value);
           },
         );
         configureProtocols({

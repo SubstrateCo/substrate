@@ -1,7 +1,7 @@
 import type { HarnessMcpServer, SkillPackages } from "@substrate/contracts/harness-runtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { homedAgents } from "./local-configuration.ts";
 import { catalogAgent, fixture } from "./test-support.ts";
 import { describe, expect, jest, test } from "bun:test";

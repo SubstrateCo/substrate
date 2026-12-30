@@ -36,6 +36,9 @@ jobs:
       ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.ci-cache/electron-builder
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -49,8 +52,15 @@ jobs:
           restore-keys: |
             electron-v1-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
-      - name: Typecheck the desktop app
-        run: bun run --filter @substrate/desktop typecheck
+      - name: Typecheck the desktop app and agent packages
+        run: >-
+          bun run typecheck --filter=@substrate/desktop --filter=@substrate/agent-daemon
+          --filter=@substrate/agent-daemon-client --filter=@substrate/agent-host
+          --filter=@substrate/harness-runtime
+      - name: Test the daemon, client, host and harness
+        run: |
+          bun run --filter @substrate/agent-daemon test --timeout 20000
+          bun run --filter @substrate/agent-daemon-client --filter @substrate/agent-host --filter @substrate/harness-runtime test
       - name: Test the desktop app
         working-directory: apps/desktop
         run: bun run test ${{ matrix.platform == 'macos-x64' && '--timeout 20000' || '' }}

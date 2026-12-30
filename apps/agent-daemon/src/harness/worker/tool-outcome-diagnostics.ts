@@ -1,6 +1,6 @@
 import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
 
-import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { MutableHashMap, Option } from "effect";
 import { z } from "zod";
 

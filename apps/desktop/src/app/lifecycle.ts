@@ -43,21 +43,15 @@ export function drainShutdown(steps: Cleanup[], report: (error: ShutdownError) =
 }
 
 export function createLifecycle(steps: {
-  stopAgentWork(): void | Promise<void>;
-  closeSessions(): void | Promise<void>;
-  disposeWorker(): void | Promise<void>;
+  stopDaemon(): Promise<void>;
   disconnectRealtime(): void;
 }) {
   let pending: Promise<void> | undefined;
-  const shutdown = Effect.promise(async () => steps.stopAgentWork()).pipe(
-    Effect.ensuring(Effect.promise(async () => steps.closeSessions())),
-    Effect.ensuring(Effect.sync(() => steps.disconnectRealtime())),
-    Effect.ensuring(Effect.promise(async () => steps.disposeWorker())),
-  );
   return {
     shutdown() {
-      pending ??= Effect.runPromise(shutdown).finally(() => {
+      pending ??= steps.stopDaemon().finally(() => {
         pending = undefined;
+        steps.disconnectRealtime();
       });
       return pending;
     },

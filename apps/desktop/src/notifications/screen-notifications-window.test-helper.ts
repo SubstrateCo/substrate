@@ -86,7 +86,7 @@ await mock.module("electron", () => ({
     },
   },
 }));
-await mock.module("../app/diagnostic-log.ts", () => ({
+await mock.module("@substrate/agent-daemon-client/diagnostic-log", () => ({
   createDiagnosticLog: () => () => {},
 }));
 const { setupScreenNotifications } = await import("./screen-notifications.ts");

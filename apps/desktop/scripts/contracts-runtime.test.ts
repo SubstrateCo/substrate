@@ -21,7 +21,7 @@ for (const [entry, deferred] of [
   ["harness/worker/harness-process", "@agentclientprotocol/"],
   ["mcp/connection-service", "@modelcontextprotocol/sdk/client/index.js"],
 ]) {
-  test(`loading ${entry} in main loads zero modules from ${deferred}`, () => {
+  test(`loading ${entry} in the daemon loads zero modules from ${deferred}`, () => {
     const loaded = runInElectron(
       `
         import { registerHooks } from "node:module";
@@ -31,7 +31,7 @@ for (const [entry, deferred] of [
             return next(specifier, context);
           }
         });
-        await import("./src/${entry}.ts");
+        await import("../agent-daemon/src/${entry}.ts");
       `,
       ["--experimental-transform-types", "--disable-warning=ExperimentalWarning"],
     );

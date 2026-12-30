@@ -1,0 +1,27 @@
+{
+  "name": "@substrate/agent-daemon",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./build": "./scripts/build.ts"
+  },
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "test": "bun test src scripts",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@substrate/agent-daemon-client": "workspace:*",
+    "@substrate/agent-host": "workspace:*",
+    "@substrate/client-storage": "workspace:*",
+    "@substrate/contracts": "workspace:*",
+    "@substrate/harness-runtime": "workspace:*",
+    "effect": "^4.2.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:tooling",
+    "@types/node": "catalog:tooling"
+  }
+}

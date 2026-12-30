@@ -1,4 +1,4 @@
-import { bundleHarnessWorker } from "./harness-worker.ts";
+import { bundleDaemon } from "@substrate/agent-daemon/build";
 import { fileURLToPath } from "node:url";
 
 const preloads = {
@@ -26,5 +26,5 @@ export async function bundlePreload(outdir = developmentDirectory) {
 
 if (import.meta.main) {
   await bundlePreload();
-  await bundleHarnessWorker();
+  await bundleDaemon(developmentDirectory, true);
 }

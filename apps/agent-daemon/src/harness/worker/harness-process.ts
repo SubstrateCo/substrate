@@ -1,3 +1,6 @@
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
+import { agentEnvironment } from "@substrate/agent-daemon-client/environment";
+import type { WorkerRetention as RetentionSnapshot } from "@substrate/contracts/agent-daemon";
 import type {
   ManagedGatewayPort,
   ManagedGatewayRequest,
@@ -26,7 +29,6 @@ import { diagnosticError, diagnosticLog } from "@substrate/harness-runtime/diagn
 import { createJobHistory, type JobSnapshot } from "@substrate/harness-runtime/job-history";
 import { createOpenSessions } from "@substrate/harness-runtime/open-sessions";
 
-import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
 import {
   HarnessWorkerError,
   hostCall,
@@ -36,7 +38,7 @@ import {
   type HarnessWorkerRequest,
 } from "./protocol.ts";
 import { Cause, Clock, Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect";
-import type { ForkOptions, UtilityProcess } from "electron";
+import type { ForkOptions, Serializable } from "node:child_process";
 import type { EventEmitter } from "node:events";
 
 const requestTimeoutMs = 120_000;
@@ -78,15 +80,7 @@ class WorkerProxyError extends Schema.TaggedError<
   cause: Schema.Defect(),
 }) {}
 
-export type WorkerRetention = {
-  activeRequests: number;
-  ownsJob: boolean;
-  openSessions: boolean;
-  idleTimerArmed: boolean;
-  restoredBy?: HarnessWorkerMethod;
-  restoredScanSource?: "scheduled" | "explicit";
-  idleDeadlineAt?: number;
-};
+export type WorkerRetention = RetentionSnapshot & { restoredBy?: HarnessWorkerMethod };
 
 export const makeHarnessProcess = Effect.fnUntraced(function* (
   processes: {
@@ -94,10 +88,10 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
       entry: string,
       args: string[],
       options: ForkOptions,
-    ) => Pick<UtilityProcess, "postMessage"> &
-      Pick<EventEmitter, "on" | "off"> & {
-        kill(): void;
-      };
+    ) => Pick<EventEmitter, "on" | "off"> & {
+      postMessage(message: Serializable): void;
+      kill(): void;
+    };
   },
   entry: string,
   accountDirectory: string,
@@ -132,42 +126,15 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   const runPromiseExit = Effect.runPromiseExitWith(services);
   const workerId = crypto.randomUUID();
   const log = diagnosticLog(options.log, { workerId });
-  const env = Object.fromEntries(
-    [
-      "PATH",
-      "Path",
-      "PATHEXT",
-      "SHELL",
-      // The Codex Windows installer checks OS instead of detecting the platform.
-      "OS",
-      "SystemRoot",
-      "WINDIR",
-      "TEMP",
-      "TMP",
-      "HOME",
-      "USER",
-      "LOGNAME",
-      "USERPROFILE",
-      "APPDATA",
-      "LOCALAPPDATA",
-      // Harness CLIs and their installers reach the network through the user's proxy.
-      "HTTP_PROXY",
-      "HTTPS_PROXY",
-      "NO_PROXY",
-      "http_proxy",
-      "https_proxy",
-      "no_proxy",
-    ].flatMap((key) => (process.env[key] ? [[key, process.env[key]!]] : [])),
-  );
+  const env = agentEnvironment();
   const scope = Scope.makeUnsafe("parallel");
   const clock = yield* Clock.Clock;
   let exited = false;
   const child = yield* Effect.acquireRelease(
     Effect.sync(() =>
       processes.fork(entry, [], {
-        serviceName: "Substrate Harness",
         env,
-        stdio: "ignore",
+        stdio: ["ignore", "ignore", "ignore", "ipc"],
       }),
     ),
     (child) =>

@@ -1,3 +1,4 @@
+import { createDiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { agentToolProvider } from "@substrate/contracts/agent-tools";
 import { isHarnessErrorCode } from "@substrate/contracts/harness-runtime";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
@@ -7,7 +8,6 @@ import {
   type RuntimeHarnessHost,
 } from "@substrate/harness-runtime";
 
-import { createDiagnosticLog } from "../../app/diagnostic-log.ts";
 import {
   HarnessWorkerError,
   type HarnessWorkerRequest,
@@ -25,6 +25,7 @@ import {
   type WorkspaceApiResponse,
 } from "./workspace-proxy.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { Serializable } from "node:child_process";
 import { join } from "node:path";
 
 function errorCode(cause: unknown) {
@@ -53,7 +54,15 @@ function isImmediate(
   return immediateMethods.some((method) => method === request.method);
 }
 
-const port = process.parentPort;
+const port = {
+  postMessage(message: Serializable) {
+    if (process.connected) process.send?.(message);
+  },
+};
+process.once("disconnect", () => {
+  setTimeout(() => process.exit(1), 2_000).unref();
+  void Promise.resolve(host?.dispose()).finally(() => process.exit(0));
+});
 let host: RuntimeHarnessHost | undefined;
 const warmed = new Set<HarnessKind>();
 let queue = Promise.resolve();
@@ -101,18 +110,16 @@ function reply(request: HarnessWorkerRequest, task: () => Promise<HarnessWorkerR
   );
 }
 
-port.on(
+process.on(
   "message",
-  ({
-    data,
-  }: {
+  (
     data:
       | HarnessWorkerRequest
       | WorkspaceApiResponse
       | LocalToolResponse
       | CredentialResponse
-      | GatewayResponse;
-  }) => {
+      | GatewayResponse,
+  ) => {
     if ("gatewayResponse" in data) {
       gatewayProxy.receive(data);
       return;

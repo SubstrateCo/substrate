@@ -127,12 +127,23 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.source.outputs.sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
-      - name: Typecheck the desktop app
-        run: bun run --filter @substrate/desktop typecheck
+      - name: Typecheck the desktop app and agent packages
+        run: >-
+          bun run typecheck --filter=@substrate/desktop --filter=@substrate/agent-daemon
+          --filter=@substrate/agent-daemon-client --filter=@substrate/agent-host
+          --filter=@substrate/harness-runtime
+      - name: Test the daemon, client, host and harness
+        run: |
+          unset SUBSTRATE_API_URL SUBSTRATE_WEB_URL S3_ENDPOINT
+          bun run --filter @substrate/agent-daemon test --timeout 20000
+          bun run --filter @substrate/agent-daemon-client --filter @substrate/agent-host --filter @substrate/harness-runtime test
       - name: Test the desktop app
         working-directory: apps/desktop
         # Tests use the local development origins, so drop the release origins from the env.

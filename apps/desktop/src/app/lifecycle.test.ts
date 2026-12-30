@@ -2,22 +2,16 @@ import { createLifecycle, drainShutdown, settleWithin } from "./lifecycle.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
-test("shutdown waits for work before sessions and worker, and shares concurrent calls", async () => {
+test("shutdown shares the daemon drain and keeps realtime until it finishes", async () => {
   const gate = Promise.withResolvers<void>();
   const calls: string[] = [];
   const lifecycle = createLifecycle({
-    stopAgentWork: async () => {
+    stopDaemon: async () => {
       calls.push("work");
       await gate.promise;
     },
-    closeSessions: () => {
-      calls.push("sessions");
-    },
     disconnectRealtime: () => {
       calls.push("realtime");
-    },
-    disposeWorker: () => {
-      calls.push("worker");
     },
   });
   const first = lifecycle.shutdown();
@@ -26,38 +20,20 @@ test("shutdown waits for work before sessions and worker, and shares concurrent 
   expect(calls).toEqual(["work"]);
   gate.resolve();
   await first;
-  expect(calls).toEqual(["work", "sessions", "realtime", "worker"]);
+  expect(calls).toEqual(["work", "realtime"]);
 });
 
-test("shutdown still disposes the worker if session close fails", async () => {
+test("shutdown disconnects realtime even if the daemon fails", async () => {
   let disposed = false;
   const lifecycle = createLifecycle({
-    stopAgentWork: () => {},
-    closeSessions: () => {
+    stopDaemon: async () => {
       throw new Error("closed");
     },
-    disconnectRealtime: () => {},
-    disposeWorker: () => {
+    disconnectRealtime: () => {
       disposed = true;
     },
   });
   await rejects(lifecycle.shutdown(), /closed/);
-  expect(disposed).toBe(true);
-});
-
-test("a failed realtime disconnect cannot skip worker disposal", async () => {
-  let disposed = false;
-  const lifecycle = createLifecycle({
-    stopAgentWork: () => {},
-    closeSessions: () => {},
-    disconnectRealtime() {
-      throw new Error("disconnect failed");
-    },
-    disposeWorker() {
-      disposed = true;
-    },
-  });
-  await rejects(lifecycle.shutdown(), /disconnect failed/);
   expect(disposed).toBe(true);
 });
 

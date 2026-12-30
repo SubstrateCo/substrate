@@ -1,6 +1,6 @@
 import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 
-import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { createToolOutcomeDiagnostics } from "./tool-outcome-diagnostics.ts";
 import { expect, test } from "bun:test";
 

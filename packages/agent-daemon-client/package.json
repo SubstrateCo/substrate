@@ -1,0 +1,23 @@
+{
+  "name": "@substrate/agent-daemon-client",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/client.ts",
+    "./rpc": "./src/rpc.ts",
+    "./environment": "./src/environment.ts",
+    "./diagnostic-log": "./src/diagnostic-log.ts"
+  },
+  "scripts": {
+    "typecheck": "bun check",
+    "test": "bun test src"
+  },
+  "dependencies": {
+    "@substrate/contracts": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:tooling",
+    "@types/node": "catalog:tooling"
+  }
+}

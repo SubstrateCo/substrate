@@ -19,10 +19,10 @@ import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 /** Reversible, and never equal to the plaintext. */
-const cipher: SecretCipher = {
+const cipher = {
   encrypt: (plaintext) => `sealed:${Buffer.from(plaintext).toString("base64")}`,
   decrypt: (ciphertext) => Buffer.from(ciphertext.slice("sealed:".length), "base64").toString(),
-};
+} satisfies SecretCipher;
 
 let root: string;
 let store: AgentWorkStore;

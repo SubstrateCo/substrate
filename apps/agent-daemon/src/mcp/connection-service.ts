@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-
 import type { AgentWorkStore } from "@substrate/client-storage/agent-work";
 import { oauthStateKey } from "@substrate/client-storage/agent-work";
 import type { HarnessCatalog } from "@substrate/contracts/agents";
@@ -39,6 +37,7 @@ import { iconDataUri, pickIcon, type IconFetch } from "./server-icon.ts";
 import type { SecretCipher } from "./vault.ts";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { Effect } from "effect";
+import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 
 type ConnectionStore = AgentWorkStore["mcpConnections"];
@@ -127,9 +126,9 @@ export function createMcpConnectionService(options: {
     return found.connection;
   }
 
-  function storedOAuthState(secrets: Record<string, string>): OAuthState {
+  async function storedOAuthState(secrets: Record<string, string>): Promise<OAuthState> {
     const sealed = secrets[oauthStateKey];
-    return sealed ? readOAuthState(options.cipher.decrypt(sealed)) : {};
+    return sealed ? readOAuthState(await options.cipher.decrypt(sealed)) : {};
   }
 
   async function oauthConnection(
@@ -144,14 +143,14 @@ export function createMcpConnectionService(options: {
     return {
       serverUrl: oauth.url,
       auth: oauth.auth,
-      clientSecret: sealedSecret ? options.cipher.decrypt(sealedSecret) : undefined,
-      state: storedOAuthState(secrets),
+      clientSecret: sealedSecret ? await options.cipher.decrypt(sealedSecret) : undefined,
+      state: await storedOAuthState(secrets),
       now,
       fetch: options.fetch,
     };
   }
 
-  const saveOAuthState = (
+  const saveOAuthState = async (
     store: ConnectionStore,
     organizationId: string,
     id: string,
@@ -161,7 +160,7 @@ export function createMcpConnectionService(options: {
     store.setOAuthState(
       organizationId,
       id,
-      options.cipher.encrypt(JSON.stringify(state)),
+      await options.cipher.encrypt(JSON.stringify(state)),
       now(),
       resetConnection,
     );
@@ -202,20 +201,22 @@ export function createMcpConnectionService(options: {
   ): Promise<McpCredentials> {
     const secrets = await store.secrets(organizationId, connection.id);
     signal.throwIfAborted();
-    const open = (name: string) => {
-      const value = Object.hasOwn(secrets, name) ? secrets[name] : undefined;
-      return value === undefined ? undefined : options.cipher.decrypt(value);
+    const pick = async (names: string[]) => {
+      const values = new Map<string, string>();
+      for (const name of names) {
+        const sealed = Object.hasOwn(secrets, name) ? secrets[name] : undefined;
+        if (sealed !== undefined) values.set(name, await options.cipher.decrypt(sealed));
+      }
+      signal.throwIfAborted();
+      return Object.fromEntries(values);
     };
-    const pick = (names: string[]) =>
-      Object.fromEntries(
-        names.flatMap((name) => {
-          const value = open(name);
-          return value === undefined ? [] : [[name, value]];
-        }),
-      );
     if (connection.transport === "stdio")
-      return { status: "ready", headers: {}, environment: pick(connection.secretEnvironment) };
-    const headers = pick(connection.secretHeaders);
+      return {
+        status: "ready",
+        headers: {},
+        environment: await pick(connection.secretEnvironment),
+      };
+    const headers = await pick(connection.secretHeaders);
     if (connection.auth.type !== "oauth") return { status: "ready", headers, environment: {} };
     const oauth = await oauthConnection(store, organizationId, connection);
     const before = JSON.stringify(oauth.state);
@@ -236,25 +237,25 @@ export function createMcpConnectionService(options: {
     }
   }
 
-  function view(
+  async function view(
     stored: Awaited<ReturnType<ConnectionStore["list"]>>[number],
     secrets: Record<string, string>,
-  ): McpConnectionView {
+  ): Promise<McpConnectionView> {
     const { connection } = stored;
     return {
       connection,
       storedSecrets: stored.secrets.filter((name) => name !== oauthStateKey),
-      signIn: localSignIn(connection, secrets),
+      signIn: await localSignIn(connection, secrets),
       agentIds: stored.agentIds,
       icon: stored.icon,
       updatedAt: stored.updatedAt,
     };
   }
 
-  function localSignIn(connection: McpConnection, secrets: Record<string, string>) {
+  async function localSignIn(connection: McpConnection, secrets: Record<string, string>) {
     if (!remoteOAuth(connection)) return "not-required" as const;
     try {
-      return signInState(storedOAuthState(secrets), now());
+      return signInState(await storedOAuthState(secrets), now());
     } catch {
       return "signed-out" as const;
     }
@@ -413,7 +414,7 @@ export function createMcpConnectionService(options: {
       if (input.agentId) requireHomedHere(await catalog(), input.agentId);
       const changes: Record<string, string | null> = {};
       for (const [name, value] of Object.entries(input.secrets ?? {}))
-        changes[name] = value === null ? null : options.cipher.encrypt(value);
+        changes[name] = value === null ? null : await options.cipher.encrypt(value);
       let checked: ProbeResult | undefined;
       let auth = input.connection.auth;
       if (input.discoverAuth) {
@@ -467,7 +468,7 @@ export function createMcpConnectionService(options: {
           if (detected.credentialsRequired)
             return { credentialsRequired: detected.credentialsRequired };
           auth = { type: "oauth", scopes: detected.scopes };
-          changes[oauthStateKey] = options.cipher.encrypt(
+          changes[oauthStateKey] = await options.cipher.encrypt(
             JSON.stringify({ discovery: detected.discovery }),
           );
         }

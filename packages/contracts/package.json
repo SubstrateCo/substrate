@@ -49,6 +49,7 @@
     "./agent-tools/tools": "./src/agent-tools/tools/index.ts",
     "./harness/ipc": "./src/harness/ipc.ts",
     "./desktop/ipc": "./src/desktop/ipc.ts",
+    "./agent-daemon": "./src/agent-daemon/protocol.ts",
     "./desktop/media-ipc": "./src/desktop/media/media-ipc.ts",
     "./desktop/meeting-alert-ipc": "./src/desktop/notifications/meeting-alert-ipc.ts",
     "./desktop/dictation-ipc": "./src/desktop/media/dictation-ipc.ts",

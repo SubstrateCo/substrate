@@ -12,7 +12,7 @@ import type {
 import { harnessConfigurationSchema } from "@substrate/contracts/harness-runtime";
 import type { HarnessChange, HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
 
-import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { DesktopSessionAuthority } from "../../session/desktop-session-authority.ts";
 import { HarnessWorkerError } from "../worker/protocol.ts";
 import { createHarnessController } from "./harness-controller.ts";

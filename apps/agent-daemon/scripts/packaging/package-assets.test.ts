@@ -1,4 +1,3 @@
-import { writeHarnessWorkerLoader } from "../harness-worker.ts";
 import {
   bundleLaunchPackage,
   stageInstalledPackages,
@@ -10,7 +9,6 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
 
 const temporaryDirectories: string[] = [];
 afterEach(async () => {
@@ -412,38 +410,3 @@ test.each(["EACCES", "EIO"])(
     );
   },
 );
-
-test("worker bootstrap loads the unpacked entry rather than an ASAR virtual path", async () => {
-  const f = await fixture();
-  const archive = join(f.root, "app.asar");
-  const unpacked = join(f.root, "app.asar.unpacked");
-  await mkdir(archive);
-  await mkdir(unpacked);
-  await writeHarnessWorkerLoader(archive);
-  await asset(archive, "harness-worker-entry.mjs", 'throw new Error("Loaded virtual worker");');
-  const marker = join(f.root, "worker-entry.txt");
-  await asset(
-    unpacked,
-    "harness-worker-entry.mjs",
-    `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, import.meta.url);`,
-  );
-  await import(pathToFileURL(join(archive, "harness-worker.js")).href);
-  expect(await readFile(marker, "utf8")).toBe(
-    pathToFileURL(join(unpacked, "harness-worker-entry.mjs")).href,
-  );
-});
-
-test("development worker bootstrap keeps its normal filesystem entry", async () => {
-  const f = await fixture();
-  await writeHarnessWorkerLoader(f.source);
-  const marker = join(f.root, "development-entry.txt");
-  await asset(
-    f.source,
-    "harness-worker-entry.mjs",
-    `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, import.meta.url);`,
-  );
-  await import(pathToFileURL(join(f.source, "harness-worker.js")).href);
-  expect(await readFile(marker, "utf8")).toBe(
-    pathToFileURL(join(f.source, "harness-worker-entry.mjs")).href,
-  );
-});

@@ -4,7 +4,7 @@ import {
   thirdPartyNotices,
 } from "./packaging/package-assets.ts";
 import { cp, lstat, mkdir, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // ACP adapters and the skills CLI run as their own Node processes. harness-runtime finds them by
@@ -82,24 +82,7 @@ export async function stageHarnessProductionAssets(outdir: string) {
   }
 }
 
-export async function writeHarnessWorkerLoader(outdir: string) {
-  // Start external SDKs from real files, not ASAR virtual paths, so native child processes
-  // can use package-relative executables and assets without temporary extraction.
-  await writeFile(
-    join(outdir, "harness-worker.js"),
-    [
-      'import { fileURLToPath, pathToFileURL } from "node:url";',
-      'const physical = fileURLToPath(import.meta.url).replace(/([\\\\/])app\\.asar([\\\\/])/, "$1app.asar.unpacked$2");',
-      'await import(new URL("./harness-worker-entry.mjs", pathToFileURL(physical)).href);',
-      "",
-    ].join("\n"),
-  );
-}
-
-const developmentDirectory = fileURLToPath(new URL("../.runtime/", import.meta.url));
-
-export async function bundleHarnessWorker(outdir = developmentDirectory) {
-  const development = resolve(outdir) === resolve(developmentDirectory);
+export async function bundleDaemon(outdir: string, development = false) {
   const result = await Bun.build({
     entrypoints: [
       fileURLToPath(new URL("../src/harness/worker/harness-worker.ts", import.meta.url)),
@@ -112,9 +95,16 @@ export async function bundleHarnessWorker(outdir = developmentDirectory) {
     // No externals: production ships launch packages only as their bin scripts. The worker
     // finds those by path at run time, and bundles any library it imports, such as skills.
   });
-  if (!result.success)
-    throw new AggregateError(result.logs, "Desktop harness worker bundle failed.");
-  await writeHarnessWorkerLoader(outdir);
+  if (!result.success) throw new AggregateError(result.logs, "Harness worker bundle failed.");
+  const daemon = await Bun.build({
+    entrypoints: [fileURLToPath(new URL("../src/main.ts", import.meta.url))],
+    outdir,
+    naming: "agent-daemon.mjs",
+    minify: { whitespace: !development },
+    target: "node",
+    format: "esm",
+  });
+  if (!daemon.success) throw new AggregateError(daemon.logs, "Agent daemon bundle failed.");
   await cp(
     fileURLToPath(new URL("../../../packages/client-storage/migrations/", import.meta.url)),
     join(outdir, "client-storage-migrations"),
@@ -143,4 +133,9 @@ export async function bundleHarnessWorker(outdir = developmentDirectory) {
   }
 }
 
-if (import.meta.main) await bundleHarnessWorker();
+if (import.meta.main) {
+  const outdir = fileURLToPath(new URL("../dist/", import.meta.url));
+  await rm(outdir, { recursive: true, force: true });
+  await bundleDaemon(outdir);
+  await stageHarnessProductionAssets(outdir);
+}

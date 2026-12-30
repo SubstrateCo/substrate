@@ -18,21 +18,25 @@ export default {
       // oxlint's type-aware linting uses it; no source file imports it.
       ignoreDependencies: ["tsrs"],
     },
+    "apps/agent-daemon": {
+      entry: ["src/**/*.tear.ts", "src/main.ts!", "src/harness/worker/harness-worker.ts!"],
+      project: [...productionSources("src/**/*.ts"), "scripts/**/*.ts"],
+      ignoreDependencies: ["sdk"],
+    },
     "apps/desktop": {
       // Bun's custom bundlers and Electron load these outside the import graph.
       entry: [
         "src/**/*.tear.ts",
+        "src/boot.ts!",
         "src/main.ts!",
         "src/preload.ts!",
         "src/overlay-preload.ts!",
         "src/meeting-preload.ts!",
         "src/media-preload.ts!",
         "src/cache/workspace-cache-worker.ts!",
-        "src/harness/worker/harness-worker.ts!",
         "scripts/packaging/after-pack.mjs!",
       ],
       project: [...productionSources("src/**/*.{js,ts}"), "scripts/**/*.{js,ts}"],
-      ignoreDependencies: ["sdk"],
     },
     "apps/server": {
       // Runtime scripts and the public API export are discovered from package.json.

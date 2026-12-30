@@ -56,17 +56,32 @@
         "vite": "^8.3.6",
       },
     },
+    "apps/agent-daemon": {
+      "name": "@substrate/agent-daemon",
+      "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.32.2",
+        "@substrate/agent-daemon-client": "workspace:*",
+        "@substrate/agent-host": "workspace:*",
+        "@substrate/client-storage": "workspace:*",
+        "@substrate/contracts": "workspace:*",
+        "@substrate/harness-runtime": "workspace:*",
+        "effect": "^4.2.1",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:tooling",
+        "@types/node": "catalog:tooling",
+      },
+    },
     "apps/desktop": {
       "name": "@substrate/desktop",
       "version": "0.1.114",
       "dependencies": {
         "@better-auth/core": "1.7.30",
         "@better-auth/electron": "catalog:auth",
-        "@modelcontextprotocol/sdk": "^1.32.2",
-        "@substrate/agent-host": "workspace:*",
+        "@substrate/agent-daemon-client": "workspace:*",
         "@substrate/client-storage": "workspace:*",
         "@substrate/contracts": "workspace:*",
-        "@substrate/harness-runtime": "workspace:*",
         "@substrate/realtime-client": "workspace:*",
         "better-auth": "catalog:auth",
         "conf": "^16.0.0",
@@ -76,6 +91,7 @@
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@substrate/agent-daemon": "workspace:*",
         "@types/bun": "catalog:tooling",
         "@types/ws": "^8.18.2",
         "electron": "^43.0.0",
@@ -222,6 +238,17 @@
       },
       "peerDependencies": {
         "react": "^19.2.0",
+      },
+    },
+    "packages/agent-daemon-client": {
+      "name": "@substrate/agent-daemon-client",
+      "dependencies": {
+        "@substrate/contracts": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:tooling",
+        "@types/node": "catalog:tooling",
       },
     },
     "packages/agent-host": {
@@ -1416,6 +1443,10 @@
     "@substrate/admin": ["@substrate/admin@workspace:apps/admin"],
 
     "@substrate/agent-avatars": ["@substrate/agent-avatars@workspace:packages/agent-avatars"],
+
+    "@substrate/agent-daemon": ["@substrate/agent-daemon@workspace:apps/agent-daemon"],
+
+    "@substrate/agent-daemon-client": ["@substrate/agent-daemon-client@workspace:packages/agent-daemon-client"],
 
     "@substrate/agent-evals": ["@substrate/agent-evals@workspace:tooling/agent-evals"],
 

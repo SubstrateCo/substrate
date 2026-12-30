@@ -10,7 +10,7 @@ import {
 import { afterEach, expect, jest, test } from "bun:test";
 import { Effect, ManagedRuntime } from "effect";
 import { TestClock } from "effect/testing";
-import type { ForkOptions } from "electron";
+import type { ForkOptions } from "node:child_process";
 import { rejects } from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
