@@ -2,6 +2,18 @@ import { readBoundedStream } from "./bounded-stream";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
+test("a failed read preserves the source error and releases the reader", async () => {
+  const failure = new Error("Upload interrupted");
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.error(failure);
+    },
+  });
+
+  await rejects(readBoundedStream(stream, 2), (error) => error === failure);
+  expect(stream.locked).toBe(false);
+});
+
 test("a failed cancellation preserves the caller's limit error and releases the reader", async () => {
   const limit = new RangeError("Attachment too large");
   let cancellations = 0;

@@ -11,11 +11,13 @@ import {
   type StorageScope,
 } from "@substrate/database/storage";
 
+import { runBoundedStream } from "../../shared/bounded-stream";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { ObjectNotFoundError, type ObjectStorage } from "../../storage/types";
 import type { FileDeletionService } from "./deletion";
 import type { ImageCodec } from "./images/codec";
 import { normalizePicture } from "./images/policy";
+import { Stream } from "effect";
 import { createHash } from "node:crypto";
 
 export const uploadTtlMs = 15 * 60_000;
@@ -42,28 +44,27 @@ export async function storeUploadedObject(
   try {
     const hash = createHash("sha256");
     const source = upload.purpose === "file" ? await storage.openUpload(upload.temporaryKey) : null;
-    let size = 0;
+    const sizeMismatch = () =>
+      new ServiceError("INVALID_INPUT", "Uploaded size does not match the declared size.");
+    let size: number;
     let contentType = upload.contentType;
     let picture: Uint8Array | undefined;
     if (source) {
-      const reader = source.body.getReader();
-      try {
-        for (;;) {
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          size += chunk.value.length;
-          if (size > upload.size) break;
-          hash.update(chunk.value);
-        }
-      } finally {
-        await reader.cancel();
-      }
+      size = await runBoundedStream(source.body, upload.size, sizeMismatch, (bytes) =>
+        Stream.runFold(
+          bytes,
+          () => 0,
+          (total, chunk) => {
+            hash.update(chunk);
+            return total + chunk.byteLength;
+          },
+        ),
+      );
     } else {
       picture = await storage.read(upload.temporaryKey, MAX_FILE_BYTES);
       size = picture.length;
     }
-    if (size !== upload.size)
-      throw new ServiceError("INVALID_INPUT", "Uploaded size does not match the declared size.");
+    if (size !== upload.size) throw sizeMismatch();
     if (picture) {
       picture = await normalizePicture(images, picture, contentType);
       if (picture.length > MAX_FILE_BYTES) throw new RangeError();

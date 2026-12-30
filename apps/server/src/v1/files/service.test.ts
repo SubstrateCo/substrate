@@ -133,6 +133,28 @@ test("legacy picture bytes require a readable normalized picture, never a generi
 });
 
 describe("file workflow", () => {
+  test("an oversized upload stays invalid when cancellation fails and releases its reader", async () => {
+    const f = fixture();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(f.upload.size));
+        controller.enqueue(Uint8Array.of(1));
+      },
+      cancel() {
+        return Promise.reject(new Error("Cleanup failed"));
+      },
+    });
+    const copyTo = mock(async () => true);
+    f.storage.openUpload = async () => ({ body, copyTo });
+
+    expect(await f.service.completeUpload(f.scope, f.id)).toMatchObject({
+      success: false,
+      error: { code: "INVALID_INPUT" },
+    });
+    expect(body.locked).toBe(false);
+    expect(copyTo).not.toHaveBeenCalled();
+  });
+
   test("large uploads are hashed incrementally and copied without buffering the object", async () => {
     const f = fixture();
     const chunk = new Uint8Array(1024 ** 2);
@@ -142,23 +164,25 @@ describe("file workflow", () => {
     };
     let remaining = 8;
     let copied = "";
-    f.storage.openUpload = async () => ({
-      body: new ReadableStream(
-        {
-          pull(controller) {
-            if (!remaining) return controller.close();
-            chunk.fill(remaining--);
-            controller.enqueue(chunk);
-          },
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (!remaining) return controller.close();
+          chunk.fill(remaining--);
+          controller.enqueue(chunk);
         },
-        { highWaterMark: 0 },
-      ),
+      },
+      { highWaterMark: 0 },
+    );
+    f.storage.openUpload = async () => ({
+      body,
       async copyTo(key) {
         copied = key;
         return true;
       },
     });
     expect((await f.service.completeUpload(f.scope, f.id)).success).toBe(true);
+    expect(body.locked).toBe(false);
     const hash = new Bun.CryptoHasher("sha256");
     for (let i = 8; i > 0; i--) hash.update(chunk.fill(i));
     expect(await f.repository.getReadable(f.scope, f.id)).toMatchObject({

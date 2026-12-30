@@ -1,30 +1,34 @@
-import { Bytes } from "effect";
+import { Effect, Stream } from "effect";
+
+export async function runBoundedStream<A>(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  onLimit: () => Error,
+  consume: (bytes: Stream.Stream<Uint8Array, unknown>) => Effect.Effect<A, unknown>,
+): Promise<A> {
+  const bytes = Stream.fromReadableStream({
+    evaluate: () => stream,
+    onError: (error) => error,
+    releaseLockOnEnd: true,
+  });
+  try {
+    return await Effect.runPromise(
+      consume(Stream.limitBytes(bytes, maxBytes, () => Stream.fail(onLimit()))),
+    );
+  } catch (error) {
+    // Cancel after Effect releases the lock so cleanup cannot mask the original failure.
+    await stream.cancel().catch(() => {});
+    throw error;
+  }
+}
 
 /** Reads a byte stream up to `maxBytes`, cancelling on failure. */
-export async function readBoundedStream(
+export function readBoundedStream(
   stream: ReadableStream<Uint8Array>,
   maxBytes: number,
   onLimit: () => Error = () => new RangeError(`Stream exceeds ${maxBytes} bytes.`),
 ): Promise<Uint8Array> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      length += value.byteLength;
-      if (length > maxBytes) throw onLimit();
-      chunks.push(value);
-    }
-  } catch (error) {
-    // Cleanup must not replace the read or limit error.
-    await reader.cancel().catch(() => {});
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
-  return Bytes.concat(chunks);
+  return runBoundedStream(stream, maxBytes, onLimit, Stream.mkUint8Array);
 }
 
 /** Reads a UTF-8 text stream up to `maxBytes`. */
