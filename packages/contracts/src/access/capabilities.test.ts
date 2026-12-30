@@ -12,6 +12,7 @@ test("an absent grant exposes no record actions", () => {
       canView: false,
       canComment: false,
       canEdit: false,
+      canEditStructure: false,
       canManageAccess: false,
       canShare: false,
       canArchive: false,
@@ -38,15 +39,37 @@ test("only direct file owners can share; inherited owners can still delete", () 
   }
 });
 
-test("project ownership permits deletion only after archive", () => {
-  const owner = { level: "owner", archived: false } as const;
-  expect(recordCapabilities("project", owner)).toMatchObject({ canShare: true, canDelete: false });
-  expect(recordCapabilities("project", { ...owner, archived: true })).toMatchObject({
-    canShare: false,
-    canComment: false,
-    canDelete: true,
-  });
-  expect(recordCapabilities("project", { level: "edit", archived: true }).canDelete).toBe(false);
+test.each(["project", "table", "interface"] as const)(
+  "%s owners must archive before deletion",
+  (type) => {
+    const owner = { level: "owner", archived: false, inherited: false } as const;
+    expect(recordCapabilities(type, owner)).toMatchObject({ canShare: true, canDelete: false });
+    expect(recordCapabilities(type, { ...owner, archived: true })).toMatchObject({
+      canShare: false,
+      canEditStructure: false,
+      canComment: false,
+      canDelete: true,
+    });
+    expect(recordCapabilities(type, { level: "edit", archived: true }).canDelete).toBe(false);
+  },
+);
+
+test("editors can change interface definitions; table structure and project fields require ownership", () => {
+  for (const type of ["project", "table", "interface"] as const) {
+    expect(recordCapabilities(type, { level: "edit", archived: false })).toMatchObject({
+      canEdit: true,
+      canEditStructure: type === "interface",
+    });
+    expect(recordCapabilities(type, { level: "owner", archived: false }).canEditStructure).toBe(
+      true,
+    );
+    expect(recordCapabilities(type, { level: "comment", archived: false }).canEditStructure).toBe(
+      false,
+    );
+  }
+  expect(recordCapabilities("task", { level: "owner", archived: false }).canEditStructure).toBe(
+    false,
+  );
 });
 
 test("only table owners archive or restore; archived tables and their rows are read-only", () => {

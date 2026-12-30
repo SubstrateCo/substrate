@@ -7,6 +7,7 @@ import { actors } from "../../core/actors/schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { entityAppsEnabled } from "../../core/permissions/app-visibility";
+import { requireShareLevel } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { PermissionLevel, RepositoryContext } from "../../core/repository-context";
@@ -109,7 +110,7 @@ export function accessRequestRepository(context: RepositoryContext) {
         // This probe never returns resource metadata to the caller.
         const container = alias(entities, "requested_container");
         const [resource] = await ctx.db
-          .select({ id: container.entityId })
+          .select({ id: container.entityId, type: container.entityType })
           .from(entities)
           .innerJoin(
             container,
@@ -140,6 +141,7 @@ export function accessRequestRepository(context: RepositoryContext) {
             ),
           );
         if (!resource) throw new AccessDeniedError();
+        requireShareLevel(resource.type, input.level);
         if (await ctx.actorCanAccess(requester.id, resource.id, input.level))
           return { status: "already_granted" as const, accessRequestId: null };
         const [created] = await ctx.db

@@ -1,3 +1,4 @@
+import { recordDenial } from "@substrate/contracts/access/capabilities";
 import { activityCursor } from "@substrate/contracts/activity";
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 import type { CalendarView } from "@substrate/contracts/calendar";
@@ -12,6 +13,7 @@ import { taskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { displayTitleOf } from "../../../core/entities/header";
 import { linkRepository } from "../../../core/links/repository";
+import { requireShareLevel } from "../../../core/permissions/repository";
 import type { AuthorizedAccess, RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
@@ -87,8 +89,10 @@ export async function requireDeletableRecords(
     accesses.some(({ entity }, i) => entity.accessEntityId !== visible[i]!.entity.accessEntityId)
   )
     throw new ConflictError("This item moved. Reload it before deleting.");
-  if (recordType === "project" && accesses.some(({ entity }) => !entity.archivedAt))
-    throw new ValidationError("Archive the project first.");
+  for (const { entity, level } of accesses) {
+    const reason = recordDenial(recordType, "delete", { level, archived: !!entity.archivedAt });
+    if (reason === "archiveFirst") throw new ValidationError(`Archive the ${recordType} first.`);
+  }
   if (recordType === "file_folder" && ids.length) {
     const [contents] = await ctx.db.execute<{ nonempty: boolean }>(sql`
       SELECT (
@@ -343,6 +347,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
           for (const item of input.updates!) {
             const type = await typeOf(tx, item.recordId, shareableTypes, "share_records");
             await tx.requireAccess(item.recordId, "owner", { type });
+            if (item.level !== null) requireShareLevel(type, item.level);
             if ((await tx.requireActiveActor(item.actorId)).type !== "human")
               throw new AccessDeniedError();
             const review =
@@ -380,6 +385,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       const actorId = input.actorId!;
       const level = input.level ?? null;
       const type = await typeOf(ctx, recordId, shareableTypes, "share_records");
+      if (level !== null) requireShareLevel(type, level);
       if (type === "interface") {
         const interfaces = interfaceRepository(ctx);
         const review =

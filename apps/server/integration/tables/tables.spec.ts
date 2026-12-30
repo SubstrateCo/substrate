@@ -64,6 +64,21 @@ test("Tables enforces app, origin, inherited access and versioned HTTP mutations
     ),
   ]);
   const person = people.find((actor) => actor.name === member.name)!;
+  const audience = (actor: Actor, workspaceLevel: string | null, origin = appOrigin) =>
+    actor.request.post("/api/v1/resource-access", {
+      headers: { origin },
+      data: {
+        organizationId: actor.organizationId,
+        entityId: created.entityId,
+        expectedWorkspaceLevel: null,
+        workspaceLevel,
+      },
+    });
+  await rejected(await audience(owner, "owner"));
+  await rejected(await audience(owner, "comment"));
+  expect((await audience(owner, "edit", "https://untrusted.example.test")).status()).toBe(403);
+  await rejected(await audience(outsider, "view"), ["Private budget"]);
+  await rejected(await read(member, created.entityId), ["Private budget"]);
   await result(
     await write(owner, {
       action: "shareTable",
@@ -143,6 +158,7 @@ test("Tables enforces app, origin, inherited access and versioned HTTP mutations
     name: "Forecast",
   };
   await rejected(await write(member, rename));
+  await rejected(await audience(member, "edit"));
   expect(await result(await write(owner, rename))).toMatchObject({
     name: "Forecast",
     schemaVersion: 2,

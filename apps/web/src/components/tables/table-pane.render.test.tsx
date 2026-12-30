@@ -380,13 +380,13 @@ test("table editors can add rows but cannot open owner-only schema controls", ()
 });
 
 test("losing ownership dismisses a pending table deletion even if access returns", () => {
-  const f = mount();
+  const f = mount(0, { archived: true });
   try {
     fireEvent.click(f.ui.getByRole("button", { name: "Delete table" }));
     expect(f.ui.getByRole("dialog")).toBeDefined();
-    f.refresh(2, { level: "edit" });
+    f.refresh(2, { level: "edit", archived: true });
     expect(f.ui.queryByRole("dialog")).toBeNull();
-    f.refresh(3, { level: "owner" });
+    f.refresh(3, { level: "owner", archived: true });
     expect(f.ui.queryByRole("dialog")).toBeNull();
   } finally {
     f.close();
@@ -396,11 +396,16 @@ test("losing ownership dismisses a pending table deletion even if access returns
 test("a remote archive dismisses the confirmation instead of offering the opposite action", () => {
   const f = mount();
   try {
+    expect(f.ui.queryByRole("button", { name: "Delete table" })).toBeNull();
     fireEvent.click(f.ui.getByRole("button", { name: "Archive table" }));
     expect(f.ui.getByRole("dialog")).toBeDefined();
     f.refresh(2, { archived: true });
     expect(f.ui.queryByRole("dialog")).toBeNull();
     expect(f.ui.getByRole("button", { name: "Restore table" })).toBeDefined();
+    fireEvent.click(f.ui.getByRole("button", { name: "Delete table" }));
+    expect(f.ui.getByRole("dialog")).toBeDefined();
+    f.refresh(3, { archived: false });
+    expect(f.ui.queryByRole("dialog")).toBeNull();
   } finally {
     f.close();
   }

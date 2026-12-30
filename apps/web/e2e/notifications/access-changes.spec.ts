@@ -58,7 +58,7 @@ test("revoking access clears private Inbox names and links, including expanded h
     list.getByRole("link", { name: /shared Confidential launch plan with you/ }),
   ).toBeVisible();
   await share(actors.sender, project.id, actors.member.name, "view");
-  await expect(list.getByText("Can view", { exact: true })).toBeVisible();
+  await expect(list.getByText("Viewer", { exact: true })).toBeVisible();
   const data = await detail(actors.sender, project.id);
   const target = data.actors.find((actor) => actor.name === actors.member.name)!;
   await post(actors.sender, "tasks/mutations", {

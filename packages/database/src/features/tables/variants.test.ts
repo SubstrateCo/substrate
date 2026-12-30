@@ -12,6 +12,7 @@ import { entityActivity } from "../activity/schema";
 import { bindObjectFields } from "../agent-work/subscriptions/object-bindings";
 import { publishVariantCatalog, readVariantMetadata } from "../objects";
 import { objectVariantCatalogs, objectVariantRecords } from "../objects/variants/schema";
+import { archiveTable } from "./lifecycle";
 import { tablesRepository } from "./repository";
 import { tableRows } from "./schema";
 import { expect, test } from "bun:test";
@@ -541,6 +542,7 @@ test("Table deletion removes variant selections, including already-tombstoned ro
       .from(objectVariantRecords)
       .where(eq(objectVariantRecords.scopeId, p.table.entityId)),
   ).toHaveLength(2);
+  await archiveTable(p.ctx, p.table.entityId, true);
   await p.repository.delete(p.table.entityId);
   expect(
     await f.db

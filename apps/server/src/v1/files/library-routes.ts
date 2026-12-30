@@ -1,3 +1,4 @@
+import { shareLevels } from "@substrate/contracts/access/levels";
 import {
   createFolder,
   libraryQuery,
@@ -23,7 +24,7 @@ const recordQuery = workspaceInput.extend({ recordId: z.uuid() });
 const imageQuery = recordQuery.extend({ version: z.string().optional() });
 const shareInput = recordQuery.extend({
   actorEntityId: z.uuid(),
-  level: z.enum(["view", "comment", "edit", "owner"]).nullable(),
+  level: z.enum(shareLevels("file")).nullable(),
 });
 const attachInput = recordQuery.extend({ fileRecordId: z.uuid() });
 

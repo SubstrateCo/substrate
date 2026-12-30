@@ -471,6 +471,10 @@ test("only an owner deletes a table, and it goes with its rows", async () => {
   await f
     .forActor(f.alice)
     .permissions.grant({ entityId: table.entityId, actorEntityId: f.bob, level: "edit" });
+  expect(await rejection(repo().delete(table.entityId))).toMatchObject({
+    message: "Archive the table first.",
+  });
+  await f.forActor(f.alice).tables.archive(table.entityId, true);
   expect(await rejection(bob.delete(table.entityId))).toBeInstanceOf(AccessDeniedError);
   expect((await bob.get(table.entityId)).rowCount).toBe(1);
   await repo().delete(table.entityId);

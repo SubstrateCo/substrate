@@ -196,10 +196,11 @@ test("only editors publish, revoked retries fail closed, and concurrent publishe
     expectedVersion: 1,
     name: "By editor",
   });
-  for (const level of ["view", "comment"] as const) {
-    await f.forActor(f.alice).permissions.grant({ ...grant, level });
-    expect(await rejection(repo(f.bob).update(change))).toBeInstanceOf(AccessDeniedError);
-  }
+  await f.forActor(f.alice).permissions.grant({ ...grant, level: "view" });
+  expect(
+    await rejection(f.forActor(f.alice).permissions.grant({ ...grant, level: "comment" })),
+  ).toBeInstanceOf(ValidationError);
+  expect(await rejection(repo(f.bob).update(change))).toBeInstanceOf(AccessDeniedError);
   await f.forActor(f.alice).permissions.grant({ ...grant, level: "edit" });
   expect((await repo(f.bob).update(change)).version).toBe(2);
   await f.forActor(f.alice).permissions.revoke(grant);
@@ -299,6 +300,16 @@ test("sharing reviews required/optional whole-table access and never grants sour
   );
 });
 
+test("sharing review cannot offer a grant for an archived source table", async () => {
+  const dependency = await source();
+  const first = await repo().create(input([dependency]));
+  await f.forActor(f.alice).tables.archive(dependency.tableId, true);
+  expect(await repo().previewShare(first.interfaceId, f.bob)).toEqual({
+    ready: false,
+    missing: [{ tableId: dependency.tableId, name: "Orders", optional: false, canGrant: false }],
+  });
+});
+
 test("sharing review redacts source metadata once the author loses access", async () => {
   const dependency = await source(f.bob);
   await f
@@ -389,6 +400,10 @@ test("archive/delete use shared lifecycle; admin cleanup has no content access; 
       (field) => field.protected && field.operations.every((operation) => operation === "read"),
     ),
   ).toBe(true);
+  expect(await rejection(repo(f.bob).delete(first.interfaceId))).toMatchObject({
+    message: "Archive the interface first.",
+  });
+  await repo(f.bob).archive(first.interfaceId, true);
   await repo(f.bob).delete(first.interfaceId);
   expect(await rejection(repo(f.bob).get(first.interfaceId))).toBeInstanceOf(AccessDeniedError);
   expect(

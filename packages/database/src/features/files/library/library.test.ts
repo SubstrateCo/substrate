@@ -162,6 +162,82 @@ const moveInput = (recordId: string, parentFolderId: string | null, confirmAcces
     confirmAccessChange,
   });
 
+async function setWorkspaceLevel(entityId: string, workspaceLevel: "view" | "edit" | null) {
+  await f.forActor(f.alice).permissions.changeAudience(entityId, {
+    expectedWorkspaceLevel: workspaceLevel === null ? "view" : null,
+    workspaceLevel,
+  });
+}
+
+test("workspace readers can browse shared folders and search their contents without a grant", async () => {
+  const root = await folder("Reports");
+  const nested = await folder("Drafts", root.entityId);
+  const file = await savedFile(nested.entityId);
+  await folder("Private");
+  await setWorkspaceLevel(root.entityId, "view");
+  const reader = libraryRepository(ctx(f.bob));
+  const shared = listLibrary.parse({ view: "shared", parentFolderId: null });
+  expect((await reader.list(shared)).items).toMatchObject([
+    { entityId: root.entityId, level: "view" },
+  ]);
+  expect((await repo().list(shared)).items).toEqual([]);
+  expect((await reader.list(listLibrary.parse({ view: "mine" }))).items).toEqual([]);
+  const search = listLibrary.parse({ parentFolderId: root.entityId, query: "transcript" });
+  expect((await reader.list(search)).items).toEqual([{ ...file, level: "view" }]);
+  expect((await reader.content(file.entityId)).name).toBe(file.name);
+  expect(await rejection(reader.update(moveInput(file.entityId, root.entityId)))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect((await libraryRepository(ctx(f.outsider, f.orgB)).list(shared)).items).toEqual([]);
+  await setWorkspaceLevel(root.entityId, null);
+  expect(await rejection(reader.content(file.entityId))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("workspace edits and direct grants combine without giving editors ownership", async () => {
+  const root = await folder("Reports");
+  const file = await savedFile();
+  await setWorkspaceLevel(root.entityId, "edit");
+  await setWorkspaceLevel(file.entityId, "view");
+  const editor = libraryRepository(ctx(f.bob));
+  for (const [entityId, level] of [
+    [root.entityId, "view"],
+    [file.entityId, "edit"],
+  ] as const)
+    await permissionRepository(ctx()).grant({ entityId, actorEntityId: f.bob, level });
+  const page = await editor.list(listLibrary.parse({ view: "shared" }));
+  expect(page.items.map(({ level }) => level)).toEqual(["edit", "edit"]);
+  const child = await editor.createFolder(
+    createFolder.parse({
+      requestId: crypto.randomUUID(),
+      name: "Drafts",
+      parentFolderId: root.entityId,
+    }),
+  );
+  expect(child.level).toBe("edit");
+  expect((await repo().get(child.entityId)).level).toBe("owner");
+  expect(
+    await rejection(editor.update(moveInput(file.entityId, child.entityId, true))),
+  ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("moving a workspace root replaces its sharing with the destination's after confirmation", async () => {
+  const root = await folder("Reports");
+  const file = await savedFile(root.entityId);
+  const destination = await folder("Archive");
+  await setWorkspaceLevel(root.entityId, "edit");
+  await setWorkspaceLevel(destination.entityId, "view");
+  const reader = libraryRepository(ctx(f.bob));
+  expect(
+    await rejection(repo().update(moveInput(root.entityId, destination.entityId))),
+  ).toBeInstanceOf(ValidationError);
+  expect((await reader.get(file.entityId)).level).toBe("edit");
+  await repo().update(moveInput(root.entityId, destination.entityId, true));
+  expect((await reader.get(file.entityId)).level).toBe("view");
+  await repo().update(moveInput(root.entityId, null, true));
+  expect(await rejection(reader.get(file.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect((await repo().get(file.entityId)).level).toBe("owner");
+});
+
 test("editors can move files and subtrees inside one access root without changing grants", async () => {
   const root = await folder("Shared");
   const source = await folder("Source", root.entityId);
@@ -212,15 +288,16 @@ test("confirmation cannot let an editor move to another editable root or My file
   expect((await editor.get(file.entityId)).parentFolderId).toBe(root.entityId);
 });
 
-test("moves require an editable destination and keep existing comment grants read-only", async () => {
+test("folders reject comment grants and viewers cannot move files", async () => {
   const root = await folder("Shared");
   const target = await folder("Target", root.entityId);
   const file = await savedFile(root.entityId);
-  await permissionRepository(ctx()).grant({
-    entityId: root.entityId,
-    actorEntityId: f.bob,
-    level: "comment",
-  });
+  const targetGrant = { entityId: root.entityId, actorEntityId: f.bob };
+  const permissions = permissionRepository(ctx());
+  await permissions.grant({ ...targetGrant, level: "view" });
+  expect(await rejection(permissions.grant({ ...targetGrant, level: "comment" }))).toBeInstanceOf(
+    ValidationError,
+  );
   const reader = libraryRepository(ctx(f.bob));
   const own = await reader.createFolder(
     createFolder.parse({ requestId: crypto.randomUUID(), name: "Mine" }),
@@ -229,7 +306,7 @@ test("moves require an editable destination and keep existing comment grants rea
     expect(await rejection(reader.update(moveInput(id, target.entityId, true)))).toBeInstanceOf(
       AccessDeniedError,
     );
-  expect((await reader.get(file.entityId)).level).toBe("comment");
+  expect((await reader.get(file.entityId)).level).toBe("view");
 });
 
 test("archived folders and access roots reject new folders and uploads", async () => {

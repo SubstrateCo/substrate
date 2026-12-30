@@ -79,6 +79,7 @@ import { changeObjectFieldAvailability } from "./features/objects/field-availabi
 import { readFieldManagement } from "./features/objects/field-management";
 import { relationsRepository } from "./features/objects/relations";
 import { projectRepository } from "./features/projects/repository";
+import { audienceRepository } from "./features/resources/audience";
 import { resourceRepository } from "./features/resources/repository";
 import { resourcePermissionRepository } from "./features/resources/sharing";
 import { archiveTable } from "./features/tables/lifecycle";
@@ -131,7 +132,10 @@ function actorDomainFactories(context: RepositoryContext) {
     companies: () => companiesRepository(context),
     entities: () => entityRepository(context),
     links: () => linkRepository(context),
-    permissions: () => resourcePermissionRepository(context),
+    permissions: () => ({
+      ...resourcePermissionRepository(context),
+      ...audienceRepository(context),
+    }),
     projects: () => projectRepository(context),
     tasks: () => taskRepository(context),
     contactRecords: () => contactRecordsRepository(context),
@@ -411,7 +415,7 @@ function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: R
     calendar: domain("calendar", ["settings", "events", "event", "contactMeetings"]),
     entities: domain("entities", ["get"]),
     links: domain("links", ["list"]),
-    permissions: domain("permissions", []),
+    permissions: domain("permissions", ["audience"]),
     projects: domain("projects", [
       "previewRevocation",
       "get",

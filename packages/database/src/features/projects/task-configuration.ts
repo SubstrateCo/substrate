@@ -165,7 +165,7 @@ export async function readProjectTaskConfiguration(
     canEdit: recordCapabilities("project", {
       level: access.level,
       archived: !!(access.entity.archivedAt || access.container.archivedAt),
-    }).canManageAccess,
+    }).canEditStructure,
   };
 }
 
@@ -407,7 +407,7 @@ function publishConfiguration(
     const actor = await tx.requireActiveActor();
     if (actor.type !== actorType) throw new AccessDeniedError();
     await requireAppsEnabled(tx, requiredAppsForEntityType("task"));
-    const access = await tx.authorize(projectEntityId, "manage", { type: "project" });
+    const access = await tx.authorize(projectEntityId, "editStructure", { type: "project" });
     await tx.claimRoot(access);
     const input = readTaskPublication(supplied);
     if (!input) throw new ValidationError("Invalid project task configuration.");

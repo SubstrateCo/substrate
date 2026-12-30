@@ -153,7 +153,7 @@ export async function validateLookupDefinitions(
   const projectId = projectOwner(owner);
   if (projectId !== undefined) {
     if (schema.objectKey !== "task") throw new ValidationError("Invalid lookup scope.");
-    await ctx.requireAccess(projectId, "owner", { type: "project" });
+    await ctx.authorize(projectId, "editStructure", { type: "project" });
   }
   const fields = [
     ...schema.fields.filter((item) => item.owner !== owner),

@@ -80,6 +80,7 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
       />
       {open && (
         <ShareAccessSheet
+          entityId={projectEntityId}
           name={project}
           canManage={canManage}
           recordType="project"

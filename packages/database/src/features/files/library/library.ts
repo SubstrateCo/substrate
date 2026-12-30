@@ -17,9 +17,13 @@ import { entities } from "../../../core/entities/schema";
 import { recordCreatedFrom } from "../../../core/links/repository";
 import { objectProjection, prepareObjectPatch } from "../../../core/objects";
 import { objectChanges } from "../../../core/objects/events";
+import { entityAppsEnabled } from "../../../core/permissions/app-visibility";
 import { containerGrants } from "../../../core/permissions/repository";
 import { entityGrants } from "../../../core/permissions/schema";
-import { activeScopeActorCondition } from "../../../core/permissions/visibility";
+import {
+  activeScopeActorCondition,
+  inlineContainerAccessLevel,
+} from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../../core/requests/once";
 import { containsText } from "../../../core/search/matching";
@@ -34,7 +38,7 @@ import { publishFiles } from "../publication";
 import { readFileContent } from "./content";
 import { folderHasChildren, folderPath, folderSubtreeIds, requireFolder } from "./folder-tree";
 import { fileFolders, libraryFiles } from "./library.schema";
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
@@ -160,9 +164,6 @@ export function libraryRepository(ctx: RepositoryContext) {
             AND ${ctx.readable(cursorEntity.entityId)}
         )`
       : undefined;
-    let viewFilter;
-    if (input.view === "mine") viewFilter = eq(grant.level, "owner");
-    else if (input.view === "shared") viewFilter = ne(grant.level, "owner");
     // Point reads keep unrelated entities out of the scan, even when a full entity scan would
     // look cheaper to the planner. Keep the alias used by the file object's header projection.
     const header = db
@@ -179,9 +180,12 @@ export function libraryRepository(ctx: RepositoryContext) {
       .limit(1)
       .as("entities");
     const access = db
-      .select({ level: grant.level, rootArchivedAt: container.archivedAt })
+      .select({
+        level: inlineContainerAccessLevel(scope, container, grant.level).as("effective_level"),
+        rootArchivedAt: container.archivedAt,
+      })
       .from(container)
-      .innerJoin(
+      .leftJoin(
         grant,
         and(
           eq(grant.organizationId, container.organizationId),
@@ -189,9 +193,12 @@ export function libraryRepository(ctx: RepositoryContext) {
           eq(grant.actorEntityId, permissionActorEntityId(scope)),
         ),
       )
-      .where(and(accessContainerOn(container), isNull(container.deletedAt), viewFilter))
+      .where(and(accessContainerOn(container), isNull(container.deletedAt)))
       .limit(1)
       .as("library_access");
+    let viewFilter = isNotNull(access.level);
+    if (input.view === "mine") viewFilter = eq(access.level, "owner");
+    else if (input.view === "shared") viewFilter = ne(access.level, "owner");
     const rows = await db
       .select({
         entityId: entities.entityId,
@@ -212,6 +219,8 @@ export function libraryRepository(ctx: RepositoryContext) {
       .where(
         and(
           activeScopeActorCondition(scope),
+          entityAppsEnabled(org, entities.entityType, scope.disabledApps),
+          viewFilter,
           input.kind
             ? eq(entities.entityType, input.kind === "folder" ? "file_folder" : "file")
             : undefined,
@@ -226,7 +235,7 @@ export function libraryRepository(ctx: RepositoryContext) {
       items: rows.slice(0, input.limit).map((row): LibraryRecord => ({
         ...row,
         entityType: row.entityType === "file_folder" ? "file_folder" : "file",
-        level: row.level,
+        level: row.level!,
         file: row.entityType === "file" ? { type: "file_record", recordId: row.entityId } : null,
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
@@ -444,10 +453,14 @@ export function libraryRepository(ctx: RepositoryContext) {
           throw new ValidationError(
             "A folder cannot be moved into itself or one of its descendants.",
           );
-        if (accessChanges && !input.confirmAccessChange)
+        if (accessChanges && !input.confirmAccessChange) {
+          const warning = destination
+            ? "This item and its contents will inherit the destination folder's sharing, including workspace access."
+            : "Moving to My files makes this item and its contents private.";
           throw new ValidationError(
-            "Moving changes who can open this item and its contents. Set confirmAccessChange after the owner asks for this move.",
+            `${warning} Set confirmAccessChange after the owner asks for this move.`,
           );
+        }
         const table = before.entityType === "file_folder" ? fileFolders : libraryFiles;
         await tx.db
           .update(table)
@@ -464,7 +477,7 @@ export function libraryRepository(ctx: RepositoryContext) {
             .where(and(eq(entityGrants.organizationId, org), inArray(entityGrants.entityId, ids)));
           await tx.db
             .update(entities)
-            .set({ accessEntityId: container, updatedAt: new Date() })
+            .set({ accessEntityId: container, workspaceLevel: null, updatedAt: new Date() })
             .where(
               and(
                 eq(entities.organizationId, org),
@@ -544,9 +557,10 @@ export function libraryRepository(ctx: RepositoryContext) {
   }
 
   async function access(recordId: string) {
-    const record = await get(recordId);
+    const record = await ctx.authorize(recordId, "view", { type: types });
+    const rootId = record.entity.accessEntityId;
     const [members, people] = await Promise.all([
-      containerGrants(db, org, record.accessEntityId),
+      containerGrants(db, org, rootId),
       workspacePeople(db, scope),
     ]);
     return { members, people };

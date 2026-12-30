@@ -36,6 +36,7 @@ import { createObjectRoutes } from "./v1/objects/routes";
 import { createOrganizationRoutes } from "./v1/organizations/routes";
 import { createPresenceRoutes } from "./v1/presence/routes";
 import { createRecordSidebarRoutes } from "./v1/record-sidebar/routes";
+import { createResourceAccessRoutes } from "./v1/resource-access/routes";
 import { createTablesRoutes } from "./v1/tables/routes";
 import { createTasksRoutes } from "./v1/tasks/routes";
 import { Hono } from "hono";
@@ -64,6 +65,7 @@ export function createProductRoutes(
     .route("/interfaces", createInterfacesRoutes(ep))
     .route("/objects", createObjectRoutes(ep))
     .route("/record-sidebar", createRecordSidebarRoutes(ep))
+    .route("/resource-access", createResourceAccessRoutes(ep))
     .route("/links", createLinkMetadataRoutes(services.linkMetadata, scopes))
     .route("/contacts", createContactsExportRoutes(ep))
     .route("/contacts", createContactsRoutes(ep))

@@ -35,6 +35,7 @@ export function FileAccess({
   const scope = item.entityType === "file" ? item.name : `${item.name} and its contents`;
   return (
     <ShareAccessSheet
+      entityId={item.accessEntityId}
       name={item.name}
       recordType={item.entityType}
       description="Choose who can open this item. Folder access also applies to all its contents."
@@ -43,7 +44,7 @@ export function FileAccess({
           ? `${person} will be able to ${permissionVerbs[level]} ${scope}.`
           : `${person} will lose direct access to ${scope}.`
       }
-      canManage={canShare}
+      canManage={canShare && directAccess}
       accessNote={
         directAccess ? (
           "Direct access · These people’s agents use the same access."

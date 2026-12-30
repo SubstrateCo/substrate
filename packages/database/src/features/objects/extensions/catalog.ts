@@ -2,7 +2,6 @@ import { requiredAppsForEntityType } from "@substrate/contracts/apps";
 import { fieldAvailabilityObject, isScalarField } from "@substrate/contracts/objects/fields";
 
 import { requireAppsEnabled } from "../../../core/apps/access";
-import { requireOpenAccess } from "../../../core/entities/archive";
 import type { DatabaseExecutor } from "../../../core/executor";
 import {
   activeExtensionSchema,
@@ -208,8 +207,7 @@ export async function provisionAgentProjectTaskFields(
   return ctx.transaction(async (tx) => {
     const actor = await tx.requireActiveActor();
     if (actor.type !== "agent") throw new AccessDeniedError();
-    const access = await tx.requireAccess(projectEntityId, "owner", { type: "project" });
-    requireOpenAccess(access);
+    const access = await tx.authorize(projectEntityId, "editStructure", { type: "project" });
     await tx.claimRoot(access);
     return provisionFields(
       tx,

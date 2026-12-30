@@ -1,4 +1,9 @@
-import { permissionLevels, type PermissionLevel } from "@substrate/contracts/access/levels";
+import {
+  atLeast,
+  permissionLabels,
+  type PermissionLevel,
+  type ReadWriteLevel,
+} from "@substrate/contracts/access/levels";
 
 import { OptionSelect } from "@/components/forms/option-select";
 import { PeopleList } from "@/components/people/people-list";
@@ -18,18 +23,16 @@ export function AccessList({
   people,
   members,
   pending,
-  labels,
-  ownerNoun,
-  levels = permissionLevels,
+  workspaceLevel,
+  levels,
   onChange,
   onRemove,
 }: {
   people: readonly AccessPerson[];
   members: readonly { actorEntityId: string; level: PermissionLevel; isLastActiveOwner: boolean }[];
   pending: boolean;
-  labels: Record<PermissionLevel, string>;
-  ownerNoun: string;
-  levels?: readonly PermissionLevel[];
+  workspaceLevel?: ReadWriteLevel | null;
+  levels: readonly PermissionLevel[];
   onChange?: (person: AccessPerson, level: PermissionLevel) => void;
   onRemove?: (person: AccessPerson) => void;
 }) {
@@ -56,14 +59,22 @@ export function AccessList({
         return (
           <PersonRow
             actor={actorIdentity(person ?? { name: "Unavailable member" })}
-            meta={onlyOwner ? `Only ${ownerNoun}` : person?.email}
+            meta={onlyOwner ? "Only owner" : person?.email}
+            status={
+              workspaceLevel &&
+              !atLeast(member.level, workspaceLevel) && (
+                <FieldDescription>
+                  Effective: {permissionLabels[workspaceLevel]} via workspace
+                </FieldDescription>
+              )
+            }
             disabled={pending}
             level={
               editable && onChange ? (
                 <OptionSelect
                   value={member.level}
                   disabled={pending}
-                  options={levels.map((value) => ({ value, label: labels[value] }))}
+                  options={levels.map((value) => ({ value, label: permissionLabels[value] }))}
                   onChange={(level) => {
                     if (level !== member.level) onChange(person, level);
                   }}
@@ -72,12 +83,12 @@ export function AccessList({
                     variant: "ghost",
                     "aria-label": `${person.name} permission`,
                     width: "fill",
-                    children: labels[member.level],
+                    children: permissionLabels[member.level],
                   }}
                   content={{ position: "popper", align: "end" }}
                 />
               ) : (
-                <PersonLevel>{labels[member.level]}</PersonLevel>
+                <PersonLevel>{permissionLabels[member.level]}</PersonLevel>
               )
             }
             remove={

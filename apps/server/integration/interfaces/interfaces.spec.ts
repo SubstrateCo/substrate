@@ -121,6 +121,25 @@ test("source review and live viewer access control scripted views independently 
   });
   await rejected(await share());
   await rejected(await read(member, interfaceId));
+  const audience = (entityId: string, open: boolean) =>
+    owner.request.post("/api/v1/resource-access", {
+      headers,
+      data: {
+        organizationId,
+        entityId,
+        expectedWorkspaceLevel: open ? null : "view",
+        workspaceLevel: open ? "view" : null,
+      },
+    });
+  await rejected(await audience(interfaceId, true));
+  await result(await audience(tableId, true));
+  await result(await audience(interfaceId, true));
+  expect((await result<InterfaceSnapshot>(await read(member, interfaceId))).root.props.text).toBe(
+    "Private booking",
+  );
+  await result(await audience(tableId, false));
+  await rejected(await read(member, interfaceId), ["Private booking", tableId, column]);
+  await result(await audience(interfaceId, false));
   await result(await write({ action: "shareTable", tableId, actorEntityId, level: "view" }));
   expect(await result(await preview())).toMatchObject({ ready: true, missing: [] });
   await result(await share());

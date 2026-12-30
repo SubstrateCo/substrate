@@ -70,7 +70,7 @@ function dialogAllowed(
     case "column":
     case "saveView":
     case "renameView":
-      return access.canManageAccess;
+      return access.canEditStructure;
     case "delete":
       return access.canEdit;
     case "deleteTable":
@@ -100,11 +100,11 @@ function TableHeader({
   pending: boolean;
   onAddRow: () => void;
 }) {
-  const { canEdit: editable, canManageAccess, canArchive, canDelete } = access;
-  const renamable = canManageAccess ? view : undefined;
-  const ShareIcon = canManageAccess ? UserPlus : Users;
+  const { canEdit: editable, canEditStructure, canShare, canArchive, canDelete } = access;
+  const renamable = canEditStructure ? view : undefined;
+  const ShareIcon = canShare ? UserPlus : Users;
   const phone = usePhone();
-  const shareLabel = canManageAccess ? "Share" : "View access";
+  const shareLabel = canShare ? "Share" : "View access";
   const share = () => openDialog({ kind: "share" });
   const addColumn = () => openDialog({ kind: "column", baseVersion: table.schemaVersion });
   return (
@@ -131,7 +131,7 @@ function TableHeader({
                     <ShareIcon aria-hidden="true" />
                     {shareLabel}
                   </DropdownMenuItem>
-                  {canManageAccess && (
+                  {canEditStructure && (
                     <DropdownMenuItem onSelect={addColumn}>
                       <BetweenVerticalEnd aria-hidden="true" />
                       Add column
@@ -178,7 +178,7 @@ function TableHeader({
               onClick={share}
             />
           )}
-          {!phone && canManageAccess && (
+          {!phone && canEditStructure && (
             <ResponsiveAction
               label="Add column"
               icon={<BetweenVerticalEnd aria-hidden="true" />}
@@ -225,9 +225,9 @@ export function TablePane({
   tables?: Tables;
 }) {
   const { table, actors } = detail;
-  const capabilities = recordCapabilities("table", table);
+  const capabilities = recordCapabilities("table", { ...table, inherited: false });
   const access = { ...capabilities, canDelete: capabilities.canDelete && !!onDeleted };
-  const { canEdit: editable, canManageAccess } = access;
+  const { canEdit: editable, canEditStructure } = access;
   const {
     view,
     dirty,
@@ -308,7 +308,7 @@ export function TablePane({
           }
           actions={
             <>
-              {canManageAccess && (
+              {canEditStructure && (
                 <NamedBehaviorMenu organizationId={organizationId} detail={detail} />
               )}
               {dirty && (
@@ -316,7 +316,7 @@ export function TablePane({
                   Reset view
                 </Button>
               )}
-              {dirty && canManageAccess && (
+              {dirty && canEditStructure && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -331,7 +331,7 @@ export function TablePane({
                 widths={widths}
                 onWidthsChange={setWidths}
                 management={
-                  canManageAccess
+                  canEditStructure
                     ? {
                         table,
                         pending: mutation.isPending,
@@ -396,7 +396,7 @@ export function TablePane({
           organizationId={organizationId}
           table={table}
           tables={tables}
-          canManageAccess={canManageAccess}
+          access={access}
           view={view}
           writes={writes}
           onDeleted={onDeleted}
@@ -418,7 +418,7 @@ function TableDialog({
   organizationId,
   table,
   tables,
-  canManageAccess,
+  access,
   view,
   writes,
   onDeleted,
@@ -426,7 +426,7 @@ function TableDialog({
 }: TableDialogProps & {
   dialog: PaneDialog;
   tables: Tables;
-  canManageAccess: boolean;
+  access: ReturnType<typeof recordCapabilities>;
   view?: TableView;
   writes: Writes;
   onDeleted?: () => void;
@@ -439,7 +439,7 @@ function TableDialog({
       return (
         <TableDetailsForm
           table={table}
-          canEdit={canManageAccess}
+          canEdit={access.canEditStructure}
           {...dialogProps}
           onSave={updateSchema}
         />
@@ -455,7 +455,7 @@ function TableDialog({
         />
       );
     case "share":
-      return <TableSharing {...record} canManage={canManageAccess} writes={writes} />;
+      return <TableSharing {...record} canManage={access.canShare} writes={writes} />;
     case "saveView":
     case "renameView": {
       const renaming = dialog.kind === "renameView" ? dialog.view : undefined;
@@ -562,6 +562,7 @@ function TableSharing({
   const people = useQuery(tablePeopleQueryOptions(organizationId, table.entityId));
   return (
     <ShareAccessSheet
+      entityId={table.entityId}
       name={table.name}
       canManage={canManage}
       recordType="table"

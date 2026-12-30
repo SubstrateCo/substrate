@@ -1,4 +1,4 @@
-import { permissionLevels } from "../access/levels.ts";
+import { shareLevels } from "../access/levels.ts";
 import {
   columnsSchema,
   referenceableTypes,
@@ -168,7 +168,7 @@ export const shareTable = z.strictObject({
   requestId: z.uuid(),
   tableId: z.uuid(),
   actorEntityId: z.uuid(),
-  level: z.enum(permissionLevels).nullable(),
+  level: z.enum(shareLevels("table")).nullable(),
 });
 export type ShareTable = z.output<typeof shareTable>;
 /** Deletes a table and every row in it for good. Needs owner access. */

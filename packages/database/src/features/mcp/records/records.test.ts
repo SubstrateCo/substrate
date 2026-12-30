@@ -180,6 +180,22 @@ test.each(["table", "interface", "file", "file_folder"] as const)(
   async (recordType) => {
     const fixture = await mcpFixture(f);
     const { entityId } = await recordFixtures[recordType](ownerContext());
+    if (recordType === "table" || recordType === "interface") {
+      const error = await rejection(
+        fixture.pending(
+          "delete_records",
+          { requestId: crypto.randomUUID(), recordType, recordIds: [entityId] },
+          dmTurn(fixture.dm.id),
+        ),
+      );
+      expect(error).toBeInstanceOf(ValidationError);
+      expect(error.message).toBe(`Archive the ${recordType} first.`);
+      await fixture.call(
+        "archive_records",
+        { requestId: crypto.randomUUID(), recordIds: [entityId], archived: true },
+        dmTurn(fixture.dm.id),
+      );
+    }
     const before = await deletionState(entityId);
     const proposalId = await fixture.pending(
       "delete_records",

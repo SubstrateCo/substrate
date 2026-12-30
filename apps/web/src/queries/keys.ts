@@ -72,6 +72,7 @@ export const queryKeys = {
   /** No hint covers it: other people's uploads change it. */
   fileStorage: workspaceKey("file-storage"),
   managedResources: workspaceKey("managed-resources"),
+  resourceAccess: workspaceItem("resource-access"),
   recordSidebar: (organizationId: string, userId: string, entityType?: string) =>
     [
       ...organization(organizationId),

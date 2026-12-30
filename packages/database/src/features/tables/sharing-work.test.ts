@@ -1,4 +1,4 @@
-import { createTable, shareTable } from "@substrate/contracts/tables/input";
+import { createTable, mutateRows, shareTable } from "@substrate/contracts/tables/input";
 
 import { organizationApps } from "../../core/apps/schema";
 import { containerGrants } from "../../core/permissions/repository";
@@ -10,6 +10,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
+import { ensureDiscussion } from "../messaging/discussions";
 import { tablesRepository } from "./repository";
 import { beforeEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -18,8 +19,11 @@ const f = setupDatabase();
 const context = (actorEntityId = f.alice, db = f.db) =>
   new RepositoryContext(db, { organizationId: f.orgA, actorEntityId });
 const repo = () => tablesRepository(context());
-const input = (tableId: string, actorEntityId: string, level: "view" | "edit" | "owner" | null) =>
-  shareTable.parse({ requestId: crypto.randomUUID(), tableId, actorEntityId, level });
+const input = (
+  tableId: string,
+  actorEntityId: string,
+  level: "view" | "comment" | "edit" | "owner" | null,
+) => shareTable.parse({ requestId: crypto.randomUUID(), tableId, actorEntityId, level });
 const grants = (tableId: string) => containerGrants(f.db, f.orgA, tableId);
 const events = (tableId: string) =>
   f.db.select().from(entityActivity).where(eq(entityActivity.entityId, tableId));
@@ -93,6 +97,56 @@ test("table sharing records one grant change without reloading access, metadata 
       action: "unshared",
       changes: { before: { level: "edit" }, after: { level: null } },
     },
+  );
+});
+
+test("a table commenter can discuss a row without editing it and loses posting on downgrade", async () => {
+  const column = crypto.randomUUID();
+  const { entityId: tableId } = await repo().create(
+    createTable.parse({
+      requestId: crypto.randomUUID(),
+      name: "Review",
+      columns: [{ id: column, name: "Title", type: "text" }],
+    }),
+  );
+  const create = () =>
+    mutateRows.parse({
+      requestId: crypto.randomUUID(),
+      tableId,
+      expectedSchemaVersion: 1,
+      mutations: [{ action: "create", values: { [column]: "Draft" } }],
+    });
+  const { rows } = await repo().mutate(create());
+  const thread = await ensureDiscussion(context(), rows[0]!.entityId);
+  await repo().share(input(tableId, f.bob, "comment"));
+  const bob = f.messaging("bob");
+  const message = await bob.sendMessage(thread, "Ready for review");
+  expect(await rejection(tablesRepository(context(f.bob)).mutate(create()))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  await repo().share(input(tableId, f.bob, "view"));
+  expect(await rejection(bob.sendMessage(thread, "Another comment"))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect((await bob.listMessages(thread)).map((item) => item.id)).toEqual([message.id]);
+});
+
+test("archiving blocks new grants and revocations but preserves a completed share receipt", async () => {
+  const table = await repo().create(
+    createTable.parse({ requestId: crypto.randomUUID(), name: "Archive", columns: [] }),
+  );
+  const change = input(table.entityId, f.bob, "edit");
+  await repo().share(change);
+  await f.forActor(f.alice).tables.archive(table.entityId, true);
+  const before = await grants(table.entityId);
+  expect(await repo().share(change)).toEqual({ tableId: table.entityId });
+  for (const level of ["owner", null] as const)
+    expect(await rejection(repo().share(input(table.entityId, f.bob, level)))).toBeInstanceOf(
+      ValidationError,
+    );
+  expect(await grants(table.entityId)).toEqual(before);
+  expect((await events(table.entityId)).filter((event) => event.action === "shared")).toHaveLength(
+    1,
   );
 });
 

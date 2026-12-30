@@ -40,6 +40,40 @@ test("a stale cell editor keeps its draft instead of overwriting a concurrent wr
   );
 });
 
+test("making a workspace table private clears another member’s open grid without a reload", async ({
+  actors,
+  client,
+}) => {
+  const { table } = await seeded(actors.sender);
+  const owner = await client(actors.sender);
+  await visit(owner, undefined, "/tables", { tableId: table.entityId });
+  await owner.page.getByRole("button", { name: "Share", exact: true }).click();
+  const sheet = owner.page.getByRole("dialog", { name: `Share ${table.name}`, exact: true });
+  const access = sheet.getByRole("combobox", { name: "General access", exact: true });
+  await expect(access).toHaveText("Private");
+  await access.click();
+  await owner.page.getByRole("option", { name: "Workspace can view", exact: true }).click();
+  await owner.page.getByRole("button", { name: "Allow workspace viewing", exact: true }).click();
+  await expect(access).toHaveText("Workspace can view");
+
+  const viewer = await client(actors.member);
+  await visit(viewer, undefined, "/tables", { tableId: table.entityId });
+  await expect(viewer.page.getByRole("heading", { name: table.name, exact: true })).toBeVisible();
+  const cell = viewer.page.getByText("Review onboarding", { exact: true });
+  await expect(cell).toBeVisible();
+  await expect(
+    viewer.page.getByRole("button", { name: "Edit Work item: Review onboarding", exact: true }),
+  ).toBeDisabled();
+
+  await access.click();
+  await owner.page.getByRole("option", { name: "Private", exact: true }).click();
+  const confirm = owner.page.getByRole("dialog", { name: `Make ${table.name} private?` });
+  await confirm.getByRole("button", { name: "Make private", exact: true }).click();
+  await expect(viewer.page.getByRole("heading", { name: "Table unavailable" })).toBeVisible();
+  await expect(cell).toHaveCount(0);
+  await expect(viewer.page.getByText(table.name, { exact: true })).toHaveCount(0);
+});
+
 test("losing table access after a failed refresh removes both the grid and its open row", async ({
   account,
   client,
