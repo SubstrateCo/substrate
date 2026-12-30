@@ -7,17 +7,24 @@ type HostMethods = Omit<RuntimeHarnessHost, "subscribe" | "scanSkillPackages"> &
     scope: Parameters<RuntimeHarnessHost["scanSkillPackages"]>[0] & { scheduled?: boolean },
   ): ReturnType<RuntimeHarnessHost["scanSkillPackages"]>;
 };
-type HarnessWorkerMethod = Exclude<keyof HostMethods, "dispose">;
+export type HarnessWorkerMethod = Exclude<keyof HostMethods, "dispose">;
+
+type HostCall = {
+  [Method in HarnessWorkerMethod]: { method: Method; value: Parameters<HostMethods[Method]>[0] };
+}[HarnessWorkerMethod];
 
 export type HarnessWorkerCall =
   | { method: "initialize"; value: string; resume?: HarnessConfiguration[] }
-  | {
-      [Method in keyof HostMethods]: { method: Method } & (Parameters<
-        HostMethods[Method]
-      > extends []
-        ? { value?: undefined }
-        : { value: Parameters<HostMethods[Method]>[0] });
-    }[keyof HostMethods];
+  | { method: "dispose"; value?: undefined }
+  | HostCall;
+
+export function hostCall<Method extends HarnessWorkerMethod>(
+  method: Method,
+  ...[value]: Parameters<HostMethods[Method]>
+): HostCall {
+  // SAFETY: The signature pairs each method with its argument, but TS loses that link here.
+  return { method, value } as HostCall;
+}
 
 export type HarnessWorkerRequest = { id: number; workerId: string } & HarnessWorkerCall;
 

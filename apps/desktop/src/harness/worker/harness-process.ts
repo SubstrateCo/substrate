@@ -29,8 +29,10 @@ import { createOpenSessions } from "@substrate/harness-runtime/open-sessions";
 import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
 import {
   HarnessWorkerError,
+  hostCall,
   type HarnessWorker,
   type HarnessWorkerCall,
+  type HarnessWorkerMethod,
   type HarnessWorkerRequest,
 } from "./protocol.ts";
 import { Cause, Clock, Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect";
@@ -56,6 +58,11 @@ const commandTimeoutMs: Record<HarnessCommand["type"], number> = {
   close: sessionCommandTimeoutMs,
 };
 
+function scanSource(call: HarnessWorkerCall): "scheduled" | "explicit" | undefined {
+  if (call.method !== "scanSkillPackages") return undefined;
+  return call.value.scheduled ? "scheduled" : "explicit";
+}
+
 interface WorkerRequestFields {
   workerRequestId: number;
   method: HarnessWorkerCall["method"];
@@ -76,7 +83,7 @@ export type WorkerRetention = {
   ownsJob: boolean;
   openSessions: boolean;
   idleTimerArmed: boolean;
-  restoredBy?: Exclude<HarnessWorkerCall["method"], "initialize" | "dispose">;
+  restoredBy?: HarnessWorkerMethod;
   restoredScanSource?: "scheduled" | "explicit";
   idleDeadlineAt?: number;
 };
@@ -404,8 +411,8 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
           workerRequestId: id,
           method: call.method,
         };
-        if (call.method === "scanSkillPackages")
-          fields.scanSource = call.value.scheduled ? "scheduled" : "explicit";
+        const source = scanSource(call);
+        if (source) fields.scanSource = source;
         if (command) {
           fields.command = command.type;
           fields.sessionId = command.sessionId;
@@ -460,14 +467,13 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   const ready = send({ method: "initialize", value: accountDirectory, resume: lifecycle?.resume });
   void ready.then(scheduleIdle, () => {});
   return {
-    request: async (method, ...[value]) => {
+    request: async (method, ...args) => {
       clearTimeout(idleTimer);
       idleTimer = undefined;
       active++;
       try {
         await ready;
-        // SAFETY: HarnessWorker types value by method; TypeScript cannot correlate the two here.
-        const call = { method, value } as HarnessWorkerCall;
+        const call = hostCall(method, ...args);
         const result = await request(call);
         if (call.method === "configure") lifecycle?.configured(call.value);
         return result;
@@ -544,23 +550,14 @@ export function createHarnessProcess(
   return {
     async request(method, ...args) {
       if (disposed) throw new HarnessWorkerError("worker-stopped");
-      if (method === "readSignIn" || method === "readInstall") {
-        // SAFETY: request arguments are keyed by method in HarnessWorker.
-        const result = jobs.read(args[0] as Parameters<typeof jobs.read>[0]);
+      const call = hostCall(method, ...args);
+      if (call.method === "readSignIn" || call.method === "readInstall") {
+        const result = jobs.read(call.value);
         if (result) return result;
       }
-      if (!worker && method === "closeOrganization") return;
       if (!worker) {
-        let source: WorkerRetention["restoredScanSource"];
-        if (method === "scanSkillPackages") {
-          // SAFETY: HarnessWorker correlates scanSkillPackages with this scope argument.
-          const scope = args[0] as Extract<
-            HarnessWorkerCall,
-            { method: "scanSkillPackages" }
-          >["value"];
-          source = scope.scheduled ? "scheduled" : "explicit";
-        }
-        worker = start([...configurations.values()], method, source);
+        if (call.method === "closeOrganization") return;
+        worker = start([...configurations.values()], call.method, scanSource(call));
       }
       return worker.request(method, ...args);
     },
