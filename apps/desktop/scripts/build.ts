@@ -17,29 +17,21 @@ const renderer = Bun.spawn([process.execPath, "run", "build"], {
   stderr: "inherit",
 });
 if ((await renderer.exited) !== 0) throw new Error("Renderer build failed.");
-const result = await Bun.build({
-  entrypoints: [fileURLToPath(new URL("../src/main.ts", import.meta.url))],
-  outdir: `${desktop}/dist`,
-  naming: "app.js",
-  minify: { whitespace: true },
-  target: "node",
-  format: "esm",
-  external: ["electron"],
-});
-if (!result.success) throw new AggregateError(result.logs, "Desktop main build failed.");
-// Electron compiles the main bundle on every launch. Node's compile cache keeps the compiled code
-// between launches, keyed by file content, so it must be on before the bundle loads.
-await writeFile(
-  `${desktop}/dist/main.js`,
-  [
-    'import { app } from "electron";',
-    'import module from "node:module";',
-    'import { join } from "node:path";',
-    'module.enableCompileCache?.(join(app.getPath("temp"), "substrate-compile-cache"));',
-    'await import("./app.js");',
-    "",
-  ].join("\n"),
-);
+for (const [entry, naming] of [
+  ["boot.ts", "main.js"],
+  ["main.ts", "app.js"],
+] as const) {
+  const result = await Bun.build({
+    entrypoints: [fileURLToPath(new URL(`../src/${entry}`, import.meta.url))],
+    outdir: `${desktop}/dist`,
+    naming,
+    minify: { whitespace: true },
+    target: "node",
+    format: "esm",
+    external: ["electron"],
+  });
+  if (!result.success) throw new AggregateError(result.logs, `Desktop ${entry} build failed.`);
+}
 await bundlePreload(`${desktop}/dist`);
 const cacheWorker = await Bun.build({
   entrypoints: [fileURLToPath(new URL("../src/cache/workspace-cache-worker.ts", import.meta.url))],
