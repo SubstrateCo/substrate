@@ -52,11 +52,12 @@ test("concurrent lookups share one batch and each receives its own result", asyn
 });
 
 test("a failed or malformed batch rejects every lookup in it, and later batches recover", async () => {
-  let mode: "fail" | "short" | "ok" = "fail";
+  let mode: "fail" | "short" | "sparse" | "ok" = "fail";
   await runCoalesced(
     async (identities) => {
       if (mode === "fail") throw new Error("database unavailable");
       if (mode === "short") return identities.slice(1).map(resolved);
+      if (mode === "sparse") return new Array<null>(identities.length);
       return identities.map(resolved);
     },
     async (resolve) => {
@@ -64,7 +65,7 @@ test("a failed or malformed batch rejects every lookup in it, and later batches 
         { userId: "a", organizationId: "org" },
         { userId: "b", organizationId: "org" },
       ];
-      for (const next of ["fail", "short"] as const) {
+      for (const next of ["fail", "short", "sparse"] as const) {
         mode = next;
         const results = await Promise.allSettled(identities.map(resolve));
         expect(results.map((result) => result.status)).toEqual(["rejected", "rejected"]);
@@ -75,11 +76,16 @@ test("a failed or malformed batch rejects every lookup in it, and later batches 
   );
 });
 
-test("batches split at the size limit", async () => {
+test("batches split at the size limit and run one query at a time", async () => {
   const sizes: number[] = [];
+  let active = 0;
+  let peak = 0;
   await runCoalesced(
     async (identities) => {
       sizes.push(identities.length);
+      peak = Math.max(peak, ++active);
+      await Bun.sleep(0);
+      active--;
       return identities.map(resolved);
     },
     async (resolve) => {
@@ -89,9 +95,37 @@ test("batches split at the size limit", async () => {
       }));
       expect(await Promise.all(identities.map(resolve))).toEqual(identities.map(resolved));
       expect(sizes).toEqual([3, 3, 1]);
+      expect(peak).toBe(1);
     },
     3,
   );
+});
+
+test("shutdown rejects active, queued and future lookups without starting another query", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const queries: string[] = [];
+  const identity = { userId: "a", organizationId: "org" };
+  const { resolve, pending } = await Effect.runPromise(
+    Effect.gen(function* () {
+      const resolve = yield* createReceiverCoalescer(async (identities) => {
+        queries.push(identities[0]!.userId);
+        started.resolve();
+        await release.promise;
+        return identities.map(resolved);
+      }, 1);
+      const pending = Promise.allSettled([
+        resolve(identity),
+        resolve({ ...identity, userId: "b" }),
+      ]);
+      yield* Effect.promise(() => started.promise);
+      return { resolve, pending };
+    }).pipe(Effect.scoped),
+  );
+  release.resolve();
+  expect((await pending).map((result) => result.status)).toEqual(["rejected", "rejected"]);
+  await expect(resolve(identity)).rejects.toThrow();
+  expect(queries).toEqual(["a"]);
 });
 
 test("an organization hint rechecks every connection in one receiver batch and removes revoked ones", async () => {

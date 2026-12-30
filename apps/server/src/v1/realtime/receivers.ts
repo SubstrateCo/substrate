@@ -1,6 +1,6 @@
 import type { RealtimeReceiver, ReceiverIdentity } from "@substrate/database/realtime";
 
-import { Deferred, Effect, Fiber, Queue, Result, Schema, Scope } from "effect";
+import { Effect, Exit, Fiber, Request, RequestResolver, Schema, Scope, Semaphore } from "effect";
 
 export class ReceiverBatchError extends Schema.TaggedError<
   ReceiverBatchError,
@@ -9,15 +9,15 @@ export class ReceiverBatchError extends Schema.TaggedError<
 
 export type ReceiverResolver = (identity: ReceiverIdentity) => Promise<RealtimeReceiver | null>;
 
-interface Lookup {
-  identity: ReceiverIdentity;
-  deferred: Deferred.Deferred<RealtimeReceiver | null, ReceiverBatchError>;
-}
+class Lookup extends Request.Class<
+  { readonly identity: ReceiverIdentity },
+  RealtimeReceiver | null,
+  ReceiverBatchError
+> {}
 
 /**
- * Batches concurrent receiver lookups into one statement. The worker drains every lookup
- * queued in the same turn, up to `maxBatch`. A failed or malformed batch rejects every
- * lookup in it; later batches recover.
+ * Batch same-turn lookups across Promise callers. Validate the whole batch before
+ * completing any request so a malformed result rejects every lookup in it.
  */
 export const createReceiverCoalescer = Effect.fn("createReceiverCoalescer")(function* (
   resolveMany: (identities: ReceiverIdentity[]) => Promise<(RealtimeReceiver | null)[]>,
@@ -25,42 +25,41 @@ export const createReceiverCoalescer = Effect.fn("createReceiverCoalescer")(func
 ) {
   const scope = yield* Effect.scope;
   const context = yield* Effect.context<Scope.Scope>();
-  const queue = yield* Queue.unbounded<Lookup>();
-  const batchLimit = maxBatch > 1 ? Math.ceil(maxBatch) : 1;
-  const worker = Effect.gen(function* () {
-    for (;;) {
-      const batch = yield* Queue.takeBetween(queue, 1, batchLimit);
-      const settled = yield* Effect.result(
-        Effect.tryPromise({
-          try: () => resolveMany(batch.map((lookup) => lookup.identity)),
+  const serial = yield* Semaphore.make(1);
+  // Resolver batches run independently of their callers. Scope both so queued
+  // queries cannot start after shutdown and pending callers reject immediately.
+  const resolver = RequestResolver.make<Lookup>(
+    Effect.fnUntraced(
+      function* (entries: Request.Entry<Lookup>[]) {
+        const results = yield* Effect.tryPromise({
+          try: () => resolveMany(entries.map((entry) => entry.request.identity)),
           catch: (cause) => new ReceiverBatchError({ cause }),
-        }),
-      );
-      if (Result.isSuccess(settled) && settled.success.length === batch.length) {
-        for (const [index, lookup] of batch.entries())
-          yield* Deferred.succeed(lookup.deferred, settled.success[index] ?? null);
-      } else {
-        const error = Result.isFailure(settled)
-          ? settled.failure
-          : new ReceiverBatchError({ cause: new Error("Receiver batch result mismatch") });
-        for (const lookup of batch) yield* Deferred.fail(lookup.deferred, error);
-      }
-    }
-  });
-  yield* worker.pipe(Effect.forkScoped);
-  // Reject new lookups before interrupting the scoped fiber.
-  yield* Effect.addFinalizer(() => Queue.shutdown(queue));
-  // Promise entry point for the authenticator. The lookup runs in the construction scope,
-  // so closing the scope rejects lookups still in flight instead of leaving them hanging.
-  return (identity: ReceiverIdentity): Promise<RealtimeReceiver | null> =>
-    Effect.runPromiseWith(context)(
-      Effect.gen(function* () {
-        const deferred = yield* Deferred.make<RealtimeReceiver | null, ReceiverBatchError>();
-        yield* Queue.offer(queue, {
-          identity: { userId: identity.userId, organizationId: identity.organizationId },
-          deferred,
         });
-        return yield* Deferred.await(deferred);
-      }).pipe(Effect.forkIn(scope), Effect.flatMap(Fiber.join)),
+        if (
+          !Array.isArray(results) ||
+          results.length !== entries.length ||
+          entries.some((_, index) => results[index] === undefined)
+        ) {
+          return yield* new ReceiverBatchError({
+            cause: new Error("Receiver batch result mismatch"),
+          });
+        }
+        for (const [index, entry] of entries.entries()) {
+          entry.completeUnsafe(Exit.succeed(results[index] ?? null));
+        }
+      },
+      serial.withPermit,
+      Effect.forkIn(scope),
+      Effect.flatMap(Fiber.join),
+    ),
+  ).pipe(RequestResolver.batchN(maxBatch > 1 ? Math.ceil(maxBatch) : 1));
+
+  const run = Effect.runPromiseWith(context);
+  return ({ userId, organizationId }: ReceiverIdentity): Promise<RealtimeReceiver | null> =>
+    run(
+      Effect.request(new Lookup({ identity: { userId, organizationId } }), resolver).pipe(
+        Effect.forkIn(scope),
+        Effect.flatMap(Fiber.join),
+      ),
     );
 });
