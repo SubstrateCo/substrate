@@ -70,3 +70,39 @@ export function committedResult<K extends ServerToolName>(tool: K, result: TurnT
   // SAFETY: execution parses its payload with the output schema registered for K.
   return { ...result, output: result.output as McpOutput<K> };
 }
+
+type Batch = { records: unknown[] };
+type ReadResult = McpOutput<"get_records">;
+type ReadOutput<Input> = Input extends { recordIds: unknown[] }
+  ? Extract<ReadResult, Batch>
+  : Input extends { projection: "header" }
+    ? Exclude<ReadResult, Batch | { detail: unknown }>
+    : Extract<ReadResult, { detail: unknown }>;
+type AuthoringTool =
+  | "create_custom_tables"
+  | "update_custom_tables"
+  | "create_interfaces"
+  | "update_interfaces";
+type CallOutput<K extends ServerToolName, Input> = K extends "get_records"
+  ? ReadOutput<Input>
+  : K extends AuthoringTool
+    ? Input extends { returning: "ids" } | Batch | { updates: unknown[] }
+      ? Extract<McpOutput<K>, Batch>
+      : Exclude<McpOutput<K>, Batch>
+    : McpOutput<K>;
+
+/** Give each fixture transport the same input-dependent result types. */
+export function toolCall<Args extends unknown[]>(
+  execute: (
+    tool: ServerToolName,
+    input: WorkspaceApiRequest["input"],
+    ...args: Args
+  ) => Promise<McpOutput<ServerToolName>>,
+) {
+  // SAFETY: each transport returns the parsed output for this tool and input.
+  return execute as <K extends ServerToolName, const Input extends WorkspaceApiRequest["input"]>(
+    tool: K,
+    input: Input,
+    ...args: Args
+  ) => Promise<CallOutput<K, Input>>;
+}

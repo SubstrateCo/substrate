@@ -1,5 +1,5 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
-import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
 import { RepositoryContext } from "../../../core/repository-context";
 import { requestFingerprint } from "../../../core/requests/once";
@@ -15,7 +15,7 @@ import {
   userAgents,
 } from "../../../schema";
 import { executionFixture } from "../../../testing/agent-work/execution";
-import type { CallOutput } from "../../../testing/agent-work/mcp";
+import { toolCall } from "../../../testing/agent-work/tool-execution";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../../testing/queries";
@@ -61,21 +61,15 @@ test("folder replay checks overlapping created and shown records once and detect
 async function tools(transport: (typeof transports)[number] = "agent") {
   if (transport === "agent") return (await fixture()).call;
   const assistant = await externalAssistant(f);
-  return async <K extends ServerToolName, const Input extends WorkspaceApiRequest["input"]>(
-    tool: K,
-    input: Input,
-  ) =>
-    // SAFETY: the result is parsed with the output schema registered for tool K.
-    mcpTools[tool].output.parse(
-      (
-        await executeExternalTool(
-          f.db,
-          assistant.identity,
-          { name: tool, input },
-          { serverUrl: "https://api.example.test/" },
-        )
-      ).result,
-    ) as CallOutput<K, Input>;
+  return toolCall(async (tool, input) => {
+    const { result } = await executeExternalTool(
+      f.db,
+      assistant.identity,
+      { name: tool, input },
+      { serverUrl: "https://api.example.test/" },
+    );
+    return mcpTools[tool].output.parse(result);
+  });
 }
 
 async function leave(conversationId: string) {

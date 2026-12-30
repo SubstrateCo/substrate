@@ -4,7 +4,7 @@ import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools
 import type { FileContentReader } from "../../features/mcp/files";
 import type { setupDatabase } from "../database/database";
 import { agentWorkFixture } from "./agent-work";
-import { committedResult, executeTurnTool } from "./tool-execution";
+import { committedResult, executeTurnTool, toolCall } from "./tool-execution";
 import { callerOf, dmTurn, type TurnSpec } from "./turns";
 
 type Fixture = ReturnType<typeof setupDatabase>;
@@ -13,22 +13,7 @@ type FullRecord = Extract<McpOutput<"get_records">, { detail: unknown }>;
 type RecordDetails = {
   [Type in FullRecord["type"]]: Extract<FullRecord, { type: Type }>["detail"];
 };
-type AuthoringCallOutput<K extends ServerToolName, Input> = K extends
-  | "create_custom_tables"
-  | "update_custom_tables"
-  | "create_interfaces"
-  | "update_interfaces"
-  ? Input extends { returning: "ids" } | { records: unknown[] } | { updates: unknown[] }
-    ? Extract<McpOutput<K>, { records: unknown[] }>
-    : Exclude<McpOutput<K>, { records: unknown[] }>
-  : McpOutput<K>;
-export type CallOutput<K extends ServerToolName, Input> = K extends "get_records"
-  ? Input extends { recordIds: unknown[] }
-    ? Extract<McpOutput<K>, { records: unknown[] }>
-    : Input extends { projection: "header" }
-      ? Exclude<McpOutput<K>, { records: unknown[] } | { detail: unknown }>
-      : FullRecord
-  : AuthoringCallOutput<K, Input>;
+
 /** Narrow a generic read while checking that the server resolved the expected record kind. */
 export function detail<Type extends keyof RecordDetails>(
   type: Type,
@@ -55,15 +40,10 @@ export async function mcpFixture(f: Fixture, reader?: FileContentReader) {
       await executeTurnTool(f.db, caller, tool, input, await base.turn(spec), spec.kind, reader)
     ).result;
   };
-  const call = async <K extends ServerToolName, const Input extends WorkspaceApiRequest["input"]>(
-    tool: K,
-    input: Input,
-    spec: TurnSpec,
-  ) => {
-    const output = committedResult(tool, await execute(tool, input, spec)).output;
-    // SAFETY: execution validated the result; these tools choose their result shape from the input.
-    return output as CallOutput<K, Input>;
-  };
+  const call = toolCall(
+    async (tool, input, spec: TurnSpec) =>
+      committedResult(tool, await execute(tool, input, spec)).output,
+  );
   const pending = async (
     tool: ServerToolName,
     input: WorkspaceApiRequest["input"],

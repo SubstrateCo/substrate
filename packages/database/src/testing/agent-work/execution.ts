@@ -1,5 +1,5 @@
 import type { TurnContext, WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
-import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
+import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../core/executor";
@@ -9,8 +9,7 @@ import { actors, messagingMessages, userAgents } from "../../schema";
 import { discardEffects } from "../database/connection";
 import type { setupDatabase } from "../database/database";
 import { ownedAgent } from "./agents";
-import type { CallOutput } from "./mcp";
-import { committedResult, executeTurnTool } from "./tool-execution";
+import { committedResult, executeTurnTool, toolCall } from "./tool-execution";
 import { insertTurn, type TurnSpec } from "./turns";
 import { eq } from "drizzle-orm";
 
@@ -129,14 +128,9 @@ export function executionFixture(f: ReturnType<typeof setupDatabase>) {
     const { actor, agentId, identity } = await agentIdentity();
     const human = createMessagingService(f.db, { organizationId: f.orgA, userId: "alice" });
     const project = await f.forActor(f.alice).projects.create({ name: "Work" });
-    const call = async <K extends ServerToolName, const Input extends WorkspaceApiRequest["input"]>(
-      tool: K,
-      input: Input,
-    ) =>
-      // SAFETY: the result was parsed with the output schema registered for tool K.
-      mcpTools[tool].output.parse(
-        (await executeAgentTool(f.db, identity, tool, input, turn)).output,
-      ) as CallOutput<K, Input>;
+    const call = toolCall(
+      async (tool, input) => (await executeAgentTool(f.db, identity, tool, input, turn)).output,
+    );
     const createTask = async (input: WorkspaceApiRequest["input"]) => {
       const { requestId = crypto.randomUUID(), ...record } = input;
       return (
