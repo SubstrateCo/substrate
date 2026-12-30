@@ -1,15 +1,14 @@
 import type { HarnessCancellationTarget } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../errors.ts";
-import { NativeLifecycleError } from "../native.ts";
+import { nativeCall } from "../native.ts";
 import type { AcpConfigOption } from "./api.ts";
 import { authSnapshot } from "./auth/auth.ts";
 import type { SessionCancellation } from "./cancellation.ts";
 import { bounded } from "./driver-sessions.ts";
 import type { AcpDriverConnection, AcpDriverHandlers, DriverCall } from "./driver.ts";
 import { quotaSnapshot } from "./quota.ts";
-import { requestError } from "./requests/request-errors.ts";
-import { Effect } from "effect";
+import { native } from "./requests/request-errors.ts";
 
 interface SessionAgent<ConfigOption> {
   request(
@@ -42,6 +41,7 @@ interface SessionConnection {
 
 interface SessionManager {
   readonly cancellation: SessionCancellation;
+  get(sessionId: string): { turns: TurnCancellation };
   drop(sessionId: string, error: Error): void;
   failAll(error: Error): void;
 }
@@ -51,15 +51,9 @@ interface TurnCancellation {
   cancel(): void;
 }
 
-export function mapPromptError<A>(
-  effect: Effect.Effect<A, HarnessError>,
-  signal: AbortSignal,
-): DriverCall<A> {
-  return effect.pipe(
-    Effect.mapError(
-      (error) => new NativeLifecycleError({ cause: requestError(error, undefined, signal) }),
-    ),
-  );
+export function driverCall(closed: AbortSignal) {
+  return <T>(run: (signal: AbortSignal) => Promise<T>) =>
+    nativeCall((signal) => native(() => run(signal), closed));
 }
 
 export function registerCommonNotifications<
@@ -96,7 +90,6 @@ export function sessionOperations<ConfigOption>(
   sessions: SessionManager,
   call: <T>(run: () => Promise<T>) => DriverCall<T>,
   mapConfigOptions: (options: ConfigOption[]) => AcpConfigOption[],
-  turnsOf: (sessionId: string) => TurnCancellation,
   cancelTarget: (target: HarnessCancellationTarget, signal: AbortSignal) => Promise<void>,
 ): Pick<
   AcpDriverConnection,
@@ -142,7 +135,7 @@ export function sessionOperations<ConfigOption>(
       call(async () => quotaSnapshot(await agent.request("quota/status", {}, bounded(signal)))),
     cancel: (sessionId) =>
       call(async () => {
-        const turns = turnsOf(sessionId);
+        const { turns } = sessions.get(sessionId);
         turns.beginCancel();
         const delegated = sessions.cancellation.interrupt(sessionId, cancelTarget);
         try {

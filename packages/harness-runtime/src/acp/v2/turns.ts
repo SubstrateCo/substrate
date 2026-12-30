@@ -17,21 +17,10 @@
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
 import { nativeCall, type NativeLifecycleError } from "../../native.ts";
-import {
-  diagnosticError,
-  diagnosticLog,
-  type AcpDiagnosticLog,
-} from "../connection/diagnostics.ts";
+import type { AcpDiagnosticLog } from "../connection/diagnostics.ts";
+import { DriverTurns, type DriverTurn } from "../driver-turns.ts";
 import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
-import { requestError } from "../requests/request-errors.ts";
-import {
-  cancelTimer,
-  delegatedCancelError,
-  markCancelling,
-  runTurnPrompt,
-  subagentTimeoutError,
-  type TurnScope,
-} from "../turn-scope.ts";
+import { cancelTimer, delegatedCancelError } from "../turn-scope.ts";
 import { stopResultV2 } from "./events.ts";
 import {
   StateUpdate,
@@ -40,10 +29,10 @@ import {
   type IdleStateUpdate,
   type PromptResponse,
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
-import { Deferred, Effect, Result, Fiber } from "effect";
+import { Effect, Result, Fiber } from "effect";
 import { z } from "zod";
 
-const { insertionGraceMs, quietGraceMs, followUpGraceMs, subagentWaitMs } = runtimeLimits.acp;
+const { insertionGraceMs } = runtimeLimits.acp;
 
 const cancelledCode = -32800;
 const errorCode = z.object({ code: z.number() });
@@ -66,27 +55,21 @@ interface InsertedMessage {
   outcome?: Result.Result<AcpPromptResult, HarnessError>;
 }
 
-interface Turn extends TurnScope {
+function makeSubmission(steer: boolean): Submission {
+  return { steer, acked: false, settled: false, withdraw: new AbortController() };
+}
+
+interface Turn extends DriverTurn {
   id: number;
   keyed: boolean;
   startedIdle: boolean;
   active: boolean;
   idle?: IdleStateUpdate;
   idleSequence: number;
-  /** Last known active children, scoped to this turn. */
-  subagents: Set<string>;
   background: Set<string>;
-  childDeadline?: Fiber.Fiber<void>;
-  /** Whether a subagent was listed during the turn: its end may start a follow-up. */
-  heldForSubagents: boolean;
-  awaitFollowUp: boolean;
   /** Children were still active when this foreground run ended normally. */
   followUpPending: boolean;
-  /** Whether session/cancel was sent during the turn. */
-  cancelled: boolean;
-  cancelling?: boolean;
-  quiet?: Fiber.Fiber<void>;
-  submissions: Submission[];
+  submissions: [Submission, ...Submission[]];
 }
 
 export type SendPrompt = (signal?: AbortSignal) => Promise<PromptResponse>;
@@ -97,10 +80,8 @@ export function childTurnActivity(state: StateUpdate): boolean | undefined {
   if (StateUpdate.isIdle(state) && state.background) return state.background.length > 0;
 }
 
-export class SessionTurns {
-  private readonly log;
+export class SessionTurns extends DriverTurns<Turn> {
   private state: "idle" | "active" | "unknown" = "idle";
-  private turn: Turn | undefined;
   private nextTurn = 0;
   private resumed = false;
   private readonly inserted = new Map<string, InsertedMessage>();
@@ -109,7 +90,7 @@ export class SessionTurns {
     private readonly ended: () => void,
     log?: AcpDiagnosticLog,
   ) {
-    this.log = diagnosticLog(log);
+    super(log);
   }
 
   onSubagent({ sessionId, state }: SubagentUpdate) {
@@ -236,35 +217,22 @@ export class SessionTurns {
   }
 
   runPrompt(send: SendPrompt, keyed = false, awaitFollowUp = false) {
-    let submission: Submission | undefined;
-    return runTurnPrompt({
-      hasTurn: () => this.turn !== undefined,
-      create: (scope): Turn => ({
+    return this.run(
+      send,
+      awaitFollowUp,
+      (scope) => ({
         ...scope,
         id: ++this.nextTurn,
         keyed,
         startedIdle: this.state === "idle",
         active: this.state === "active",
         idleSequence: 0,
-        subagents: new Set(),
         background: new Set(),
-        heldForSubagents: false,
-        awaitFollowUp,
         followUpPending: false,
-        cancelled: false,
-        submissions: [],
+        submissions: [makeSubmission(false)],
       }),
-      register: (turn) => {
-        this.turn = turn;
-        submission = this.submit(turn, false);
-      },
-      isCurrent: (turn) => this.turn === turn,
-      clear: () => this.clear(),
-      log: this.log,
-      send,
-      onSuccess: (turn, response) => this.ack(turn, submission!, response),
-      onFailure: (turn, error) => this.end(turn, error),
-    });
+      (turn, response) => this.ack(turn, turn.submissions[0], response),
+    );
   }
 
   readonly steer = Effect.fnUntraced({ self: this }, function* (send: SendPrompt): Effect.fn.Return<
@@ -273,7 +241,8 @@ export class SessionTurns {
   > {
     const turn = this.turn;
     if (!turn) return "promptRequired";
-    const submission = this.submit(turn, true);
+    const submission = makeSubmission(true);
+    turn.submissions.push(submission);
     // Idle requests withdrawal but the agent can still confirm insertion. Only
     // teardown interrupts the wait for that answer.
     const outcome = yield* Fiber.join(
@@ -298,11 +267,6 @@ export class SessionTurns {
    * work requires retirement: fail the prompt so the adapter revokes its MCP lease and the
    * host closes the native session, even if the foreground had already ended.
    */
-  beginCancel() {
-    if (!this.turn) return;
-    markCancelling(this.turn);
-  }
-
   cancel() {
     const turn = this.turn;
     if (!turn) return;
@@ -313,21 +277,6 @@ export class SessionTurns {
       return;
     }
     this.finish(turn);
-  }
-
-  fail(error: Error) {
-    if (this.turn) this.end(this.turn, requestError(error, error.message));
-  }
-
-  private submit(turn: Turn, steer: boolean) {
-    const submission: Submission = {
-      steer,
-      acked: false,
-      settled: false,
-      withdraw: new AbortController(),
-    };
-    turn.submissions.push(submission);
-    return submission;
   }
 
   private ack(turn: Turn, submission: Submission, response: PromptResponse) {
@@ -410,8 +359,8 @@ export class SessionTurns {
 
   private boundRetainedReceipt(turn: Turn) {
     if (!this.resumed || !turn.keyed || turn.active) return;
-    const submission = turn.submissions.find((entry) => !entry.steer);
-    if (!submission?.acked || submission.settled || submission.timer) return;
+    const [submission] = turn.submissions;
+    if (!submission.acked || submission.settled || submission.timer) return;
     submission.timer = turn.deadline(insertionGraceMs, () => {
       submission.timer = undefined;
       if (this.turn !== turn || turn.active) return;
@@ -434,31 +383,15 @@ export class SessionTurns {
     // Cancellation with known delegated work retires above. Otherwise retain the native
     // idle result; the adapter classifies a host-requested interrupt as interrupted.
     if (turn.idle.stopReason !== "cancelled" && !turn.cancelled) {
-      if (turn.subagents.size) {
-        turn.quiet = cancelTimer(turn.quiet);
-        this.log("acp.turn.waiting", { level: "info", reason: "subagents" });
-        turn.childDeadline ??= turn.deadline(subagentWaitMs, () => {
-          this.log("acp.turn.wait-expired", { level: "warn", reason: "subagents" });
-          this.end(turn, subagentTimeoutError());
-        });
-        return;
-      }
+      if (turn.subagents.size) return this.waitForChildren(turn);
       turn.childDeadline = cancelTimer(turn.childDeadline);
       if (turn.heldForSubagents) {
-        if (turn.quiet) return;
-        const graceMs = turn.followUpPending ? followUpGraceMs : quietGraceMs;
-        this.log("acp.turn.waiting", {
-          level: "info",
-          reason: "background-follow-up",
-          deadlineMs: graceMs,
-        });
-        turn.quiet = turn.deadline(graceMs, () => {
+        return this.waitForFollowUp(turn, turn.followUpPending, () => {
           turn.quiet = undefined;
           this.log("acp.turn.wait-expired", { level: "info", reason: "background-follow-up" });
           if (turn.subagents.size || turn.submissions.some((entry) => !entry.settled)) return;
           this.resolve(turn);
         });
-        return;
       }
     }
     this.resolve(turn);
@@ -474,31 +407,13 @@ export class SessionTurns {
     this.complete(turn, result);
   }
 
-  private complete(turn: Turn, result: AcpPromptResult) {
-    // Duplicate receipts return only the stop reason; usage belongs to the first completion.
-    this.remember(turn, Result.succeed({ stopReason: result.stopReason }));
-    this.clear();
-    this.log("acp.turn.ended", { level: "info", stopReason: result.stopReason });
-    Deferred.doneUnsafe(turn.done, Effect.succeed(result));
-  }
-
-  private end(turn: Turn, error: HarnessError) {
-    if (this.turn !== turn) return;
-    this.remember(turn, Result.fail(error));
-    this.clear();
-    this.log("acp.turn.failed", { level: "error", ...diagnosticError(error) });
-    Deferred.doneUnsafe(turn.done, Effect.fail(error));
-  }
-
-  private remember(turn: Turn, outcome: Result.Result<AcpPromptResult, HarnessError>) {
-    for (const submission of turn.submissions) {
-      const message = submission.messageId && this.inserted.get(submission.messageId);
-      if (message && message.turn === turn.id) message.outcome = outcome;
+  protected onClear(turn: Turn, outcome?: Result.Result<AcpPromptResult, HarnessError>) {
+    if (outcome) {
+      for (const submission of turn.submissions) {
+        const message = submission.messageId && this.inserted.get(submission.messageId);
+        if (message && message.turn === turn.id) message.outcome = outcome;
+      }
     }
-  }
-
-  private clear() {
-    this.turn = undefined;
     this.ended();
   }
 }

@@ -6,10 +6,11 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../../errors.ts";
-import { NativeLifecycleError, nativeCall } from "../../native.ts";
+import { NativeLifecycleError } from "../../native.ts";
 import { type AcpAuthMethod } from "../api.ts";
 import { requestUrl } from "../auth/auth.ts";
 import { peerCapabilitiesV2 } from "../capabilities.ts";
+import type { AcpDiagnosticLog } from "../connection/diagnostics.ts";
 import {
   bounded,
   capabilitiesWithUrl,
@@ -31,7 +32,7 @@ import { elicitationRequest } from "../requests/elicitation-request.ts";
 import { permissionRequest } from "../requests/permission-request.ts";
 import { requestError, native, unsupportedVersion } from "../requests/request-errors.ts";
 import {
-  mapPromptError,
+  driverCall,
   registerCommonNotifications,
   sessionOperations,
 } from "../session-operations.ts";
@@ -137,18 +138,32 @@ function setupV2(setup: AcpSessionSetup): NewSessionRequest {
   return request;
 }
 
-class Sessions extends DriverSessions<SessionUpdate> {
-  private readonly entries = new Map<string, { updates: SessionUpdatesV2; turns: SessionTurns }>();
-  private readonly nested = new Map<string, Set<string>>();
-  private readonly cursors = new Map<string, Map<string, AcpSessionCursor>>();
+interface Session {
+  updates: SessionUpdatesV2;
+  turns: SessionTurns;
+  nested: Set<string>;
+  cursors: Map<string, AcpSessionCursor>;
+}
+
+class Sessions extends DriverSessions<SessionUpdate, Session> {
   private readonly replaying = new Set<string>();
+
+  protected makeEntry(log: AcpDiagnosticLog): Session {
+    const updates = new SessionUpdatesV2(log);
+    return {
+      updates,
+      turns: new SessionTurns(() => updates.endTurn(), log),
+      nested: new Set(),
+      cursors: new Map<string, AcpSessionCursor>(),
+    };
+  }
 
   async resume(sessionId: string, replay: boolean, send: () => Promise<ResumeSessionResponse>) {
     const active = this.associations.isRoot(sessionId);
     // The ID is known before resume, so process replay and its marker in wire order.
     this.associations.open(sessionId);
     if (replay) {
-      this.cursors.delete(sessionId);
+      this.get(sessionId).cursors.clear();
       this.handlers.update(sessionId, { type: "cursors.reset" });
       this.replaying.add(sessionId);
     }
@@ -174,8 +189,8 @@ class Sessions extends DriverSessions<SessionUpdate> {
   }
 
   private cursor(sessionId: string, update: CursorUpdate) {
-    let cursors = this.cursors.get(sessionId);
-    const previous = cursors?.get(update.cursorId);
+    const { cursors } = this.get(sessionId);
+    const previous = cursors.get(update.cursorId);
     // CursorUpdate requires an anchor on first announcement; later anchors are immutable
     // (dist/v2/unstable/schema/types.gen.d.ts:5590-5591, :5615-5621).
     const anchor = previous?.anchor ?? update.anchor;
@@ -184,60 +199,24 @@ class Sessions extends DriverSessions<SessionUpdate> {
       update.capabilities === undefined
         ? (previous?.capabilities ?? { fork: false })
         : { fork: update.capabilities?.fork != null };
-    if (!cursors) {
-      cursors = new Map<string, AcpSessionCursor>();
-      this.cursors.set(sessionId, cursors);
-    }
     const cursor: AcpSessionCursor = { cursorId: update.cursorId, anchor, capabilities };
     cursors.set(update.cursorId, cursor);
     this.handlers.update(sessionId, { type: "cursor", cursor });
   }
 
-  get(sessionId: string) {
-    let entry = this.entries.get(sessionId);
-    if (!entry) {
-      const diagnostic: NonNullable<AcpDriverHandlers["diagnostic"]> = (event, fields) =>
-        this.handlers.diagnostic?.(event, { ...fields, nativeSessionId: sessionId });
-      const updates = new SessionUpdatesV2(diagnostic);
-      entry = { updates, turns: new SessionTurns(() => updates.endTurn(), diagnostic) };
-      this.entries.set(sessionId, entry);
-    }
-    return entry;
-  }
-
-  drop(sessionId: string, error: Error) {
-    this.cancellation.drop(sessionId);
-    this.cursors.delete(sessionId);
+  override drop(sessionId: string, error: Error) {
     this.replaying.delete(sessionId);
-    this.associations.drop(sessionId);
-    this.nested.delete(sessionId);
-    this.entries.get(sessionId)?.turns.fail(error);
-    this.entries.delete(sessionId);
+    super.drop(sessionId, error);
   }
 
-  failAll(error: Error) {
-    this.cancellation.clear();
-    this.cursors.clear();
+  override failAll(error: Error) {
     this.replaying.clear();
-    this.associations.clear();
-    this.nested.clear();
-    for (const entry of this.entries.values()) entry.turns.fail(error);
-    this.entries.clear();
-  }
-
-  run(sessionId: string, prompt: ReturnType<SessionTurns["runPrompt"]>) {
-    return this.associations.run(
-      sessionId,
-      Effect.suspend(() => {
-        this.cancellation.start(sessionId);
-        return prompt;
-      }).pipe(Effect.ensuring(Effect.sync(() => this.nested.delete(sessionId)))),
-    );
+    super.failAll(error);
   }
 
   private state(sessionId: string, update: StateUpdate): StateUpdate {
     if (!isKnownState(update)) return update;
-    const nested = this.nested.get(sessionId);
+    const nested = this.entries.get(sessionId)?.nested;
     if (!update.background || !nested?.size) return update;
     const background = [...update.background];
     // A root snapshot can omit grandchildren whose immediate parents reported them.
@@ -249,18 +228,13 @@ class Sessions extends DriverSessions<SessionUpdate> {
 
   private childState(root: string, child: string, state: StateUpdate) {
     this.trackState(child, state);
+    const { turns, nested } = this.get(root);
     if (this.associations.isNested(child)) {
-      let nested = this.nested.get(root);
       const active = childTurnActivity(state);
-      if (active) {
-        if (!nested) {
-          nested = new Set();
-          this.nested.set(root, nested);
-        }
-        nested.add(child);
-      } else if (active === false) nested?.delete(child);
+      if (active) nested.add(child);
+      else if (active === false) nested.delete(child);
     }
-    this.entries.get(root)?.turns.onSubagent({ sessionId: child, state });
+    turns.onSubagent({ sessionId: child, state });
   }
 
   private trackState(sessionId: string, state: StateUpdate) {
@@ -374,7 +348,7 @@ function connectionV2(
   mcp: McpOverAcpProvider,
 ): AcpDriverConnection {
   const agent = connection.agent;
-  const call = <T>(run: () => Promise<T>) => nativeCall(() => native(run, connection.signal));
+  const call = driverCall(connection.signal);
   const cancelWork = async (target: HarnessCancellationTarget, signal: AbortSignal) => {
     switch (target.type) {
       case "subagent":
@@ -444,15 +418,7 @@ function connectionV2(
     capabilities: peerCapabilitiesV2(initialized),
     authMethods: authMethodsV2(initialized.authMethods),
     agentInfo: { name: initialized.info.name, version: initialized.info.version },
-    ...sessionOperations(
-      connection,
-      agent,
-      sessions,
-      call,
-      configOptionsV2,
-      (sessionId) => sessions.get(sessionId).turns,
-      cancelWork,
-    ),
+    ...sessionOperations(connection, agent, sessions, call, configOptionsV2, cancelWork),
     newSession: (setup, signal) =>
       call(async () => {
         const created = await sessions.create(() =>
@@ -475,20 +441,14 @@ function connectionV2(
       }),
     // The turn ends with the idle state_update, not the prompt response (see turns.ts).
     prompt: (sessionId, text, submissionId, awaitFollowUp) =>
-      mapPromptError(
-        Effect.suspend(() =>
-          sessions.run(
-            sessionId,
-            sessions
-              .get(sessionId)
-              .turns.runPrompt(
-                prompt(sessionId, text, "prompt", submissionId),
-                submissionId !== undefined,
-                awaitFollowUp,
-              ),
-          ),
-        ),
-        connection.signal,
+      sessions.run(sessionId, connection.signal, ({ turns, nested }) =>
+        turns
+          .runPrompt(
+            prompt(sessionId, text, "prompt", submissionId),
+            submissionId !== undefined,
+            awaitFollowUp,
+          )
+          .pipe(Effect.ensuring(Effect.sync(() => nested.clear()))),
       ),
     // Native steering: a prompt during the turn joins it. Without a turn the agent would
     // start a detached one, so nothing is sent.

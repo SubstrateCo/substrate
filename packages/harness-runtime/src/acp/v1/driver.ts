@@ -1,8 +1,8 @@
 import { HarnessError } from "../../errors.ts";
-import { nativeCall } from "../../native.ts";
 import { type AcpAuthMethod } from "../api.ts";
 import { requestUrl } from "../auth/auth.ts";
 import { peerCapabilitiesV1 } from "../capabilities.ts";
+import type { AcpDiagnosticLog } from "../connection/diagnostics.ts";
 import {
   bounded,
   capabilitiesWithUrl,
@@ -22,7 +22,7 @@ import { elicitationRequest } from "../requests/elicitation-request.ts";
 import { permissionRequest } from "../requests/permission-request.ts";
 import { native, unsupportedVersion } from "../requests/request-errors.ts";
 import {
-  mapPromptError,
+  driverCall,
   registerCommonNotifications,
   sessionOperations,
 } from "../session-operations.ts";
@@ -49,7 +49,6 @@ import {
   type NewSessionRequest,
   type SessionUpdate,
 } from "@agentclientprotocol/sdk/unstable";
-import { Effect } from "effect";
 import { z } from "zod";
 
 const terminalMethod = z.object({ type: z.literal("terminal") });
@@ -119,28 +118,14 @@ function setupV1(setup: AcpSessionSetup, promptAppendExtension: boolean): NewSes
   return request;
 }
 
-class Sessions extends DriverSessions<SessionUpdate> {
+class Sessions extends DriverSessions<
+  SessionUpdate,
+  { turns: SessionTurnsV1; children: Set<string> }
+> {
   peer = standardPeerV1;
-  private readonly entries = new Map<string, SessionTurnsV1>();
-  private readonly children = new Map<string, Set<string>>();
 
-  get(sessionId: string) {
-    let turns = this.entries.get(sessionId);
-    if (!turns) {
-      turns = new SessionTurnsV1((event, fields) =>
-        this.handlers.diagnostic?.(event, { ...fields, nativeSessionId: sessionId }),
-      );
-      this.entries.set(sessionId, turns);
-    }
-    return turns;
-  }
-
-  drop(sessionId: string, error: Error) {
-    this.cancellation.drop(sessionId);
-    this.associations.drop(sessionId);
-    this.entries.get(sessionId)?.fail(error);
-    this.entries.delete(sessionId);
-    this.children.delete(sessionId);
+  protected makeEntry(log: AcpDiagnosticLog) {
+    return { turns: new SessionTurnsV1(log), children: new Set<string>() };
   }
 
   update(sessionId: string, update: SessionUpdate) {
@@ -157,7 +142,7 @@ class Sessions extends DriverSessions<SessionUpdate> {
           update.capabilities,
           active,
         );
-        this.entries.get(root)?.onUpdate(update);
+        this.entries.get(root)?.turns.onUpdate(update);
         this.handlers.update(root, this.progress.association(update));
       }
       return;
@@ -170,7 +155,7 @@ class Sessions extends DriverSessions<SessionUpdate> {
       } else this.buffer(sessionId, update);
       return;
     }
-    this.entries.get(sessionId)?.onUpdate(update);
+    this.entries.get(sessionId)?.turns.onUpdate(update);
     const child = this.peer.forwardedChild?.(sessionId, update);
     const reduced = child
       ? this.progress.update(child.sessionId, child.progress)
@@ -179,34 +164,24 @@ class Sessions extends DriverSessions<SessionUpdate> {
   }
 
   childUpdate(params: OpenCodeChildUpdate) {
-    const turns = this.entries.get(params.rootSessionId);
-    if (!turns || params.childSessionId === params.rootSessionId) return;
-    let children = this.children.get(params.rootSessionId);
+    const entry = this.entries.get(params.rootSessionId);
+    if (!entry || params.childSessionId === params.rootSessionId) return;
+    const { turns, children } = entry;
     if (
       params.parentSessionId === params.childSessionId ||
-      (params.parentSessionId !== params.rootSessionId && !children?.has(params.parentSessionId))
+      (params.parentSessionId !== params.rootSessionId && !children.has(params.parentSessionId))
     )
       return;
     if (params.type === "status") {
       if (params.status === "created" || params.status === "running") {
-        if (!children) {
-          children = new Set();
-          this.children.set(params.rootSessionId, children);
-        }
         children.add(params.childSessionId);
         turns.onSubagent(params.childSessionId, "running");
-      } else if (children?.has(params.childSessionId))
+      } else if (children.has(params.childSessionId))
         turns.onSubagent(params.childSessionId, "idle");
       return;
     }
-    if (!children?.has(params.childSessionId) || !params.update) return;
+    if (!children.has(params.childSessionId) || !params.update) return;
     this.handlers.update(params.rootSessionId, openCodeChildProgress(params.update));
-  }
-
-  failAll(error: Error) {
-    this.cancellation.clear();
-    this.associations.clear();
-    for (const turns of this.entries.values()) turns.fail(error);
   }
 }
 
@@ -228,8 +203,7 @@ function connectionV1(
       ),
     );
   const promptAppendExtension = sessions.peer.promptAppendExtension;
-  const call = <T>(run: (signal: AbortSignal) => Promise<T>) =>
-    nativeCall((signal) => native(() => run(signal), connection.signal));
+  const call = driverCall(connection.signal);
   const restoreSession = (
     method: "session/load" | "session/resume",
     sessionId: string,
@@ -251,14 +225,8 @@ function connectionV1(
     protocolVersion: 1,
     capabilities,
     authMethods: authMethodsV1(initialized.authMethods),
-    ...sessionOperations(
-      connection,
-      agent,
-      sessions,
-      call,
-      configOptionsV1,
-      (sessionId) => sessions.get(sessionId),
-      (target) => agent.notify("session/cancel", { sessionId: target.sessionId }),
+    ...sessionOperations(connection, agent, sessions, call, configOptionsV1, (target) =>
+      agent.notify("session/cancel", { sessionId: target.sessionId }),
     ),
     newSession: (setup, signal) =>
       call(async () => {
@@ -284,22 +252,13 @@ function connectionV1(
         return configOptionsV1(updated.configOptions);
       }),
     prompt: (sessionId, text, _submissionId, awaitFollowUp) =>
-      mapPromptError(
-        Effect.suspend(() =>
-          sessions.associations.run(
-            sessionId,
-            Effect.suspend(() => {
-              sessions.cancellation.start(sessionId);
-              return sessions.get(sessionId).runPrompt(
-                (signal) => sendPrompt(sessionId, text, signal),
-                steersWithPrompt,
-                () => sessions.peer.createChildWork?.(sessionId),
-                awaitFollowUp,
-              );
-            }),
-          ),
+      sessions.run(sessionId, connection.signal, ({ turns }) =>
+        turns.runPrompt(
+          (signal) => sendPrompt(sessionId, text, signal),
+          steersWithPrompt,
+          () => sessions.peer.createChildWork?.(sessionId),
+          awaitFollowUp,
         ),
-        connection.signal,
       ),
     // claude-agent-acp 0.117.1 dist/v1/acp-agent.js:1970-1973: with
     // idleBehavior "promptRequired" an idle session returns promptRequired instead of
@@ -308,7 +267,7 @@ function connectionV1(
       steersWithPrompt
         ? sessions
             .get(sessionId)
-            .steer(
+            .turns.steer(
               (signal) => native(() => sendPrompt(sessionId, text, signal), connection.signal),
               submissionId,
             )

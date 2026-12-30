@@ -3,26 +3,14 @@ import type { Usage } from "@substrate/contracts/harness-runtime";
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
 import { type NativeLifecycleError, nativeCall } from "../../native.ts";
-import {
-  diagnosticError,
-  diagnosticLog,
-  type AcpDiagnosticLog,
-} from "../connection/diagnostics.ts";
+import { DriverTurns, type DriverTurn } from "../driver-turns.ts";
 import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
-import { requestError } from "../requests/request-errors.ts";
-import {
-  cancelTimer,
-  delegatedCancelError,
-  markCancelling,
-  runTurnPrompt,
-  subagentTimeoutError,
-  type TurnScope,
-} from "../turn-scope.ts";
+import { cancelTimer, delegatedCancelError } from "../turn-scope.ts";
 import type { ChildWorkV1 } from "./peer-strategy.ts";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { Deferred, Effect, type Fiber } from "effect";
 
-const { quietGraceMs, followUpGraceMs, subagentWaitMs } = runtimeLimits.acp;
+const { subagentWaitMs } = runtimeLimits.acp;
 
 type SendPrompt = (signal: AbortSignal) => Promise<AcpPromptResult>;
 
@@ -57,17 +45,10 @@ function addTokens(total: Usage, usage: Usage | undefined) {
   }
 }
 
-interface Turn extends TurnScope {
-  subagents: Set<string>;
+interface Turn extends DriverTurn {
   foregroundTools: Set<string>;
   tools: Set<string>;
-  heldForSubagents: boolean;
-  awaitFollowUp: boolean;
-  cancelled: boolean;
-  cancelling?: boolean;
   result?: AcpPromptResult;
-  quiet?: Fiber.Fiber<void>;
-  childDeadline?: Fiber.Fiber<void>;
   steering?: PromptSteering;
   children?: ChildWorkV1;
 }
@@ -81,14 +62,7 @@ function hasBackgroundWork(turn: Turn) {
  * patches mirror whole state snapshots (dist/v1/unstable/schema/types.gen.d.ts:4501-4517).
  * v1 has no parent state_update: after children finish, wait for quiet parent traffic.
  */
-export class SessionTurnsV1 {
-  private readonly log;
-  private turn: Turn | undefined;
-
-  constructor(log?: AcpDiagnosticLog) {
-    this.log = diagnosticLog(log);
-  }
-
+export class SessionTurnsV1 extends DriverTurns<Turn> {
   onUpdate(update: SessionUpdate) {
     const turn = this.turn;
     if (!turn) return;
@@ -178,17 +152,14 @@ export class SessionTurnsV1 {
     createChildWork?: () => ChildWorkV1 | undefined,
     awaitFollowUp = false,
   ) {
-    return runTurnPrompt({
-      hasTurn: () => this.turn !== undefined,
-      create: (scope): Turn => {
+    return this.run(
+      send,
+      awaitFollowUp,
+      (scope) => {
         const turn: Turn = {
           ...scope,
-          subagents: new Set(),
           foregroundTools: new Set(),
           tools: new Set(),
-          heldForSubagents: false,
-          awaitFollowUp,
-          cancelled: false,
         };
         if (createChildWork) turn.children = createChildWork();
         if (steersWithPrompt)
@@ -201,14 +172,7 @@ export class SessionTurnsV1 {
           };
         return turn;
       },
-      register: (turn) => {
-        this.turn = turn;
-      },
-      isCurrent: (turn) => this.turn === turn,
-      clear: (turn) => this.clear(turn),
-      log: this.log,
-      send,
-      onSuccess: (turn, result) => {
+      (turn, result) => {
         if (this.turn !== turn) return;
         turn.result = result;
         if (turn.steering) {
@@ -217,8 +181,7 @@ export class SessionTurnsV1 {
         }
         this.finish(turn);
       },
-      onFailure: (turn, error) => this.end(turn, error),
-    });
+    );
   }
 
   readonly steer = Effect.fnUntraced(
@@ -289,10 +252,9 @@ export class SessionTurnsV1 {
     this.finish(turn);
   }
 
-  beginCancel() {
-    if (!this.turn) return;
-    markCancelling(this.turn);
-    const steering = this.turn.steering;
+  override beginCancel() {
+    super.beginCancel();
+    const steering = this.turn?.steering;
     if (steering) Deferred.doneUnsafe(steering.started, Effect.succeed(false));
   }
 
@@ -312,10 +274,6 @@ export class SessionTurnsV1 {
     this.finish(turn);
   }
 
-  fail(error: Error) {
-    if (this.turn) this.end(this.turn, requestError(error, error.message));
-  }
-
   private finish(turn: Turn) {
     if (turn.result && turn.children?.expectsFollowUp) turn.heldForSubagents = true;
     if (this.turn !== turn || !turn.result) return;
@@ -326,39 +284,21 @@ export class SessionTurnsV1 {
       return;
     }
     if (stopReason === "end_turn" && turn.heldForSubagents) {
+      if (hasBackgroundWork(turn)) return this.waitForChildren(turn);
       // Bound the entire background/follow-up wait, including continuous parent traffic.
-      turn.childDeadline ??= turn.deadline(subagentWaitMs, () => {
-        this.log("acp.turn.wait-expired", { level: "warn", reason: "subagents" });
-        this.end(turn, subagentTimeoutError());
-      });
-      if (hasBackgroundWork(turn)) {
-        turn.quiet = cancelTimer(turn.quiet);
-        this.log("acp.turn.waiting", { level: "info", reason: "subagents" });
-        return;
-      }
-      if (turn.quiet) return;
-      // v1 has no parent state update to distinguish generation from a tool gap.
-      const graceMs = turn.awaitFollowUp ? followUpGraceMs : quietGraceMs;
-      this.log("acp.turn.waiting", {
-        level: "info",
-        reason: "background-follow-up",
-        deadlineMs: graceMs,
-      });
-      turn.quiet = turn.deadline(graceMs, () => this.resolve(turn));
-      return;
+      this.boundChildren(turn);
+      return this.waitForFollowUp(turn, turn.awaitFollowUp, () => this.resolve(turn));
     }
     this.resolve(turn);
   }
 
   private resolve(turn: Turn) {
     if (this.turn !== turn || !turn.result) return;
-    this.clear(turn);
     const steering = turn.steering;
     const result = { ...turn.result, stopReason: this.stopReason(turn, turn.result) };
     if (steering?.sequence && Object.keys(steering.tokens).length)
       result.usage = { ...result.usage, ...steering.latest?.result.usage, ...steering.tokens };
-    this.log("acp.turn.ended", { level: "info", stopReason: result.stopReason });
-    Deferred.doneUnsafe(turn.done, Effect.succeed(result));
+    this.complete(turn, result);
   }
 
   private stopReason(turn: Turn, primary: AcpPromptResult) {
@@ -366,15 +306,7 @@ export class SessionTurnsV1 {
     return turn.steering?.latest?.result.stopReason ?? primary.stopReason;
   }
 
-  private end(turn: Turn, error: HarnessError) {
-    if (this.turn !== turn) return;
-    this.clear(turn);
-    this.log("acp.turn.failed", { level: "error", ...diagnosticError(error) });
-    Deferred.doneUnsafe(turn.done, Effect.fail(error));
-  }
-
-  private clear(turn: Turn) {
-    this.turn = undefined;
+  protected onClear(turn: Turn) {
     const steering = turn.steering;
     if (!steering) return;
     Deferred.doneUnsafe(steering.started, Effect.succeed(false));

@@ -35,12 +35,12 @@ test.each([
       { request, notify: async () => {} },
       {
         cancellation: new SessionCancellation(new SessionChildren(), () => {}),
+        get: () => ({ turns: { beginCancel() {}, cancel() {} } }),
         drop,
         failAll() {},
       },
       nativeCall,
       () => [],
-      () => ({ beginCancel() {}, cancel() {} }),
       async () => {},
     );
 

@@ -1,8 +1,13 @@
+import type { HarnessError } from "../errors.ts";
+import { NativeLifecycleError } from "../native.ts";
 import { SessionCancellation } from "./cancellation.ts";
 import { SessionChildren } from "./children.ts";
-import type { AcpDriverHandlers, AcpSessionSetup } from "./driver.ts";
+import type { AcpDiagnosticLog } from "./connection/diagnostics.ts";
+import type { AcpDriverHandlers, AcpPromptResult, AcpSessionSetup } from "./driver.ts";
 import { ChildProgress } from "./events.ts";
+import { requestError } from "./requests/request-errors.ts";
 import type { NewSessionRequest } from "@agentclientprotocol/sdk/unstable";
+import { Effect } from "effect";
 
 export const bounded = (signal: AbortSignal) => ({
   cancellationSignal: signal,
@@ -27,7 +32,11 @@ export function sessionParameters({ cwd, additionalDirectories, systemPrompt }: 
 }
 
 /** Route setup notifications only after the agent confirms the root session ID. */
-export abstract class DriverSessions<Update> {
+export abstract class DriverSessions<
+  Update,
+  Entry extends { turns: { fail(error: Error): void } },
+> {
+  protected readonly entries = new Map<string, Entry>();
   readonly associations = new SessionChildren();
   readonly cancellation;
   protected readonly progress = new ChildProgress();
@@ -41,6 +50,52 @@ export abstract class DriverSessions<Update> {
   }
 
   abstract update(sessionId: string, update: Update): void;
+  protected abstract makeEntry(log: AcpDiagnosticLog): Entry;
+
+  get(sessionId: string) {
+    let entry = this.entries.get(sessionId);
+    if (!entry) {
+      entry = this.makeEntry((event, fields) =>
+        this.handlers.diagnostic?.(event, { ...fields, nativeSessionId: sessionId }),
+      );
+      this.entries.set(sessionId, entry);
+    }
+    return entry;
+  }
+
+  drop(sessionId: string, error: Error) {
+    this.cancellation.drop(sessionId);
+    this.associations.drop(sessionId);
+    this.entries.get(sessionId)?.turns.fail(error);
+    this.entries.delete(sessionId);
+  }
+
+  failAll(error: Error) {
+    this.cancellation.clear();
+    this.associations.clear();
+    for (const entry of this.entries.values()) entry.turns.fail(error);
+    this.entries.clear();
+  }
+
+  run(
+    sessionId: string,
+    closed: AbortSignal,
+    prompt: (entry: Entry) => Effect.Effect<AcpPromptResult, HarnessError>,
+  ) {
+    return this.associations
+      .run(
+        sessionId,
+        Effect.suspend(() => {
+          this.cancellation.start(sessionId);
+          return prompt(this.get(sessionId));
+        }),
+      )
+      .pipe(
+        Effect.mapError(
+          (error) => new NativeLifecycleError({ cause: requestError(error, undefined, closed) }),
+        ),
+      );
+  }
 
   protected buffer(sessionId: string, update: Update, association = false) {
     if (!this.opening) return;
