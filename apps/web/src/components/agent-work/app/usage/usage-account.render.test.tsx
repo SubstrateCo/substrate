@@ -14,9 +14,10 @@ test("only the active account labels the current sign-in", () => {
     />,
   );
   try {
-    expect(view.getByText("Signed in: owner@example.com")).toBeTruthy();
+    expect(view.getByText("owner@example.com")).toBeTruthy();
+    expect(view.queryByText(/Signed in:|Personal/)).toBeNull();
     view.rerender(<UsageAccount accounts={[{ label: "Personal" }, { label: "Work" }]} />);
-    expect(view.queryByText(/Signed in:/)).toBeNull();
+    expect(view.queryByText(/owner@example.com|Personal|Work/)).toBeNull();
   } finally {
     view.unmount();
   }

@@ -1,5 +1,7 @@
 import type { AgentStatusView } from "@substrate/contracts/agent-work";
-import type { QuotaMeter, QuotaPool } from "@substrate/contracts/harness-runtime";
+import type { HarnessKind, QuotaMeter, QuotaPool } from "@substrate/contracts/harness-runtime";
+
+import { useState } from "react";
 
 import { UsageAccount } from "./usage-account";
 import {
@@ -21,6 +23,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
 import { Progress } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
 import { useNow } from "@/hooks/timing/use-now";
 import {
   quotaMeterLabel,
@@ -98,6 +101,7 @@ export interface LimitsSource {
   catalog: ResourceStatus;
   statuses: ResourceState<AgentStatusView[]>;
   refreshing: boolean;
+  loadingHarnesses?: ReadonlySet<HarnessKind>;
   onRefresh: () => void;
 }
 
@@ -221,73 +225,83 @@ function LimitsGroupCard({
   refreshing: boolean;
   onRefresh: () => void;
 }) {
+  const [expanded, setExpanded] = useState(true);
   const singleStatus = group.reports.length === 1 ? group.reports[0]?.status : undefined;
-  const pools = singleStatus?.quota?.pools;
+  const pools = singleStatus?.quota?.pools.filter(
+    (pool) => !separateCreditBalance(pool, singleStatus.quota!),
+  );
   const singlePool = pools?.length === 1 ? pools[0] : undefined;
   const hasReports = group.reports.some(({ status }) => status?.quota?.pools.length);
+  const identity = (
+    <>
+      <HarnessIcon harness={group.harness} compact />
+      <span className="flex min-w-0 flex-1 flex-col items-start gap-1 text-left sm:flex-row sm:items-center sm:gap-3">
+        <span className="font-medium">{harnessLabel(group.harness)}</span>
+        {group.local?.accounts && <UsageAccount accounts={group.local.accounts} />}
+      </span>
+      {refreshing && <Spinner aria-label={`Loading ${harnessLabel(group.harness)} limits`} />}
+    </>
+  );
   return (
     <Card size="sm">
       <CardContent>
-        <Collapsible defaultOpen asChild>
+        <Collapsible open={hasReports && expanded} onOpenChange={setExpanded} asChild>
           <section aria-label={`${harnessLabel(group.harness)} limits`} className="@container">
-            <Heading level={2} variant="inherit">
-              <CollapsibleTrigger asChild>
-                <Button type="button" variant="row" size="row">
-                  <HarnessIcon harness={group.harness} compact />
-                  <span className="font-medium">{harnessLabel(group.harness)}</span>
-                  {singlePool && (
-                    <span className="min-w-0 truncate text-xs text-muted-foreground">
-                      {quotaPoolLabel(singlePool)}
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <Heading level={2} variant="inherit">
+                  {hasReports ? (
+                    <CollapsibleTrigger asChild>
+                      <Button type="button" variant="row" size="row">
+                        {identity}
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 text-muted-foreground group-aria-expanded/button:rotate-90"
+                        />
+                      </Button>
+                    </CollapsibleTrigger>
+                  ) : (
+                    <div className="flex min-w-0 items-center gap-2 px-2.5 py-2">{identity}</div>
+                  )}
+                </Heading>
+              </div>
+              {!hasReports && (
+                <div className="flex shrink-0 items-center gap-2">
+                  {!refreshing && (
+                    <span
+                      className="inline-flex items-center gap-2 text-xs text-warning-text"
+                      title="Usage limits unavailable"
+                    >
+                      <TriangleAlert aria-hidden="true" className="size-4" />
+                      <span className="sr-only sm:not-sr-only">Usage limits unavailable</span>
                     </span>
                   )}
-                  {singleStatus?.local && group.local?.accounts && (
-                    <UsageAccount accounts={group.local.accounts} />
-                  )}
-                  <span className="ml-auto inline-flex items-center gap-3 text-xs text-muted-foreground">
-                    <ReportTime status={singleStatus} />
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="size-4 group-aria-expanded/button:rotate-90"
-                    />
-                  </span>
-                </Button>
-              </CollapsibleTrigger>
-            </Heading>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={refreshing}
+                    onClick={onRefresh}
+                  >
+                    <RefreshCw aria-hidden="true" />
+                    Try again
+                  </Button>
+                </div>
+              )}
+            </div>
             <CollapsibleContent>
-              <div className="divide-y border-t pt-1">
+              <div className="divide-y border-t pt-4">
+                {group.local?.refreshFailed && group.local.quota && (
+                  <p className="px-3 pb-3 text-xs text-warning-text">
+                    Couldn’t refresh local limits. Showing the last available limits.
+                  </p>
+                )}
                 {group.local && !group.local.quota && hasReports && (
                   <div className="space-y-1 px-3 py-2 text-xs text-muted-foreground">
-                    {group.local.accounts && <UsageAccount accounts={group.local.accounts} />}
                     <p>Couldn’t refresh local limits. Any reports below are from the server.</p>
                   </div>
                 )}
-                {!hasReports ? (
-                  <div className="space-y-4 px-3 py-6">
-                    {group.local?.accounts && <UsageAccount accounts={group.local.accounts} />}
-                    <ContentNotice
-                      variant="compact"
-                      icon={Gauge}
-                      title="Usage limits unavailable"
-                      description={
-                        group.local
-                          ? "We couldn’t read limits from this desktop, and no saved reports are available."
-                          : "This provider hasn’t reported any usage limits yet."
-                      }
-                      action={
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={refreshing}
-                          onClick={onRefresh}
-                        >
-                          <RefreshCw aria-hidden="true" />
-                          {refreshing ? "Checking limits…" : "Try again"}
-                        </Button>
-                      }
-                    />
-                  </div>
-                ) : (
+                {hasReports &&
                   group.reports.map(({ key, status }) => (
                     <LimitsReport
                       key={key}
@@ -296,8 +310,7 @@ function LimitsGroupCard({
                       singlePool={singlePool}
                       now={now}
                     />
-                  ))
-                )}
+                  ))}
               </div>
             </CollapsibleContent>
           </section>
@@ -312,6 +325,7 @@ export function UsageLimits({
   catalog,
   statuses,
   refreshing,
+  loadingHarnesses,
   onRefresh,
 }: LimitsSource & { groups: LimitsGroup[] }) {
   const hasData = Boolean(statuses.data) || groups.some((group) => group.local);
@@ -344,7 +358,7 @@ export function UsageLimits({
           key={group.harness}
           group={group}
           now={now}
-          refreshing={refreshing}
+          refreshing={loadingHarnesses ? loadingHarnesses.has(group.harness) : refreshing}
           onRefresh={onRefresh}
         />
       ))}

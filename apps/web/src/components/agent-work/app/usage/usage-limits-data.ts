@@ -12,6 +12,7 @@ export type LimitsStatus = Pick<AgentStatusView, "device" | "quota"> & { local?:
 export interface LocalLimits {
   accounts?: HarnessAuthAccount[];
   quota: AgentQuotaView | null;
+  refreshFailed?: boolean;
 }
 
 export interface LimitsGroup {

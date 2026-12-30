@@ -97,8 +97,10 @@ export function UsagePage({
         </PageBody>
       </TabsContent>
       <TabsContent value="limits">
-        <PageBody>
-          <UsageLimits {...limits} />
+        <PageBody variant="pane" scroll="page">
+          <div className="px-4 pt-2 pb-4">
+            <UsageLimits {...limits} />
+          </div>
         </PageBody>
       </TabsContent>
     </Tabs>

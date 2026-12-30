@@ -193,13 +193,17 @@ async function renderUsage(reload = false) {
     }),
   });
   if (reload) {
-    client.setQueryData(queryKeys.harnessQuota("owner", "org", "antigravity"), {
-      accounts: [{ label: "Previous" }],
-      quota: {
-        receivedAt: "2026-01-01T00:00:00.000Z",
-        pools: [{ poolId: "cached", meters: [{ meterId: "cached", usedPercent: 99 }] }],
+    client.setQueryData(
+      queryKeys.harnessQuota("owner", "org", "antigravity"),
+      {
+        accounts: [{ label: "Previous" }],
+        quota: {
+          receivedAt: "2026-01-01T00:00:00.000Z",
+          pools: [{ poolId: "cached", meters: [{ meterId: "cached", usedPercent: 99 }] }],
+        },
       },
-    });
+      { updatedAt: Date.now() - 120_000 },
+    );
   }
   await router.load();
   const view = render(<RouterProvider router={router} />);
@@ -234,7 +238,7 @@ test("opening Limits picks up a new report without local history and separates e
   }
 });
 
-test("Limits reads all local Antigravity pools once per open and refresh, then falls back to server", async () => {
+test("Limits reuses local pools on a warm revisit and refreshes on request, then falls back to server", async () => {
   antigravity = true;
   const reads: string[] = [];
   Object.defineProperty(window, "substrateAgentWork", {
@@ -247,7 +251,8 @@ test("Limits reads all local Antigravity pools once per open and refresh, then f
       synchronize: async () => ({ organizationId: "org" }),
       readQuota: async ({ harness }: { harness: string }) => {
         reads.push(harness);
-        if (reads.length > 2) return null;
+        if (reads.length === 3) throw new Error("Quota read failed");
+        if (reads.length > 3) return null;
         return {
           pools: [
             { poolId: "gemini", label: "Gemini", meters: [{ meterId: "a", usedPercent: 25 }] },
@@ -273,17 +278,31 @@ test("Limits reads all local Antigravity pools once per open and refresh, then f
     expect(view.getByText("Claude and GPT")).toBeTruthy();
     expect(view.queryByText("71% left")).toBeNull();
     expect(reads).toEqual(["antigravity"]);
+    await act(async () =>
+      fireEvent.mouseDown(view.getByRole("tab", { name: "Overview" }), {
+        button: 0,
+        ctrlKey: false,
+      }),
+    );
+    await act(async () =>
+      fireEvent.mouseDown(view.getByRole("tab", { name: "Limits" }), { button: 0, ctrlKey: false }),
+    );
+    expect(await view.findByText("90% left")).toBeTruthy();
+    expect(reads).toEqual(["antigravity"]);
     const refresh = () =>
       act(async () => fireEvent.click(view.getByRole("button", { name: "Refresh limits" })));
     await refresh();
     expect(await view.findByText("80% left")).toBeTruthy();
     expect(reads).toEqual(["antigravity", "antigravity"]);
+    await refresh();
+    expect(await view.findByText(/Showing the last available limits/)).toBeTruthy();
+    expect(view.getByText("80% left")).toBeTruthy();
     usedPercent = 55;
     await refresh();
     expect(await view.findByText("45% left")).toBeTruthy();
     expect(view.queryByText("Claude and GPT")).toBeNull();
     expect(view.getByText(/Couldn’t refresh local limits/)).toBeTruthy();
-    expect(view.container.querySelector("time")?.dateTime).toBe("2026-01-01T00:00:00.000Z");
+    expect(view.queryByText(/Checked|Reported/)).toBeNull();
   } finally {
     view.unmount();
     client.clear();
@@ -327,27 +346,31 @@ test("reloading Limits refreshes a cached account even without a local status or
   });
   const { view, client } = await renderUsage(true);
   try {
-    expect(await view.findByText("Signed in: Current")).toBeTruthy();
+    expect(await view.findByText("Current")).toBeTruthy();
     expect(await view.findByText("Usage limits unavailable")).toBeTruthy();
     expect(view.queryByText(/Couldn’t refresh local limits/)).toBeNull();
     expect(view.queryByText("No current limits from this desktop.")).toBeNull();
     expect(view.queryByText("1% left")).toBeNull();
     account = "New";
     await act(async () => fireEvent.click(view.getByRole("button", { name: "Try again" })));
-    expect(await view.findByText("Signed in: New")).toBeTruthy();
+    expect(await view.findByText("New")).toBeTruthy();
     account = "Late";
     await act(async () => fireEvent.click(view.getByRole("button", { name: "Refresh limits" })));
     await started.promise;
+    expect(
+      await view.findByRole("status", { name: "Loading Google Antigravity limits" }),
+    ).toBeTruthy();
+    expect(view.getByText("New")).toBeTruthy();
     account = "Switched";
     await act(async () => authChanged());
-    expect(await view.findByText("Signed in: Switched")).toBeTruthy();
+    expect(await view.findByText("Switched")).toBeTruthy();
     await act(async () => pending.resolve());
-    expect(view.queryByText("Signed in: Late")).toBeNull();
+    expect(view.queryByText("Late")).toBeNull();
     account = null;
     reportAvailable = true;
     await act(async () => fireEvent.click(view.getByRole("button", { name: "Refresh limits" })));
     expect(await view.findByText("71% left")).toBeTruthy();
-    expect(view.queryByText(/Signed in:/)).toBeNull();
+    expect(view.getByText("Switched")).toBeTruthy();
   } finally {
     pending.resolve();
     view.unmount();

@@ -37,10 +37,9 @@ export function useUsageLimits(agents: AgentConfiguration[], server: LimitsSourc
   const reads = useQueries({
     queries: harnesses.map((harness) => ({
       queryKey: queryKeys.harnessQuota(userId, organizationId, harness),
-      staleTime: Infinity,
-      gcTime: 0,
+      staleTime: 60_000,
+      gcTime: 30 * 60_000,
       retry: false,
-      refetchOnMount: "always" as const,
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         const result = await withHarnessSession(organizationId, (bridge) => {
           signal.throwIfAborted();
@@ -58,15 +57,25 @@ export function useUsageLimits(agents: AgentConfiguration[], server: LimitsSourc
   });
   const limits = new Map<HarnessKind, LocalLimits>();
   for (const [index, read] of reads.entries()) {
-    if (read.isError) limits.set(harnesses[index]!, { quota: null });
-    else if (read.isSuccess && (!read.isFetching || read.isFetchedAfterMount))
-      limits.set(harnesses[index]!, read.data);
+    if (read.data) limits.set(harnesses[index]!, { ...read.data, refreshFailed: read.isError });
+    else if (read.isError) limits.set(harnesses[index]!, { quota: null });
   }
+  const groups = open ? limitsGroups(agents, statuses ?? [], local, limits) : [];
   return {
     ...server,
-    groups: open ? limitsGroups(agents, statuses ?? [], local, limits) : [],
+    groups,
     refreshing:
       server.refreshing || (enabled && home.isFetching) || reads.some((q) => q.isFetching),
+    loadingHarnesses: new Set(
+      groups
+        .map((group) => group.harness)
+        .filter(
+          (harness) =>
+            reads[harnesses.indexOf(harness)]?.isFetching ||
+            (enabled && home.isFetching) ||
+            (server.refreshing && !limits.get(harness)?.quota),
+        ),
+    ),
     onRefresh: () => {
       server.onRefresh();
       if (enabled && home.isError) void home.refetch();

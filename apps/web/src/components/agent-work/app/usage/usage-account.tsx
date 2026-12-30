@@ -8,7 +8,7 @@ export function UsageAccount({ accounts }: { accounts: HarnessAuthAccount[] }) {
     .map((account) => account.email || account.name || account.label)
     .filter(Boolean);
   if (!labels.length) return null;
-  const label = `Signed in: ${labels.join(", ")}`;
+  const label = labels.join(", ");
   return (
     <span className="min-w-0 truncate text-xs text-muted-foreground" title={label}>
       {label}
