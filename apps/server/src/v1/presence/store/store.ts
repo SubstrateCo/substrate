@@ -8,7 +8,10 @@ import type { PresencePerson, StoredPresencePreferences } from "@substrate/datab
 import { environment } from "../../../environment";
 import { createPresenceScriptRunner } from "./script-runner";
 import { RedisClient } from "bun";
+import { Effect } from "effect";
 import { z } from "zod";
+
+const sweepBatchSize = 128;
 
 export const presencePublication = z.union([
   z
@@ -92,24 +95,33 @@ export function createPresenceStore(options: { url?: string; topic?: string } = 
     async sweep(): Promise<number | undefined> {
       if (!client.connected) await client.connect();
       // Bounded work on each node. EVAL rechecks the deadline, so concurrent sweepers are safe.
+      const localNow = Date.now();
       const time = await client.send("TIME", []);
       const parts = z.tuple([z.string(), z.string()]).parse(time);
       const now = Number(parts[0]) * 1000 + Math.floor(Number(parts[1]) / 1000);
       for (let batch = 0; batch < 4; batch++) {
-        const people = z
-          .array(z.string())
-          .parse(
-            await client.send("ZRANGEBYSCORE", [due, "-inf", String(now), "LIMIT", "0", "128"]),
-          );
-        await Promise.all(people.map((userId) => mutate({ userId }, "read")));
-        if (people.length === 128 && batch === 3) return Date.now();
-        if (people.length < 128) break;
+        const args = [due, "-inf", String(now), "LIMIT", "0", String(sweepBatchSize)];
+        const people = z.array(z.string()).parse(await client.send("ZRANGEBYSCORE", args));
+        if (people.length === 0) break;
+        await Effect.runPromise(
+          Effect.forEach(
+            people,
+            (userId) =>
+              Effect.tryPromise({
+                try: () => mutate({ userId }, "read"),
+                catch: (cause) => cause,
+              }),
+            { concurrency: sweepBatchSize, discard: true },
+          ),
+        );
+        if (people.length < sweepBatchSize) break;
+        if (batch === 3) return Date.now();
       }
       const earliest = z
         .array(z.tuple([z.string(), z.coerce.number()]))
         .parse(await client.send("ZRANGE", [due, "0", "0", "WITHSCORES"]))
         .at(0);
-      return earliest && Date.now() + (earliest[1] - now);
+      return earliest && localNow + (earliest[1] - now);
     },
     close() {
       client.close();

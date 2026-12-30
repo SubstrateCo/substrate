@@ -5,7 +5,7 @@ import { environment } from "../../../environment";
 import { presenceDeadlineMs } from "./lease-script";
 import { createPresenceStore, presencePublication } from "./store";
 import { RedisClient } from "bun";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { z } from "zod";
 
@@ -288,6 +288,19 @@ test("presence publishes only aggregate transitions and never activity timestamp
     ]);
   } finally {
     subscriber.close();
+  }
+});
+
+test("time spent sweeping does not postpone the next lease deadline", async () => {
+  const f = await fixture();
+  await f.mutate("open", "one", 1, "active");
+  const start = Date.now();
+  const sweep = f.store.sweep();
+  try {
+    setSystemTime(start + 10_000);
+    expect(await sweep).toBeLessThanOrEqual(start + 76_000);
+  } finally {
+    setSystemTime();
   }
 });
 
