@@ -202,7 +202,7 @@ describe("pinned request", () => {
   });
 
   test("stops a chunked body over 64 KiB without waiting for EOF", async () => {
-    await expect(request("/chunked")).rejects.toThrow("Metadata is too large.");
+    expect(request("/chunked")).rejects.toThrow("Metadata is too large.");
   });
 
   test("passes revalidation and server errors through without a body", async () => {

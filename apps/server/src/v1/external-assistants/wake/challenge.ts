@@ -34,15 +34,15 @@ export function createWakePoster(resolve?: ResolveAddresses): PostWake {
   return async (wake) => {
     if (!wake.url.startsWith("https://")) throw new TypeError("Callbacks use HTTPS.");
     const signal = AbortSignal.timeout(timeoutMs);
+    const failed = (message = "The callback could not be reached.") =>
+      signal.aborted ? new CallbackTimeout() : new Error(message);
     const target = await resolvePublicUrl(wake.url, resolve, signal).catch(() => {
-      if (signal.aborted) throw new CallbackTimeout();
-      throw new Error("The callback could not be reached.");
+      throw failed();
     });
     if (signal.aborted) throw new CallbackTimeout();
     if (!target) throw new TypeError("The callback host is not public.");
     const body = Buffer.from(wake.body);
-    const answerFailed = new Error("The callback answer failed.");
-    const post = Effect.callback<WakeAnswer, Error>((resume) => {
+    const post = Effect.callback<WakeAnswer, "unreachable" | "answer_failed">((resume) => {
       const outgoing = https.request(
         target.url,
         wakeHttpsOptions(target, wake, body, signal),
@@ -53,7 +53,7 @@ export function createWakePoster(resolve?: ResolveAddresses): PostWake {
             resume(Effect.succeed({ status: response.statusCode ?? 0, body }));
             response.destroy();
           };
-          response.on("error", () => resume(Effect.fail(answerFailed)));
+          response.on("error", () => resume(Effect.fail("answer_failed" as const)));
           if (Number(response.headers["content-length"]) > answerLimit) return done("");
           response.on("data", (chunk: Buffer) => {
             if (size + chunk.length > answerLimit) return done("");
@@ -63,17 +63,17 @@ export function createWakePoster(resolve?: ResolveAddresses): PostWake {
           response.once("end", () => done(answer.toString("utf8", 0, size)));
         },
       );
-      outgoing.on("error", (error) => resume(Effect.fail(error)));
+      outgoing.on("error", () => resume(Effect.fail("unreachable" as const)));
       outgoing.end(body);
       return Effect.sync(() => {
         outgoing.destroy();
       });
     });
-    return Effect.runPromise(post, { signal }).catch((error: unknown) => {
-      if (signal.aborted) throw new CallbackTimeout();
-      if (error === answerFailed) throw answerFailed;
-      throw new Error("The callback could not be reached.");
-    });
+    try {
+      return await Effect.runPromise(post, { signal });
+    } catch (error) {
+      throw failed(error === "answer_failed" ? "The callback answer failed." : undefined);
+    }
   };
 }
 

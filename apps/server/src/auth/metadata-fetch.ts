@@ -5,7 +5,7 @@ import {
   resolvePublicUrl,
 } from "../v1/links/public-url";
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
-import { Effect } from "effect";
+import { Data, Effect } from "effect";
 import * as http from "node:http";
 import * as https from "node:https";
 
@@ -15,18 +15,20 @@ const jsonType = /^application\/(?:[-\w.]+\+)?json\s*(?:;|$)/i;
 // The CIMD plugin sends Accept and its revalidation headers; nothing else leaves the server.
 const forwardedHeaders = ["accept", "if-none-match", "if-modified-since"];
 
+class MetadataRequestError extends Data.TaggedError("MetadataRequestError")<{ cause: Error }> {}
+
 /**
  * Requests a JSON document from the checked address and keeps the original host for HTTP and TLS
  * verification. A redirect, a JSON response of another type, or a body over the cap rejects.
  * Other statuses come back without a body, so the caller can tell 304 and 5xx apart.
  */
-export function requestMetadata(
+export async function requestMetadata(
   target: PublicTarget,
   headers: Headers,
   signal: AbortSignal,
 ): Promise<Response> {
-  const fetch = Effect.callback<Response, Error>((resume) => {
-    const reject = (error: Error) => resume(Effect.fail(error));
+  const fetch = Effect.callback<Response, MetadataRequestError>((resume) => {
+    const reject = (cause: Error) => resume(Effect.fail(new MetadataRequestError({ cause })));
     const request = target.url.protocol === "https:" ? https.request : http.request;
     const outgoing = request(
       target.url,
@@ -87,10 +89,12 @@ export function requestMetadata(
       outgoing.destroy();
     });
   });
-  return Effect.runPromise(fetch, { signal }).catch((error: unknown) => {
+  try {
+    return await Effect.runPromise(fetch, { signal });
+  } catch (error) {
     signal.throwIfAborted();
-    throw error;
-  });
+    throw error instanceof MetadataRequestError ? error.cause : error;
+  }
 }
 
 /**

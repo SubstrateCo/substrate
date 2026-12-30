@@ -20,7 +20,11 @@ test.each([1024, 1025])("challenge bounds a streamed %i-byte answer", async (siz
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const outgoing = spyOn(https, "request").mockImplementation(
-    (_url: unknown, _options?: unknown, callback?: (response: http.IncomingMessage) => void) => {
+    (
+      _url: string | URL | https.RequestOptions,
+      _options?: https.RequestOptions | ((response: http.IncomingMessage) => void),
+      callback?: (response: http.IncomingMessage) => void,
+    ) => {
       const address = server.address();
       if (!address || Predicate.isString(address)) throw new Error("Missing test port");
       return http.request({ host: "127.0.0.1", port: address.port, method: "POST" }, callback);
@@ -46,7 +50,8 @@ test.each([
   });
   try {
     const send = create(resolveTo("93.184.216.34"));
-    await expect(send(request("https://hooks.example.com/routine"))).rejects.toThrow(message);
+    const error = await rejection(send(request("https://hooks.example.com/routine")));
+    expect(error.message).toBe(message);
   } finally {
     outgoing.mockRestore();
   }

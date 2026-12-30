@@ -33,7 +33,7 @@ export function createWakeSender(resolve?: ResolveAddresses): SendWake {
     if (signal.aborted) throw new Error("The wake receiver could not be reached.");
     if (!target) throw new TypeError("The wake host is not public.");
     const body = Buffer.from(wake.body);
-    const send = Effect.callback<number, Error>((resume) => {
+    const send = Effect.callback<number, "unreachable">((resume) => {
       const outgoing = https.request(
         target.url,
         wakeHttpsOptions(target, wake, body, signal),
@@ -42,7 +42,7 @@ export function createWakeSender(resolve?: ResolveAddresses): SendWake {
           response.destroy();
         },
       );
-      outgoing.on("error", (error) => resume(Effect.fail(error)));
+      outgoing.on("error", () => resume(Effect.fail("unreachable" as const)));
       outgoing.end(body);
       return Effect.sync(() => {
         outgoing.destroy();
