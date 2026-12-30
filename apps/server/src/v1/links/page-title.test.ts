@@ -162,6 +162,47 @@ test("X posts use public oEmbed text, never render remote embed HTML", async () 
   ]);
 });
 
+test("X photo links show the parent post caption without its media shortcut", async () => {
+  const result = await readPublicPageMetadata("https://x.com/ada/status/123/photo/6", {
+    resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+    request: async ({ url }) =>
+      url.searchParams.get("url") === "https://twitter.com/ada/status/123"
+        ? {
+            status: 200,
+            json: {
+              author_name: "Ada",
+              html: '<p>Six photos <a href="https://t.co/abc">pic.twitter.com/abc</a></p>',
+            },
+          }
+        : { status: 200, html: "<title>X</title>" },
+  });
+  expect(result).toMatchObject({ author: "Ada", description: "Six photos" });
+});
+
+test("X link-only posts use the public status card and keep the post author", async () => {
+  const href = "https://x.com/ada/status/123";
+  const result = await readPublicPageMetadata(href, {
+    resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+    request: async ({ url }) => {
+      if (url.hostname === "publish.twitter.com")
+        return { status: 301, location: "https://publish.x.com/oembed" };
+      if (url.href === href)
+        return {
+          status: 200,
+          html: '<meta property="og:description" content="An article &amp; notes">',
+        };
+      return {
+        status: 200,
+        json: {
+          author_name: "Ada",
+          html: '<p><a href="https://t.co/abc">https://t.co/abc</a></p>',
+        },
+      };
+    },
+  });
+  expect(result).toMatchObject({ author: "Ada", description: "An article & notes" });
+});
+
 test("X metadata refuses external author destinations and unavailable post bodies", async () => {
   for (const author_url of [
     "https://evil.example/ada",

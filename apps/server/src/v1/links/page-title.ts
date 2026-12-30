@@ -2,7 +2,12 @@ import { recognizeUrl, type LinkMetadata } from "@substrate/contracts/urls";
 
 import { requestPage } from "./page-request";
 import type { PageReply } from "./page-request";
-import { publicWebUrl, resolvePublicUrlEffect, type ResolveAddresses } from "./public-url";
+import {
+  publicWebUrl,
+  resolvePublicUrlEffect,
+  type PublicTarget,
+  type ResolveAddresses,
+} from "./public-url";
 import { Effect, Exit } from "effect";
 import { decodeHTML } from "entities";
 import { z } from "zod";
@@ -35,7 +40,7 @@ function postAuthorUrl(value?: string) {
 
 function postMetadataUrl(url: URL) {
   if (!["x.com", "www.x.com", "twitter.com", "www.twitter.com"].includes(url.hostname)) return null;
-  const match = /^\/([\w]+)\/status\/(\d+)\/?$/.exec(url.pathname);
+  const match = /^\/(\w+)\/status\/(\d+)(?:\/(?:photo|video)\/\d+)?\/?$/.exec(url.pathname);
   if (!match) return null;
   const endpoint = new URL("https://publish.twitter.com/oembed");
   endpoint.searchParams.set("url", `https://twitter.com/${match[1]}/status/${match[2]}`);
@@ -53,7 +58,7 @@ function extractPost(post: z.infer<typeof postMetadata>): LinkMetadata | null {
       },
     })
     .transform(post.html);
-  const description = cleanText(text);
+  const description = cleanText(text.replace(/\s+pic\.twitter\.com\/\w+\s*$/, ""));
   if (!description) return null;
   const author = cleanText(post.author_name, 100);
   return {
@@ -214,7 +219,7 @@ export async function readPublicPageMetadata(
   if (options.signal?.aborted) return null;
   const request = options.request ?? requestPage;
   const load = Effect.gen(function* () {
-    let embed: "X" | "YouTube" | "Reddit" | undefined;
+    let embed: { site: "X"; post: PublicTarget } | { site: "YouTube" | "Reddit" } | undefined;
     for (let redirects = 0; redirects <= 3; redirects++) {
       const page = yield* resolvePublicUrlEffect(href, options.resolve);
       if (!page || loginDestination(page.url)) return null;
@@ -226,9 +231,8 @@ export async function readPublicPageMetadata(
         : page;
       if (!target) return null;
       if (metadataUrl) {
-        if (postUrl) embed = "X";
-        else if (redditUrl) embed = "Reddit";
-        else embed = "YouTube";
+        if (postUrl) embed = { site: "X", post: page };
+        else embed = { site: redditUrl ? "Reddit" : "YouTube" };
       }
       const response: PageReply = yield* Effect.tryPromise({
         try: (signal) => request(target, signal),
@@ -242,9 +246,24 @@ export async function readPublicPageMetadata(
         continue;
       }
       if (response.status < 200 || response.status >= 300) return null;
-      if (embed === "X") {
+      if (embed?.site === "X") {
+        const statusPage = embed.post;
         const post = postMetadata.safeParse(response.json);
-        return post.success ? extractPost(post.data) : null;
+        const metadata = post.success ? extractPost(post.data) : null;
+        if (!metadata || !/^https:\/\/t\.co\/\w+$/.test(metadata.description ?? ""))
+          return metadata;
+
+        // Article posts expose only a short link in oEmbed. Read the checked status page
+        // in X's card format without following the short link or any redirects.
+        const card = yield* Effect.tryPromise({
+          try: (signal) => request(statusPage, signal, true),
+          catch: () => null,
+        }).pipe(Effect.orElseSucceed(() => null));
+        const description =
+          card?.status === 200 && card.html
+            ? extractPageMetadata(card.html).description
+            : undefined;
+        return { ...metadata, description: description ?? "View post on X" };
       }
       if (embed) {
         const metadata = titledEmbed.safeParse(response.json);
@@ -253,7 +272,7 @@ export async function readPublicPageMetadata(
         return title
           ? {
               title,
-              siteName: embed,
+              siteName: embed.site,
               author: cleanText(metadata.data.author_name, 100),
               image: imageUrl(metadata.data.thumbnail_url),
             }

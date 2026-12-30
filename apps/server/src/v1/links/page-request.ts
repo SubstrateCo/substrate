@@ -5,7 +5,11 @@ import * as https from "node:https";
 export type PageReply = { status: number; location?: string; html?: string; json?: unknown };
 
 /** Connect to the checked address; keep the original host for HTTP and TLS verification. */
-export function requestPage(target: PublicTarget, signal: AbortSignal): Promise<PageReply> {
+export function requestPage(
+  target: PublicTarget,
+  signal: AbortSignal,
+  xCard = false,
+): Promise<PageReply> {
   const limit = 256 * 1024;
   return new Promise((resolve, reject) => {
     const request = target.url.protocol === "https:" ? https.request : http.request;
@@ -17,7 +21,7 @@ export function requestPage(target: PublicTarget, signal: AbortSignal): Promise<
         headers: {
           accept: "text/html, application/xhtml+xml, application/json",
           "accept-encoding": "identity",
-          "user-agent": "Substrate-LinkPreview/1.0",
+          "user-agent": xCard ? "Twitterbot/1.0" : "Substrate-LinkPreview/1.0",
           range: `bytes=0-${limit - 1}`,
         },
       },
