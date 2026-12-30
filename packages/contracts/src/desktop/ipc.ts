@@ -18,22 +18,19 @@ type BridgeResult<B extends BridgeMethod> = B extends { output: infer O extends 
   ? z.output<O>
   : void;
 type BridgeResults<M extends BridgeMethods> = { [K in keyof M]: BridgeResult<M[K]> }[keyof M];
-type MethodAPI<M extends BridgeMethods> = {
-  [K in keyof M]: (
-    ...args: M[K]["input"] extends z.ZodTuple
-      ? z.input<M[K]["input"]>
-      : undefined extends z.input<M[K]["input"]>
-        ? [input?: z.input<M[K]["input"]>]
-        : [input: z.input<M[K]["input"]>]
-  ) => Promise<BridgeResult<M[K]>>;
-};
+type MethodAPI<B extends BridgeMethod> = (
+  ...args: B["input"] extends z.ZodTuple
+    ? z.input<B["input"]>
+    : undefined extends z.input<B["input"]>
+      ? [input?: z.input<B["input"]>]
+      : [input: z.input<B["input"]>]
+) => Promise<BridgeResult<B>>;
 type Group<K> = K extends `${infer G}.${string}` ? G : never;
-export type BridgeAPI<M extends BridgeMethods> = Pick<
-  MethodAPI<M>,
-  Exclude<keyof M, `${string}.${string}`>
-> & {
+export type BridgeAPI<M extends BridgeMethods> = {
+  [K in keyof M as Exclude<K, `${string}.${string}`>]: MethodAPI<M[K]>;
+} & {
   [G in Group<keyof M>]: {
-    [K in keyof M as K extends `${G}.${infer Name}` ? Name : never]: MethodAPI<M>[K];
+    [K in keyof M as K extends `${G}.${infer Name}` ? Name : never]: MethodAPI<M[K]>;
   };
 };
 
