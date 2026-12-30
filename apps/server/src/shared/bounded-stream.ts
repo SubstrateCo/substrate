@@ -1,3 +1,5 @@
+import { Bytes } from "effect";
+
 /** Reads a byte stream up to `maxBytes`, cancelling on failure. */
 export async function readBoundedStream(
   stream: ReadableStream<Uint8Array>,
@@ -22,7 +24,7 @@ export async function readBoundedStream(
   } finally {
     reader.releaseLock();
   }
-  return joinChunks(chunks, length);
+  return Bytes.concat(chunks);
 }
 
 /** Reads a UTF-8 text stream up to `maxBytes`. */
@@ -32,14 +34,4 @@ export async function readBoundedText(
   onLimit?: () => Error,
 ): Promise<string> {
   return new TextDecoder().decode(await readBoundedStream(stream, maxBytes, onLimit));
-}
-
-export function joinChunks(chunks: Uint8Array[], length: number) {
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
 }

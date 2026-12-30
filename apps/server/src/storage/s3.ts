@@ -1,5 +1,5 @@
 import { environment, type ServerEnvironment } from "../environment";
-import { joinChunks, readBoundedStream } from "../shared/bounded-stream";
+import { readBoundedStream } from "../shared/bounded-stream";
 import { fileDisposition } from "../shared/content-disposition";
 import {
   ObjectNotFoundError,
@@ -17,6 +17,7 @@ import {
   type GetObjectCommandOutput,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { Bytes } from "effect";
 
 export function createS3Storage(
   config: ServerEnvironment["storage"] = environment.storage,
@@ -140,7 +141,7 @@ export function createS3Storage(
       } finally {
         await reader.cancel();
       }
-      return { bytes: joinChunks(chunks, length), size };
+      return { bytes: Bytes.concat(chunks), size };
     },
     async put(key, bytes, contentType) {
       await client.send(
