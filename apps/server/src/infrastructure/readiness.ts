@@ -31,13 +31,16 @@ export const databaseReadiness = Effect.fn("databaseReadiness")(function* (
 
 export function createReadinessProbe(ping: () => Promise<void>) {
   let pending: Promise<boolean> | undefined;
-  const probe = Effect.tryPromise(async () => {
-    try {
-      await ping();
-    } finally {
-      // A timeout ends the public wait, but only the database can finish the query.
-      pending = undefined;
-    }
+  const probe = Effect.tryPromise({
+    try: async () => {
+      try {
+        await ping();
+      } finally {
+        // A timeout ends the public wait, but only the database can finish the query.
+        pending = undefined;
+      }
+    },
+    catch: () => new DatabaseReadinessError(),
   }).pipe(Effect.timeout("2 seconds"), Effect.isSuccess);
 
   return () => {

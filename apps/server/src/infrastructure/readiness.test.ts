@@ -138,8 +138,9 @@ test("a synchronous ping failure fails closed and allows a retry", async () => {
     return Promise.resolve();
   });
 
-  expect(await ready()).toBe(false);
-  expect(await ready()).toBe(true);
+  const first = await ready();
+  const retry = await ready();
+  expect([first, retry]).toEqual([false, true]);
 });
 
 test("after timeout probes fail immediately until the database ping settles", async () => {
