@@ -20,11 +20,11 @@ const columnVariants = cva(
 );
 
 const cardVariants = cva(
-  "group/row relative flex min-w-0 shrink-0 flex-col rounded-lg border bg-surface text-sm transition-colors",
+  "group/row relative flex min-w-0 shrink-0 flex-col rounded-lg border text-sm transition-colors",
   {
     variants: {
       size: { default: "gap-2 p-3", sm: "gap-1.5 p-2" },
-      overlay: { true: "shadow-raised", false: "shadow-surface" },
+      overlay: { true: "bg-popover shadow-floating", false: "bg-card shadow-surface" },
       dragging: { true: "opacity-40" },
     },
   },

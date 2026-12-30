@@ -34,7 +34,7 @@ export function MessageCard({
         aria-labelledby={titleId}
         data-slot="message-card"
         className={cn(
-          "@container mt-2.5 w-full max-w-180 overflow-hidden rounded-lg border bg-card text-card-foreground [&+&]:mt-2",
+          "@container mt-2.5 w-full max-w-180 overflow-hidden rounded-lg border bg-card text-card-foreground shadow-surface [&+&]:mt-2",
           tone === "attention" && toneBorder.warning,
           arriving && enterMotion.fade,
         )}

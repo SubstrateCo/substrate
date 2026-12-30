@@ -4,7 +4,7 @@ import { toneBorder } from "@/components/feedback/badges/tag-styles";
 import { Heading } from "@/components/ui/heading";
 import { cva } from "class-variance-authority";
 
-const cardVariants = cva("min-w-0 overflow-hidden rounded-xl border bg-card", {
+const cardVariants = cva("min-w-0 overflow-hidden rounded-xl border bg-card shadow-surface", {
   variants: { tone: { default: "", destructive: toneBorder.destructive } },
 });
 
@@ -108,7 +108,7 @@ export function SettingsList({
         aria-labelledby={title ? `${id}-title` : undefined}
         aria-hidden={hidden || undefined}
         // Item draws its own transparent border, which would hide the dividers between rows.
-        className="divide-y overflow-hidden rounded-xl border bg-card *:data-[slot=item]:rounded-none *:data-[slot=item]:not-last:border-b-border"
+        className="divide-y overflow-hidden rounded-xl border bg-card shadow-surface *:data-[slot=item]:rounded-none *:data-[slot=item]:not-last:border-b-border"
       >
         {children}
       </ul>
