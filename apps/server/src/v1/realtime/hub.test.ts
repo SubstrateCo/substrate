@@ -452,22 +452,26 @@ test("a change checks only the stale sessions of its recipients", async () => {
   await f.hub.stop();
 });
 
-test("each audience is resolved for exactly the connections it could reach", async () => {
+test("each audience considers each candidate once and delivers all authorized changes", async () => {
   const f = fixture();
   const asked: Record<string, string[]> = {};
   f.deps.recipients = async (audience, candidates) => {
-    asked[audience[0]] = candidates.map((candidate) => candidate.userId);
+    (asked[audience[0]] ??= []).push(...candidates.map((candidate) => candidate.userId));
     return (identity) => identity.userId !== "reader-b";
   };
   const readers = [await f.connect("reader-a", "org"), await f.connect("reader-b", "org")];
   const elsewhere = await f.connect("elsewhere", "other-org");
+  const first = crypto.randomUUID();
+  const second = crypto.randomUUID();
   await f.hub.publish(
-    { id: crypto.randomUUID(), audience: realtimeKeys.entity("org", "record"), domain: "records" },
+    { id: first, audience: realtimeKeys.entity("org", "record"), domain: "records" },
     { id: crypto.randomUUID(), audience: realtimeKeys.organization("other-org"), domain: "access" },
+    { id: second, audience: realtimeKeys.entity("org", "record"), domain: "records" },
   );
-  expect(asked).toEqual({ entity: ["reader-a", "reader-b"], organization: ["elsewhere"] });
-  expect(readers.map((reader) => reader.events.length)).toEqual([2, 1]);
+  expect(readers[0]!.events.slice(1)).toMatchObject([{ id: first }, { id: second }]);
+  expect(readers[1]!.events).toHaveLength(1);
   expect(elsewhere.events).toHaveLength(2);
+  expect(asked).toEqual({ entity: ["reader-a", "reader-b"], organization: ["elsewhere"] });
   await f.hub.stop();
 });
 

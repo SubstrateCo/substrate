@@ -417,7 +417,7 @@ export function createRealtimeHub(
     }
   }
 
-  function audienceFilters(candidates: [Connection, Change[]][], mode: "replay" | "live") {
+  function audienceFilters(candidates: [Connection, Change[]][]) {
     const audiences = new Map<
       string,
       { audience: Change["audience"]; receivers: RealtimeReceiver[] }
@@ -427,7 +427,9 @@ export function createRealtimeHub(
         const key = audienceKey(audience);
         const group = audiences.get(key);
         if (!group) audiences.set(key, { audience, receivers: [connection.identity] });
-        else if (mode === "live") group.receivers.push(connection.identity);
+        // All changes for one connection are visited together.
+        else if (group.receivers.at(-1) !== connection.identity)
+          group.receivers.push(connection.identity);
       }
     }
     const filters = new Map<string, Promise<AudienceFilter>>();
@@ -526,10 +528,7 @@ export function createRealtimeHub(
       }
       checked = pending.at(-1)!.seq;
       const candidates = pending.filter(({ change }) => relevant(connection, change));
-      const filterFor = audienceFilters(
-        [[connection, candidates.map(({ change }) => change)]],
-        "replay",
-      );
+      const filterFor = audienceFilters([[connection, candidates.map(({ change }) => change)]]);
       for (const entry of candidates) {
         const receives = await filterFor(entry.change);
         if (receives(connection.identity)) accepted.set(entry.seq, entry);
@@ -671,7 +670,7 @@ export function createRealtimeHub(
         connection.delivering.add(first);
       }
       if (!candidates.length) return;
-      const filterFor = audienceFilters(candidates, "live");
+      const filterFor = audienceFilters(candidates);
       await forEachLimited(candidates, maxConcurrentChecks, async ([connection, matching]) => {
         try {
           const received: Change[] = [];
