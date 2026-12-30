@@ -14,7 +14,7 @@ import { lstatOptional, managedPath, readOptional } from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
 import { writeAtomic } from "./atomic-write.ts";
 import { skillUpdateDue } from "./skill-updates.ts";
-import { Cause, Effect, Semaphore } from "effect";
+import { Cause, Effect, RcMap, Scope, Semaphore } from "effect";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, lstat, readFile, readdir, rename, rm } from "node:fs/promises";
@@ -58,20 +58,17 @@ const readState = Effect.fnUntraced(function* (root: string) {
  * Reads and writes of updates.json, one at a time per package root. Windows fails a rename
  * onto a file that another rename or an open is using. Only this process uses the file.
  */
-const stateQueues = new Map<string, { lock: Semaphore.Semaphore; users: number }>();
+const stateLocks = RcMap.make({ lookup: (_root: string) => Semaphore.make(1) }).pipe(
+  Scope.provide(Scope.makeUnsafe()),
+  Effect.runSync,
+);
 
-const queued = Effect.fnUntraced(function* <T, E>(root: string, task: Effect.Effect<T, E>) {
-  const queue = stateQueues.get(root) ?? { lock: Semaphore.makeUnsafe(1), users: 0 };
-  stateQueues.set(root, queue);
-  queue.users++;
-  return yield* queue.lock.withPermit(task).pipe(
-    Effect.ensuring(
-      Effect.sync(() => {
-        if (--queue.users === 0) stateQueues.delete(root);
-      }),
-    ),
+function queued<T, E>(root: string, task: Effect.Effect<T, E>) {
+  return RcMap.get(stateLocks, root).pipe(
+    Effect.flatMap((lock) => lock.withPermit(task)),
+    Effect.scoped,
   );
-});
+}
 
 function changeState(
   root: string,
