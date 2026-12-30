@@ -79,7 +79,6 @@ export const queryKeys = {
       userId,
       ...(entityType ? [entityType] : []),
     ] as const,
-  featureFlags: workspaceItem("feature-flags"),
   organizationApps: workspaceItem("apps"),
   messageUnread: workspaceKey("messaging", "unread"),
   threadFollowing: (organizationId: string, conversationId?: string, threadId?: string) =>

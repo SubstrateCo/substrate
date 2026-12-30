@@ -42,7 +42,6 @@ const covered = [
   queryKeys.conversationLinks("org", "conversation"),
   queryKeys.threadFollowing("org", "conversation", "thread"),
   queryKeys.conversationReactions("org", "conversation"),
-  queryKeys.featureFlags("org", "user"),
   queryKeys.projects("org"),
   queryKeys.project("org", "project"),
   queryKeys.recordAttachments("org", "record"),

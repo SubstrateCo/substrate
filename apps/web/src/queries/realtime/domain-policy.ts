@@ -157,8 +157,7 @@ const domainPolicy = {
   },
   organization: {
     targets: ({ organizationId, scope }) => {
-      if (scope === "feature-flags")
-        return organizationId ? [{ queryKey: queryKeys.featureFlags(organizationId) }] : [];
+      if (scope === "feature-flags") return [];
       return scope === "invitations"
         ? [
             { queryKey: queryKeys.userInvitations },

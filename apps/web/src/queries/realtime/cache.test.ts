@@ -465,10 +465,10 @@ test("workspace profile changes refresh actor names across domains and the sessi
   ]);
 });
 
-test("a flag override refreshes only the affected workspace's flag snapshot", () => {
+test("a flag override leaves workspace queries alone", () => {
   expect(
     realtimeQueryTargets({ ...change("organization"), scope: "feature-flags" }, "user"),
-  ).toEqual([{ queryKey: queryKeys.featureFlags("org") }]);
+  ).toEqual([]);
 });
 
 test("an invitation change refreshes only the invitation lists, not the workspace", () => {

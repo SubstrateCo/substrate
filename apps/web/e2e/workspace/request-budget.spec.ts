@@ -32,7 +32,6 @@ const shell = [
   "GET /api/v1/objects/field-availability?objectKey=task",
   // It carries the app settings too.
   "GET /api/v1/organizations/current",
-  "GET /api/v1/organizations/feature-flags",
   "POST /api/v1/agents/list",
 ];
 
