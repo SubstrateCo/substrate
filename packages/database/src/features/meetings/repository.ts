@@ -67,6 +67,7 @@ export const meetingHeartbeatLifetimeMs = 20_000;
 const meetingOperationLifetimeMs = 30_000;
 type Call = typeof meetingCalls.$inferSelect;
 type Endpoint = typeof meetingEndpoints.$inferSelect;
+type ReconcileOptions = { reconcileRings?: boolean; closedTracks?: boolean };
 type Connection = typeof meetingConnections.$inferSelect;
 type Track = typeof meetingTracks.$inferSelect;
 type ParticipantInput = z.output<typeof meetingParticipantInput>;
@@ -208,6 +209,12 @@ export async function callState(db: DatabaseExecutor, call: Call, closedTracks =
   };
 }
 
+function openTrackIds(tracks: Track[]) {
+  return tracks.flatMap((track) =>
+    track.state === "active" || track.state === "pending" ? [track.id] : [],
+  );
+}
+
 async function closeTracks(db: DatabaseExecutor, ids: string[]) {
   if (!ids.length) return;
   for (const state of ["active", "pending"] as const) {
@@ -299,10 +306,7 @@ async function retireEndpoint(
     .select()
     .from(meetingTracks)
     .where(eq(meetingTracks.endpointId, endpoint.id));
-  await closeTracks(
-    db,
-    tracks.filter((t) => t.state === "active" || t.state === "pending").map((t) => t.id),
-  );
+  await closeTracks(db, openTrackIds(tracks));
   await db
     .update(meetingConnections)
     .set({ retiredAt: new Date(), cleanupAt: new Date() })
@@ -347,12 +351,7 @@ async function retireConnection(
     .select()
     .from(meetingTracks)
     .where(eq(meetingTracks.connectionId, connection.id));
-  await closeTracks(
-    db,
-    tracks
-      .filter((track) => track.state === "active" || track.state === "pending")
-      .map((track) => track.id),
-  );
+  await closeTracks(db, openTrackIds(tracks));
 }
 
 type Members = Awaited<ReturnType<typeof meetingMembers>>;
@@ -378,7 +377,7 @@ export async function reconcileCall(
   call: Call,
   preloadedMembers?: Awaited<ReturnType<typeof meetingMembers>>,
   preloadedState?: CallMediaState,
-  options?: { reconcileRings?: boolean; closedTracks?: boolean },
+  options?: ReconcileOptions,
 ) {
   const members =
     preloadedMembers ??
@@ -683,7 +682,7 @@ function meetingRepository(
       actorId: string,
       state: Awaited<ReturnType<typeof reconcileCall>>,
     ) => Promise<T>,
-    options?: { reconcileRings?: boolean; closedTracks?: boolean },
+    options?: ReconcileOptions,
   ) {
     return run(async (tx) => {
       const [candidate] = await tx
@@ -716,20 +715,30 @@ function meetingRepository(
     if (!endpoint) throw new AccessDeniedError();
     return endpoint;
   }
-  async function mediaEndpointFor(
-    tx: DatabaseExecutor,
-    endpoints: readonly Endpoint[],
-    actorId: string,
-    participantId: string,
+  function withMediaEndpoint<T>(
+    input: ParticipantInput,
+    work: (
+      tx: DatabaseExecutor,
+      call: Call,
+      endpoint: Endpoint,
+      state: Awaited<ReturnType<typeof reconcileCall>>,
+    ) => Promise<T>,
+    options?: ReconcileOptions,
   ) {
-    const endpoint = endpointIn(endpoints, actorId, participantId);
-    const [renewed] = await tx
-      .update(meetingEndpoints)
-      .set({ heartbeatAt: new Date() })
-      .where(and(eq(meetingEndpoints.id, endpoint.id), isNull(meetingEndpoints.endedAt)))
-      .returning();
-    if (!renewed) throw new AccessDeniedError();
-    return renewed;
+    return withCall(
+      input,
+      async (tx, call, actorId, state) => {
+        const endpoint = endpointIn(state.endpoints, actorId, input.participantId);
+        const [renewed] = await tx
+          .update(meetingEndpoints)
+          .set({ heartbeatAt: new Date() })
+          .where(and(eq(meetingEndpoints.id, endpoint.id), isNull(meetingEndpoints.endedAt)))
+          .returning();
+        if (!renewed) throw new AccessDeniedError();
+        return work(tx, call, renewed, state);
+      },
+      options,
+    );
   }
   return {
     async summaries() {
@@ -1092,15 +1101,9 @@ function meetingRepository(
         direction: MeetingDirection;
       },
     ) {
-      return withCall(
+      return withMediaEndpoint(
         input,
-        async (tx, _call, actorId, state) => {
-          const endpoint = await mediaEndpointFor(
-            tx,
-            state.endpoints,
-            actorId,
-            input.participantId,
-          );
+        async (tx, _call, endpoint, state) => {
           const connection = connectionIn(
             state.connections,
             endpoint.id,
@@ -1118,10 +1121,7 @@ function meetingRepository(
                 (input.direction === "send" ? !track.sourceTrackId : !!track.sourceTrackId)),
           );
           if (tracks.length !== requested.size) throw new AccessDeniedError();
-          await closeTracks(
-            tx,
-            tracks.filter((t) => t.state === "active" || t.state === "pending").map((t) => t.id),
-          );
+          await closeTracks(tx, openTrackIds(tracks));
         },
         { closedTracks: true },
       );
@@ -1138,15 +1138,9 @@ function meetingRepository(
         awaitMedia = false,
       ]: MediaReservation
     ) {
-      return withCall(
+      return withMediaEndpoint(
         input,
-        async (tx, call, actorId, state) => {
-          const endpoint = await mediaEndpointFor(
-            tx,
-            state.endpoints,
-            actorId,
-            input.participantId,
-          );
+        async (tx, call, endpoint, state) => {
           let direction = requestedDirection;
           if (operation === "publish") direction = "send";
           else if (operation === "subscribe" || operation === "quality") direction = "receive";
@@ -1328,8 +1322,7 @@ function meetingRepository(
       );
     },
     resolveSession(input: ParticipantInput & { sessionId: string; direction: MeetingDirection }) {
-      return withCall(input, async (tx, _call, actorId, state) => {
-        const endpoint = await mediaEndpointFor(tx, state.endpoints, actorId, input.participantId);
+      return withMediaEndpoint(input, async (_tx, _call, endpoint, state) => {
         const connection = state.connections.find(
           (item) =>
             item.endpointId === endpoint.id &&
@@ -1345,8 +1338,7 @@ function meetingRepository(
       input: ParticipantInput,
       requested: { sessionId?: string; trackName: string }[],
     ) {
-      return withCall(input, async (tx, _call, actorId, state) => {
-        await mediaEndpointFor(tx, state.endpoints, actorId, input.participantId);
+      return withMediaEndpoint(input, async (_tx, _call, _endpoint, state) => {
         return requested.map((item) => {
           const source = state.tracks.find(
             (track) =>
@@ -1370,15 +1362,9 @@ function meetingRepository(
       input: ParticipantInput & { connectionId: string; direction: MeetingDirection },
       mids: string[],
     ) {
-      return withCall(
+      return withMediaEndpoint(
         input,
-        async (tx, _call, actorId, state) => {
-          const endpoint = await mediaEndpointFor(
-            tx,
-            state.endpoints,
-            actorId,
-            input.participantId,
-          );
+        async (_tx, _call, endpoint, state) => {
           const connection = connectionIn(
             state.connections,
             endpoint.id,
@@ -1455,15 +1441,9 @@ function meetingRepository(
       /** Complete the negotiation without subscriptions whose publication closed meanwhile. */
       keepNegotiation = false,
     ) {
-      return withCall(
+      return withMediaEndpoint(
         input,
-        async (tx, call, actorId, state) => {
-          const endpoint = await mediaEndpointFor(
-            tx,
-            state.endpoints,
-            actorId,
-            input.participantId,
-          );
+        async (tx, call, endpoint, state) => {
           state.endpoints = state.endpoints.map((e) => (e.id === endpoint.id ? endpoint : e));
           const connection = connectionIn(
             state.connections,
@@ -1568,15 +1548,9 @@ function meetingRepository(
       input: ParticipantInput & { connectionId: string; direction: MeetingDirection },
       preserveDemand = false,
     ) {
-      return withCall(
+      return withMediaEndpoint(
         input,
-        async (tx, call, actorId, state) => {
-          const endpoint = await mediaEndpointFor(
-            tx,
-            state.endpoints,
-            actorId,
-            input.participantId,
-          );
+        async (tx, call, endpoint, state) => {
           const connection = connectionIn(
             state.connections,
             endpoint.id,
@@ -1825,12 +1799,7 @@ export async function meetingCleanupWork(
         ne(meetingTracks.state, "closed"),
       ),
     );
-  const byConnection = new Map<string, Track[]>();
-  for (const track of tracks) {
-    const group = byConnection.get(track.connectionId) ?? [];
-    group.push(track);
-    byConnection.set(track.connectionId, group);
-  }
+  const byConnection = Map.groupBy(tracks, (track) => track.connectionId);
   return connections.map(({ connection, endpoint }) => ({
     endpoint,
     connection,
@@ -1890,11 +1859,8 @@ export const finishMeetingCleanup = committedWrite(
         .select()
         .from(meetingTracks)
         .where(eq(meetingTracks.connectionId, connectionId));
-      await closeTracks(
-        db,
-        tracks.map((track) => track.id),
-      );
       closedTrackIds = tracks.map((track) => track.id);
+      await closeTracks(db, closedTrackIds);
     }
     if (closedTrackIds.length)
       await db
