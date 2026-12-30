@@ -16,8 +16,8 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/messages
     sourceId: z.uuid().optional(),
     sheet: z.boolean().optional(),
   }),
-  loader: async ({ context }) => {
-    await context.queryClient.query(conversationsQueryOptions(context.organizationId)).catch(() => {
+  loader: ({ context }) => {
+    void context.queryClient.query(conversationsQueryOptions(context.organizationId)).catch(() => {
       // The workspace owns directory errors and retry; keep them out of the route error screen.
     });
   },
