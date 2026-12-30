@@ -2,26 +2,21 @@ import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
 import type { ComponentProps } from "react";
 
-import { PeoplePicker } from "@/components/people/people-picker";
 import { PeoplePickerField } from "@/components/people/people-picker-field";
-import type { useUnfinishedRecipient } from "@/components/people/use-unfinished-recipient";
-import { FieldError } from "@/components/ui/field";
 
+type PickerProps = ComponentProps<typeof PeoplePickerField>;
 type RecipientFieldProps = Pick<
-  ComponentProps<typeof PeoplePicker>,
-  "people" | "agents" | "disabled" | "max"
+  PickerProps,
+  "people" | "agents" | "disabled" | "max" | "allowEmail" | "unfinished" | "unfinishedMessage"
 > & {
   agentsOnly: boolean;
-  allowEmail?: boolean;
   label?: string;
-  unfinished: ReturnType<typeof useUnfinishedRecipient>;
-  unfinishedMessage?: string;
   field: {
     state: {
       value: PickedRecipient[];
-      meta: { isValid: boolean; errors: ComponentProps<typeof FieldError>["errors"] };
+      meta: { isValid: boolean; errors: PickerProps["errors"] };
     };
-    handleChange: (value: PickedRecipient[]) => void;
+    handleChange: PickerProps["onValueChange"];
     handleBlur: () => void;
   };
 };

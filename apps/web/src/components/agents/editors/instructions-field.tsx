@@ -2,8 +2,9 @@ import { startupInstructions } from "@substrate/contracts/agent-tools";
 import { agentLimits } from "@substrate/contracts/agents";
 import { harnessInstructionsFiles, type HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import { useId } from "react";
+import { type ComponentProps, useId } from "react";
 
+import type { FormTextField } from "@/components/forms/form-text-field";
 import { LabeledField } from "@/components/forms/labeled-field";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -14,15 +15,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
 
-export type InstructionsFieldApi = {
-  state: {
-    value: string;
-    meta: { isValid: boolean; errors: Array<{ message?: string } | undefined> };
-  };
-  handleBlur: () => void;
-  handleChange: (value: string) => void;
-  validate: (cause: "blur") => void;
-};
+export type InstructionsFieldApi = ComponentProps<typeof FormTextField>["field"];
 
 /** What the agent should help with, and a preview of the rules Substrate adds before them. */
 export function InstructionsField({

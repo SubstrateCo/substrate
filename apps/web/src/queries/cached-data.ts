@@ -1,4 +1,4 @@
-import type { DataTag, Query, QueryKey } from "@tanstack/react-query";
+import type { Query, QueryKey, QueryKeyWithDataTag } from "@tanstack/react-query";
 
 import type { LookupDependency } from "./tables/dependencies";
 
@@ -15,9 +15,11 @@ export interface CachedShows {
   messages?: readonly string[];
 }
 
+type QueryOptionsFactory = (...args: never[]) => { queryKey: QueryKey };
+
 /** The data type a query options factory caches, from its tagged query key. */
-type CachedDataOf<TOptions extends (...args: never[]) => { queryKey: QueryKey }> =
-  ReturnType<TOptions> extends { queryKey: DataTag<QueryKey, infer TData, infer _TError> }
+type CachedDataOf<TOptions extends QueryOptionsFactory> =
+  ReturnType<TOptions> extends QueryKeyWithDataTag<QueryKey, infer TData, unknown>
     ? TData
     : never;
 
@@ -34,7 +36,7 @@ export interface CachedQuery<TData> {
  * Declares, beside a query's options, which cached keys it owns and what its data shows. The data
  * type comes from the options factory, so a change to the cached shape breaks `shows`.
  */
-export function cachedQuery<TOptions extends (...args: never[]) => { queryKey: QueryKey }>({
+export function cachedQuery<TOptions extends QueryOptionsFactory>({
   owns,
   shows = () => ({}),
 }: {
