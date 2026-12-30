@@ -1,6 +1,9 @@
 import {
   defaultAccountNotificationPreferences,
   defaultWorkspaceNotificationPreferences,
+  isAccountNotificationPatch,
+  isConversationNotificationPatch,
+  isWorkspaceNotificationPatch,
   updateAccountNotificationPreferences,
   updateConversationNotificationPreferences,
   updateWorkspaceNotificationPreferences,
@@ -159,17 +162,24 @@ export function accountNotificationRepository(db: DatabaseExecutor, userId: stri
     async update(
       input: z.input<typeof updateAccountNotificationPreferences>,
     ): Promise<AccountNotificationPreferences> {
-      const parsed = updateAccountNotificationPreferences.safeParse(input);
-      if (!parsed.success) throw new ValidationError("Invalid notification settings.");
-      const { schedule, pausedUntil, ...rest } = parsed.data;
+      const patch = isAccountNotificationPatch(input)
+        ? input
+        : updateAccountNotificationPreferences.safeParse(input).data;
+      if (!patch) throw new ValidationError("Invalid notification settings.");
+      const { schedule, pausedUntil, alertsEnabled, preview, sound, flash, timeZone } = patch;
       // Attention computes today in this zone, so PostgreSQL must know it too.
-      if (rest.timeZone) {
+      if (timeZone) {
         const [zone] = await db.execute<{ known: boolean }>(
-          sql`SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = ${rest.timeZone}) AS known`,
+          sql`SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = ${timeZone}) AS known`,
         );
         if (!zone?.known) throw new ValidationError("Unknown time zone.");
       }
-      const values: Partial<typeof notificationPreferences.$inferInsert> = { ...rest };
+      const values: Partial<typeof notificationPreferences.$inferInsert> = {};
+      if (alertsEnabled !== undefined) values.alertsEnabled = alertsEnabled;
+      if (preview !== undefined) values.preview = preview;
+      if (sound !== undefined) values.sound = sound;
+      if (flash !== undefined) values.flash = flash;
+      if (timeZone !== undefined) values.timeZone = timeZone;
       if (pausedUntil !== undefined) values.pausedUntil = date(pausedUntil);
       if (schedule !== undefined) Object.assign(values, scheduleColumns(schedule));
       const [row] = await db
@@ -217,12 +227,15 @@ export function notificationPreferencesRepository(
     async updateWorkspace(
       input: Omit<z.input<typeof updateWorkspaceNotificationPreferences>, "organizationId">,
     ): Promise<WorkspaceNotificationPreferences> {
-      const parsed = updateWorkspaceNotificationPreferences.safeParse({
-        ...input,
-        organizationId: identity.organizationId,
-      });
-      if (!parsed.success) throw new ValidationError("Invalid workspace notification settings.");
-      const { channels, assignments, mutedUntil } = parsed.data;
+      const patch =
+        isWorkspaceNotificationPatch(input) && input.organizationId === identity.organizationId
+          ? input
+          : updateWorkspaceNotificationPreferences.safeParse({
+              ...input,
+              organizationId: identity.organizationId,
+            }).data;
+      if (!patch) throw new ValidationError("Invalid workspace notification settings.");
+      const { channels, assignments, mutedUntil } = patch;
       const values: Partial<typeof notificationWorkspacePreferences.$inferInsert> = {};
       if (channels !== undefined) values.channels = channels;
       if (assignments !== undefined) values.assignments = assignments;
@@ -245,12 +258,15 @@ export function notificationPreferencesRepository(
       conversationId: string,
       input: Omit<z.input<typeof updateConversationNotificationPreferences>, "organizationId">,
     ): Promise<ConversationNotificationPreferences> {
-      const parsed = updateConversationNotificationPreferences.safeParse({
-        ...input,
-        organizationId: identity.organizationId,
-      });
-      if (!parsed.success) throw new ValidationError("Invalid conversation notification settings.");
-      const { level, mutedUntil } = parsed.data;
+      const patch =
+        isConversationNotificationPatch(input) && input.organizationId === identity.organizationId
+          ? input
+          : updateConversationNotificationPreferences.safeParse({
+              ...input,
+              organizationId: identity.organizationId,
+            }).data;
+      if (!patch) throw new ValidationError("Invalid conversation notification settings.");
+      const { level, mutedUntil } = patch;
       if (level === undefined && mutedUntil === undefined) return conversation(conversationId);
       const values: Partial<typeof messagingParticipants.$inferInsert> = {};
       if (level !== undefined) values.notificationLevel = level;

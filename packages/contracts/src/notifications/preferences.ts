@@ -59,9 +59,36 @@ export const defaultAccountNotificationPreferences: AccountNotificationPreferenc
   timeZone: null,
 };
 
-export const updateAccountNotificationPreferences = accountNotificationPreferences
-  .partial()
-  .strict();
+// Only this schema's immutable outputs can be reused by the writer. Copies and raw
+// repository inputs still need validation. Keep nested values immutable too.
+function preferencePatch<T extends object>(
+  schema: z.ZodType<T, T>,
+  freezeNested?: (data: T) => void,
+) {
+  const parsed = new WeakSet<object>();
+  const body = z.transform((input: T, ctx) => {
+    const result = schema.safeParse(input);
+    if (!result.success) {
+      for (const issue of result.error.issues) ctx.addIssue({ ...issue });
+      return z.NEVER;
+    }
+    freezeNested?.(result.data);
+    parsed.add(Object.freeze(result.data));
+    return result.data;
+  });
+  return {
+    body,
+    validated: (input: Partial<T>): input is T => parsed.has(input),
+  };
+}
+
+export const { body: updateAccountNotificationPreferences, validated: isAccountNotificationPatch } =
+  preferencePatch(accountNotificationPreferences.partial().strict(), ({ schedule }) => {
+    if (schedule) {
+      Object.freeze(schedule.days);
+      Object.freeze(schedule);
+    }
+  });
 
 /** The account's settings in one workspace. `channels` is the level for channels. */
 export const workspaceNotificationPreferences = z.object({
@@ -77,9 +104,14 @@ export const defaultWorkspaceNotificationPreferences: Omit<
   "organizationId"
 > = { channels: "mentions", mutedUntil: null, assignments: true };
 
-export const updateWorkspaceNotificationPreferences = workspaceNotificationPreferences
-  .partial({ channels: true, mutedUntil: true, assignments: true })
-  .strict();
+export const {
+  body: updateWorkspaceNotificationPreferences,
+  validated: isWorkspaceNotificationPatch,
+} = preferencePatch(
+  workspaceNotificationPreferences
+    .partial({ channels: true, mutedUntil: true, assignments: true })
+    .strict(),
+);
 
 /** A member's own settings for one conversation. A null level follows the default. */
 export const conversationNotificationPreferences = z.object({
@@ -92,7 +124,9 @@ export type ConversationNotificationPreferences = z.output<
 
 export const conversationNotificationParams = z.object({ conversationId: z.uuid() });
 
-export const updateConversationNotificationPreferences = conversationNotificationPreferences
-  .partial()
-  .extend({ organizationId })
-  .strict();
+export const {
+  body: updateConversationNotificationPreferences,
+  validated: isConversationNotificationPatch,
+} = preferencePatch(
+  conversationNotificationPreferences.partial().extend({ organizationId }).strict(),
+);
