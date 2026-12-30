@@ -278,7 +278,6 @@ test.each([1, 2])(
   },
 );
 
-// oxlint-disable-next-line architecture/schema-only-test -- Verifies image bytes and MIME type survive MCP-over-ACP; the schema only extracts the recorded response.
 test("an image result reaches an MCP-over-ACP agent as an image block", async () => {
   const file = "bug";
   const data = Buffer.from("webp bytes").toString("base64");
@@ -317,17 +316,11 @@ test("an image result reaches an MCP-over-ACP agent as an image block", async ()
     lease.bind(turn);
     await f.run();
     lease.unbind();
-    const result = z
-      .object({
-        result: z.object({
-          content: z.tuple([
-            z.object({ type: z.literal("text") }),
-            z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string() }),
-          ]),
-        }),
-      })
-      .parse(f.record.mcp[0]);
-    expect(result.result.content[1]).toEqual({ type: "image", data, mimeType: "image/webp" });
+    expect(f.record.mcp[0]).toMatchObject({
+      result: {
+        content: [{ type: "text" }, { type: "image", data, mimeType: "image/webp" }],
+      },
+    });
     await f.adapter.disconnect();
   } finally {
     await runLifecycle(images.close());
