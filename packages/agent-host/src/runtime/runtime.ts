@@ -17,7 +17,7 @@ import { createSteering } from "./steering.ts";
 import { createRuntimeClock, createRuntimeTimers } from "./timers.ts";
 import { createTurnExecutor } from "./turn-executor.ts";
 import { createRuntimeWork, runtimeCall, runRuntime, RuntimeWorkError } from "./work.ts";
-import { Effect, Fiber } from "effect";
+import { Effect } from "effect";
 
 const cycleIntervalMs = 30_000;
 const idleBackstopMs = 5 * 60_000;
@@ -44,7 +44,6 @@ export function createAgentWorkRuntime(
   let reconciledAt = Number.NEGATIVE_INFINITY;
   let deliveredAt = Number.NEGATIVE_INFINITY;
   let due: (() => void) | undefined;
-  let reflecting: Fiber.Fiber<void> | undefined;
 
   const active = () => !draining && !stopped && base.transportAvailable();
   const context: RuntimeContext = {
@@ -146,7 +145,7 @@ export function createAgentWorkRuntime(
     if (!active()) return;
     yield* steering.dispatch(result.inputs);
     if (!active()) return;
-    yield* reflect();
+    yield* reflect;
   });
   const cycling = createRuntimeCycle(
     control,
@@ -155,15 +154,11 @@ export function createAgentWorkRuntime(
     "Could not reach Substrate for agent work.",
   );
 
-  /** Memory reviews start from local transcripts, so their checks need no reconciliation. */
-  function reflect() {
-    return Effect.suspend(() => {
-      if (!active()) return Effect.void;
-      if (!reflecting || reflecting.pollUnsafe())
-        reflecting = control.fork(reflection.dispatch(), "Could not check agent memory reviews.");
-      return reflecting ? Fiber.join(reflecting) : Effect.void;
-    });
-  }
+  // Timer and reconciliation share only the check in progress.
+  const reflectionFailure = "Could not check agent memory reviews.";
+  const reflect = Effect.suspend(() =>
+    active() ? control.run(reflection.dispatch(), reflectionFailure) : Effect.void,
+  ).pipe(Effect.cachedWithTTL(0), Effect.runSync);
 
   /** One timer for the time the next queued item becomes available; the cycle covers later ones. */
   function wakeAt(at: string | null) {
@@ -234,7 +229,7 @@ export function createAgentWorkRuntime(
     if (!active()) return;
     if (answersDue()) control.fork(deliver, deliveryFailure);
     if (cycleDue()) cycling.wake();
-    else if (!cycling.busy()) control.fork(reflect(), "Could not check agent memory reviews.");
+    else if (!cycling.busy()) control.fork(reflect, reflectionFailure);
   }
 
   const start = Effect.gen(function* () {
