@@ -1,3 +1,5 @@
+import { createFolder, saveFile, updateFileRecord } from "@substrate/contracts/files/library";
+
 import { RepositoryContext } from "../../../core/repository-context";
 import { idempotentRequests } from "../../../core/requests/schema";
 import { storedFiles } from "../../../core/storage/schema";
@@ -7,7 +9,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { writeLibraryBatch } from "./batch";
 import { libraryRepository } from "./library";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
@@ -35,6 +37,39 @@ async function upload(actorId: string, name: string, size: number) {
   });
   return { type: "uploaded_file" as const, fileId: id };
 }
+
+test("validated MCP file batches need no single-item parsing when assigning receipt IDs", async () => {
+  const { call, agent } = await dmToolsFixture(f);
+  const file = await upload(agent.actorId, "notes.txt", 1);
+  const other = await upload(agent.actorId, "notes.txt", 2);
+  const parses = [
+    spyOn(createFolder, "parse"),
+    spyOn(saveFile, "parse"),
+    spyOn(updateFileRecord, "parse"),
+  ];
+  try {
+    const folders = await call("create_folders", {
+      requestId: crypto.randomUUID(),
+      records: [{ name: "  First " }, { name: "Second" }],
+    });
+    expect(folders.records.map(({ detail }) => detail.name)).toEqual(["First", "Second"]);
+    const saved = await call("create_files", {
+      requestId: crypto.randomUUID(),
+      records: [{ file }, { file: other }],
+    });
+    const recordIds = saved.records.map(({ recordId }) => recordId);
+    expect(new Set(recordIds).size).toBe(2);
+    const renamed = await call("update_file_records", {
+      requestId: crypto.randomUUID(),
+      recordIds,
+      changes: { name: "  Minutes  " },
+    });
+    expect(renamed.records.map(({ detail }) => detail.name)).toEqual(["Minutes", "Minutes"]);
+    expect(parses.map((parse) => parse.mock.calls.length)).toEqual([0, 0, 0]);
+  } finally {
+    for (const parse of parses) parse.mockRestore();
+  }
+});
 
 test("folder batches preserve distinct receipts, exact replay and current output access", async () => {
   const { call } = await dmToolsFixture(f);
