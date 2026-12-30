@@ -1,6 +1,21 @@
-import { createRedisSubscription } from "./redis-subscription";
+import { createRedisSubscription, redisReconnectSchedule } from "./redis-subscription";
 import { expect, spyOn, test } from "bun:test";
-import { Effect } from "effect";
+import { Duration, Effect, Schedule } from "effect";
+
+test("reconnects cap backoff before jitter and reset after a full minute", () => {
+  const step = Effect.runSync(Schedule.toStep(redisReconnectSchedule));
+  function checkDelay(elapsedMs: number, expectedBase: number) {
+    const [base, delay] = Effect.runSync(step(0, Duration.millis(elapsedMs)));
+    expect(base).toBe(expectedBase);
+    expect(Duration.toMillis(delay)).toBeGreaterThanOrEqual(expectedBase * 0.75);
+    expect(Duration.toMillis(delay)).toBeLessThanOrEqual(expectedBase * 1.25);
+  }
+  for (const base of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
+    checkDelay(59_999, base);
+  }
+  checkDelay(60_000, 1_000);
+  checkDelay(0, 2_000);
+});
 
 test("stopping before startup settles later starts without opening a subscription", async () => {
   const availability: boolean[] = [];
@@ -25,22 +40,45 @@ test("stopping before startup settles later starts without opening a subscriptio
 test("stopping during startup settles the pending start without reporting availability", async () => {
   const url = process.env.TEST_VALKEY_URL;
   if (!url) throw new Error("TEST_VALKEY_URL is required.");
-  const entered = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<() => void>();
   const availability: boolean[] = [];
   const subscription = createRedisSubscription(
     url,
     "Test",
     (available) => availability.push(available),
-    () => {
-      entered.resolve();
+    ({ ready }) => {
+      entered.resolve(ready);
       return Effect.never;
     },
   );
   const starting = subscription.start();
   try {
-    await entered.promise;
+    const lateReady = await entered.promise;
     await subscription.stop();
     await starting;
+    lateReady();
+    expect(availability).toEqual([false, false]);
+  } finally {
+    await subscription.stop();
+  }
+});
+
+test("failure before readiness settles startup and ignores late readiness", async () => {
+  const url = process.env.TEST_VALKEY_URL;
+  if (!url) throw new Error("TEST_VALKEY_URL is required.");
+  const availability: boolean[] = [];
+  const subscription = createRedisSubscription(
+    url,
+    "Test",
+    (available) => availability.push(available),
+    ({ fail, ready, down }) => {
+      fail(new Error("disconnected"));
+      ready();
+      return down;
+    },
+  );
+  try {
+    await subscription.start();
     expect(availability).toEqual([false, false]);
   } finally {
     await subscription.stop();

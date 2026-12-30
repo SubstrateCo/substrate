@@ -1,10 +1,23 @@
 import { BackgroundWorkError, tryBackgroundWork } from "./background-work-error";
 import { RedisClient } from "bun";
-import { Clock, Deferred, Effect, Exit, Random, Scope } from "effect";
+import { Deferred, Duration, Effect, Exit, Latch, Random, Schedule, Scope } from "effect";
 
 const reconnectBaseMs = 1_000;
 const reconnectMaxMs = 30_000;
 const reconnectResetAfterMs = 60_000;
+
+export const redisReconnectSchedule = Schedule.fromStep(
+  Effect.sync(() => {
+    let delayMs = reconnectBaseMs;
+    return (_now: number, elapsed: Duration.Duration) =>
+      Effect.map(Random.nextBetween(0.75, 1.25), (jitter): [number, Duration.Duration] => {
+        if (Duration.toMillis(elapsed) >= reconnectResetAfterMs) delayMs = reconnectBaseMs;
+        const base = delayMs;
+        delayMs = Math.min(base * 2, reconnectMaxMs);
+        return [base, Duration.millis(base * jitter)];
+      });
+  }),
+);
 
 interface SubscriptionAttempt {
   client: RedisClient;
@@ -20,10 +33,9 @@ export function createRedisSubscription(
   listen: (attempt: SubscriptionAttempt) => Effect.Effect<void, BackgroundWorkError>,
 ) {
   const scope = Effect.runSync(Scope.make());
-  const firstReady = Promise.withResolvers<void>();
-  let started = false;
+  const firstReady = Latch.makeUnsafe();
+  let starting: Promise<void> | undefined;
   let stopped = false;
-  let activeClient: RedisClient | undefined;
 
   const attempt = Effect.scoped(
     Effect.gen(function* () {
@@ -37,6 +49,7 @@ export function createRedisSubscription(
             }),
           ),
         );
+      let released = false;
       const client = yield* Effect.acquireRelease(
         Effect.sync(
           () =>
@@ -48,12 +61,11 @@ export function createRedisSubscription(
         ),
         (current) =>
           Effect.sync(() => {
+            released = true;
             current.onclose = null;
             current.close();
-            activeClient = undefined;
           }),
       );
-      activeClient = client;
       client.onclose = () => fail(new Error(`${name} subscription connection closed.`));
       yield* tryBackgroundWork(() => client.connect());
       yield* listen({
@@ -61,45 +73,37 @@ export function createRedisSubscription(
         fail,
         down: Deferred.await(down),
         ready() {
+          if (stopped || released || Deferred.isDoneUnsafe(down)) return;
           setAvailable(true);
-          firstReady.resolve();
+          firstReady.openUnsafe();
         },
       });
     }),
   );
 
   const loop = Effect.gen(function* () {
-    const clock = yield* Clock.Clock;
-    let delayMs = reconnectBaseMs;
-    for (;;) {
-      const startedAt = clock.currentTimeMillisUnsafe();
-      const exit = yield* Effect.exit(attempt);
-      setAvailable(false);
-      firstReady.resolve();
-      if (!stopped && Exit.isFailure(exit))
-        console.warn(`${name} subscription failed; reconnecting.`);
-      if (clock.currentTimeMillisUnsafe() - startedAt >= reconnectResetAfterMs)
-        delayMs = reconnectBaseMs;
-      const jitter = yield* Random.nextBetween(0.75, 1.25);
-      yield* Effect.sleep(delayMs * jitter);
-      delayMs = Math.min(delayMs * 2, reconnectMaxMs);
-    }
-  });
+    const [elapsed, exit] = yield* Effect.timed(Effect.exit(attempt));
+    setAvailable(false);
+    firstReady.openUnsafe();
+    if (!stopped && Exit.isFailure(exit))
+      console.warn(`${name} subscription failed; reconnecting.`);
+    return elapsed;
+  }).pipe(Effect.repeat(redisReconnectSchedule));
 
   return {
     start() {
-      if (started || stopped) return firstReady.promise;
-      started = true;
+      if (starting) return starting;
+      starting = Effect.runPromise(firstReady.await);
+      if (stopped) return starting;
       setAvailable(false);
       Effect.runSync(loop.pipe(Effect.forkIn(scope)));
-      return firstReady.promise;
+      return starting;
     },
     async stop() {
       if (stopped) return;
       stopped = true;
-      firstReady.resolve();
+      firstReady.openUnsafe();
       setAvailable(false);
-      activeClient?.close();
       await Effect.runPromise(Scope.close(scope, Exit.void));
     },
   };
