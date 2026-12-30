@@ -23,6 +23,8 @@ export function observeRenderer(surface: "workspace" | "meeting" | "overlay") {
       surface,
       ...activity(),
       ...countAnimations(document.getAnimations()),
+      runningAvatars: document.querySelectorAll("svg[data-avatar-running]").length,
+      editableFocused: document.hasFocus() && !!document.activeElement?.matches(":read-write"),
       heapKiB: memory && Math.round(memory.usedJSHeapSize / 1024),
       imageCacheKiB: Math.round(webFrame.getResourceUsage().images.size / 1024),
     });

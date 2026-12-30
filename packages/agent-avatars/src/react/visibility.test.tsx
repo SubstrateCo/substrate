@@ -45,6 +45,7 @@ test("tray startup and hidden updates cost zero pose renders; only visible faces
     expect(frameStats().running).toBe(0);
     show(true);
     expect(frameStats().running).toBe(1);
+    expect(host.querySelectorAll("[data-avatar-running]")).toHaveLength(1);
     const eye = host.querySelector('[data-part="eye"]')!;
     const waiting = eye.getAttribute("d");
     expect(waiting).toBeTruthy();
@@ -53,6 +54,7 @@ test("tray startup and hidden updates cost zero pose renders; only visible faces
     update.mockClear();
     show(false);
     expect(frameStats().running).toBe(0);
+    expect(host.querySelectorAll("[data-avatar-running]")).toHaveLength(0);
     render("happy");
     expect(still.mock.calls.length).toBe(0);
     expect(update.mock.calls.length).toBe(0);

@@ -12,6 +12,8 @@ const activity = z.object({
   documentFocused: z.boolean(),
   documentChanges: count,
   runningAnimations: count,
+  runningAvatars: count,
+  editableFocused: z.boolean(),
   animationCounts: z
     .object({
       pulse: count,

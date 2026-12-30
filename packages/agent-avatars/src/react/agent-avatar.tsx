@@ -110,6 +110,7 @@ function createRuntime(svg: SVGSVGElement, options: () => LiveOptions) {
   function dispose() {
     unsubscribe?.();
     unsubscribe = undefined;
+    svg.removeAttribute("data-avatar-running");
     releaseSignals?.();
     releaseSignals = undefined;
   }
@@ -141,7 +142,11 @@ function createRuntime(svg: SVGSVGElement, options: () => LiveOptions) {
     if (!unsubscribe) {
       writer.write(controller.still(time, env), o.palette, o.outline);
     }
-    if (running) unsubscribe ??= subscribeFrames(task);
+    if (running && !unsubscribe) {
+      unsubscribe = subscribeFrames(task);
+      // Script-driven SVG motion is invisible to document.getAnimations().
+      svg.setAttribute("data-avatar-running", "");
+    }
   }
 
   return { controller, refresh, pause, dispose };

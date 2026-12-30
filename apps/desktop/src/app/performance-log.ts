@@ -36,12 +36,16 @@ export function createPerformanceSampler() {
         elapsed && seconds !== undefined && prior?.seconds !== undefined && seconds >= prior.seconds
           ? Number((((seconds - prior.seconds) / elapsed) * 100).toFixed(3))
           : null;
+      const processRole = role(metric);
       return {
-        role: role(metric),
+        role: processRole,
         pid,
         corePercent,
         electronCpuPercent: elapsed && seconds === undefined ? cpu.percentCPUUsage : undefined,
         workingSetKiB: memory.workingSetSize,
+        // Process lifetime high-water marks can occur between samples. Never sum them.
+        peakWorkingSetKiB:
+          processRole === "renderer" || processRole === "gpu" ? memory.peakWorkingSetSize : undefined,
         privateCommitKiB: memory.privateBytes,
       };
     });

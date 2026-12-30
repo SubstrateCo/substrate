@@ -65,6 +65,8 @@ test("renderer samples expire and ignore stale, subframe and non-metric data", a
       documentVisible: true,
       documentFocused: false,
       documentChanges: 2,
+      runningAvatars: 3,
+      editableFocused: false,
       runningAnimations: 2,
       animationCounts: { pulse: 1, spin: 1, toastBars: 0, otherCss: 0, transition: 0, web: 0 },
       longFrames: 1,

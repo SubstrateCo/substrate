@@ -34,7 +34,7 @@ test("one scheduled sample and a simultaneous tray request share a write and rot
   const directory = await mkdtemp(join(tmpdir(), "substrate-perf-"));
   const path = join(directory, "performance.jsonl");
   vi.useFakeTimers();
-  const metrics = vi.fn(() => [{ ...metric(1), name: "private title" }]);
+  const metrics = vi.fn(() => [{ ...metric(1), type: "Tab" as const, name: "private title" }]);
   const log = startPerformanceLog({
     path,
     metrics,
@@ -73,6 +73,7 @@ test("one scheduled sample and a simultaneous tray request share a write and rot
       windowEvents: { everShown: true, workspaceChanges: 2 },
       realtimeChanges: 3,
       renderers: [{ pid: 42 }],
+      processes: [{ role: "renderer", workingSetKiB: 500, peakWorkingSetKiB: 700 }],
     });
     expect(sample).not.toHaveProperty("workerRetention");
     expect(sample).not.toHaveProperty("workspaceCache");
