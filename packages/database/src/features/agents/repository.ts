@@ -240,9 +240,9 @@ export function createAgentRepository(
    * The owner's agents of both kinds, with each external agent's connection, in one statement.
    * The workspace name rides on it: one join on the organization's key.
    */
-  function selectAgents(tx: DatabaseExecutor, where: SQL | undefined) {
+  function selectAgents(where: SQL | undefined) {
     return joinExternalConnection(
-      tx
+      db
         .select({
           agent: userAgents,
           organizationName: organization.name,
@@ -281,8 +281,8 @@ export function createAgentRepository(
     );
   }
   /** One of the owner's agents of either kind, as the list shows it. One statement. */
-  async function read(tx: DatabaseExecutor, id: string) {
-    const [row] = await selectAgents(tx, eq(userAgents.id, id));
+  async function read(id: string) {
+    const [row] = await selectAgents(eq(userAgents.id, id));
     if (!row) throw new AccessDeniedError();
     return view(row);
   }
@@ -395,7 +395,7 @@ export function createAgentRepository(
         ? undefined
         : eq(userAgents.organizationId, activeOrganization());
       // IDs are UUIDv7: this is creation order.
-      const rows = await selectAgents(db, inWorkspace).orderBy(userAgents.id);
+      const rows = await selectAgents(inWorkspace).orderBy(userAgents.id);
       const harnessRows = rows.filter((row) => row.agent.kind === "harness");
       const current = await currentDevice();
       const organizations = new Map(
@@ -492,23 +492,21 @@ export function createAgentRepository(
       if (forHarness) owner = harnessOwner;
       if (forExternal) owner = { userId, kind: "external" };
       const write = { ...values, ...harnessValues };
-      let shown = false;
-      let kind: AgentKind;
+      let written = null;
       if (Object.keys(write).length) {
-        const written = input.isDefault
+        written = input.isDefault
           ? await db.transaction(async (tx) => {
               await clearDefault(tx);
               return writeOwnAgent(tx, owner, input.id, write);
             })
           : await writeOwnAgent(db, owner, input.id, write);
-        ({ shown } = written);
-        kind = written.row.kind;
-      } else kind = (await read(db, input.id)).kind;
+      }
+      const kind = written ? written.row.kind : (await read(input.id)).kind;
       if (forExternal && kind !== "external")
         throw new ValidationError("Only an external agent has an account label.");
       if (kind === "external") await updateExternalConnection(db, input.id, input);
-      await changed(db, shown);
-      return read(db, input.id);
+      await changed(db, written?.shown ?? false);
+      return read(input.id);
     },
     /** Removes an agent of either kind; an external agent's connection ends with it. */
     async deleteAgent(id: string): Promise<null> {

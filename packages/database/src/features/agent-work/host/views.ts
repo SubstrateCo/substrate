@@ -161,17 +161,7 @@ export async function hostTurnsWhere(
     )
     .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id));
   const views = await hostItems(db, items);
-  const itemsByTurn = new Map<string, HostItem[]>();
-  for (const [index, view] of views.entries()) {
-    const turnId = items[index]?.turnId;
-    if (!turnId) continue;
-    let list = itemsByTurn.get(turnId);
-    if (!list) {
-      list = [];
-      itemsByTurn.set(turnId, list);
-    }
-    list.push(view);
-  }
+  const itemsByTurn = Map.groupBy(views, (_, index) => items[index]?.turnId);
   return rows.map(({ turn, session }) => ({
     turn: hostTurnSummary(turn),
     session: hostSession(session),
