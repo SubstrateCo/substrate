@@ -1,8 +1,8 @@
 import type { AnalyticsEffect, AnalyticsEvent, MessageAnalyticsFact } from "@substrate/database";
 
 import { tryBackgroundWork } from "../../shared/background-work-error";
-import { createHash } from "node:crypto";
 import { Effect, Exit, FiberSet, Scope } from "effect";
+import { createHash } from "node:crypto";
 import type { PostHog } from "posthog-node";
 
 type Client = Pick<PostHog, "capture" | "identify" | "groupIdentify">;

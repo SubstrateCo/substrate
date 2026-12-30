@@ -47,10 +47,7 @@ export function exportResponse(
   const body = Stream.fromAsyncIterable(chunks, (error) => {
     console.error("Export stream failed", error instanceof Error ? error.name : "Unknown error");
     return new Error("Export failed.");
-  }).pipe(
-    Stream.encodeText,
-    Stream.toReadableStream({ strategy: { highWaterMark: 0 } }),
-  );
+  }).pipe(Stream.encodeText, Stream.toReadableStream({ strategy: { highWaterMark: 0 } }));
   return c.body(body, 200, {
     "Content-Type":
       format === "json" ? "application/json; charset=utf-8" : "text/csv; charset=utf-8",

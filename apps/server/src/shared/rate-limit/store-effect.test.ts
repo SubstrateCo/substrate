@@ -157,23 +157,20 @@ test.each([
   { response: [1, 500] },
   { response: [2, 0] },
   { response: [0, -1] },
-])(
-  "invalid store response %j fails closed and discards the connection",
-  async ({ response }) => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const redis = client(Promise.resolve(), async () => response);
-        const store = createRateLimitStore({ prefix: "test" }, () => redis);
-        expect(yield* store.consume(policy, ["user"]).pipe(Effect.result)).toMatchObject({
-          _tag: "Failure",
-          failure: { _tag: "RateLimitStoreError" },
-        });
-        expect(redis.closes).toBe(1);
-        expect(redis.commands).toHaveLength(1);
-      }).pipe(Effect.provide(TestClock.layer())),
-    );
-  },
-);
+])("invalid store response %j fails closed and discards the connection", async ({ response }) => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const redis = client(Promise.resolve(), async () => response);
+      const store = createRateLimitStore({ prefix: "test" }, () => redis);
+      expect(yield* store.consume(policy, ["user"]).pipe(Effect.result)).toMatchObject({
+        _tag: "Failure",
+        failure: { _tag: "RateLimitStoreError" },
+      });
+      expect(redis.closes).toBe(1);
+      expect(redis.commands).toHaveLength(1);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+});
 
 test("store warnings use the Effect clock and are limited to once per 30 seconds", async () => {
   const warning = spyOn(console, "warn").mockImplementation(() => {});

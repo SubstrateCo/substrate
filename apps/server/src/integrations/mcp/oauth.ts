@@ -34,10 +34,10 @@ export class ManagedOAuthError extends Error {
   }
 }
 
-class RefreshError extends Schema.TaggedError<
-  RefreshError,
-  { readonly brand: unique symbol }
->()("RefreshError", { cause: Schema.Defect() }) {}
+class RefreshError extends Schema.TaggedError<RefreshError, { readonly brand: unique symbol }>()(
+  "RefreshError",
+  { cause: Schema.Defect() },
+) {}
 
 const registration = z.object({
   clientId: z.string().min(1),

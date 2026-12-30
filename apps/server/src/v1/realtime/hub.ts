@@ -447,7 +447,10 @@ export function createRealtimeHub(
       filters.set(
         key,
         Effect.runPromise(
-          lookup.pipe(Effect.forkIn(scope, { startImmediately: true }), Effect.flatMap(Fiber.await)),
+          lookup.pipe(
+            Effect.forkIn(scope, { startImmediately: true }),
+            Effect.flatMap(Fiber.await),
+          ),
         ),
       );
     }

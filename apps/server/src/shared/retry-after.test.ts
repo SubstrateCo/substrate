@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
 import { parseRetryAfterMs } from "./retry-after";
+import { expect, test } from "bun:test";
 
 test("Retry-After distinguishes zero and elapsed delays from missing headers", () => {
   expect(parseRetryAfterMs(null)).toBeNull();

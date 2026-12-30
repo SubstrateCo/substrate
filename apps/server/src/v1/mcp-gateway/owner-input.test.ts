@@ -17,7 +17,9 @@ function fixture() {
   // SAFETY: Both database calls are mocked.
   const db = {} as Database;
   // SAFETY: The decision handler uses only closeRequest on the scope.
-  const scope = Object.assign({} as DeviceScope, { device: { agentWork: { closeRequest: close } } });
+  const scope = Object.assign({} as DeviceScope, {
+    device: { agentWork: { closeRequest: close } },
+  });
   spyOn(managedMcp, "openPrompt").mockResolvedValue({ result: "prompt", hints: [] });
   const answer = spyOn(managedMcp, "promptAnswer");
   const ask = (ttl = 5000) =>

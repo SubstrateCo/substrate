@@ -3,12 +3,12 @@ import {
   type InterfaceDefinition,
   type InterfaceNode,
 } from "@substrate/contracts/interfaces";
-import { Effect, Option, Semaphore } from "effect";
 
 import { interfaceRuntimeLimits } from "./bootstrap.mts";
 import { plainJson } from "./json";
 import { InterfaceRenderError } from "./limits";
 import { executeScript } from "./process";
+import { Effect, Option, Semaphore } from "effect";
 
 const scriptRuns = Semaphore.makeUnsafe(interfaceRuntimeLimits.concurrentRuns);
 

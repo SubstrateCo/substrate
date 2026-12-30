@@ -1,9 +1,9 @@
 import { interfaceNode, type InterfaceNode } from "@substrate/contracts/interfaces";
-import { Effect } from "effect";
 
 import { readBoundedText } from "../../../shared/bounded-stream";
 import { interfaceRuntimeLimits } from "./bootstrap.mts";
 import { InterfaceRenderError } from "./limits";
+import { Effect } from "effect";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
