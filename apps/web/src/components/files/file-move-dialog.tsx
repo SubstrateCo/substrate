@@ -169,7 +169,7 @@ function moveDestination(
     return { allowed: false, canCreate: false, destination: "Loading folder…" };
   return {
     allowed: canMoveFilesTo(items, folder),
-    canCreate: folder ? browsableMoveFolder(items, folder) : !restricted,
+    canCreate: folder ? browsableMoveFolder(items)(folder) : !restricted,
     destination: folder?.name ?? "My files",
   };
 }
@@ -273,7 +273,7 @@ function DestinationFolders({
         onRetry={() => void folders.refetch()}
       >
         {(data) => {
-          const choices = data.items.filter((record) => browsableMoveFolder(remaining, record));
+          const choices = data.items.filter(browsableMoveFolder(remaining));
           return choices.length ? (
             <ul aria-label="Destination folders" className="grid gap-1">
               {choices.map((record) => (

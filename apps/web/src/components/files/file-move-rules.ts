@@ -30,20 +30,23 @@ export function canMoveFilesTo(items: LibraryRecord[], folder: LibraryRecord | n
   if (!items.length || items.some((item) => !canMoveFile(item))) return false;
   if (items.some((item) => item.parentFolderId === (folder?.entityId ?? null))) return false;
   return folder
-    ? browsableMoveFolder(items, folder)
+    ? browsableMoveFolder(items)(folder)
     : items.every((item) => fileCapabilities(item).canManageAccess);
 }
 
-export function browsableMoveFolder(items: LibraryRecord[], folder: LibraryRecord) {
-  return (
+export function browsableMoveFolder(items: LibraryRecord[]) {
+  const selected = new Set<string>();
+  const requiredRoots = new Set<string>();
+  for (const item of items) {
+    selected.add(item.entityId);
+    if (!fileCapabilities(item).canManageAccess) requiredRoots.add(item.accessEntityId);
+  }
+  return (folder: LibraryRecord) =>
     folder.entityType === "file_folder" &&
+    (requiredRoots.size === 0 ||
+      (requiredRoots.size === 1 && requiredRoots.has(folder.accessEntityId))) &&
     fileCapabilities(folder).canEdit &&
-    items.every(
-      (item) =>
-        item.entityId !== folder.entityId &&
-        folder.parentFolderId !== item.entityId &&
-        !folder.path?.some((ancestor) => ancestor.entityId === item.entityId) &&
-        (fileCapabilities(item).canManageAccess || folder.accessEntityId === item.accessEntityId),
-    )
-  );
+    !selected.has(folder.entityId) &&
+    (folder.parentFolderId === null || !selected.has(folder.parentFolderId)) &&
+    !folder.path?.some((ancestor) => selected.has(ancestor.entityId));
 }

@@ -23,6 +23,23 @@ function record(overrides: Partial<LibraryRecord> = {}): LibraryRecord {
 }
 
 describe("file move destinations", () => {
+  test("a page of destinations checks each selected item's access only once", () => {
+    let reads = 0;
+    const items = Array.from({ length: 20 }, (_, index) => ({
+      ...record({ entityId: `source-${index}` }),
+      get level(): LibraryRecord["level"] {
+        reads++;
+        return index === 19 ? "edit" : "owner";
+      },
+    }));
+    const folders = Array.from({ length: 50 }, (_, index) =>
+      record({ entityId: `folder-${index}`, accessEntityId: index ? "access-root" : "outside" }),
+    );
+    const choices = folders.filter(browsableMoveFolder(items));
+    expect(choices).toEqual(folders.slice(1));
+    expect(reads).toBeLessThanOrEqual(items.length);
+  });
+
   test("moving a selected folder keeps selected descendants inside it", () => {
     const parent = record();
     const child = record({
@@ -41,10 +58,10 @@ describe("file move destinations", () => {
     const sibling = record({ entityId: "sibling", level: "edit" });
     expect(canMoveFilesTo([item], sibling)).toBe(true);
     expect(canMoveFilesTo([item], null)).toBe(false);
-    expect(
-      browsableMoveFolder([item], record({ entityId: "other", accessEntityId: "other" })),
-    ).toBe(false);
-    expect(browsableMoveFolder([item], sibling)).toBe(true);
+    const other = record({ entityId: "other", accessEntityId: "other", level: "edit" });
+    expect(browsableMoveFolder([item])(other)).toBe(false);
+    expect(browsableMoveFolder([item])(sibling)).toBe(true);
+    expect(browsableMoveFolder([item, other])(sibling)).toBe(false);
   });
 
   test("folders and descendants cannot be browsed or selected as destinations", () => {
@@ -57,15 +74,16 @@ describe("file move destinations", () => {
         { entityId: "child", name: "Child" },
       ],
     });
-    expect(browsableMoveFolder([item], item)).toBe(false);
-    expect(browsableMoveFolder([item], descendant)).toBe(false);
+    const browsable = browsableMoveFolder([item]);
+    expect(browsable(item)).toBe(false);
+    expect(browsable(descendant)).toBe(false);
     expect(canMoveFilesTo([item], descendant)).toBe(false);
     const childWithoutPath = record({
       entityId: "direct-child",
       parentFolderId: item.entityId,
       path: undefined,
     });
-    expect(browsableMoveFolder([item], childWithoutPath)).toBe(false);
+    expect(browsable(childWithoutPath)).toBe(false);
     expect(canMoveFilesTo([item], childWithoutPath)).toBe(false);
   });
 
