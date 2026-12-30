@@ -33,3 +33,11 @@ test.each([
 test("Retry-After returns null when the delay overflows milliseconds", () => {
   expect(parseRetryAfterMs("9".repeat(400))).toBeNull();
 });
+
+test("two-digit HTTP years use the next 50 years as the future cutoff", () => {
+  const now = Date.UTC(2030, 0, 1);
+  expect(parseRetryAfterMs("Tuesday, 01-Jan-75 00:00:00 GMT", now)).toBe(
+    Date.UTC(2075, 0, 1) - now,
+  );
+  expect(parseRetryAfterMs("Sunday, 06-Nov-94 08:49:37 GMT", now)).toBe(0);
+});
