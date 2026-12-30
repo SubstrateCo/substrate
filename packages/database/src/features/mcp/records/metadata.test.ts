@@ -88,7 +88,7 @@ test("task metadata uses one catalog snapshot and a bounded scalar value read", 
     fields: [text],
   });
   console.info(`task metadata statements: ${measured.statements}`);
-  // Actor/apps/catalog once, independent record access + values, and project detail.
+  // Actor/apps/catalog once, independent record access + values.
   expect(measured.statements).toBeLessThanOrEqual(6);
 });
 
@@ -97,7 +97,6 @@ test("metadata is optional and project reads include task definitions and projec
   const turn = dmTurn(fixture.dm.id);
   const project = await projectRepository(context()).create({
     name: "Release",
-    taskLabels: [{ name: "Bug", color: "#ff0000" }],
   });
   const option = { id: crypto.randomUUID(), name: "Europe" };
   const field = columnDefinition.parse({
@@ -121,7 +120,6 @@ test("metadata is optional and project reads include task definitions and projec
   );
   expect(read.metadata?.project).toEqual({
     id: project.entityId,
-    taskLabels: project.taskLabels,
     taskExtensions: { schemaVersion: 1, fields: [field] },
   });
   const task = read.metadata?.objects.find(

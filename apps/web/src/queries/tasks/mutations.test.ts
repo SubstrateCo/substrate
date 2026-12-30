@@ -62,32 +62,6 @@ test("a rejected edit cannot restore task data cleared while the request was pen
     expect(client.getQueryData(key)).toBeUndefined();
 });
 
-test("changing project task labels invalidates its activity without refreshing unrelated activity or backlinks", async () => {
-  const client = testQueryClient();
-  const activity = queryKeys.activity("org", "project");
-  const otherActivity = queryKeys.activity("org", "other");
-  const related = queryKeys.related("org", "project");
-  const detail = { project: { name: "Current", description: "Preserve" }, tasks: [], links: [] };
-  client.setQueryData(projectKey, detail);
-  for (const key of [activity, otherActivity, related]) client.setQueryData(key, []);
-  await invalidateTasksWrite(
-    client,
-    {
-      action: "updateProject",
-      organizationId: "org",
-      projectEntityId: "project",
-      taskLabelChanges: { remove: ["label"] },
-    },
-    "project",
-    false,
-  );
-  expect(client.getQueryData(projectKey)).toEqual(detail);
-  expect(client.getQueryState(projectKey)?.isInvalidated).toBe(true);
-  expect(client.getQueryState(activity)?.isInvalidated).toBe(true);
-  expect(client.getQueryState(otherActivity)?.isInvalidated).toBe(false);
-  expect(client.getQueryState(related)?.isInvalidated).toBe(false);
-});
-
 test("deleting a parent invalidates follow-ups for its descendants and unloaded lists, not other projects", async () => {
   const client = testQueryClient();
   const followUps = [...queryKeys.contactRecords("org"), "follow-ups"];

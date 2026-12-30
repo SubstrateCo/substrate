@@ -23,6 +23,7 @@ export const entityTypes = [
   "table",
   "table_row",
   "interface",
+  "label",
 ] as const;
 export type EntityType = (typeof entityTypes)[number];
 
@@ -84,6 +85,20 @@ export type RecordTypes<Type extends EntityType = EntityType> = {
 };
 
 const coreRecordTypes = {
+  label: {
+    label: "Label",
+    plural: "Labels",
+    apps: [],
+    sharing: "members",
+    context: false,
+    search: false,
+    managed: false,
+    archive: true,
+    discuss: false,
+    attach: false,
+    share: false,
+    delete: false,
+  },
   actor: {
     label: "Actor",
     plural: "Actors",
@@ -98,7 +113,7 @@ const coreRecordTypes = {
     share: false,
     delete: false,
   },
-} as const satisfies RecordTypes<"actor">;
+} as const satisfies RecordTypes<"actor" | "label">;
 
 /** What an actor is: a person or an agent. */
 export const actorTypes = ["human", "agent"] as const;
@@ -119,6 +134,7 @@ export const recordTypes = {
   file: fileRecordTypes.file,
   file_folder: fileRecordTypes.file_folder,
   actor: coreRecordTypes.actor,
+  label: coreRecordTypes.label,
   channel: messagingRecordTypes.channel,
   table: tableRecordTypes.table,
   table_row: tableRecordTypes.table_row,

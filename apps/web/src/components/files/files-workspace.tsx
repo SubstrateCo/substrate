@@ -57,6 +57,7 @@ import {
 } from "@/queries/files/library";
 import { useUploadLimit } from "@/queries/files/use-attachment-uploads";
 import { queryKeys } from "@/queries/keys";
+import { useLabels } from "@/queries/labels";
 import {
   Folder,
   FolderInput,
@@ -65,6 +66,7 @@ import {
   LayoutGrid,
   List,
   Search,
+  Tag,
   Upload,
   X,
 } from "lucide-react";
@@ -74,13 +76,19 @@ const layouts = [
   { value: "grid", label: "Thumbnails", icon: LayoutGrid },
 ] as const;
 
-type Filters = { search?: string; fileKind?: ListLibrary["kind"]; fileScope?: "all" };
+type Filters = {
+  search?: string;
+  fileKind?: ListLibrary["kind"];
+  fileLabelIds?: string[];
+  fileScope?: "all";
+};
 
 type WorkspaceProps = {
   folderId?: string;
   view: ListLibrary["view"];
   query: string;
   kind?: ListLibrary["kind"];
+  labelIds?: string[];
   allFolders?: boolean;
 };
 
@@ -202,17 +210,18 @@ function directoryInfo(
 }
 
 function useDirectory(organizationId: string, props: WorkspaceProps) {
-  const { folderId, query, kind, view, allFolders = false } = props;
+  const { folderId, query, kind, labelIds, view, allFolders = false } = props;
   const text = query.trim();
-  const searching = !!text;
+  const searching = !!text || !!labelIds;
   const globalSearch = searching && (allFolders || !folderId);
-  const scope = hashKey([organizationId, folderId, view, text, kind, allFolders]);
+  const scope = hashKey([organizationId, folderId, view, text, kind, labelIds, allFolders]);
   const pages = useCursorPages<string>(scope);
   const input = listLibrary.parse({
     parentFolderId: globalSearch ? undefined : (folderId ?? null),
     view,
     query: text || undefined,
     kind,
+    labelIds,
     cursor: pages.cursor,
   });
   const queryClient = useQueryClient();
@@ -344,12 +353,14 @@ function emptyFiles(
 }
 
 function useFilesToolbar(
-  { folderId, query, kind, allFolders = false }: WorkspaceProps,
+  { folderId, query, kind, labelIds, allFolders = false }: WorkspaceProps,
   desktop: boolean,
   layout: "list" | "grid",
   viewName: string,
 ) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const { organizationId } = useWorkspaceScope();
+  const labels = useLabels(organizationId);
   const navigate = useNavigate({ from: "/files/" });
   const filter = (next: Filters) => {
     void navigate({
@@ -359,10 +370,15 @@ function useFilesToolbar(
       resetScroll: false,
     });
   };
-  const showSearch = searchOpen || !!query || !!kind;
+  const showSearch = searchOpen || !!query || !!kind || !!labelIds;
   const closeSearch = () => {
     setSearchOpen(false);
-    filter({ search: undefined, fileKind: undefined, fileScope: undefined });
+    filter({
+      search: undefined,
+      fileKind: undefined,
+      fileLabelIds: undefined,
+      fileScope: undefined,
+    });
   };
   const toggleSearch = () => (showSearch ? closeSearch() : setSearchOpen(true));
   const searchToolbar = useRef<HTMLDivElement>(null);
@@ -383,9 +399,28 @@ function useFilesToolbar(
             }}
             filters={
               <FilterBar
-                fields={fileFilterFields}
-                value={fileFilterValue(kind)}
-                onValueChange={(value) => filter({ fileKind: fileKindFromFilterValue(value) })}
+                fields={[
+                  ...fileFilterFields,
+                  {
+                    id: "label",
+                    label: "Label",
+                    icon: Tag,
+                    kind: "option",
+                    multiple: true,
+                    loading: labels.isPending,
+                    error: labels.isError ? "Couldn’t load labels" : undefined,
+                    options: (labels.data ?? [])
+                      .filter((label) => !label.archived)
+                      .map(({ id, name }) => ({ value: id, label: name })),
+                  },
+                ]}
+                value={fileFilterValue(kind, labelIds)}
+                onValueChange={(value) =>
+                  filter({
+                    fileKind: fileKindFromFilterValue(value),
+                    fileLabelIds: value.label?.values.length ? [...value.label.values] : undefined,
+                  })
+                }
               />
             }
             actions={
@@ -406,7 +441,7 @@ function useFilesToolbar(
           />
         </div>
       )}
-      {!!query.trim() && (
+      {(!!query.trim() || !!labelIds) && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           {folderId ? (
             <>

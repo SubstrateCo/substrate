@@ -16,7 +16,7 @@ import { afterEach, expect, mock, test } from "bun:test";
 
 const reads: string[] = [];
 const detail = {
-  project: { entityId: "project", name: "Project", description: "", taskLabels: [] },
+  project: { entityId: "project", name: "Project", description: "" },
   level: "view" as const,
   currentActorEntityId: "actor",
   actors: [],

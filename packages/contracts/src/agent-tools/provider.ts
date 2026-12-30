@@ -127,6 +127,14 @@ function errorHint(code: string) {
 }
 
 function searchInputError(error: z.ZodError): string {
+  for (const issue of error.issues) {
+    if (issue.code === "unrecognized_keys" && issue.keys.includes("name"))
+      return "To discover a tool, call Substrate search {name}.";
+    if (issue.code === "custom" && issue.path[0] === "query")
+      return "Supply a search query or labelIds.";
+    if (issue.code === "custom" && issue.path[0] === "type")
+      return 'With labelIds, omit type or choose "task" or "file".';
+  }
   const message = inputErrorMessage(error, ["query"]);
   const invalidQuery = error.issues.some(
     (issue) =>

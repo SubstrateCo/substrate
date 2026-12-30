@@ -123,6 +123,7 @@ const nonEntityOrgTables = {
   contact_identifiers: "join_or_child_attribute",
   contact_urls: "join_or_child_attribute",
   discussion_agent_defaults: "join_or_child_attribute",
+  entity_labels: "join_or_child_attribute",
   object_extension_schemas: "integration_or_setting",
   object_extension_fields: "join_or_child_attribute",
   object_extension_values: "join_or_child_attribute",

@@ -9,6 +9,7 @@ import { agentWorkTools } from "./agent-work.ts";
 import { agentTools } from "./agents.ts";
 import { contextTools } from "./context.ts";
 import { inboxZeroTools } from "./inbox-zero.ts";
+import { labelTools } from "./labels.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
 import { objectTools } from "./objects.ts";
 import { recordTools } from "./records.ts";
@@ -17,6 +18,12 @@ import type { ToolDefinition } from "./shared.ts";
 
 /** Only domain-specific entry points belong here. Lifecycle support comes from the record registry. */
 const commands = {
+  label: {
+    list: "list_labels",
+    create: "create_labels",
+    update: "update_labels",
+    apply: "update_record_labels",
+  },
   task: { list: "list_tasks", create: "create_tasks", update: "update_tasks" },
   project: { list: "list_projects", create: "create_projects", update: "update_projects" },
   company: { list: "list_companies", create: "create_companies", update: "update_companies" },
@@ -60,7 +67,7 @@ const commands = {
 
 function category(name: McpToolName) {
   if (
-    [contextTools, inboxZeroTools, recordTools, objectTools].some((tools) =>
+    [contextTools, inboxZeroTools, labelTools, recordTools, objectTools].some((tools) =>
       Object.hasOwn(tools, name),
     )
   )

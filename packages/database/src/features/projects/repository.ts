@@ -8,7 +8,6 @@ import {
 import type { ActorType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { TaskPublicationInput } from "@substrate/contracts/tasks/configuration";
-import type { ProjectLabel, TaskLabelChanges } from "@substrate/contracts/tasks/labels";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
 import {
   projectWorkspaceLevel,
@@ -40,6 +39,7 @@ import { entityReaders } from "../../core/permissions/visibility";
 import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
+import { appliedLabelIds } from "../labels/repository";
 import { messagingConversations } from "../messaging/schema";
 import { objectVariantCatalogs } from "../objects/variants/schema";
 import { workHint } from "../realtime/routing";
@@ -55,7 +55,6 @@ import { taskHeader, taskHeaderOn, type TaskRow } from "../tasks/record";
 import { workspaceTasks } from "../tasks/tasks.schema";
 import { archivedProjectMessage } from "./archive";
 import { parseArchivedTaskCursor } from "./cursor";
-import { changeTaskLabels, initialTaskLabels } from "./labels";
 import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { projectObject, projectProjection } from "./object";
 import { queryProjects, taskDestinations } from "./queries";
@@ -274,7 +273,7 @@ export function projectRepository(context: RepositoryContext) {
     priority,
     dueDate,
   })}) || jsonb_strip_nulls(jsonb_build_object(${jsonObject({
-    labelIds: sql`case when cardinality(${tasks.labelIds}) > 0 then ${tasks.labelIds} end`,
+    labelIds: sql`nullif(to_jsonb(${appliedLabelIds(scope.organizationId, tasks.entityId)}), '[]'::jsonb)`,
     discussionConversationId: messagingConversations.id,
     archivedAt: taskHeader.archivedAt,
     archivedByActorEntityId: taskHeader.archivedByActorEntityId,
@@ -619,18 +618,12 @@ export function projectRepository(context: RepositoryContext) {
         nextCursor: last ? `${last.cursor}|${last.item.entityId}` : null,
       };
     },
-    async create(input: {
-      audience?: ProjectAudience;
-      name: string;
-      description?: string;
-      taskLabels?: Omit<ProjectLabel, "id">[];
-    }) {
+    async create(input: { audience?: ProjectAudience; name: string; description?: string }) {
       const fields = normalizeObjectPatch(definition, {
         name: input.name,
         description: input.description ?? "",
       });
       const name = fields.name!;
-      const taskLabels = initialTaskLabels(input.taskLabels);
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
         const audience = input.audience ?? "private";
@@ -644,7 +637,6 @@ export function projectRepository(context: RepositoryContext) {
             entityId: entity.entityId,
             organizationId: scope.organizationId,
             description: fields.description!,
-            taskLabels,
           })
           .returning({
             entityId: projects.entityId,
@@ -656,7 +648,6 @@ export function projectRepository(context: RepositoryContext) {
                 ? sql`true`
                 : fieldActive(scope.organizationId, "project", "description"),
             image: projects.image,
-            taskLabels: projects.taskLabels,
           });
         const { writable, ...project } = inserted!;
         if (!writable) throw new ConflictError("The project description is retired.");
@@ -671,19 +662,10 @@ export function projectRepository(context: RepositoryContext) {
     list(archived: RecordArchiveState = "active") {
       return queryProjects(context, {}, archived);
     },
-    update(
-      entityId: string,
-      input: { name?: string; description?: string; taskLabelChanges?: TaskLabelChanges },
-    ) {
+    update(entityId: string, input: { name?: string; description?: string }) {
       return context.transaction(async (ctx) => {
-        const access = await ctx.authorize(entityId, "edit", {
-          type: "project",
-          structural: !!input.taskLabelChanges,
-        });
+        const access = await ctx.authorize(entityId, "edit", { type: "project" });
         const before = await readProject(ctx, entityId);
-        const taskLabels = input.taskLabelChanges
-          ? await changeTaskLabels(ctx, access, input.taskLabelChanges, before.taskLabels)
-          : before.taskLabels;
         const plan = prepareObjectPatch(
           definition,
           { name: before.name, description: before.description },
@@ -704,7 +686,7 @@ export function projectRepository(context: RepositoryContext) {
         } else if (input.description !== undefined) {
           await requireActiveFields(ctx, "project", { description: input.description });
         }
-        if (!plan.changes.length) return { ...before, taskLabels };
+        if (!plan.changes.length) return before;
         if (plan.partitions.has("header"))
           await ctx.updateHeader(entityId, { title: plan.normalized.name });
         else await ctx.touch(entityId);
@@ -729,7 +711,7 @@ export function projectRepository(context: RepositoryContext) {
           [access],
           () => [],
         );
-        return { ...before, ...plan.normalized, taskLabels };
+        return { ...before, ...plan.normalized };
       });
     },
   };

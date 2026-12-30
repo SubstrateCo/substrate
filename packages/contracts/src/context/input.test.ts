@@ -3,6 +3,12 @@ import { expect, test } from "bun:test";
 
 const search = { organizationId: "org", query: "" };
 
+test("workspace search can omit the query only with a label filter", () => {
+  const input = { organizationId: "org", after: crypto.randomUUID() };
+  expect(contextSearch.safeParse(input).success).toBe(false);
+  expect(contextSearch.safeParse({ ...input, labelIds: [crypto.randomUUID()] }).success).toBe(true);
+});
+
 test("picker ordering requires a conversation and cannot use browse cursors", () => {
   const input = { ...search, kind: "thread", picker: { threadId: crypto.randomUUID() } };
   expect(contextSearch.safeParse(input).success).toBe(false);

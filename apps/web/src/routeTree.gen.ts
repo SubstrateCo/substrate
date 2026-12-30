@@ -63,6 +63,7 @@ import { Route as AuthenticatedFrameSettingsOrganizationReadingIndexRouteImport 
 import { Route as AuthenticatedFrameSettingsOrganizationReadingAppsRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/apps'
 import { Route as AuthenticatedFrameSettingsOrganizationReadingBillingRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/billing'
 import { Route as AuthenticatedFrameSettingsOrganizationReadingInvitationsRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/invitations'
+import { Route as AuthenticatedFrameSettingsOrganizationReadingLabelsRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/labels'
 import { Route as AuthenticatedFrameSettingsOrganizationReadingMembersRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/members'
 import { Route as AuthenticatedFrameSettingsOrganizationReadingSharingRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/sharing'
 
@@ -373,6 +374,13 @@ const AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute =
     getParentRoute: () =>
       AuthenticatedFrameSettingsOrganizationReadingRouteRoute,
   } as any)
+const AuthenticatedFrameSettingsOrganizationReadingLabelsRoute =
+  AuthenticatedFrameSettingsOrganizationReadingLabelsRouteImport.update({
+    id: '/labels',
+    path: '/labels',
+    getParentRoute: () =>
+      AuthenticatedFrameSettingsOrganizationReadingRouteRoute,
+  } as any)
 const AuthenticatedFrameSettingsOrganizationReadingMembersRoute =
   AuthenticatedFrameSettingsOrganizationReadingMembersRouteImport.update({
     id: '/members',
@@ -435,6 +443,7 @@ export interface FileRoutesByFullPath {
   '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationReadingAppsRoute
   '/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationReadingBillingRoute
   '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute
+  '/settings/organization/labels': typeof AuthenticatedFrameSettingsOrganizationReadingLabelsRoute
   '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationReadingMembersRoute
   '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationReadingSharingRoute
   '/settings/organization/': typeof AuthenticatedFrameSettingsOrganizationReadingIndexRoute
@@ -478,6 +487,7 @@ export interface FileRoutesByTo {
   '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationReadingAppsRoute
   '/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationReadingBillingRoute
   '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute
+  '/settings/organization/labels': typeof AuthenticatedFrameSettingsOrganizationReadingLabelsRoute
   '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationReadingMembersRoute
   '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationReadingSharingRoute
 }
@@ -536,6 +546,7 @@ export interface FileRoutesById {
   '/_authenticated/_frame/settings/organization/_reading/apps': typeof AuthenticatedFrameSettingsOrganizationReadingAppsRoute
   '/_authenticated/_frame/settings/organization/_reading/billing': typeof AuthenticatedFrameSettingsOrganizationReadingBillingRoute
   '/_authenticated/_frame/settings/organization/_reading/invitations': typeof AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute
+  '/_authenticated/_frame/settings/organization/_reading/labels': typeof AuthenticatedFrameSettingsOrganizationReadingLabelsRoute
   '/_authenticated/_frame/settings/organization/_reading/members': typeof AuthenticatedFrameSettingsOrganizationReadingMembersRoute
   '/_authenticated/_frame/settings/organization/_reading/sharing': typeof AuthenticatedFrameSettingsOrganizationReadingSharingRoute
   '/_authenticated/_frame/settings/organization/_reading/': typeof AuthenticatedFrameSettingsOrganizationReadingIndexRoute
@@ -589,6 +600,7 @@ export interface FileRouteTypes {
     | '/settings/organization/apps'
     | '/settings/organization/billing'
     | '/settings/organization/invitations'
+    | '/settings/organization/labels'
     | '/settings/organization/members'
     | '/settings/organization/sharing'
     | '/settings/organization/'
@@ -632,6 +644,7 @@ export interface FileRouteTypes {
     | '/settings/organization/apps'
     | '/settings/organization/billing'
     | '/settings/organization/invitations'
+    | '/settings/organization/labels'
     | '/settings/organization/members'
     | '/settings/organization/sharing'
   id:
@@ -689,6 +702,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_frame/settings/organization/_reading/apps'
     | '/_authenticated/_frame/settings/organization/_reading/billing'
     | '/_authenticated/_frame/settings/organization/_reading/invitations'
+    | '/_authenticated/_frame/settings/organization/_reading/labels'
     | '/_authenticated/_frame/settings/organization/_reading/members'
     | '/_authenticated/_frame/settings/organization/_reading/sharing'
     | '/_authenticated/_frame/settings/organization/_reading/'
@@ -1079,6 +1093,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationReadingInvitationsRouteImport
       parentRoute: typeof AuthenticatedFrameSettingsOrganizationReadingRouteRoute
     }
+    '/_authenticated/_frame/settings/organization/_reading/labels': {
+      id: '/_authenticated/_frame/settings/organization/_reading/labels'
+      path: '/labels'
+      fullPath: '/settings/organization/labels'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationReadingLabelsRouteImport
+      parentRoute: typeof AuthenticatedFrameSettingsOrganizationReadingRouteRoute
+    }
     '/_authenticated/_frame/settings/organization/_reading/members': {
       id: '/_authenticated/_frame/settings/organization/_reading/members'
       path: '/members'
@@ -1244,6 +1265,7 @@ interface AuthenticatedFrameSettingsOrganizationReadingRouteRouteChildren {
   AuthenticatedFrameSettingsOrganizationReadingAppsRoute: typeof AuthenticatedFrameSettingsOrganizationReadingAppsRoute
   AuthenticatedFrameSettingsOrganizationReadingBillingRoute: typeof AuthenticatedFrameSettingsOrganizationReadingBillingRoute
   AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute: typeof AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute
+  AuthenticatedFrameSettingsOrganizationReadingLabelsRoute: typeof AuthenticatedFrameSettingsOrganizationReadingLabelsRoute
   AuthenticatedFrameSettingsOrganizationReadingMembersRoute: typeof AuthenticatedFrameSettingsOrganizationReadingMembersRoute
   AuthenticatedFrameSettingsOrganizationReadingSharingRoute: typeof AuthenticatedFrameSettingsOrganizationReadingSharingRoute
   AuthenticatedFrameSettingsOrganizationReadingIndexRoute: typeof AuthenticatedFrameSettingsOrganizationReadingIndexRoute
@@ -1257,6 +1279,8 @@ const AuthenticatedFrameSettingsOrganizationReadingRouteRouteChildren: Authentic
       AuthenticatedFrameSettingsOrganizationReadingBillingRoute,
     AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute:
       AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute,
+    AuthenticatedFrameSettingsOrganizationReadingLabelsRoute:
+      AuthenticatedFrameSettingsOrganizationReadingLabelsRoute,
     AuthenticatedFrameSettingsOrganizationReadingMembersRoute:
       AuthenticatedFrameSettingsOrganizationReadingMembersRoute,
     AuthenticatedFrameSettingsOrganizationReadingSharingRoute:

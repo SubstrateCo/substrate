@@ -77,8 +77,8 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
         });
       });
     },
-    createProject({ name, description, taskLabels }: ProjectCreateInput) {
-      return projects.create({ name, description, taskLabels });
+    createProject({ name, description }: ProjectCreateInput) {
+      return projects.create({ name, description });
     },
     updateProject({
       projectId,

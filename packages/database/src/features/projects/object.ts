@@ -81,7 +81,6 @@ export function projectProjection(organizationId: string) {
     audience: sql<ProjectAudience>`CASE ${projectHeader.workspaceLevel}
       WHEN 'view' THEN 'workspace_view' WHEN 'edit' THEN 'workspace_edit' ELSE 'private' END`,
     image: projects.image,
-    taskLabels: projects.taskLabels,
     description: sql<string>`case when ${fieldActive(organizationId, "project", "description")} then ${projects.description} else '' end`,
     ...objectProjection(projectObject(organizationId), ["name", "archivedByActorEntityId"]),
     archivedAt: projectHeader.archivedAt,

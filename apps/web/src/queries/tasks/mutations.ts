@@ -342,7 +342,7 @@ function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[]
     case "removeTaskLink":
       return [...unmoved, notifications, labels, discussions];
     case "updateProject":
-      return [...unmoved, ...(input.taskLabelChanges ? [] : [activity]), related, discussions];
+      return [...unmoved, activity, related, discussions];
     case "setProjectPicture":
       return [...unmoved, activity, related, labels, discussions, recordNames];
     case "archiveProject":

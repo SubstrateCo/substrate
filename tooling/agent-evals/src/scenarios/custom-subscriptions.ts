@@ -150,14 +150,17 @@ export const customSubscriptionScenarios: Scenario[] = [
       privateDestinations.set(world, agent.conversationId);
       const { result: project } = await world.owner.projects.create({
         name: "Launch checks",
-        taskLabels: [{ name: "Reviewed", color: "#334455" }],
+      });
+      const { result: label } = await world.owner.labels.create({
+        name: "Reviewed",
+        color: "#334455",
       });
       const { result: task } = await world.owner.tasks.create({
         projectEntityId: project.entityId,
         title: "Review launch gate",
         dueDate: day(3),
       });
-      taskFixtures.set(world, { taskId: task.entityId, label: project.taskLabels[0]!.id });
+      taskFixtures.set(world, { taskId: task.entityId, label: label.id });
     },
     steps: [
       {

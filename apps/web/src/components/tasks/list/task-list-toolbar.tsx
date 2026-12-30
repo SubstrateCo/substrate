@@ -1,3 +1,5 @@
+import type { WorkspaceLabel } from "@substrate/contracts/labels";
+
 import { useState, type CSSProperties, type ReactNode } from "react";
 
 import type { ProjectDetail } from "../types";
@@ -33,7 +35,7 @@ const sortOptions: SortOption<TaskSort>[] = [
 function taskFilterFields(
   assignees: ProjectDetail["actors"],
   assignee: TaskFilters["assignee"],
-  labels: ProjectDetail["project"]["taskLabels"],
+  labels: readonly WorkspaceLabel[],
 ): FilterField<TaskFilterFieldId>[] {
   const former =
     assignee !== "any" &&
@@ -57,7 +59,7 @@ function taskFilterFields(
       kind: "option",
       multiple: true,
       pluralLabel: "labels",
-      emptyLabel: "Create labels in project settings",
+      emptyLabel: "Create labels in organization settings",
       options: labels.map((label) => {
         const style: CSSProperties & { "--label-color": string } = { "--label-color": label.color };
         return {
@@ -103,7 +105,7 @@ export function TaskListToolbar({
   filters: TaskFilters;
   onChange: (filters: TaskFilters) => void;
   assignees: ProjectDetail["actors"];
-  labels: ProjectDetail["project"]["taskLabels"];
+  labels: readonly WorkspaceLabel[];
   filtered: boolean;
   shown: number;
   total: number;

@@ -35,7 +35,6 @@ test("project export maps records and CSV rows and pages from the last task curs
     audience: "private" as const,
     name: "Launch",
     description: "Plan",
-    taskLabels: [],
     image: null,
     archivedAt: null,
     archivedByActorEntityId: null,

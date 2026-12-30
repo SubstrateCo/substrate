@@ -28,7 +28,6 @@ function columns() {
     status: text("status", { enum: taskStatusValues }).default("not_started").notNull(),
     priority: text("priority").$type<TaskPriority>().default("none").notNull(),
     dueDate: date("due_date"),
-    labelIds: uuid("label_ids").array().default([]).notNull(),
     /** Keeps a lost source thread unavailable instead of opening a second conversation. */
     sourceThreadDiscussion: boolean("source_thread_discussion").default(false).notNull(),
   };

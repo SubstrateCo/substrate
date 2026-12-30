@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { taskDisplayFields } from "../task-fields";
 import type { ProjectDetail, Task } from "../types";
 import { appProviders } from "@/components/test-support";
+import { queryKeys } from "@/queries/keys";
 import { countArrayReads } from "@/test-support/array-reads";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
@@ -24,7 +25,11 @@ await mock.module("@/queries/tasks/mutations", () => ({
 }));
 const { ConfiguredTaskList } = await import("./configured-task-list");
 
-async function renderList(titles: string[], prepare?: (detail: ProjectDetail) => void) {
+async function renderList(
+  titles: string[],
+  prepare?: (detail: ProjectDetail) => void,
+  labels: { id: string; name: string; color: string; archived: boolean }[] = [],
+) {
   const projectId = "00000000-0000-4000-8000-000000000010";
   const configuration = standardTaskConfiguration(projectId);
   configuration.revision = configuration.catalogRevision = 1;
@@ -52,7 +57,7 @@ async function renderList(titles: string[], prepare?: (detail: ProjectDetail) =>
     },
   }));
   const detail: ProjectDetail = {
-    project: { entityId: projectId, name: "Project", description: "", taskLabels: [] },
+    project: { entityId: projectId, name: "Project", description: "" },
     level: "edit",
     members: [],
     actors: [],
@@ -63,6 +68,7 @@ async function renderList(titles: string[], prepare?: (detail: ProjectDetail) =>
   };
   prepare?.(detail);
   const Providers = await appProviders({ scope: { userId: "user", organizationId: "org" } });
+  Providers.client.setQueryData(queryKeys.labels("org"), labels);
   const view = render(
     <Providers>
       <ConfiguredTaskList
@@ -110,18 +116,22 @@ test.each([12, 36])(
   },
 );
 
-test("task rows resolve visible labels in project order without scanning the catalog per row", async () => {
+test("task rows resolve visible labels in workspace order without scanning the catalog per row", async () => {
   const titles = Array.from({ length: 12 }, (_, i) => `Task ${i}`);
   const labels = titles.map((name, i) => ({
     id: String(i),
     name: `Label ${name}`,
     color: "#ef4444",
+    archived: i === 0,
   }));
   const reads = countArrayReads(labels);
-  const { view, Providers } = await renderList(titles, (detail) => {
-    detail.project.taskLabels = labels;
-    for (const task of detail.tasks) task.labelIds = ["11", "missing", "0", "11"];
-  });
+  const { view, Providers } = await renderList(
+    titles,
+    (detail) => {
+      for (const task of detail.tasks) task.labelIds = ["11", "missing", "0", "11"];
+    },
+    labels,
+  );
   try {
     expect(
       view

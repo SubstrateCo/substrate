@@ -42,6 +42,24 @@ test("a person's new name or picture refreshes every read that shows it, and no 
   expect(matched(testChange({ domain: "profile" }), entries)).toEqual(showsNames);
 });
 
+test("a catalog edit refreshes labels, tasks, files and search in its workspace", () => {
+  const affected = [
+    queryKeys.labels("org"),
+    queryKeys.project("org", "project"),
+    queryKeys.projectArchivedTasks("org", "project"),
+    queryKeys.fileLibraryList("org"),
+    queryKeys.fileLibraryRecord("org", "file"),
+    ...queryKeys.searches("org"),
+  ];
+  const entries = [...affected, queryKeys.labels("other"), queryKeys.fileLibraryAccess("org")];
+  expect(
+    matched(
+      testChange({ domain: "organization", scope: "labels" }),
+      entries.map((key) => [key, {}]),
+    ),
+  ).toEqual(affected);
+});
+
 test("a renamed contact refreshes the calendar events that name it", () => {
   const contact = crypto.randomUUID();
   const event = (contactEntityId: string) => ({

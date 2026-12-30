@@ -3,7 +3,6 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { VariantMetadata } from "@substrate/contracts/objects/variants";
 import type { ActorType } from "@substrate/contracts/records";
 import type { taskFields } from "@substrate/contracts/tasks/input";
-import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
 import type { TaskLinkView } from "@substrate/contracts/tasks/links";
 import type { ProjectGrant } from "@substrate/contracts/tasks/project-access";
 
@@ -26,7 +25,6 @@ export interface Project {
   entityId: string;
   name: string;
   description: string;
-  taskLabels: ProjectLabel[];
   image?: string | null;
   archivedAt?: string | null;
   archivedByActorEntityId?: string | null;

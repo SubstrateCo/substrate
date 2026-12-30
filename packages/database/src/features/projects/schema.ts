@@ -1,5 +1,4 @@
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
-import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
 
 import { entityIdentity } from "../../core/entities/identity";
 import { entities } from "../../core/entities/schema";
@@ -23,7 +22,6 @@ function columns() {
     ...entityIdentity("project"),
     description: text("description").default("").notNull(),
     image: text("image"),
-    taskLabels: jsonb("task_labels").$type<ProjectLabel[]>().default([]).notNull(),
     taskConfiguration:
       jsonb("task_configuration").$type<
         Pick<ProjectTaskConfiguration, "layouts" | "layoutByVariant" | "positions">

@@ -74,8 +74,7 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
    */
   const workRows = async (
     types: readonly WorkType[],
-    match: McpInput<"search">["match"],
-    query: string,
+    { match, query, labelIds }: McpInput<"search">,
     p: Page,
   ) => {
     const rows = await searchRecords(ctx, {
@@ -83,6 +82,7 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
       query,
       words: wordPrefixQuery(query),
       match,
+      labelIds,
       order: { by: "updated", before: p.before },
       limit: p.take,
     });
@@ -216,8 +216,8 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
     const wants = (type: NonNullable<typeof input.type>) => !input.type || input.type === type;
     const branches: Promise<(WorkRow | Rows<typeof conversationRows>)[]>[] = [];
     const work = wanted(input.type);
-    if (work.length) branches.push(workRows(work, "name", input.query, p));
-    if (wants("conversation")) branches.push(conversationRows(input.query, p));
+    if (work.length) branches.push(workRows(work, input, p));
+    if (!input.labelIds && wants("conversation")) branches.push(conversationRows(input.query, p));
     const page = await newestPage(p, branches);
     return {
       nextCursor: page.nextCursor,
@@ -235,8 +235,8 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
     const wants = (type: NonNullable<typeof input.type>) => !input.type || input.type === type;
     const branches: Promise<(WorkRow | Rows<typeof messageRows>)[]>[] = [];
     const work = wanted(input.type);
-    if (work.length) branches.push(workRows(work, "content", input.query, p));
-    if (wants("message")) branches.push(messageRows(words, p, input));
+    if (work.length) branches.push(workRows(work, input, p));
+    if (!input.labelIds && wants("message")) branches.push(messageRows(words, p, input));
     const page = await newestPage(p, branches);
     const records = await recordsOfMessages(
       ctx,

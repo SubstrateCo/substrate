@@ -13,7 +13,7 @@ const input = {
   recordId: "22222222-2222-4222-8222-222222222222",
 };
 
-test("file updates without a name or parent are rejected before calling the service", async () => {
+test("file updates without any changes are rejected before calling the service", async () => {
   const scope = scopeFixture();
   const update = mock(async () => {
     throw new Error("Repository was called.");
@@ -40,6 +40,27 @@ test("file updates without a name or parent are rejected before calling the serv
     error: { code: "INVALID_INPUT" },
   });
   expect(update).not.toHaveBeenCalled();
+});
+
+test("file list forwards a workspace label filter and rejects duplicate IDs", async () => {
+  const scope = scopeFixture();
+  const list = mock(async () => ({ items: [], nextCursor: null }));
+  const scopes = createTestScopes({
+    repositories: {
+      forSession: async () => ({
+        ...scope.repositories,
+        library: { ...scope.repositories.library, list },
+      }),
+    },
+  });
+  const routes = createLibraryRoutes(createTestServices().library, createTestEndpoints(scopes));
+  const path = `/?organizationId=org&labelIds=${input.recordId},`;
+  expect((await routes.request(path + input.requestId)).status).toBe(200);
+  expect(list).toHaveBeenCalledWith(
+    expect.objectContaining({ labelIds: [input.recordId, input.requestId] }),
+  );
+  expect((await routes.request(path + input.recordId)).status).toBe(400);
+  expect(list).toHaveBeenCalledTimes(1);
 });
 
 test("attaching returns the committed service result", async () => {

@@ -20,8 +20,15 @@ allow(
 allow("project-setup handoff-continues batch-create-projects", "create_projects");
 allow("project-setup share-project interface-share handoff-continues", "share_records");
 allow("archive-project restore-archived-project batch-archive-projects", "archive_records");
-allow("move-and-rename project-task-labels batch-update-projects", "update_projects");
-allow("project-task-labels", "create_projects", "create_tasks");
+allow("move-and-rename batch-update-projects", "update_projects");
+allow(
+  "project-task-labels",
+  "create_projects",
+  "create_tasks",
+  "create_labels",
+  "update_labels",
+  "update_record_labels",
+);
 allow(
   "task-from-chat thread-follow-up project-setup break-down-task second-message unnamed-reminder meeting-prep-tasks meeting-follow-through prep-tasks-then-revise thread-meeting-task todo-list-is-a-task track-is-a-task handoff-continues task-keeps-bug-report-thread frontier-task-provenance-after-handoff messages-in-a-row owner-corrects-mid-turn",
   "create_tasks",

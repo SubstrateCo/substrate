@@ -41,7 +41,7 @@ test("every rename or move item must supply a change, while moves to root remain
     expect(invalid.error.issues).toContainEqual(
       expect.objectContaining({
         path: ["updates", 1, "changes"],
-        message: "Set name or parentFolderId in changes.",
+        message: "Set name, parentFolderId or labelIds in changes.",
       }),
     );
   }
@@ -51,6 +51,19 @@ test("every rename or move item must supply a change, while moves to root remain
       updates: [{ recordId, changes: { parentFolderId: null, confirmAccessChange: true } }],
     }).success,
   ).toBe(true);
+});
+
+test("agents can clear saved file labels without renaming or moving, but cannot label folders on creation", () => {
+  const changes = { labelIds: [] };
+  const input = { requestId, updates: [{ recordId, changes }] };
+  expect(
+    fileLibraryTools.update_file_records.input.parse(input).updates?.[0]?.changes.labelIds,
+  ).toEqual([]);
+  const folder = { requestId, name: "Reports" };
+  expect(fileLibraryTools.create_folders.input.safeParse(folder).success).toBe(true);
+  expect(fileLibraryTools.create_folders.input.safeParse({ ...folder, ...changes }).success).toBe(
+    false,
+  );
 });
 
 test("shared file changes require a distinct target list and cannot mix update modes", () => {

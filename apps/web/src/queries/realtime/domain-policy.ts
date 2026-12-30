@@ -6,7 +6,13 @@ import { isPresencePreferencesKey, queryKeys } from "../keys";
 import { fieldAvailabilityTargets } from "../objects/targets";
 import { recordTargets } from "../records/targets";
 import { tablePeopleKey } from "../tables/options";
-import { domainTargets, searchTargets, tableLookupTargets, type QueryTarget } from "../targets";
+import {
+  domainTargets,
+  labelTargets,
+  searchTargets,
+  tableLookupTargets,
+  type QueryTarget,
+} from "../targets";
 
 export type Change = Extract<RealtimeEvent, { type: "change" }>;
 
@@ -158,6 +164,7 @@ const domainPolicy = {
   organization: {
     targets: ({ organizationId, scope }) => {
       if (scope === "feature-flags") return [];
+      if (scope === "labels") return organizationId ? labelTargets(organizationId) : [];
       return scope === "invitations"
         ? [
             { queryKey: queryKeys.userInvitations },
@@ -165,9 +172,11 @@ const domainPolicy = {
           ]
         : organizationTargets(organizationId);
     },
-    attention: (event) => event.scope !== "feature-flags" && notActivity(event),
+    attention: (event) =>
+      event.scope !== "feature-flags" && event.scope !== "labels" && notActivity(event),
     route: true,
-    skipsRoute: (event) => event.scope === "invitations" || event.scope === "feature-flags",
+    skipsRoute: (event) =>
+      event.scope === "invitations" || event.scope === "feature-flags" || event.scope === "labels",
     lane: batched,
   },
   access: {

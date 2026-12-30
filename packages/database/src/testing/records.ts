@@ -14,6 +14,7 @@ import { companiesRepository } from "../features/contacts/companies";
 import { contactApplicationRepository } from "../features/contacts/repository";
 import { libraryRepository } from "../features/files/library/library";
 import { interfaceRepository } from "../features/interfaces/repository";
+import { labelRepository } from "../features/labels/repository";
 import { createMessagingService } from "../features/messaging/service";
 import { projectRepository } from "../features/projects/repository";
 import { tablesRepository } from "../features/tables/repository";
@@ -105,6 +106,10 @@ async function calendar(ctx: RepositoryContext) {
  */
 export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Promise<MadeRecord>> =
   {
+    label: async (ctx) => {
+      const row = await labelRepository(ctx).create({ name: "Needs review" });
+      return { entityId: row.id, title: row.name };
+    },
     interface: async (ctx) => {
       const row = await interfaceRepository(ctx).create(
         createInterface.parse({
