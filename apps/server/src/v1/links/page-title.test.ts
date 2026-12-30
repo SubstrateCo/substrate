@@ -61,6 +61,58 @@ test("Reddit share links fetch post metadata without forwarding share parameters
   expect(result).toEqual({ title: "Sleep & technology", author: "Ada", siteName: "Reddit" });
 });
 
+test("Amazon product previews use product metadata instead of the storefront page title", () => {
+  expect(
+    extractPageMetadata(
+      `<title>Samsung SSD : Amazon.ca: Electronics</title>
+      <meta name="title" content="Samsung 9100 PRO &amp; heatsink">
+      <meta name="description" content="1 TB internal SSD">
+      <img id="landingImage" src="https://m.media-amazon.com/images/I/small.jpg"
+        data-old-hires="https://m.media-amazon.com/images/I/product.jpg">`,
+      "https://www.amazon.ca/dp/B0TEST1234",
+    ),
+  ).toMatchObject({
+    title: "Samsung 9100 PRO & heatsink",
+    description: "1 TB internal SSD",
+    siteName: "Amazon",
+    image: "https://m.media-amazon.com/images/I/product.jpg",
+  });
+});
+
+test("Amazon product fields are scoped to Amazon and keep image URL checks", () => {
+  const html = `<title>Store page</title><span id="productTitle"> Product &amp; accessories </span>
+    <img id="landingImage" src="https://127.0.0.1/private">`;
+  expect(extractPageMetadata(html, "https://amazon.com/dp/B0TEST1234")).toMatchObject({
+    title: "Product & accessories",
+    siteName: "Amazon",
+    image: undefined,
+  });
+  expect(extractPageMetadata(html, "https://amazon.com.evil.test/product")).toMatchObject({
+    title: "Store page",
+    siteName: undefined,
+    image: undefined,
+  });
+});
+
+test("Amazon short links resolve to product previews", async () => {
+  const result = await readPublicPageMetadata("https://a.co/shared", {
+    resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+    request: async ({ url }) =>
+      url.hostname === "a.co"
+        ? { status: 302, location: "https://www.amazon.ca/dp/B0TEST1234" }
+        : {
+            status: 200,
+            html: `<title>Amazon.ca</title><span id="productTitle">Samsung SSD</span>
+              <img id="landingImage" src="https://m.media-amazon.com/images/I/product.jpg">`,
+          },
+  });
+  expect(result).toMatchObject({
+    title: "Samsung SSD",
+    siteName: "Amazon",
+    image: "https://m.media-amazon.com/images/I/product.jpg",
+  });
+});
+
 test("YouTube metadata includes the channel and thumbnail", async () => {
   expect(
     await readPublicPageMetadata("https://youtu.be/dQw4w9WgXcQ", {

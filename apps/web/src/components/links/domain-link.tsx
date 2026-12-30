@@ -33,7 +33,7 @@ import {
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { linkTitleOptions } from "@/queries/links/titles";
-import { FileText, Globe, Link2, Play, Video } from "lucide-react";
+import { FileText, Globe, Link2, Play, ShoppingBag, Video } from "lucide-react";
 
 const brands = {
   github: { src: githubLight, darkSrc: githubDark },
@@ -58,10 +58,11 @@ function LinkIcon({ link }: { link: RecognizedUrl }) {
   else if (link.kind === "video") Icon = Play;
   else if (link.kind === "meeting") Icon = Video;
   else if (link.kind === "issue") Icon = Link2;
+  else if (link.provider === "amazon") Icon = ShoppingBag;
   const fallback = <Icon aria-hidden="true" className="size-4 shrink-0" />;
   let brand: { src: string; darkSrc?: string } | undefined;
   if (link.provider === "google") brand = googleProducts.get(link.site);
-  else if (link.provider !== "web") brand = brands[link.provider];
+  else if (link.provider !== "web" && link.provider !== "amazon") brand = brands[link.provider];
   return brand ? (
     <span className="inline-flex size-4 shrink-0">
       <Image {...brand} alt="" aria-hidden="true" layout="fill" fit="contain" fallback={fallback} />

@@ -1,4 +1,4 @@
-import type { LinkMetadata } from "@substrate/contracts/urls";
+import { recognizeUrl, type LinkMetadata } from "@substrate/contracts/urls";
 
 import { requestPage } from "./page-request";
 import type { PageReply } from "./page-request";
@@ -114,6 +114,9 @@ export function extractPageTitle(html: string) {
 
 export function extractPageMetadata(html: string, base?: string): LinkMetadata {
   let title = "";
+  let productTitle = "";
+  let productImage: string | undefined;
+  const amazon = !!base && recognizeUrl(base)?.provider === "amazon";
   const values = new Map<string, string>();
   new HTMLRewriter()
     .on("meta", {
@@ -132,22 +135,42 @@ export function extractPageMetadata(html: string, base?: string): LinkMetadata {
         title += chunk.text;
       },
     })
+    .on("#productTitle", {
+      text(chunk) {
+        if (amazon) productTitle += chunk.text;
+      },
+    })
+    .on("#landingImage", {
+      element(element) {
+        if (amazon)
+          productImage =
+            imageUrl(element.getAttribute("data-old-hires") ?? undefined, base) ??
+            imageUrl(element.getAttribute("src") ?? undefined, base);
+      },
+    })
     .transform(html);
   return {
     title:
-      [values.get("og:title"), values.get("twitter:title"), title].map(usableTitle).find(Boolean) ??
-      null,
+      [
+        values.get("og:title"),
+        values.get("twitter:title"),
+        ...(amazon ? [productTitle, values.get("title")] : []),
+        title,
+      ]
+        .map(usableTitle)
+        .find(Boolean) ?? null,
     description: cleanText(
       values.get("og:description") ||
         values.get("twitter:description") ||
         values.get("description"),
     ),
-    siteName: cleanText(values.get("og:site_name"), 80),
+    siteName: cleanText(values.get("og:site_name"), 80) ?? (amazon ? "Amazon" : undefined),
     author: cleanText(values.get("author") || values.get("article:author"), 100),
-    image: imageUrl(
-      values.get("og:image") || values.get("twitter:image") || values.get("twitter:image:src"),
-      base,
-    ),
+    image:
+      imageUrl(
+        values.get("og:image") || values.get("twitter:image") || values.get("twitter:image:src"),
+        base,
+      ) ?? productImage,
   };
 }
 

@@ -38,10 +38,29 @@ describe("URL recognition", () => {
       "https://evilreddit.com/r/test",
       "https://evil.reddit.com/r/test",
       "https://redd.it.evil.test/123",
+      "https://amazon.ca.evil.test/dp/B0TEST1234",
+      "https://evilamazon.com/dp/B0TEST1234",
+      "https://evil.amazon.com/dp/B0TEST1234",
+      "https://amazon.invalid/dp/B0TEST1234",
+      "https://amzn.to.evil.test/shared",
     ]) {
       expect(recognizeUrl(url)?.provider).toBe("web");
     }
   });
+
+  test.each(["amazon.ca", "www.amazon.com", "www.amazon.co.uk", "amazon.de", "amzn.to", "a.co"])(
+    "recognizes Amazon links on %s without changing the destination",
+    (host) => {
+      const href = `https://${host}/dp/B0TEST1234?tag=shared#details`;
+      expect(recognizeUrl(href)).toMatchObject({
+        provider: "amazon",
+        site: "Amazon",
+        title: "Amazon",
+        kind: "page",
+        href,
+      });
+    },
+  );
 
   test.each(["x.com", "www.x.com", "twitter.com", "www.twitter.com"])(
     "recognizes X links on %s",

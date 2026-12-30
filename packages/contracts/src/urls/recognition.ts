@@ -4,6 +4,7 @@ type UrlProvider =
   | "youtube"
   | "x"
   | "reddit"
+  | "amazon"
   | "meet"
   | "zoom"
   | "teams"
@@ -82,6 +83,14 @@ export function recognizeUrl(href: string): RecognizedUrl | null {
   }
   if (["reddit.com", "www.reddit.com", "old.reddit.com", "redd.it"].includes(host))
     return identify("reddit", "Reddit", "Reddit");
+  if (
+    /^(?:www\.)?amazon\.(?:com|ca|com\.mx|com\.br|co\.uk|de|fr|it|es|nl|com\.be|pl|se|ie|com\.au|co\.jp|in|sg|ae|sa|com\.tr|eg|co\.za)$/.test(
+      host,
+    ) ||
+    host === "amzn.to" ||
+    host === "a.co"
+  )
+    return identify("amazon", "Amazon", "Amazon");
   if (host === "meet.google.com") return identify("meet", "Google Meet", "Meeting", "meeting");
   if (host === "zoom.us" || host.endsWith(".zoom.us"))
     return identify("zoom", "Zoom", "Meeting", "meeting");
