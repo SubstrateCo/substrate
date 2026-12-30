@@ -1,3 +1,5 @@
+import { turnEventsPageSize } from "@substrate/contracts/agent-work/desktop";
+
 import { agentId, organizationId, runtimeFixture } from "../test-support.ts";
 import { reflectionCheckMs, reflectionIdleMs, reflectionTranscriptChars } from "./reflection.ts";
 import { expect, test } from "bun:test";
@@ -531,6 +533,25 @@ async function reviewInput(f: Fixture) {
 function occurrences(text: string, part: string) {
   return text.split(part).length - 1;
 }
+
+test("a review joins text across transcript pages without gaps or duplicates", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const { turnId } = await f.message();
+    const chunks = Array.from({ length: turnEventsPageSize + 1 }, (_, i) => ` ${i}`);
+    await f.store.events.append(
+      organizationId,
+      { turnId, attempt: 1 },
+      chunks.map((text) => ({ kind: "text", data: { text } })),
+      f.now(),
+    );
+    await f.completeWithReply(turnId);
+    expect(await reviewInput(f)).toContain(chunks.join(""));
+  } finally {
+    await f.close();
+  }
+});
 
 test("a review shows the work without host bookkeeping and still acknowledges it", async () => {
   const f = await runtimeFixture();

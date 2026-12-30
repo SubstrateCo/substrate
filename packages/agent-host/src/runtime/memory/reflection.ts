@@ -6,13 +6,14 @@ import {
   type TurnEventView,
 } from "@substrate/contracts/agent-work";
 import type { HostTurn } from "@substrate/contracts/agent-work/control";
+import { turnEventsPageSize } from "@substrate/contracts/agent-work/desktop";
 
 import { memorySources, ownerInputSources } from "../../tools/memory-sources.ts";
 import { envelopeKinds, memoryLine, reviewEnvelope } from "../../turns/envelope.ts";
 import type { LiveTurn, RuntimeContext } from "../context.ts";
 import { runtimeCall, runRuntime, RuntimeWorkError } from "../work.ts";
 import type { MemoryContext } from "./memory.ts";
-import { Effect } from "effect";
+import { Effect, Option, Stream } from "effect";
 
 export const reflectionIdleMs = 15 * 60_000;
 export const reflectionCheckMs = 60_000;
@@ -42,18 +43,18 @@ const transcript = Effect.fn("agentHost.transcript")(function* (
   through: string,
   after: string,
 ) {
-  const events = [];
-  for (;;) {
-    const page = yield* runtimeCall(() =>
-      context.store.events.forAgent(context.organizationId, agentId, {
-        after,
-        through,
-      }),
-    );
-    events.push(...page.events);
-    if (!page.nextCursor || page.nextCursor === through || page.events.length < 1000) break;
-    after = page.nextCursor;
-  }
+  const events = yield* Stream.paginate(after, (cursor) =>
+    runtimeCall(async () => {
+      const range = { after: cursor, through, limit: turnEventsPageSize };
+      const { events, nextCursor } = await context.store.events.forAgent(
+        context.organizationId,
+        agentId,
+        range,
+      );
+      const more = nextCursor && nextCursor !== through && events.length === turnEventsPageSize;
+      return [events, more ? Option.some(nextCursor) : Option.none()] as const;
+    }),
+  ).pipe(Stream.runCollect);
   const runs = (yield* Effect.forEach(
     new Set(events.map((event) => event.turnId)),
     (turnId) => runtimeCall(() => context.store.turnRuns.forTurn(context.organizationId, turnId)),
