@@ -30,12 +30,12 @@ test("operator session reads bypass a warmed cache and observe revocation immedi
   expect(getSession).toHaveBeenCalledTimes(2);
 });
 
-function setup(session = sessionFixture()) {
+function setup(session = sessionFixture(), maxEntries?: number) {
   let now = Date.parse("2026-01-01T00:00:00Z");
   const getSession = mock(async () => structuredClone(session));
   const sessions = cacheSessions(
     { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
-    { ttlMs: 60_000, now: () => now },
+    { ttlMs: 60_000, now: () => now, maxEntries },
   );
   const read = (cookie?: string) => sessions.api.getSession({ headers: headers(cookie), query });
   return { sessions, getSession, read, advance: (ms: number) => (now += ms) };
@@ -248,6 +248,32 @@ test("a missing, failed or mismatched session is never kept", async () => {
   const cookieless = [await read("unrelated=1"), await read("unrelated=1")];
   expect(cookieless).toEqual([sessionFixture(), sessionFixture()]);
   expect(getSession).toHaveBeenCalledTimes(4);
+});
+
+test("the cache lifetime includes time spent waiting for the session", async () => {
+  const { read, advance } = setup();
+  const pending = read();
+  advance(60_000);
+  const fresh = read();
+  expect(await fresh).not.toBe(await pending);
+  expect(await read()).toBe(await fresh);
+});
+
+test("zero capacity keeps no session", async () => {
+  const { read, getSession } = setup(sessionFixture(), 0);
+  await read();
+  await read();
+  expect(getSession).toHaveBeenCalledTimes(2);
+});
+
+test("a cookie change at capacity replaces only that signed cookie's entry", async () => {
+  const { read } = setup(sessionFixture(), 2);
+  const first = await read();
+  const cookie = "better-auth.session_token=test-token.second-signature";
+  const previous = await read(cookie);
+  const changed = await read(`${cookie}; better-auth.session_data=new-workspace`);
+  expect(changed).not.toBe(previous);
+  expect(await read()).toBe(first);
 });
 
 test("session cache evicts oldest live entries when reaching maxEntries", async () => {

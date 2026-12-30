@@ -27,13 +27,14 @@ export function cacheSessions(
   const maxEntries = options.maxEntries ?? sweepSize;
   const entries = new Map<string, Entry>();
   const getSession: AuthSessionAPI["getSession"] = (input) => {
-    if (input.query.disableCookieCache) return api.getSession(input);
+    if (input.query.disableCookieCache || maxEntries < 1) return api.getSession(input);
     const cookie = getSessionCookie(input.headers);
     if (!cookie) return api.getSession(input);
     const at = now();
     const kept = entries.get(cookie);
     const cookieHeader = input.headers.get("cookie");
     if (kept && kept.cookieHeader === cookieHeader && kept.until > at) return kept.session;
+    if (kept) entries.delete(cookie);
     if (entries.size >= maxEntries) {
       for (const [other, entry] of entries) if (entry.until <= at) entries.delete(other);
       while (entries.size >= maxEntries) {
