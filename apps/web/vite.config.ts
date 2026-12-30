@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { mainInitialChunks } from "./scripts/main-initial-chunks.ts";
 
 export default defineConfig(({ mode }) => {
   const isE2e = mode === "e2e";
@@ -22,6 +23,7 @@ export default defineConfig(({ mode }) => {
   const mainEntry = fileURLToPath(new URL("./index.html", import.meta.url));
   const previewEntry = fileURLToPath(new URL("./interface-preview.html", import.meta.url));
   const overlayEntry = fileURLToPath(new URL("./overlay.html", import.meta.url));
+  const initialChunks = mainInitialChunks(mainEntry, [overlayEntry, previewEntry]);
   return {
     define: { __SUBSTRATE_BUILD__: JSON.stringify(isE2e ? "e2e" : randomUUID()) },
     cacheDir: process.env.VITE_CACHE_DIR,
@@ -49,10 +51,27 @@ export default defineConfig(({ mode }) => {
           }
         : {
             input: { main: mainEntry, overlay: overlayEntry, preview: previewEntry },
+            output: {
+              codeSplitting: {
+                groups: [
+                  {
+                    debugName: "main-initial",
+                    name: initialChunks.name,
+                    // Keep lazy modules lazy and leave preview/overlay dependency chunks untouched.
+                    includeDependenciesRecursively: false,
+                  },
+                ],
+              },
+            },
           },
     },
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     plugins: [
+      {
+        name: "main-initial-modules",
+        apply: "build",
+        buildStart: initialChunks.buildStart,
+      },
       tailwindcss(),
       tanstackRouter({ target: "react", autoCodeSplitting: true }),
       react({ compiler: true }),
