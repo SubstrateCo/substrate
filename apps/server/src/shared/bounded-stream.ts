@@ -1,20 +1,28 @@
-import { Effect, Stream } from "effect";
+import { Effect, Result, Stream } from "effect";
+
+type StreamFailure = { cause: unknown };
 
 export async function runBoundedStream<A>(
   stream: ReadableStream<Uint8Array>,
   maxBytes: number,
   onLimit: () => Error,
-  consume: (bytes: Stream.Stream<Uint8Array, unknown>) => Effect.Effect<A, unknown>,
+  consume: (bytes: Stream.Stream<Uint8Array, StreamFailure>) => Effect.Effect<A, StreamFailure>,
 ): Promise<A> {
+  let remaining = maxBytes;
   const bytes = Stream.fromReadableStream({
     evaluate: () => stream,
-    onError: (error) => error,
+    onError: (cause) => ({ cause }),
     releaseLockOnEnd: true,
-  });
+  }).pipe(
+    Stream.mapEffect((chunk) => {
+      remaining -= chunk.byteLength;
+      return remaining < 0 ? Effect.fail({ cause: onLimit() }) : Effect.succeed(chunk);
+    }),
+  );
   try {
-    return await Effect.runPromise(
-      consume(Stream.limitBytes(bytes, maxBytes, () => Stream.fail(onLimit()))),
-    );
+    const result = await Effect.runPromise(Effect.result(consume(bytes)));
+    if (Result.isFailure(result)) throw result.failure.cause;
+    return result.success;
   } catch (error) {
     // Cancel after Effect releases the lock so cleanup cannot mask the original failure.
     await stream.cancel().catch(() => {});
