@@ -11,7 +11,7 @@ import type { JsonValue } from "@substrate/contracts/json";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { requireActiveFields } from "../../../core/objects/availability";
-import type { PermissionLevel, RepositoryContext } from "../../../core/repository-context";
+import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
 import { step, failWork } from "../../agent-work/workflow";
@@ -22,13 +22,21 @@ import { requireScalarFields } from "../record-extensions";
 import { requireTableRowReplay } from "../tables/replay";
 import { Effect } from "effect";
 
-const requireRecords = Effect.fn("requireRecords")(function* (
+const requireViewedRecords = Effect.fn("requireViewedRecords")(function* (
   ctx: RepositoryContext,
+  viewed: Map<string, EntityType>,
   ids: string[],
-  level: PermissionLevel,
   type?: EntityType | readonly EntityType[],
 ) {
-  if (ids.length) yield* step(() => ctx.requireAccessAll(ids, level, { type }));
+  if (!ids.length) return;
+  const types = type === undefined ? undefined : [type].flat();
+  const unchecked = ids.filter((id) => {
+    const actual = viewed.get(id);
+    return !actual || (types && !types.includes(actual));
+  });
+  if (!unchecked.length) return;
+  const accesses = yield* step(() => ctx.requireAccessAll(unchecked, "view", { type }));
+  for (const { entity } of accesses) viewed.set(entity.entityId, entity.entityType);
 });
 
 /** A message the call names must be readable, not deleted, and in the caller's organization. */
@@ -49,7 +57,7 @@ const requireTarget = Effect.fn("requireTarget")(function* (
   identity: SessionIdentity,
   target: ToolTarget,
   input: JsonValue,
-  level?: "view",
+  viewed?: Map<string, EntityType>,
 ) {
   const ids = fieldValues(input, target.field);
   if (target.access === "message") yield* requireMessages(ctx, identity, ids);
@@ -57,7 +65,9 @@ const requireTarget = Effect.fn("requireTarget")(function* (
     for (const id of ids) yield* step(() => requireChannelRename(ctx, identity, id));
   else if (target.access === "conversation")
     for (const id of ids) yield* step(() => loadConversation(ctx.db, identity, id));
-  else yield* requireRecords(ctx, ids, level ?? target.access, target.type);
+  else if (viewed) yield* requireViewedRecords(ctx, viewed, ids, target.type);
+  else if (ids.length)
+    yield* step(() => ctx.requireAccessAll(ids, target.access, { type: target.type }));
 });
 
 const linkedReplayTargets: readonly ToolTarget[] = [
@@ -134,12 +144,15 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
   output: JsonValue,
 ) {
   const definition: ToolDefinition = mcpTools[tool];
+  // Only this receipt's read checks can share a result. A later replay reauthorizes every ID.
+  const viewed = new Map<string, EntityType>();
   for (const target of definition.targets ?? [])
-    if (target.replay !== false) yield* requireTarget(ctx, identity, target, input, "view");
+    if (target.replay !== false) yield* requireTarget(ctx, identity, target, input, viewed);
   const { creates } = definition;
-  if (creates) yield* requireRecords(ctx, createdRecordIds(output, creates), "view", creates.type);
+  if (creates)
+    yield* requireViewedRecords(ctx, viewed, createdRecordIds(output, creates), creates.type);
   for (const shown of definition.shows ?? [])
-    yield* requireRecords(ctx, fieldValues(output, shown.field), "view", shown.type);
+    yield* requireViewedRecords(ctx, viewed, fieldValues(output, shown.field), shown.type);
   if (tool === "update_custom_rows") yield* step(() => requireTableRowReplay(ctx, output));
   if (tool === "create_subscriptions" || tool === "update_subscriptions") {
     // Updates can omit the scope, and a container watch can show a different record than its input.
@@ -147,7 +160,7 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
       tool
     ].output.parse(output).records) {
       yield* step(() => requireWatchTypes(ctx, recordTypes));
-      if (record) yield* requireRecords(ctx, [record.recordId], "view", record.type);
+      if (record) yield* requireViewedRecords(ctx, viewed, [record.recordId], record.type);
       if (conversation)
         yield* step(() => loadConversation(ctx.db, identity, conversation.conversationId));
       if (threadId) yield* requireMessages(ctx, identity, [threadId]);
@@ -163,6 +176,7 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
       identity,
       { ...target, field: `records[].detail.${target.field}` },
       output,
+      viewed,
     );
   // Receipts predate the current projections. Never return a retired value from a saved result.
   const task = tool === "create_tasks" || tool === "update_tasks";

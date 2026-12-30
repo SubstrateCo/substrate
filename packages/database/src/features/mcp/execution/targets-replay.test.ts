@@ -18,17 +18,45 @@ import { executionFixture } from "../../../testing/agent-work/execution";
 import type { CallOutput } from "../../../testing/agent-work/mcp";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries, selectsFrom } from "../../../testing/queries";
+import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
+import { runWorkflow } from "../../agent-work/workflow";
 import { executeExternalTool } from "../../external-assistants/execution/execution";
 import { externalAssistant } from "../../external-assistants/inbox/test-support";
 import { provisionExtensionFields } from "../../objects/extensions/catalog";
 import { changeObjectFieldAvailability } from "../../objects/field-availability";
+import { requireReplayTargets } from "./targets";
 import { expect, test } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
 const { fixture } = executionFixture(f);
 const transports = ["agent", "external"] as const;
+
+test("a readable file in a receipt cannot also serve as its parent folder", async () => {
+  const identity = { userId: "alice", organizationId: f.orgA, actorEntityId: f.alice };
+  const ctx = new RepositoryContext(f.db, identity);
+  const { entityId } = await recordFixtures.file(ctx);
+  const output = { records: [{ recordId: entityId, detail: { parentFolderId: entityId } }] };
+  expect(
+    await rejection(runWorkflow(requireReplayTargets(ctx, identity, "create_files", {}, output))),
+  ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("folder replay checks overlapping created and shown records once and detects access loss", async () => {
+  const run = executionFixture(f);
+  const { call, identity } = await run.fixture();
+  const input = { requestId: crypto.randomUUID(), records: [{ name: "A" }, { name: "B" }] };
+  const saved = await call("create_folders", input);
+  const recorded = recordQueries();
+  const replay = () =>
+    run.executeAgentTool(recorded.db, identity, "create_folders", input, run.turn);
+  expect((await replay()).output).toEqual(saved);
+  expect(recorded.queries.filter((query) => selectsFrom(query, "entities"))).toHaveLength(1);
+  await f.forActor(f.alice).library.delete(saved.records[1]!.recordId);
+  expect(await rejection(replay())).toBeInstanceOf(AccessDeniedError);
+});
 
 async function tools(transport: (typeof transports)[number] = "agent") {
   if (transport === "agent") return (await fixture()).call;
