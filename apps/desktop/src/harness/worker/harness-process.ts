@@ -205,7 +205,8 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     if (!lifecycle || disposed) return;
     if (active || jobs.busy() || !open.empty()) return;
     clearTimeout(idleTimer);
-    const idleMs = options.idleMs ?? 5 * 60_000;
+    // Leave headroom for the controller's spaced one-minute maintenance retries.
+    const idleMs = options.idleMs ?? 90_000;
     idleDeadlineAt = clock.currentTimeMillisUnsafe() + idleMs;
     idleTimer = setTimeout(() => {
       log("harness.worker.retirement-requested", { level: "info", reason: "idle" });

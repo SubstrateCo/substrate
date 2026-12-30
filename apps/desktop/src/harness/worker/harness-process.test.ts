@@ -1,12 +1,13 @@
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
+import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import {
   createHarnessProcess,
   makeHarnessProcess,
   type WorkerRetention,
 } from "./harness-process.ts";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, jest, test } from "bun:test";
 import { Effect, ManagedRuntime } from "effect";
 import { TestClock } from "effect/testing";
 import type { ForkOptions } from "electron";
@@ -130,6 +131,63 @@ function closed(events: HarnessEvent[]) {
       : [],
   );
 }
+
+test("the default retires after 90 idle seconds without respawning between minute scan retries", async () => {
+  jest.useFakeTimers();
+  const children = [new FakeChild(), new FakeChild()];
+  const retention = new Set<() => WorkerRetention>();
+  let forks = 0;
+  const worker = createHarnessProcess(
+    { fork: () => children[forks++]! },
+    "entry",
+    "account",
+    () => {},
+    async () => ({ success: true, data: {} }),
+    async () => ({ success: true, data: {} }),
+    { retention },
+  );
+  const first = children[0]!;
+  try {
+    first.answer("initialize");
+    await advanceTimersAsync();
+    // A spaced minute retry can arrive just after a 60-second idle deadline.
+    for (let tick = 0; tick < 5; tick++) {
+      await advanceTimersAsync(60_001, 1_000);
+      expect(first.sent.some((entry) => entry.method === "dispose")).toBe(false);
+      const sent = first.posted("scanSkillPackages");
+      const scan = worker.request("scanSkillPackages", {
+        organizationId: "org-1",
+        agentId: "agent-1",
+        harness: "codex",
+        scheduled: true,
+      });
+      await sent;
+      first.answer("scanSkillPackages", {});
+      expect(await scan).toEqual({});
+    }
+    expect(forks).toBe(1);
+    await advanceTimersAsync(89_999, 1_000);
+    expect(first.sent.some((entry) => entry.method === "dispose")).toBe(false);
+    await advanceTimersAsync(1);
+    expect(first.sent.at(-1)?.method).toBe("dispose");
+    first.answer("dispose");
+    await advanceTimersAsync();
+    expect(first.killed).toBe(true);
+    expect(retention.size).toBe(0);
+    const inspection = worker.request("inspect");
+    expect(forks).toBe(2);
+    const sent = children[1]!.posted("inspect");
+    children[1]!.answer("initialize");
+    await sent;
+    children[1]!.answer("inspect", []);
+    expect(await inspection).toEqual([]);
+  } finally {
+    worker.dispose();
+    for (const child of children) child.kill();
+    await advanceTimersAsync();
+    jest.useRealTimers();
+  }
+});
 
 test("initialization alone retires the eligible worker without another request", async () => {
   const child = new FakeChild();
