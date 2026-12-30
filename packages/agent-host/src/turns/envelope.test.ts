@@ -9,6 +9,7 @@ import { recordTypes } from "@substrate/contracts/records";
 import { ownerInputSources } from "../tools/memory-sources.ts";
 import {
   envelopeItem,
+  envelopeItems,
   envelopeKinds,
   localTime,
   renderEnvelope,
@@ -132,10 +133,9 @@ function render(rows: HostItem[]) {
     kind: "interactive",
     attempt: 1,
     changes: [],
-    items: sortItems(rows).flatMap((entry) => {
-      const item = envelopeItem(entry, { sessionKind: "dm", messages });
-      return item ? [item] : [];
-    }),
+    items: sortItems(rows).flatMap((entry) =>
+      envelopeItems(entry, { sessionKind: "dm", messages }),
+    ),
     resume: null,
   });
 }
@@ -216,6 +216,27 @@ test("thread steering distinguishes owner corrections from passive context", () 
   expect(text).not.toContain("reply tool");
   expect(text).not.toContain("<changes>");
   expect([...ownerInputSources(text, "t", false).keys()]).toEqual(["input:m1"]);
+});
+
+test("passive thread updates keep visible messages in the order requested", () => {
+  const item = row("batch", 0, {
+    source: "thread_context",
+    sourceRef: {
+      source: "thread_context",
+      messageIds: ["m2", "missing", "m1"],
+      targetTurnId: "turn",
+      conversationId: "c1",
+      threadId: "thread",
+    },
+  });
+  const messages = new Map([
+    ["m1", { ...message, threadId: "thread" }],
+    ["m2", { ...message, threadId: "thread", id: "m2", body: "Correction" }],
+  ]);
+  expect(envelopeItems(item, { sessionKind: "thread", messages })).toMatchObject([
+    { id: "m2", messageId: "m2", reason: "Passive thread update", body: "Correction" },
+    { id: "m1", messageId: "m1", source: "thread_context", body: message.body },
+  ]);
 });
 
 test("the wake explanation comes from admission, not the message's claims", () => {

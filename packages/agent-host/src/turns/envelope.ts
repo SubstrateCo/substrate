@@ -240,65 +240,56 @@ export function sortItems<T extends Pick<HostItem, "createdAt" | "id">>(items: T
   );
 }
 
-/** A thread message the session has not seen yet, given to a thread turn as context. */
-export function threadContextItem(message: AgentSourceMessage): EnvelopeItem {
+function messageFields(message: AgentSourceMessage, messageId: string) {
   return {
-    id: message.id,
-    source: "thread_context",
     author: message.author.name,
     authorKind: message.author.kind,
     conversationId: message.conversationId,
     threadId: message.threadId,
-    messageId: message.id,
+    messageId,
     body: message.body,
     attachments: message.attachments,
   };
 }
 
+/** A thread message the session has not seen yet, given to a thread turn as context. */
+export function threadContextItem(message: AgentSourceMessage): EnvelopeItem {
+  return { id: message.id, source: "thread_context", ...messageFields(message, message.id) };
+}
+
+type EnvelopeContext = {
+  sessionKind: AgentSessionKind;
+  messages: Map<string, AgentSourceMessage>;
+};
+
 /**
  * The envelope item for an inbox item, or null when its source message is not visible to the
  * owner any more. Message bodies come only from device/sources.
  */
-export function envelopeItem(
-  item: HostItem,
-  context: { sessionKind: AgentSessionKind; messages: Map<string, AgentSourceMessage> },
-): EnvelopeItem | null {
+export function envelopeItem(item: HostItem, context: EnvelopeContext): EnvelopeItem | null {
   return renderers[triggerRegistry[item.sourceRef.source].envelope](item, context);
 }
 
-export function envelopeItems(
-  item: HostItem,
-  context: { sessionKind: AgentSessionKind; messages: Map<string, AgentSourceMessage> },
-): EnvelopeItem[] {
+export function envelopeItems(item: HostItem, context: EnvelopeContext): EnvelopeItem[] {
   if (item.sourceRef.source !== "thread_context") {
     const rendered = envelopeItem(item, context);
     return rendered ? [rendered] : [];
   }
   return item.sourceRef.messageIds.flatMap((id) => {
     const message = context.messages.get(id);
-    return message
-      ? [
-          {
-            id,
-            source: item.source,
-            reason: wakeReason(item.sourceRef),
-            author: message.author.name,
-            authorKind: message.author.kind,
-            conversationId: message.conversationId,
-            threadId: message.threadId,
-            messageId: id,
-            body: message.body,
-            attachments: message.attachments,
-          },
-        ]
-      : [];
+    if (!message) return [];
+    return [
+      {
+        id,
+        source: item.source,
+        reason: wakeReason(item.sourceRef),
+        ...messageFields(message, id),
+      },
+    ];
   });
 }
 
-type ItemRenderer = (
-  item: HostItem,
-  context: { sessionKind: AgentSessionKind; messages: Map<string, AgentSourceMessage> },
-) => EnvelopeItem | null;
+type ItemRenderer = (item: HostItem, context: EnvelopeContext) => EnvelopeItem | null;
 
 function itemBase(item: HostItem) {
   return {
@@ -320,13 +311,8 @@ const renderers: Record<TriggerDefinition["envelope"], ItemRenderer> = {
     if (!message) return null;
     return {
       ...base,
-      author: message.author.name,
-      authorKind: message.author.kind,
-      conversationId: message.conversationId,
-      threadId: message.threadId,
-      messageId: ref.messageId,
+      ...messageFields(message, ref.messageId),
       body: [message.body, item.body].filter(Boolean).join("\n"),
-      attachments: message.attachments,
     };
   },
   decision: (item) => {
