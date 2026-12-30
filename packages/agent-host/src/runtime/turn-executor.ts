@@ -36,6 +36,7 @@ import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import {
   classifyFailure,
+  type FailureClassification,
   nativeStorageFailure,
   retryDelayMs,
   startupFailureMessage,
@@ -62,6 +63,14 @@ const replyRecoveryMs = 10 * 60_000;
 
 function endedStatus(interruption: TurnInterruption | null) {
   return interruption === "stop" ? "cancelled" : "interrupted";
+}
+
+function temporary(failure: FailureClassification) {
+  return failure.kind === "outage" || failure.kind === "transient";
+}
+
+function retryDelay(attempts: number, failure: FailureClassification) {
+  return retryDelayMs(attempts, temporary(failure) ? failure.retryAfterSeconds : 0);
 }
 
 type InterruptResult = "pending" | "gone";
@@ -104,9 +113,18 @@ export function createTurnExecutor(
     string,
     { attempt: number; failures: number; due: number; cancel: () => void }
   >();
-  const unreported = new Map<string, { attempt: number; input: HostFinish }>();
+  const unreported = new Map<string, HostFinish>();
   let synchronized = false;
   const org = context.organizationId;
+  const { nativeSessions, turnRuns } = context.store;
+
+  const rotate = (sessionId: string) =>
+    runtimeCall(() => nativeSessions.rotate(org, sessionId, context.now()));
+
+  function whileEnding<A>(turnId: string, task: RuntimeTask<A>) {
+    ending.add(turnId);
+    return task.pipe(Effect.ensuring(Effect.sync(() => ending.delete(turnId))));
+  }
 
   const append = (turn: TurnContext, events: NewTurnEvent[]) =>
     runtimeCall(() => context.store.events.append(org, turn, events, context.now()));
@@ -135,10 +153,7 @@ export function createTurnExecutor(
     );
     if (Result.isSuccess(status)) {
       if (status.success === "stopping") context.changed({});
-    } else {
-      const failure = classifyFailure(status.failure);
-      if (failure.kind === "definitive" || failure.kind === "released") context.changed({});
-    }
+    } else if (!temporary(classifyFailure(status.failure))) context.changed({});
   });
 
   function takeReport(state: LiveTurn) {
@@ -169,25 +184,30 @@ export function createTurnExecutor(
     return pending;
   }
 
-  const reportEnd = Effect.fn("agentHost.reportEnd")(function* (
-    turn: TurnContext,
-    input: HostFinish,
-  ) {
-    const result = yield* Effect.result(
-      runtimeCall(() => context.host.finish(org, turn.turnId, input)),
-    );
+  const reportEnd = Effect.fn("agentHost.reportEnd")(function* (turnId: string, input: HostFinish) {
+    const result = yield* Effect.result(runtimeCall(() => context.host.finish(org, turnId, input)));
     if (Result.isSuccess(result)) {
-      unreported.delete(turn.turnId);
+      unreported.delete(turnId);
       return result.success;
-    } else {
-      const failure = classifyFailure(result.failure);
-      if (failure.kind === "outage" || failure.kind === "transient")
-        unreported.set(turn.turnId, { attempt: turn.attempt, input });
-      else unreported.delete(turn.turnId);
-      context.log("Could not report the end of an agent turn.");
-      return null;
     }
+    if (temporary(classifyFailure(result.failure))) unreported.set(turnId, input);
+    else unreported.delete(turnId);
+    context.log("Could not report the end of an agent turn.");
+    return null;
   });
+
+  function beginAttempt(
+    { turnId, attempt, userAgentId, sessionId }: TurnRef,
+    epoch: number,
+    envelope: string,
+    prefix = "",
+    memoryCursor: number | null = null,
+  ) {
+    const run = { turnId, attempt, sessionId, userAgentId, epoch, envelope, memoryCursor };
+    return runtimeCall(() =>
+      turnRuns.begin(org, { ...run, prefixHash: sha256(prefix) }, context.now()),
+    );
+  }
 
   const recordUnstartedEnd = Effect.fnUntraced(function* (
     turn: TurnRef,
@@ -197,35 +217,19 @@ export function createTurnExecutor(
     const events: NewTurnEvent[] = [{ kind: "turn_finished", data: { status, outcome: null } }];
     if (pending?.phase === "recorded") return yield* appendTerminal(turn, events);
     if (!pending?.keeper) return;
-    const runs = yield* runtimeCall(() => context.store.turnRuns.forTurn(org, turn.turnId));
+    const runs = yield* runtimeCall(() => turnRuns.forTurn(org, turn.turnId));
     if (!runs.some((run) => run.attempt === turn.attempt)) {
-      const native = yield* runtimeCall(() =>
-        context.store.nativeSessions.get(org, turn.sessionId),
-      );
-      yield* runtimeCall(() =>
-        context.store.turnRuns.begin(
-          org,
-          {
-            turnId: turn.turnId,
-            attempt: turn.attempt,
-            sessionId: turn.sessionId,
-            userAgentId: turn.userAgentId,
-            epoch: native?.epoch ?? 0,
-            envelope: renderEnvelope({
-              time: new Date(context.now()).toISOString(),
-              session: "memory",
-              kind: "unattended",
-              attempt: turn.attempt,
-              changes: [],
-              items: [],
-              resume: null,
-            }),
-            prefixHash: sha256(""),
-            memoryCursor: null,
-          },
-          context.now(),
-        ),
-      );
+      const native = yield* runtimeCall(() => nativeSessions.get(org, turn.sessionId));
+      const envelope = renderEnvelope({
+        time: new Date(context.now()).toISOString(),
+        session: "memory",
+        kind: "unattended",
+        attempt: turn.attempt,
+        changes: [],
+        items: [],
+        resume: null,
+      });
+      yield* beginAttempt(turn, native?.epoch ?? 0, envelope);
     }
     yield* appendTerminal(turn, events);
   });
@@ -250,40 +254,46 @@ export function createTurnExecutor(
       return yield* finish(state, { status: "failed", error }, { close: true });
     }
     yield* deps.requests.closeTurn(turn.turnId);
-    if (turn.handoff || pending?.keeper) {
-      yield* closeNative(turn.sessionId);
-      yield* reportEnd(turn, { attempt: turn.attempt, status: "failed", error });
-      yield* recordUnstartedEnd(turn, "failed");
-      yield* runtimeCall(() =>
-        context.store.nativeSessions.rotate(org, turn.sessionId, context.now()),
-      );
-    } else {
-      const finished = yield* reportEnd(turn, {
-        attempt: turn.attempt,
-        status: "needs_attention",
-        attentionReason: reason,
-        error,
-      });
-      yield* recordUnstartedEnd(turn, finished?.status ?? "needs_attention");
-    }
+    const discard = turn.handoff || pending?.keeper;
+    if (discard) yield* closeNative(turn.sessionId);
+    const finished = yield* reportEnd(turn.turnId, {
+      attempt: turn.attempt,
+      status: discard ? "failed" : "needs_attention",
+      ...(!discard && { attentionReason: reason }),
+      error,
+    });
+    yield* recordUnstartedEnd(turn, discard ? "failed" : (finished?.status ?? "needs_attention"));
+    if (discard) yield* rotate(turn.sessionId);
     context.changed({ userAgentId: turn.userAgentId, turnId: turn.turnId });
   });
 
   const endUnstarted = Effect.fnUntraced(function* (turn: TurnRef, interruption: TurnInterruption) {
-    yield* reportEnd(turn, {
-      attempt: turn.attempt,
-      status: endedStatus(interruption),
-      interruption,
-    });
-    yield* recordUnstartedEnd(turn, endedStatus(interruption));
+    const status = endedStatus(interruption);
+    yield* reportEnd(turn.turnId, { attempt: turn.attempt, status, interruption });
+    yield* recordUnstartedEnd(turn, status);
     context.changed({ userAgentId: turn.userAgentId, turnId: turn.turnId });
   });
 
-  const retryLater = Effect.fn("agentHost.retryLater")(function* (turn: TurnRef, cause: unknown) {
+  const startupFailure = Effect.fn("agentHost.startupFailure")(function* (
+    turn: TurnRef,
+    cause: unknown,
+    stage: "prepare" | "sync" | "admit" | "open" = "prepare",
+  ) {
+    const failure = classifyFailure(cause);
+    if (stage === "open") {
+      if (failure.code === "resume-failed")
+        return yield* needsAttention(turn, "resume_failed", startupFailureMessage(failure.code));
+      if (failure.code !== "native-database-locked" && !temporary(failure))
+        return yield* needsAttention(turn, "failed", startupFailureMessage(failure.code));
+    } else if (stage === "sync" || stage === "admit") {
+      if (failure.kind === "released") return context.changed({});
+      if (stage === "sync" && failure.kind === "definitive")
+        return yield* needsAttention(turn, "failed", startupFailureMessage(failure.code));
+    }
+
     const state = live.get(turn.turnId);
     if (state) return yield* lostNative(state, { close: true });
     synchronized = false;
-    const failure = classifyFailure(cause);
     const now = context.now();
     const previous = backoff.get(turn.sessionId);
     const failures = { attempts: (previous?.attempts ?? 0) + 1, since: previous?.since ?? now };
@@ -295,9 +305,7 @@ export function createTurnExecutor(
       backoff.delete(turn.sessionId);
       return yield* needsAttention(turn, "failed", startupFailureMessage(failure.code));
     }
-    const retryAfterSeconds =
-      failure.kind === "outage" || failure.kind === "transient" ? failure.retryAfterSeconds : 0;
-    const delay = retryDelayMs(failures.attempts, retryAfterSeconds);
+    const delay = retryDelay(failures.attempts, failure);
     const result = yield* runtimeCall(() =>
       context.host.retryLater(org, turn.turnId, { attempt: turn.attempt, delayMs: delay }),
     ).pipe(Effect.catch(() => Effect.succeed("kept" as const)));
@@ -425,7 +433,7 @@ export function createTurnExecutor(
 
   const input = Effect.fn("agentHost.input")(function* (
     hostTurn: HostTurn,
-    native: NativeSessionRow,
+    threadCursor: NativeSessionRow["threadCursor"],
     instructions: string,
   ) {
     const { turn, session } = hostTurn;
@@ -454,24 +462,14 @@ export function createTurnExecutor(
       reflection = review;
     }
     let threadMessageIds: string[] = [];
-    if (
-      (session.kind === "thread" || session.kind === "dm") &&
-      !turn.handoff &&
-      session.origin?.threadId
-    ) {
-      const { conversationId, threadId } = session.origin;
+    const thread = session.kind === "thread" || session.kind === "dm" ? session.origin : null;
+    if (thread?.threadId && !turn.handoff) {
+      const { conversationId, threadId } = thread;
       const claimed = sources.messages.filter(
         (message) => message.threadId === threadId || message.id === threadId,
       );
       const fresh = yield* runtimeCall(() =>
-        threadHistory(
-          context,
-          conversationId,
-          threadId,
-          claimed,
-          turn.createdAt,
-          native.threadCursor,
-        ),
+        threadHistory(context, conversationId, threadId, claimed, turn.createdAt, threadCursor),
       );
       const ids = [...new Set(fresh)].filter((id) => !messages.has(id));
       const snapshot = yield* runtimeCall(() => context.server.sources(org, ids));
@@ -480,7 +478,16 @@ export function createTurnExecutor(
       // Thread messages are context, not sources: the turn is placed under its own inputs.
       threadMessageIds = [...snapshot.messages, ...claimed].map((message) => message.id);
     }
-    return { sources, messages, inaccessible, remaining, items, threadMessageIds, reflection };
+    return {
+      sources,
+      messages,
+      inaccessible,
+      remaining,
+      items,
+      thread,
+      threadMessageIds,
+      reflection,
+    };
   });
 
   function submitTurn(state: LiveTurn, input: { text: string; submissionId?: string }) {
@@ -500,22 +507,15 @@ export function createTurnExecutor(
     });
   }
 
-  const start = Effect.fn("agentHost.start")(function* (hostTurn: HostTurn, pending: StartingTurn) {
+  const prepare = Effect.fn("agentHost.prepare")(function* (hostTurn: HostTurn, ref: TurnRef) {
     const { turn, session } = hostTurn;
-    const { ref } = pending;
-    const cyclesAtLaunch = deps.cycles();
     const lookup = runtimeCall(() => context.agents.get(turn.userAgentId));
-    const found = yield* Effect.result(
-      Effect.gen(function* () {
-        const agent = yield* lookup;
-        if (!agent?.enabled) {
-          context.agents.invalidate();
-          return yield* lookup;
-        }
-        return agent;
-      }),
-    );
-    if (Result.isFailure(found)) return yield* retryLater(ref, found.failure);
+    let found = yield* Effect.result(lookup);
+    if (Result.isSuccess(found) && !found.success?.enabled) {
+      context.agents.invalidate();
+      found = yield* Effect.result(lookup);
+    }
+    if (Result.isFailure(found)) return yield* startupFailure(ref, found.failure);
     const agent = found.success;
     if (!agent?.enabled)
       return yield* needsAttention(ref, "failed", "The agent is not set up on this desktop.");
@@ -527,19 +527,15 @@ export function createTurnExecutor(
       (session.kind === "dm" && !!session.destination) ||
       hostTurn.items.some((item) => item.source === "record_event");
     const native = yield* nativeSession(hostTurn, agent.harness);
-    const main = session.kind !== "memory";
     if (session.kind === "memory") {
       yield* closeNative(session.id);
-      yield* runtimeCall(() => context.store.nativeSessions.rotate(org, session.id, context.now()));
-      Object.assign(
-        native,
-        (yield* runtimeCall(() => context.store.nativeSessions.get(org, session.id)))!,
-      );
+      yield* rotate(session.id);
+      Object.assign(native, yield* runtimeCall(() => nativeSessions.get(org, session.id)));
     }
-    const batch = yield* Effect.result(
-      input(hostTurn, isolated ? { ...native, threadCursor: null } : native, agent.instructions),
-    );
-    if (Result.isFailure(batch)) return yield* retryLater(ref, batch.failure);
+    const load = (cursor: NativeSessionRow["threadCursor"]) =>
+      Effect.result(input(hostTurn, cursor, agent.instructions));
+    const batch = yield* load(isolated ? null : native.threadCursor);
+    if (Result.isFailure(batch)) return yield* startupFailure(ref, batch.failure);
     const loaded = batch.success;
     const ownerRecovery =
       recovery &&
@@ -559,7 +555,7 @@ export function createTurnExecutor(
     if (turn.attempt > 1) resume = yield* resumeNote(turn.id, turn.attempt - 1);
     else if (turn.resumesTurnId) {
       const id = turn.resumesTurnId;
-      const previous = (yield* runtimeCall(() => context.store.turnRuns.forTurn(org, id))).at(-1);
+      const previous = (yield* runtimeCall(() => turnRuns.forTurn(org, id))).at(-1);
       if (previous) resume = yield* resumeNote(previous.turnId, previous.attempt);
     }
     const memoryAt = context.now();
@@ -583,16 +579,14 @@ export function createTurnExecutor(
       session.kind === "memory"
         ? { value: "", workspace: null }
         : yield* prefix(native, agent, turn.handoff, isolated, profileAndNotes);
-    let memoryCursor = null;
+    let memoryCursor: number | null = null;
     if (!isolated) {
-      const previous = yield* runtimeCall(() =>
-        context.store.turnRuns.firstMemoryCursor(org, turn.id),
-      );
+      const previous = yield* runtimeCall(() => turnRuns.firstMemoryCursor(org, turn.id));
       memoryCursor = previous ? previous.memoryCursor : native.memoryCursor;
     }
     const prepared = yield* Effect.result(
       Effect.gen(function* () {
-        if (!main) return [];
+        if (session.kind === "memory") return [];
         const budget = yield* Effect.try({
           try: () => new MemoryBudget(managed.value),
           catch: (cause) => new RuntimeWorkError({ cause }),
@@ -625,7 +619,7 @@ export function createTurnExecutor(
         prepared.failure instanceof RuntimeWorkError ? prepared.failure.cause : prepared.failure;
       if (error instanceof MemoryBudgetError)
         return yield* needsAttention(ref, "failed", error.message);
-      return yield* retryLater(ref, error);
+      return yield* startupFailure(ref, error);
     }
     const envelopeInput = {
       time: new Date(context.now()).toISOString(),
@@ -638,7 +632,40 @@ export function createTurnExecutor(
       items: loaded.items,
       resume,
     };
-    let envelope = renderEnvelope(envelopeInput);
+    const recordAttempt = (text: string) =>
+      beginAttempt(
+        { ...ref, sessionId: session.id },
+        native.epoch,
+        text,
+        managed.value,
+        memoryCursor,
+      ).pipe(Effect.as(text));
+    const record = recordAttempt(renderEnvelope(envelopeInput));
+    const restoreThread = Effect.gen(function* () {
+      const restored = yield* load(null);
+      if (Result.isFailure(restored)) {
+        yield* closeNative(session.id);
+        return yield* startupFailure(ref, restored.failure);
+      }
+      // Keep the admitted inputs and their scoped memory. Only rebuild the missing context.
+      loaded.threadMessageIds = restored.success.threadMessageIds;
+      const items = [
+        ...restored.success.items.filter((item) => item.source === "thread_context"),
+        ...loaded.items.filter((item) => item.source !== "thread_context"),
+      ];
+      return yield* recordAttempt(renderEnvelope({ ...envelopeInput, items }));
+    });
+    return { native, isolated, ownerRecovery, loaded, managed, memoryAt, record, restoreThread };
+  });
+
+  const start = Effect.fn("agentHost.start")(function* (hostTurn: HostTurn, pending: StartingTurn) {
+    const { turn, session } = hostTurn;
+    const { ref } = pending;
+    const cyclesAtLaunch = deps.cycles();
+    const prepared = yield* prepare(hostTurn, ref);
+    if (!prepared) return;
+    const { native, isolated, loaded, managed } = prepared;
+    const main = !pending.keeper;
     const sync = synchronized
       ? undefined
       : yield* Effect.result(runtimeCall(() => context.harness.synchronize()));
@@ -646,13 +673,7 @@ export function createTurnExecutor(
     const stop = pending.stop;
     if (stop) return yield* endUnstarted(ref, stop);
     if (!context.transportAvailable()) return;
-    if (sync && Result.isFailure(sync)) {
-      const failure = classifyFailure(sync.failure);
-      if (failure.kind === "released") return context.changed({});
-      if (failure.kind === "definitive")
-        return yield* needsAttention(ref, "failed", startupFailureMessage(failure.code));
-      return yield* retryLater(ref, sync.failure);
-    }
+    if (sync && Result.isFailure(sync)) return yield* startupFailure(ref, sync.failure, "sync");
     synchronized = true;
     // The start records the sources of a turn that runs, so no progress post follows it.
     const sourceMessages = loaded.sources.messages.map((message) => ({
@@ -661,51 +682,33 @@ export function createTurnExecutor(
       threadId: message.threadId,
       createdAt: message.createdAt,
     }));
-    const start: Parameters<typeof context.host.start>[2] = {
-      attempt: turn.attempt,
-      droppedItemIds: loaded.inaccessible.map((item) => item.id),
-    };
-    if (sourceMessages.length) start.sourceMessages = sourceMessages;
     const admission = yield* Effect.result(
-      runtimeCall(() => context.host.start(org, turn.id, start)),
+      runtimeCall(() =>
+        context.host.start(org, turn.id, {
+          attempt: turn.attempt,
+          droppedItemIds: loaded.inaccessible.map((item) => item.id),
+          ...(sourceMessages.length && { sourceMessages }),
+        }),
+      ),
     );
-    if (Result.isFailure(admission)) {
-      if (classifyFailure(admission.failure).kind === "released") return context.changed({});
-      return yield* retryLater(ref, admission.failure);
-    }
+    if (Result.isFailure(admission)) return yield* startupFailure(ref, admission.failure, "admit");
     const status = admission.success;
     if (status === "stopping") return yield* endUnstarted(ref, turn.interruption ?? "stop");
     if (status !== "running" && status !== "waiting") {
       context.changed({ userAgentId: turn.userAgentId, turnId: turn.id });
       return;
     }
-    const recordAttempt = runtimeCall(() =>
-      context.store.turnRuns.begin(
-        org,
-        {
-          turnId: turn.id,
-          attempt: turn.attempt,
-          sessionId: session.id,
-          userAgentId: turn.userAgentId,
-          epoch: native.epoch,
-          envelope,
-          prefixHash: sha256(managed.value),
-          memoryCursor,
-        },
-        context.now(),
-      ),
-    );
-    yield* recordAttempt;
+    const original = yield* prepared.record;
     pending.phase = "recorded";
     const handle = harnessSession(context, session.id);
     const open: Parameters<typeof handle.open>[0] = {
       agentId: session.userAgentId,
-      folder: session.kind === "memory" ? { keeper: true } : "main",
+      folder: main ? "main" : { keeper: true },
       epoch: native.epoch,
       requireResume: !isolated && !!native.nativeSessionId && native.epoch > 0,
       prefix: managed.value,
       mcpServers:
-        session.kind === "memory" || turn.handoff
+        !main || turn.handoff
           ? []
           : yield* runtimeCall(() =>
               context.store.mcpConnections.forAgent(org, session.userAgentId),
@@ -717,49 +720,25 @@ export function createTurnExecutor(
     if (!context.transportAvailable()) return;
     // Reconciliation can release the attempt during open or while restoring the session.
     const released = () => pending.released;
+    const abandon = Effect.gen(function* () {
+      yield* closeNative(session.id);
+      yield* recordUnstartedEnd(ref, "interrupted");
+    });
     const connection = yield* Effect.result(handle.open(open));
-    if (released()) {
-      if (Result.isSuccess(connection)) yield* closeNative(session.id);
-      return yield* recordUnstartedEnd(ref, "interrupted");
-    }
     if (Result.isFailure(connection)) {
-      const error = connection.failure;
-      const failure = classifyFailure(error);
-      if (failure.code === "native-database-locked")
-        return yield* retryLater(ref, error);
-      if (failure.code === "resume-failed")
-        return yield* needsAttention(ref, "resume_failed", startupFailureMessage(failure.code));
-      if (failure.kind === "outage" || failure.kind === "transient")
-        return yield* retryLater(ref, error);
-      return yield* needsAttention(ref, "failed", startupFailureMessage(failure.code));
+      if (released()) return yield* recordUnstartedEnd(ref, "interrupted");
+      return yield* startupFailure(ref, connection.failure, "open");
     }
+    if (released()) return yield* abandon;
     const opened = connection.success;
     const restoreThread =
       opened.disposition === "fallback" &&
       native.threadCursor !== null &&
-      (session.kind === "thread" || session.kind === "dm") &&
-      !!session.origin?.threadId;
-    if (restoreThread) {
-      // Keep the admitted inputs and their scoped memory. Only rebuild the missing context.
-      const restored = yield* Effect.result(
-        input(hostTurn, { ...native, threadCursor: null }, agent.instructions),
-      );
-      if (Result.isFailure(restored)) {
-        yield* closeNative(session.id);
-        return yield* retryLater(ref, restored.failure);
-      }
-      loaded.threadMessageIds = restored.success.threadMessageIds;
-      envelope = renderEnvelope({
-        ...envelopeInput,
-        items: [
-          ...restored.success.items.filter((item) => item.source === "thread_context"),
-          ...loaded.items.filter((item) => item.source !== "thread_context"),
-        ],
-      });
-      yield* recordAttempt;
-    }
+      !!loaded.thread?.threadId;
+    const envelope = restoreThread ? yield* prepared.restoreThread : original;
+    if (envelope === undefined) return;
     const recordSession = runtimeCall(() =>
-      context.store.nativeSessions.opened(
+      nativeSessions.opened(
         org,
         session.id,
         // prefix() already stored managed.value and its policy version for this epoch.
@@ -770,10 +749,7 @@ export function createTurnExecutor(
     // A replacement cannot inherit the old cursor until it receives the restored history.
     const persistSession = !isolated && main && opened.nativeSessionId !== native.nativeSessionId;
     if (!restoreThread && persistSession) yield* recordSession;
-    if (released()) {
-      yield* closeNative(session.id);
-      return yield* recordUnstartedEnd(ref, "interrupted");
-    }
+    if (released()) return yield* abandon;
     const stopped = pending.stop;
     if (stopped) return yield* endUnstarted(ref, stopped);
     const place = session.destination ?? session.origin;
@@ -783,7 +759,7 @@ export function createTurnExecutor(
       session,
       kind: turn.kind,
       isolated,
-      ownerRecovery,
+      ownerRecovery: prepared.ownerRecovery,
       generation: turn.generation,
       epoch: native.epoch,
       harness: opened.harness,
@@ -821,8 +797,7 @@ export function createTurnExecutor(
       if (live.get(turn.id) !== state) return;
       yield* state.events.drain;
       if (live.get(turn.id) !== state) return;
-      const failure = classifyFailure(submitted.failure);
-      if (failure.kind === "outage" || failure.kind === "transient")
+      if (temporary(classifyFailure(submitted.failure)))
         return yield* lostNative(state, { close: true });
       return yield* needsAttention(ref, "failed", "The agent's turn could not start.");
     }
@@ -830,29 +805,26 @@ export function createTurnExecutor(
     if (restoreThread) yield* recordSession;
     if (live.get(turn.id) !== state) return;
     backoff.delete(session.id);
-    if (main && !isolated)
-      yield* runtimeCall(() =>
-        context.store.nativeSessions.advanceMemoryCursor(org, session.id, memoryAt, context.now()),
-      );
-    if (!isolated && unreadPolicy(native, turn.handoff) !== null)
-      yield* runtimeCall(() =>
-        context.store.nativeSessions.readPolicyChanges(
-          org,
-          session.id,
-          POLICY_VERSION,
-          context.now(),
-        ),
-      );
-    if (!isolated && loaded.threadMessageIds.length)
-      yield* runtimeCall(() =>
-        context.store.nativeSessions.advanceThreadCursor(
-          org,
-          session.id,
-          loaded.threadMessageIds,
-          context.now(),
-          state.epoch,
-        ),
-      );
+    if (!isolated) {
+      if (main)
+        yield* runtimeCall(() =>
+          nativeSessions.advanceMemoryCursor(org, session.id, prepared.memoryAt, context.now()),
+        );
+      if (unreadPolicy(native, turn.handoff) !== null)
+        yield* runtimeCall(() =>
+          nativeSessions.readPolicyChanges(org, session.id, POLICY_VERSION, context.now()),
+        );
+      if (loaded.threadMessageIds.length)
+        yield* runtimeCall(() =>
+          nativeSessions.advanceThreadCursor(
+            org,
+            session.id,
+            loaded.threadMessageIds,
+            context.now(),
+            state.epoch,
+          ),
+        );
+    }
     const late = pending.stop;
     if (late) yield* requestStop(state, late);
     // A cycle that read the live turns while this one started could not steer into it: run
@@ -864,9 +836,8 @@ export function createTurnExecutor(
 
   function finishedStatus(state: LiveTurn, result: TurnResult): HostFinish["status"] {
     if (state.stopping) return endedStatus(state.stopping);
-    if (result.status === "completed" && state.reflection && !state.reflection.committed)
-      return "failed";
-    if (result.status === "completed") return "completed";
+    if (result.status === "completed")
+      return state.reflection && !state.reflection.committed ? "failed" : "completed";
     if (result.status === "failed")
       return state.handoff || state.session.kind === "memory" ? "failed" : "needs_attention";
     return endedStatus(state.stopping);
@@ -875,23 +846,16 @@ export function createTurnExecutor(
   const finish = Effect.fn("agentHost.finish")(function* (
     state: LiveTurn,
     result: TurnResult,
-    options: { resume?: string; close?: boolean } = {},
+    options: { close?: boolean } = {},
   ) {
     if (!releaseLive(state)) return;
-    ending.add(state.turnId);
-    yield* finishLive(state, result, options).pipe(
-      Effect.ensuring(Effect.sync(() => ending.delete(state.turnId))),
-    );
+    yield* whileEnding(state.turnId, finishLive(state, result, options.close));
   });
-
-  function attentionReason(result: TurnResult): TurnAttentionReason {
-    return result.stopReason === "refusal" ? "refused" : "failed";
-  }
 
   const finishLive = Effect.fnUntraced(function* (
     state: LiveTurn,
     result: TurnResult,
-    options: { resume?: string; close?: boolean },
+    close = false,
   ) {
     if (state.reflection && !state.stopping && result.status === "completed") {
       // finishedStatus fails the review if the receipt could not be saved.
@@ -907,10 +871,10 @@ export function createTurnExecutor(
     const usage = result.usage ?? state.usage;
     takeReport(state);
     yield* deps.requests.closeTurn(state.turnId);
-    const reusable = !state.isolated && !state.handoff && state.session.kind !== "memory";
-    if (options.close || !reusable) yield* closeNative(state.sessionId);
-    const note = state.handoff ? null : interruptionNote(state.stopping);
-    const resume = options.resume ?? note;
+    const discard = state.handoff || state.session.kind === "memory";
+    if (close || state.isolated || discard) yield* closeNative(state.sessionId);
+    const resume = state.handoff ? null : interruptionNote(state.stopping);
+    const reason = result.stopReason === "refusal" ? "refused" : "failed";
     const input: HostFinish = {
       attempt: state.attempt,
       status,
@@ -922,7 +886,7 @@ export function createTurnExecutor(
           : (result.error ?? null)),
       quotaFailure:
         status === "needs_attention" || status === "failed" ? result.quotaFailure : null,
-      attentionReason: status === "needs_attention" ? attentionReason(result) : null,
+      attentionReason: status === "needs_attention" ? reason : null,
       interruption: state.stopping,
       consumedItemIds: [...new Set([...(result.consumedInputIds ?? []), ...state.consumed])],
       stillQueuedItemIds: state.stillQueued,
@@ -937,10 +901,10 @@ export function createTurnExecutor(
       status === "received" ? [id] : [],
     );
     if (received.length) input.decidedRequestIds = received;
-    const completed = status === "completed" && !state.handoff && state.session.kind !== "memory";
+    const completed = status === "completed" && !discard;
     if (completed || state.handoff) heldSessions.add(state.sessionId);
     const recorded = yield* Effect.gen(function* () {
-      const finished = state.released ? null : yield* reportEnd(state, input);
+      const finished = state.released ? null : yield* reportEnd(state.turnId, input);
       // Keep the unfinished attempt and its tool evidence for server-authoritative recovery.
       // A rejected finish is not proof that the server ended this attempt.
       if (!finished && !context.transportAvailable()) return;
@@ -962,15 +926,9 @@ export function createTurnExecutor(
         events.push({ kind: "error", data: { code: "native-storage", message: input.error } });
       events.push({ kind: "turn_finished", data: ended });
       yield* appendTerminal(state, events);
-      if (state.session.kind === "memory" || state.handoff) {
-        yield* runtimeCall(() =>
-          context.store.nativeSessions.rotate(org, state.sessionId, context.now()),
-        );
-      } else if (completed && finished?.status !== "needs_attention") {
-        yield* runtimeCall(() =>
-          context.store.nativeSessions.countTurn(org, state.sessionId, context.now()),
-        );
-      }
+      if (discard) yield* rotate(state.sessionId);
+      else if (completed && finished?.status !== "needs_attention")
+        yield* runtimeCall(() => nativeSessions.countTurn(org, state.sessionId, context.now()));
       return true;
     }).pipe(Effect.ensuring(Effect.sync(() => heldSessions.delete(state.sessionId))));
     if (!recorded) return;
@@ -1001,11 +959,7 @@ export function createTurnExecutor(
     }
     context.log("Could not recover an agent turn.");
     const failures = (previous?.failures ?? 0) + 1;
-    const failure = classifyFailure(result.failure);
-    const delay = retryDelayMs(
-      failures,
-      failure.kind === "outage" || failure.kind === "transient" ? failure.retryAfterSeconds : 0,
-    );
+    const delay = retryDelay(failures, classifyFailure(result.failure));
     recoveries.set(turn.turnId, {
       attempt: turn.attempt,
       failures,
@@ -1021,16 +975,18 @@ export function createTurnExecutor(
   ) {
     if (!releaseLive(state)) return;
     synchronized = false;
-    ending.add(state.turnId);
-    yield* Effect.gen(function* () {
-      if (options.close) yield* closeNative(state.sessionId);
-      if (state.stopping || state.released) yield* finishLive(state, { status: "interrupted" }, {});
-      else {
-        yield* flush(state);
-        yield* deps.requests.closeTurn(state.turnId, "orphaned");
-        yield* recover(state);
-      }
-    }).pipe(Effect.ensuring(Effect.sync(() => ending.delete(state.turnId))));
+    yield* whileEnding(
+      state.turnId,
+      Effect.gen(function* () {
+        if (options.close) yield* closeNative(state.sessionId);
+        if (state.stopping || state.released) yield* finishLive(state, { status: "interrupted" });
+        else {
+          yield* flush(state);
+          yield* deps.requests.closeTurn(state.turnId, "orphaned");
+          yield* recover(state);
+        }
+      }),
+    );
     context.changed({ userAgentId: state.userAgentId, turnId: state.turnId });
   });
 
@@ -1407,17 +1363,13 @@ export function createTurnExecutor(
         if (turn.status === "assigned" || kept !== undefined) launch(hostTurn);
         else {
           if ((recoveries.get(turn.id)?.due ?? 0) > now) continue;
-          ending.add(turn.id);
-          const recovered = yield* recover(refOf(turn)).pipe(
-            Effect.ensuring(Effect.sync(() => ending.delete(turn.id))),
-          );
+          const recovered = yield* whileEnding(turn.id, recover(refOf(turn)));
           if (recovered) context.changed({ userAgentId: turn.userAgentId, turnId: turn.id });
         }
       }
     }),
     reportEnds: Effect.fnUntraced(function* () {
-      for (const [turnId, { attempt, input }] of unreported)
-        yield* reportEnd({ turnId, attempt }, input);
+      for (const [turnId, input] of unreported) yield* reportEnd(turnId, input);
       const now = context.now();
       for (const { event, reportedAt } of quotas.values())
         if (reportedAt === null || now - reportedAt >= quotaRenewIntervalMs)
