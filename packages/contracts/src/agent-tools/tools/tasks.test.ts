@@ -2,6 +2,22 @@ import { fieldValues, type ToolTarget } from "./shared.ts";
 import { taskTools } from "./tasks.ts";
 import { expect, test } from "bun:test";
 
+test("task replay collects project IDs without reading unrelated task fields", () => {
+  let reads = 0;
+  const records = Array.from({ length: 100 }, (_, index) => ({
+    detail: {
+      project: { id: `project-${index}` },
+      get description() {
+        reads++;
+        return "Unrelated task description";
+      },
+    },
+  }));
+  const ids = taskTools.create_tasks.shows.flatMap(({ field }) => fieldValues({ records }, field));
+  expect(ids).toEqual(records.map(({ detail }) => detail.project.id));
+  expect(reads).toBe(0);
+});
+
 test("a shared patch checks every task and destination, with no ambiguous second patch", () => {
   const recordIds = [crypto.randomUUID(), crypto.randomUUID()];
   const projectId = crypto.randomUUID();

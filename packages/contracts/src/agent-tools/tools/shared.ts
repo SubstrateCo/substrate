@@ -89,30 +89,27 @@ export type ToolTarget = (
   replay?: false;
 };
 
-const fields = z.record(z.string(), z.unknown());
-const text = z.string();
-
 /**
  * The IDs at a field path in a parsed tool input or output. A missing or null value yields
  * nothing.
  */
 export function fieldValues(value: JsonValue, field: string): string[] {
-  let found: readonly unknown[] = [value];
+  let found: JsonValue[] = [value];
   for (const part of field.split(".")) {
     const each = part.endsWith("[]");
     const key = each ? part.slice(0, -2) : part;
     found = found.flatMap((item) => {
-      const object = fields.safeParse(item);
-      if (!object.success) return [];
-      const next = object.data[key];
+      // oxlint-disable-next-line deslop/no-runtime-typeof -- Parsed JSON can contain scalars; traverse only objects.
+      if (item === null || typeof item !== "object" || Array.isArray(item)) return [];
+      if (!Object.hasOwn(item, key)) return [];
+      const next = item[key];
+      if (next === undefined) return [];
       if (!each) return [next];
       return Array.isArray(next) ? next : [];
     });
   }
-  return found.flatMap((item) => {
-    const id = text.safeParse(item);
-    return id.success ? [id.data] : [];
-  });
+  // oxlint-disable-next-line deslop/no-runtime-typeof -- Only string leaves of the parsed JSON are IDs.
+  return found.filter((item) => typeof item === "string");
 }
 
 export function createdRecordIds(
