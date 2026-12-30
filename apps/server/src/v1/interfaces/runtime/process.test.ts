@@ -1,6 +1,7 @@
 import { interfaceRuntimeLimits } from "./bootstrap.mts";
 import { executeScript, runnerCommand } from "./process";
 import { expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
 test("the runner accepts the exact UTF-8 byte limit and rejects one extra byte", async () => {
@@ -11,7 +12,7 @@ test("the runner accepts the exact UTF-8 byte limit and rejects one extra byte",
   const remaining = interfaceRuntimeLimits.inputBytes - Buffer.byteLength(envelope);
   const input = envelope + " ".repeat(remaining);
   expect((await executeScript(input)).props.text).toBe("é");
-  await expect(executeScript(input + " ")).rejects.toMatchObject({ code: "invalid_input" });
+  await rejects(executeScript(input + " "), { code: "invalid_input" });
 });
 
 test("the exact runner process policy denies network, DNS, files and child processes", async () => {
