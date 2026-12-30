@@ -29,22 +29,20 @@ export const databaseReadiness = Effect.fn("databaseReadiness")(function* (
   });
 });
 
-// A public probe must not queue more queries while the pool is unavailable.
 export function createReadinessProbe(ping: () => Promise<void>) {
   let pending: Promise<boolean> | undefined;
+  const probe = Effect.tryPromise(async () => {
+    try {
+      await ping();
+    } finally {
+      // A timeout ends the public wait, but only the database can finish the query.
+      pending = undefined;
+    }
+  }).pipe(Effect.timeout("2 seconds"), Effect.isSuccess);
+
   return () => {
-    pending ??= new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => resolve(false), 2_000);
-      void ping().then(
-        () => finish(true),
-        () => finish(false),
-      );
-      function finish(available: boolean) {
-        clearTimeout(timer);
-        pending = undefined;
-        resolve(available);
-      }
-    });
+    // Publish the shared result before ping can throw synchronously.
+    pending ??= Promise.resolve().then(() => Effect.runPromise(probe));
     return pending;
   };
 }

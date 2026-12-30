@@ -130,3 +130,29 @@ test("overlapping probes share one ping and later probes recheck connectivity", 
   expect(pings).toBe(1);
   expect(await ready()).toBe(false);
 });
+
+test("a synchronous ping failure fails closed and allows a retry", async () => {
+  let pings = 0;
+  const ready = createReadinessProbe(() => {
+    if (++pings === 1) throw new Error("database unavailable");
+    return Promise.resolve();
+  });
+
+  expect(await ready()).toBe(false);
+  expect(await ready()).toBe(true);
+});
+
+test("after timeout probes fail immediately until the database ping settles", async () => {
+  const pending = Promise.withResolvers<void>();
+  let pings = 0;
+  const ready = createReadinessProbe(() => (++pings === 1 ? pending.promise : Promise.resolve()));
+
+  expect(await ready()).toBe(false);
+  expect(await Promise.race([ready(), Promise.resolve("still waiting")])).toBe(false);
+  expect(pings).toBe(1);
+
+  pending.resolve();
+  await pending.promise;
+  expect(await ready()).toBe(true);
+  expect(pings).toBe(2);
+});
