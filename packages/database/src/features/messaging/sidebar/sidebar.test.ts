@@ -1,4 +1,7 @@
-import { compareSidebarOrder } from "@substrate/contracts/messaging/sidebar";
+import {
+  compareSidebarOrder,
+  reorderSidebarSectionsInput,
+} from "@substrate/contracts/messaging/sidebar";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { commit } from "../../../core/effects";
@@ -14,7 +17,7 @@ import { messagingParticipants } from "../schema";
 import { createMessagingService } from "../service";
 import { createSharingService } from "../sharing/service";
 import { messagingSidebarSections } from "./sidebar.schema";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 const f = setupDatabase();
 
@@ -120,7 +123,11 @@ test("section names are unique per person regardless of case, and bounded", asyn
   await f.messaging("bob").createSidebarSection({ name: "Clients" });
   for (const name of ["   ", "x".repeat(81)])
     expect(await rejection(alice.createSidebarSection({ name }))).toBeInstanceOf(ValidationError);
-  const other = await alice.createSidebarSection({ name: "Vendors" });
+  const other = await alice.createSidebarSection({ name: "  Vendors  " });
+  expect(other.name).toBe("Vendors");
+  expect(await rejection(alice.renameSidebarSection(other.id, "   "))).toBeInstanceOf(
+    ValidationError,
+  );
   expect(await rejection(alice.renameSidebarSection(other.id, "CLIENTS"))).toBeInstanceOf(
     ConflictError,
   );
@@ -137,7 +144,23 @@ test("reordering needs every section exactly once and keeps the new order", asyn
     [a.id, b.id, c.id, crypto.randomUUID()],
   ])
     expect(await rejection(alice.reorderSidebarSections(ids))).toBeInstanceOf(ValidationError);
-  await alice.reorderSidebarSections([c.id, a.id, b.id]);
+  const sectionIds = [c.id, a.id, b.id];
+  const duplicate = reorderSidebarSectionsInput.parse({
+    organizationId: f.orgA,
+    sectionIds: [a.id, a.id, b.id],
+  });
+  expect(await rejection(alice.reorderSidebarSections(duplicate.sectionIds))).toBeInstanceOf(
+    ValidationError,
+  );
+  const visits = spyOn(reorderSidebarSectionsInput.shape.sectionIds.in.element._zod, "run");
+  try {
+    const input = reorderSidebarSectionsInput.parse({ organizationId: f.orgA, sectionIds });
+    await alice.reorderSidebarSections(input.sectionIds);
+    expect(visits).toHaveBeenCalledTimes(sectionIds.length);
+    expect(Reflect.set(input.sectionIds, 0, b.id)).toBe(false);
+  } finally {
+    visits.mockRestore();
+  }
   expect((await alice.listSidebarSections()).map((section) => section.name)).toEqual([
     "C",
     "A",

@@ -1,7 +1,7 @@
 import {
   createSidebarSectionInput,
+  parseSidebarSectionOrder,
   renameSidebarSectionInput,
-  reorderSidebarSectionsInput,
   sidebarSectionLimits,
   type SidebarSection,
 } from "@substrate/contracts/messaging/sidebar";
@@ -30,7 +30,6 @@ import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 const nameInvalid = `Enter a section name of 1 to ${sidebarSectionLimits.name} characters.`;
 const createInput = createSidebarSectionInput.omit({ organizationId: true });
 const renameInput = renameSidebarSectionInput.omit({ organizationId: true });
-const reorderInput = reorderSidebarSectionsInput.omit({ organizationId: true });
 
 /** Refreshes the conversation lists on the person's own devices. */
 export function sidebarChanged(tx: DatabaseExecutor, organizationId: string, actorId: string) {
@@ -137,10 +136,10 @@ export function sidebarOperations(
 
     /** Sets the order of every section. The list must name each section once. */
     async reorderSidebarSections(sectionIds: string[]) {
-      const input = reorderInput.safeParse({ sectionIds });
-      if (!input.success) throw new ValidationError("Invalid section order.");
+      const order = parseSidebarSectionOrder(sectionIds);
+      if (!order) throw new ValidationError("Invalid section order.");
       return write(async (tx, person) => {
-        await orderSections(tx, person, input.data.sectionIds);
+        await orderSections(tx, person, order);
         return listSections(tx, person);
       });
     },

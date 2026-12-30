@@ -26,10 +26,21 @@ export const renameSidebarSectionInput = workspaceInput.extend({
 /** Deletes a section. Its conversations go back to the built-in sections. */
 export const deleteSidebarSectionInput = workspaceInput.extend({ sectionId: z.uuid() });
 
+const sectionOrder = z.array(z.uuid()).max(sidebarSectionLimits.sections);
+const validatedOrders = new WeakSet<string[]>();
+
 /** Every section of the person, in the new order. */
 export const reorderSidebarSectionsInput = workspaceInput.extend({
-  sectionIds: z.array(z.uuid()).max(sidebarSectionLimits.sections),
+  sectionIds: sectionOrder.transform((ids) => {
+    Object.freeze(ids);
+    validatedOrders.add(ids);
+    return ids;
+  }),
 });
+
+export function parseSidebarSectionOrder(ids: string[]) {
+  return validatedOrders.has(ids) ? ids : sectionOrder.safeParse(ids).data;
+}
 
 /** The conversations in Direct messages, which a person may hide from their sidebar. */
 export const hideableKinds = ["dm", "agent_dm", "group"] as const satisfies ConversationKind[];
