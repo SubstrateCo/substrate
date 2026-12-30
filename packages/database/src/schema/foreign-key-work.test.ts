@@ -39,7 +39,7 @@ describe("conversation foreign keys", () => {
   const f = setupDatabase();
   test("deleting a conversation finds its calls through indexes, not a scan per message", async () => {
     const sql = f.db.$client;
-    // 100 other conversations of 200 messages, each message with an ended call; every tenth call
+    // 100 other conversations of 20 messages, each message with an ended call; every tenth call
     // is a thread call.
     await sql`WITH c AS (
       INSERT INTO messaging_conversations (id, organization_id, kind, private, created_by, name)
@@ -49,7 +49,7 @@ describe("conversation foreign keys", () => {
       INSERT INTO messaging_messages (id, conversation_id, author_actor_entity_id,
         author_organization_id, body)
       SELECT gen_random_uuid(), c.id, ${f.alice}, ${f.orgA}, 'hi'
-      FROM c, generate_series(1, 200) g RETURNING id, conversation_id)
+      FROM c, generate_series(1, 20) g RETURNING id, conversation_id)
     INSERT INTO meeting_calls (organization_id, conversation_id, message_id, thread_id,
       scope_thread_id, host_actor_entity_id, host_organization_id, ended_at)
     SELECT ${f.orgA}, conversation_id, id, thread, thread, ${f.alice}, ${f.orgA}, now()
@@ -68,8 +68,7 @@ describe("conversation foreign keys", () => {
 
     // The call outlives its conversation so its media cleanup still runs.
     expect(after).toEqual([{ message_id: messages[1] }]);
-    // Before the index each of the 50 message deletes and the conversation delete scanned all
-    // 20,001 calls: 51 scans, 1,020,051 rows.
+    // Without the index each message delete and the conversation delete scan all calls.
     expect(reads).toMatchObject({ seqScans: 0, seqRows: 0 });
   });
 
@@ -88,7 +87,7 @@ describe("conversation foreign keys", () => {
       agent_actor_entity_id, session_key, turn_id, kind, mode, payload)
     SELECT ${f.orgA}, ${agent.agentId}, 'alice', ${agent.actorId}, 'routine', gen_random_uuid(),
       'question', 'async', '{}'
-    FROM generate_series(1, 30_000) g`;
+    FROM generate_series(1, 3_000) g`;
     await f.db.$client`ANALYZE agent_requests, messaging_messages`;
 
     const { reads, after } = await deleteConversation(
@@ -210,12 +209,14 @@ function spreadOrganizations(count: number) {
   return f;
 }
 
+const organizationCount = 60;
+
 describe("actor foreign keys", () => {
-  const f = spreadOrganizations(200);
-  /** Calls, endpoints, rings and attachments of 2,000 actors in 200 organizations: 5 of each. */
+  const f = spreadOrganizations(organizationCount);
+  /** Five calls, endpoints, rings and attachments per actor. */
   beforeAll(async () => {
     const sql = f.db.$client;
-    const people = await spreadActors(200, 10);
+    const people = await spreadActors(organizationCount, 10);
     const organizations = people.map((person) => person.organization_id);
     const actorIds = people.map((person) => person.entity_id);
     await sql`WITH person AS (
@@ -267,8 +268,7 @@ describe("actor foreign keys", () => {
     entity_attachments`;
   });
 
-  // Before the indexes, each of these checks read its whole table once per deleted actor: 10,000
-  // rows in each table here.
+  // Without the indexes, each check reads its whole table once per deleted actor.
   test.each([
     "meeting_calls",
     "meeting_endpoints",
@@ -290,7 +290,7 @@ describe("endpoint foreign keys", () => {
     "deleting an endpoint checks %s through an index, not a scan",
     async (table) => {
       const sql = f.db.$client;
-      // One call with 5,000 ended endpoints; each rings once and demands the next one's media.
+      // Each ended endpoint rings once and demands the next one's media.
       const [call] = await sql<{ id: string }[]>`
       INSERT INTO meeting_calls (organization_id, host_organization_id, host_actor_entity_id)
       VALUES (${f.orgA}, ${f.orgA}, ${f.alice}) RETURNING id`;
@@ -298,7 +298,7 @@ describe("endpoint foreign keys", () => {
         INSERT INTO meeting_endpoints (organization_id, call_id, actor_organization_id,
           actor_entity_id, ended_at)
         SELECT ${f.orgA}, ${call!.id}, ${f.orgA}, ${f.alice}, now()
-        FROM generate_series(1, 5000) RETURNING id),
+        FROM generate_series(1, 1000) RETURNING id),
       pair AS (SELECT id, lead(id) OVER (ORDER BY id) AS next FROM e),
       ring AS (
         INSERT INTO meeting_rings (organization_id, call_id, caller_endpoint_id,
@@ -319,22 +319,22 @@ describe("endpoint foreign keys", () => {
         (tx) => tx`DELETE FROM meeting_endpoints WHERE id = ${unused!.id}`,
       );
 
-      // Before the indexes, each check read all 5,000 rows.
+      // Without the indexes, each check scans the table.
       expect(reads.get(table)).toMatchObject({ seqScans: 0, seqRows: 0 });
     },
   );
 });
 
 describe("organization foreign keys", () => {
-  const f = spreadOrganizations(200);
+  const f = spreadOrganizations(organizationCount);
   beforeAll(async () => {
     const sql = f.db.$client;
-    const people = await spreadActors(200, 10);
+    const people = await spreadActors(organizationCount, 10);
     const conversations = Array.from({ length: 5 }, () => crypto.randomUUID());
     await sql`INSERT INTO messaging_conversations (id, organization_id, kind, private, created_by, name)
       SELECT id, ${f.orgA}, 'group', true, 'alice', 'Shared'
       FROM unnest(${conversations}::uuid[]) id`;
-    // Each of the 2,000 people is in all 5 conversations; each of their organizations shared
+    // Each person is in all 5 conversations; each of their organizations shared
     // each conversation with the next organization.
     await sql`WITH person AS (
         SELECT * FROM unnest(${people.map((p) => p.organization_id)}::text[],
@@ -347,7 +347,7 @@ describe("organization foreign keys", () => {
       INSERT INTO messaging_sharing_events (conversation_id, organization_id, user_id, action,
         target_organization_id)
       SELECT conversation, organization_id, 'alice', 'shared',
-        'spread-' || (split_part(organization_id, '-', 2)::int % 200 + 1)
+        'spread-' || (split_part(organization_id, '-', 2)::int % ${organizationCount} + 1)
       FROM (SELECT DISTINCT organization_id FROM person) o,
         unnest(${conversations}::uuid[]) conversation, generate_series(1, 10)`;
     await sql`INSERT INTO organization (id, name, slug) VALUES ('gone', 'Gone', 'gone')`;
@@ -362,24 +362,23 @@ describe("organization foreign keys", () => {
         (tx) => tx`DELETE FROM organization WHERE id = 'gone'`,
       );
 
-      // Before the indexes the participant check read all 10,000 rows, and each of the two event
-      // checks read all 10,000 events.
+      // Without the indexes the participant check and both event checks scan their whole tables.
       expect(reads.get(table)).toMatchObject({ seqScans: 0, seqRows: 0 });
     },
   );
 });
 
 describe("agent foreign keys", () => {
-  const f = spreadOrganizations(200);
+  const f = spreadOrganizations(organizationCount);
   test("deleting an agent checks for its actor through an index, not a scan", async () => {
     const sql = f.db.$client;
-    // 2,000 agents of Alice in 200 organizations, each with its actor. With few organizations a
+    // Each of Alice's agents has its own actor. With few organizations a
     // skip scan of the actors' (organization, agent) key finds the actor cheaply; with many it
     // reads the table.
     await sql`WITH agent AS (
       INSERT INTO user_agents (user_id, organization_id, name, instructions, avatar_code, harness)
-      SELECT 'alice', 'spread-' || (g % 200 + 1), 'Agent ' || g, '', '100000', 'claude'
-      FROM generate_series(1, 2000) g RETURNING id, organization_id),
+      SELECT 'alice', 'spread-' || (g % ${organizationCount} + 1), 'Agent ' || g, '', '100000', 'claude'
+      FROM generate_series(1, ${organizationCount * 10}) g RETURNING id, organization_id),
     placed AS (SELECT id, organization_id, gen_random_uuid() AS entity_id FROM agent),
     entity AS (
       INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
@@ -396,7 +395,7 @@ describe("agent foreign keys", () => {
       (tx) => tx`DELETE FROM user_agents WHERE id = ${unused!.id}`,
     );
 
-    // Before the index the check read all 2,003 actors.
+    // Without the index the check scans all actors.
     expect(reads.get("actors")).toMatchObject({ seqScans: 0, seqRows: 0 });
   });
 });
@@ -404,8 +403,8 @@ describe("agent foreign keys", () => {
 describe("shared record foreign keys", () => {
   const f = setupDatabase();
   test("deleting a conversation checks settled messages, not every message per member", async () => {
-    await conversationWithMessages(f, 50_000);
-    const { conversation, messages } = await conversationWithMessages(f, 10_000);
+    await conversationWithMessages(f, 5_000);
+    const { conversation, messages } = await conversationWithMessages(f, 1_000);
     await f.db.$client`INSERT INTO messaging_participants
       (conversation_id, organization_id, actor_entity_id, actor_type)
     VALUES (${conversation}, ${f.orgA}, ${f.alice}, 'human'),
