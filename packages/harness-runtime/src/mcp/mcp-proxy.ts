@@ -7,8 +7,9 @@ import type {
 import { runtimeLimits } from "../limits.ts";
 import { nativeCall, type Lifecycle } from "../native.ts";
 import { shutdown, listen } from "./loopback.ts";
+import { findBearerToken, isLoopbackRequest, readBody } from "./request.ts";
 import { Effect, Exit, FiberSet, Scope } from "effect";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable, Transform } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
@@ -139,18 +140,13 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
   }
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
-    if (request.headers.host !== authority || request.headers.origin !== undefined) {
+    if (!isLoopbackRequest(request, authority)) {
       response.writeHead(403).end();
       return;
     }
     const match = /^\/r\/([a-f0-9]{32})(?:\/~(\/.*))?$/.exec(request.url ?? "");
-    const route = match ? routes.get(match[1]!) : undefined;
-    const candidate = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.authorization ?? "")?.[1];
-    if (
-      !route ||
-      !candidate ||
-      !timingSafeEqual(Buffer.from(route.token), Buffer.from(candidate))
-    ) {
+    const route = match?.[1] ? routes.get(match[1]) : undefined;
+    if (!route || !findBearerToken(request, [route.token])) {
       response.writeHead(route ? 401 : 404).end();
       return;
     }
@@ -161,18 +157,8 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
     }
     let body: Buffer | undefined;
     if (request.method !== "GET" && request.method !== "HEAD") {
-      const chunks: Buffer[] = [];
-      let bytes = 0;
-      // SAFETY: a request stream without setEncoding() yields Buffers.
-      for await (const chunk of request as AsyncIterable<Buffer>) {
-        bytes += chunk.length;
-        if (bytes > maxBodyBytes) {
-          response.writeHead(413).end();
-          return;
-        }
-        chunks.push(chunk);
-      }
-      body = Buffer.concat(chunks);
+      body = await readBody(request, response, maxBodyBytes);
+      if (!body) return;
     }
     const aborted = new AbortController();
     const signal = AbortSignal.any([aborted.signal, route.lifetime.signal]);
@@ -192,14 +178,8 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
     const upstream = await runRequest(
       Effect.gen(function* () {
         for (const refresh of [false, true]) {
-          const secret = yield* credentialsFor(route, refresh).pipe(
-            Effect.catch(() => Effect.succeed(undefined)),
-          );
+          const secret = yield* credentialsFor(route, refresh);
           if (signal.aborted) return;
-          if (!secret) {
-            response.writeHead(502).end();
-            return;
-          }
           if (secret.status === "sign-in-required") {
             signInRequired(response, route, body);
             return;
@@ -217,17 +197,18 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
               signal,
               redirect: "manual",
             }),
-          ).pipe(Effect.catch(() => Effect.succeed(undefined)));
-          if (!result) {
-            if (!response.headersSent) response.writeHead(502).end();
-            return;
-          }
+          );
           if (result.status !== 401) return result;
           const stream = result.body;
           if (stream) yield* nativeCall(() => stream.cancel()).pipe(Effect.ignore);
         }
         signInRequired(response, route, body);
-      }),
+      }).pipe(
+        Effect.catch(() => {
+          if (!signal.aborted && !response.headersSent) response.writeHead(502).end();
+          return Effect.void;
+        }),
+      ),
     );
     if (!upstream) return;
     const headers: Record<string, string> = {};

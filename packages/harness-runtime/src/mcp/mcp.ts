@@ -22,11 +22,12 @@ import {
 import { readSessionFile, saveDownload, type SavedDownload } from "../session-files/files.ts";
 import { offloadOutput } from "../session-files/offload.ts";
 import { shutdown, listen } from "./loopback.ts";
+import { findBearerToken, isLoopbackRequest, readBody } from "./request.ts";
 import { toolDiscovery } from "./tool-discovery.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Cause, Effect, Exit, FiberSet, Scope, Semaphore } from "effect";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { createServer, type RequestListener, type Server } from "node:http";
 
 const { leaseIdleTtlMs, requestTimeoutMs, headersTimeoutMs, requestMaxBytes, leaseTokenBytes } =
@@ -279,10 +280,13 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
 ) {
   const ttl = options.leaseTtlMs ?? leaseIdleTtlMs;
   const log = diagnosticLog(options.log);
-  const leases = new Map<string, LeaseState<Binding>>();
+  const leases = new Map<string, McpToolEndpoint>();
   const valid = (lease: LeaseState<Binding>) =>
     lease.context !== undefined || lease.expires > Date.now();
   const active = new Set<McpServer>();
+  async function closeServer(mcp: McpServer) {
+    if (active.delete(mcp)) await mcp.close();
+  }
   const calls = yield* Scope.make();
   const runTool = yield* FiberSet.makeRuntimePromise().pipe(Scope.provide(calls));
   const lock = Semaphore.makeUnsafe(1);
@@ -290,9 +294,7 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
   let server: Server | undefined;
   let authority = "";
   const handle: RequestListener = async (request, response) => {
-    const addressedToThisServer = request.headers.host === authority;
-    const sentByBrowser = request.headers.origin !== undefined;
-    if (!addressedToThisServer || sentByBrowser) {
+    if (!isLoopbackRequest(request, authority)) {
       response.writeHead(403).end();
       return;
     }
@@ -300,18 +302,9 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
       response.writeHead(404).end();
       return;
     }
-    const candidate = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.authorization ?? "")?.[1];
-    if (!candidate) {
-      response.writeHead(401).end();
-      return;
-    }
-    const token = [...leases.keys()].find(
-      (key) =>
-        key.length === candidate.length &&
-        timingSafeEqual(Buffer.from(key), Buffer.from(candidate)),
-    );
-    const lease = token ? leases.get(token) : undefined;
-    if (!token || !lease || !lease.endpoint.touch()) {
+    const token = findBearerToken(request, leases.keys());
+    const endpoint = token ? leases.get(token) : undefined;
+    if (!endpoint?.touch()) {
       response.writeHead(401).end();
       return;
     }
@@ -319,26 +312,17 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
       response.writeHead(405, { Allow: "POST" }).end();
       return;
     }
-    let bytes = 0;
-    const chunks: Buffer[] = [];
     let body: unknown;
     try {
       // Consume once before handing the parsed body to the SDK. A data listener
       // here would drain Node's stream while mcp.connect() is awaited.
-      for await (const chunk of request) {
-        bytes += chunk.length;
-        if (bytes > requestMaxBytes) {
-          response.writeHead(413).end();
-          return;
-        }
-        chunks.push(chunk);
-      }
-      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      const bytes = await readBody(request, response, requestMaxBytes);
+      if (!bytes) return;
+      body = JSON.parse(bytes.toString("utf8"));
     } catch {
       response.writeHead(400).end();
       return;
     }
-    const { endpoint } = lease;
     const { instructions, ...info } = endpoint.server;
     const mcp = new McpServer(info, { instructions });
     for (const tool of endpoint.tools)
@@ -350,18 +334,14 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
       enableJsonResponse: true,
     });
     active.add(mcp);
-    response.on("close", () => {
-      active.delete(mcp);
-      void mcp.close();
-    });
+    response.once("close", () => void closeServer(mcp));
     try {
       await mcp.connect(transport);
       await transport.handleRequest(request, response, body);
     } catch {
       if (!response.headersSent) response.writeHead(500).end();
       else response.end();
-      active.delete(mcp);
-      await mcp.close();
+      await closeServer(mcp);
     }
   };
   const startHttp = Effect.gen(function* () {
@@ -463,7 +443,7 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
               return yield* new NativeLifecycleError({ cause: new Error("MCP lease unavailable") });
             if (!token) {
               token = randomBytes(leaseTokenBytes).toString("hex");
-              leases.set(token, state);
+              leases.set(token, state.endpoint);
             }
             return { url: `http://${authority}/mcp`, token };
           }).pipe(Effect.uninterruptible, lock.withPermits(1)),
@@ -495,7 +475,7 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
       leases.clear();
       yield* Scope.close(calls, Exit.void);
       const failures = yield* closeFailures(
-        [...active].map((entry) => nativeCall(() => entry.close())),
+        [...active].map((entry) => nativeCall(() => closeServer(entry))),
       );
       yield* lock.withPermits(1)(Effect.suspend(() => (server ? shutdown(server) : Effect.void)));
       const [failure] = failures;

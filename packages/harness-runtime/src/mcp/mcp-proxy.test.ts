@@ -84,6 +84,20 @@ test("the proxy adds the connection's credentials and plain headers upstream", a
   expect(f.requests).toEqual([{ organizationId: "org-a", connectionId: "linear", revision: 7 }]);
 });
 
+test("vault and upstream failures return an empty 502 without exposing error details", async () => {
+  const remote = await upstream((_request, response) => response.destroy());
+  const vault = await proxy(() => {
+    throw new Error("private vault details");
+  });
+  const connected = await proxy(() => ready("vault-token"));
+  for (const f of [vault, connected]) {
+    const response = await call(f.proxy.issue(route(`${remote.origin}/mcp`)));
+    expect(response.status).toBe(502);
+    expect(await response.text()).toBe("");
+  }
+  expect(remote.seen).toHaveLength(1);
+});
+
 test("a rejected token is refreshed once, and the request is sent again", async () => {
   const remote = await upstream((request, response) => {
     if (request.headers.authorization !== "Bearer fresh") {
