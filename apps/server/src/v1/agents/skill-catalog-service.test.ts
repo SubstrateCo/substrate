@@ -78,10 +78,74 @@ test("exhausted quota on a successful response pauses the next uncached search",
       );
     },
   });
-  expect((await service.search("owner", "design")).result.success).toBe(true);
+  const first = service.search("owner", "design");
+  const shared = service.search("other", " Design ");
+  for (const reply of await Promise.all([first, shared]))
+    expect(reply).toMatchObject({ result: { success: true }, retryAfterSeconds: 35 });
   expect(await service.search("owner", "testing")).toMatchObject({ retryAfterSeconds: 35 });
-  expect((await service.search("other", "design")).result.success).toBe(true);
+  expect(await service.search("other", "design")).toEqual({
+    result: { success: true, data: { skills: [entry] } },
+  });
   expect(calls).toBe(1);
+});
+
+test("four active lookups allow sharing and reject new work without queuing", async () => {
+  const gate = Promise.withResolvers<void>();
+  let calls = 0;
+  const service = createSkillCatalogService({
+    origin,
+    now: () => 0,
+    fetch: async () => {
+      calls++;
+      await gate.promise;
+      return result();
+    },
+  });
+  const active = ["a", "b", "c", "d"].map((key) => service.search(key, key));
+  active.push(service.search("other", " A "));
+  expect(await service.search("owner", "next")).toMatchObject({ retryAfterSeconds: 60 });
+  expect(calls).toBe(4);
+  gate.resolve();
+  for (const reply of await Promise.all(active)) expect(reply.result.success).toBe(true);
+  expect((await service.search("owner", "next")).result.success).toBe(true);
+  expect(calls).toBe(5);
+});
+
+test("the upstream window starts at the first lookup and counts only misses", async () => {
+  let now = 30_000;
+  let calls = 0;
+  const service = createSkillCatalogService({
+    origin,
+    now: () => now,
+    fetch: async () => {
+      calls++;
+      return result();
+    },
+  });
+  for (let i = 0; i < 60; i++) await service.search(String(i), String(i));
+  now += 30_000;
+  expect((await service.search("owner", "0")).result.success).toBe(true);
+  expect(await service.search("owner", "new")).toMatchObject({ retryAfterSeconds: 30 });
+  expect(calls).toBe(60);
+  now += 30_000;
+  expect((await service.search("owner", "new")).result.success).toBe(true);
+  expect(calls).toBe(61);
+});
+
+test("a failed lookup pauses all queries for five seconds and can then be repeated", async () => {
+  let now = 0;
+  let calls = 0;
+  const service = createSkillCatalogService({
+    origin,
+    now: () => now,
+    fetch: async () => (++calls === 1 ? new Response(null, { status: 503 }) : result()),
+  });
+  expect((await service.search("owner", "design")).result.success).toBe(false);
+  expect(await service.search("other", "other")).toMatchObject({ retryAfterSeconds: 5 });
+  expect(calls).toBe(1);
+  now += 5000;
+  expect((await service.search("owner", "design")).result.success).toBe(true);
+  expect(calls).toBe(2);
 });
 
 test("one user's in-flight search cannot create a second upstream request", async () => {

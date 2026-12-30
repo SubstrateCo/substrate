@@ -1,5 +1,6 @@
 import { catalogSkillSchema, type SkillSearch } from "@substrate/contracts/agents/skill-catalog";
 import { failure, publicFailure, success, type ServiceResult } from "@substrate/contracts/result";
+import { Cache, Clock, Effect, Exit, Option, Semaphore } from "effect";
 
 import { parseRetryAfterMs } from "../../shared/retry-after";
 import { z } from "zod";
@@ -23,12 +24,18 @@ export function createSkillCatalogService(options: {
   now?: () => number;
 }) {
   const request = options.fetch ?? fetch;
-  const now = options.now ?? Date.now;
+  const live = Effect.runSync(Clock.Clock);
+  const now = options.now ?? (() => live.currentTimeMillisUnsafe());
+  const clock: Clock.Clock = options.now
+    ? Object.create(live, {
+        currentTimeMillisUnsafe: { value: now },
+        currentTimeMillis: { value: Effect.sync(now) },
+      })
+    : live;
   const users = new Map<string, { start: number; count: number; busy: boolean }>();
-  const cache = new Map<string, { expires: number; data: SkillSearch }>();
-  const pending = new Map<string, Promise<SearchReply>>();
+  const slots = Semaphore.makeUnsafe(4);
   let upstreamAvailableAt = 0;
-  let windowStart = 0;
+  let windowEnd = 0;
   let upstreamRequests = 0;
 
   function limited(seconds: number): SearchReply {
@@ -66,10 +73,7 @@ export function createSkillCatalogService(options: {
           return parsed.success ? [parsed.data] : [];
         })
         .slice(0, 25);
-      const data = { skills };
-      if (cache.size >= 200) cache.delete(cache.keys().next().value!);
-      cache.set(query, { data, expires: time + 60_000 });
-      const reply: SearchReply = { result: success(data) };
+      const reply: SearchReply = { result: success({ skills }) };
       if (upstreamAvailableAt > time)
         reply.retryAfterSeconds = Math.ceil((upstreamAvailableAt - time) / 1000);
       return reply;
@@ -84,44 +88,58 @@ export function createSkillCatalogService(options: {
     }
   }
 
+  const lookup = Effect.fnUntraced(function* (key: string) {
+    const time = now();
+    if (time >= windowEnd) {
+      windowEnd = time + 60_000;
+      upstreamRequests = 0;
+    }
+    const retry = Math.max(1, Math.ceil((windowEnd - time) / 1000));
+    if (upstreamRequests >= 60) return limited(retry);
+    const reply = yield* slots.withPermitsIfAvailable(1)(
+      Effect.promise(() => {
+        upstreamRequests++;
+        return searchUpstream(key);
+      }),
+    );
+    return Option.getOrElse(reply, () => limited(retry));
+  });
+  const cache = Effect.runSync(
+    Cache.makeWith(lookup, {
+      capacity: 200,
+      timeToLive: (exit) => (Exit.isSuccess(exit) && exit.value.result.success ? 60_000 : 0),
+    }),
+  );
+
+  const search = Effect.fnUntraced(function* (userId: string, query: string) {
+    const time = now();
+    for (const [id, state] of users)
+      if (!state.busy && time - state.start >= 60_000) users.delete(id);
+    let user = users.get(userId);
+    if (!user) {
+      if (users.size >= 10_000) return limited(60);
+      user = { start: time, count: 0, busy: false };
+      users.set(userId, user);
+    }
+    if (user.busy || user.count >= 20)
+      return limited(Math.max(1, Math.ceil((user.start + 60_000 - time) / 1000)));
+    user.count++;
+    const key = query.trim().toLowerCase();
+    const cached = yield* Cache.getSuccess(cache, key);
+    if (Option.isSome(cached)) return { result: cached.value.result };
+    if (upstreamAvailableAt > time)
+      return limited(Math.ceil((upstreamAvailableAt - time) / 1000));
+    user.busy = true;
+    try {
+      return yield* Cache.get(cache, key);
+    } finally {
+      user.busy = false;
+    }
+  });
+
   return {
-    async search(userId: string, query: string): Promise<SearchReply> {
-      const time = now();
-      for (const [id, state] of users)
-        if (!state.busy && time - state.start >= 60_000) users.delete(id);
-      let user = users.get(userId);
-      if (!user) {
-        if (users.size >= 10_000) return limited(60);
-        user = { start: time, count: 0, busy: false };
-        users.set(userId, user);
-      }
-      if (user.busy || user.count >= 20)
-        return limited(Math.max(1, Math.ceil((user.start + 60_000 - time) / 1000)));
-      user.count++;
-      const key = query.trim().toLowerCase();
-      const cached = cache.get(key);
-      if (cached && cached.expires > time) return { result: success(cached.data) };
-      if (upstreamAvailableAt > time)
-        return limited(Math.ceil((upstreamAvailableAt - time) / 1000));
-      if (time - windowStart >= 60_000) {
-        windowStart = time;
-        upstreamRequests = 0;
-      }
-      if (!pending.has(key) && (upstreamRequests >= 60 || pending.size >= 4))
-        return limited(Math.max(1, Math.ceil((windowStart + 60_000 - time) / 1000)));
-      user.busy = true;
-      try {
-        let work = pending.get(key);
-        if (!work) {
-          upstreamRequests++;
-          work = searchUpstream(key);
-          pending.set(key, work);
-          void work.finally(() => pending.delete(key));
-        }
-        return await work;
-      } finally {
-        user.busy = false;
-      }
+    search(userId: string, query: string): Promise<SearchReply> {
+      return Effect.runPromise(Effect.provideService(search(userId, query), Clock.Clock, clock));
     },
   };
 }
