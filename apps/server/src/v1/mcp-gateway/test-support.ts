@@ -15,9 +15,15 @@ export function gatewayFixture(connection: Awaited<ReturnType<typeof managedMcp.
     installationId: "installation",
   } as DeviceScope;
   // SAFETY: Management reads only these workspace fields; resolution is mocked below.
-  const workspace = { organizationId: "org", userId: "user" } as WorkspaceScope;
-  spyOn(managedMcp, "authorize").mockImplementation(async () => ({ ...connection }));
-  spyOn(managedMcp, "resolve").mockImplementation(async () => ({ ...connection }));
+  const workspace = {
+    organizationId: "org",
+    userId: "user",
+    session: { session: { id: "session" } },
+  } as WorkspaceScope;
+  const authorize = spyOn(managedMcp, "authorize").mockImplementation(async () => ({
+    ...connection,
+  }));
+  const resolve = spyOn(managedMcp, "resolve").mockImplementation(async () => ({ ...connection }));
   spyOn(managedMcp, "resolveCredential").mockImplementation(async () => ({ ...connection }));
   spyOn(managedMcp, "toolSelection").mockResolvedValue({ connection, hasAssignedAgents: true });
   const reserve = spyOn(managedMcp, "reserve").mockResolvedValue(undefined);
@@ -26,6 +32,8 @@ export function gatewayFixture(connection: Awaited<ReturnType<typeof managedMcp.
     db,
     scope,
     workspace,
+    authorize,
+    resolve,
     reserve,
     settle,
     gateway: createManagedGatewayService({ db, publish: async (committed) => committed.result }),

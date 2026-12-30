@@ -1,4 +1,7 @@
-import { googleWorkspaceConnection } from "@substrate/contracts/mcp-connections/google";
+import {
+  type GoogleConsent,
+  googleWorkspaceConnection,
+} from "@substrate/contracts/mcp-connections/google";
 import { managedMcp } from "@substrate/database";
 
 import * as google from "../../integrations/mcp/google";
@@ -88,8 +91,9 @@ test("Google gateway list, describe, call, and management probe share the review
   });
   expect(await f.management.probe(f.workspace, "google")).toMatchObject({
     success: true,
-    data: { tools: ["gmail.get_message", "sheets.get_values"] },
+    data: { tools: ["gmail.get_message", "sheets.get_values"], hasAssignedAgents: true },
   });
+  expect(f.resolve).not.toHaveBeenCalled();
   expect(f.call).toHaveBeenCalledWith(
     expect.objectContaining({
       endpoint: "https://gmailmcp.googleapis.com/mcp/v1",
@@ -100,6 +104,27 @@ test("Google gateway list, describe, call, and management probe share the review
   );
   expect(f.reserve).toHaveBeenCalledTimes(1);
   expect(f.generic).toHaveBeenCalledTimes(1);
+});
+
+test("Google sign-in checks consent revision without loading agent assignments", async () => {
+  const f = fixture();
+  f.connection.googleRevision = 2;
+  const consent: GoogleConsent = {
+    services: ["gmail"],
+    access: "read",
+    revision: 2,
+    confirmExpansion: false,
+  };
+  expect(await f.management.connect(f.workspace, "google", consent)).toMatchObject({
+    success: true,
+    data: { url: "https://api.example.com/start" },
+  });
+  f.connection.googleRevision++;
+  expect(await f.management.connect(f.workspace, "google", consent)).toMatchObject({
+    success: false,
+    error: { code: "CONFLICT" },
+  });
+  expect(f.resolve).not.toHaveBeenCalled();
 });
 
 test("lost settlement acknowledgement preserves the completed Google read", async () => {

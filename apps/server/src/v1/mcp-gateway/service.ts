@@ -152,12 +152,11 @@ export function createManagedGatewayService({
     let outcome: "succeeded" | "failed" | "uncertain" = "failed";
     const invocation = { dispatched: false };
     try {
-      await assertCurrent();
       if (write) {
         if ((await ask(undefined, signal)).action !== "accept")
           throw new ServiceError("FORBIDDEN", "The owner did not approve this write.");
-        await assertCurrent();
       }
+      await assertCurrent();
       const result = await upstream(() =>
         callManagedTool({
           connection,

@@ -341,5 +341,19 @@ test("reviewed writes require a separate local decision and never retry an uncer
 test("declining the local write prevents any provider call", async () => {
   const f = fixture([complete], ["decline"], true);
   expect(await f.run()).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  expect(f.open).toHaveBeenCalledTimes(1);
+  // Initial access, after OAuth, and before the owner prompt.
+  expect(f.authorize).toHaveBeenCalledTimes(3);
   expect(f.calls).toHaveLength(0);
+});
+
+test("a grant change during reservation blocks the local write prompt", async () => {
+  const f = fixture([complete], ["choice-0"], true);
+  f.reserve.mockImplementation(async () => {
+    f.connection.grantVersion++;
+  });
+  expect(await f.run()).toMatchObject({ success: false, error: { code: "CONFLICT" } });
+  expect(f.open).not.toHaveBeenCalled();
+  expect(f.calls).toHaveLength(0);
+  expect(f.settle.mock.calls[0]![1].outcome).toBe("failed");
 });

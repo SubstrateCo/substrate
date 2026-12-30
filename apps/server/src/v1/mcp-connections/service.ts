@@ -84,7 +84,7 @@ export async function upstream<T>(work: () => Promise<T>): Promise<T> {
 export async function connectionHeaders(
   db: Database,
   owner: { organizationId: string; userId: string },
-  connection: Awaited<ReturnType<typeof managedMcp.resolve>>,
+  connection: Awaited<ReturnType<typeof managedMcp.resolveCredential>>,
 ): Promise<{ headers: Record<string, string>; grantVersion: number }> {
   try {
     excelOAuthTenant(connection);
@@ -139,7 +139,7 @@ export function createManagedConnectionService({
   });
   async function availableTools(
     scope: WorkspaceScope,
-    connection: Awaited<ReturnType<typeof managedMcp.resolve>>,
+    connection: Awaited<ReturnType<typeof managedMcp.resolveCredential>>,
   ) {
     const { headers } = await connectionHeaders(db, owner(scope), connection);
     const tools = await upstream(() => discoverManagedTools(connection, headers));
@@ -221,7 +221,10 @@ export function createManagedConnectionService({
     },
     connect(scope: WorkspaceScope, connectionId: string, google?: GoogleConsent) {
       return serviceResult(async () => {
-        const connection = await managedMcp.resolve(db, { ...owner(scope), connectionId });
+        const connection = await managedMcp.resolveCredential(db, {
+          ...owner(scope),
+          connectionId,
+        });
         if (connection.auth !== "oauth")
           throw new ServiceError("INVALID_INPUT", "This connection does not use OAuth.");
         if ((connection.endpoint === GOOGLE_WORKSPACE_ENDPOINT) !== !!google)
@@ -285,7 +288,7 @@ export function createManagedConnectionService({
     probe(scope: WorkspaceScope, connectionId: string) {
       return serviceResult(async () => {
         const context = owner(scope);
-        const connection = await managedMcp.resolve(db, { ...context, connectionId });
+        const connection = await managedMcp.resolveCredential(db, { ...context, connectionId });
         if (!connection.canManage && connection.auth !== "oauth")
           throw new ServiceError("FORBIDDEN", "Only the connection manager can probe it.");
         const tools = (await availableTools(scope, connection)).filter(
