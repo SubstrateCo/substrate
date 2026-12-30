@@ -35,38 +35,42 @@ export const createOutboxRelay = Effect.fn("createOutboxRelay")(function* (
     retries.add(at);
     return at;
   }
-  async function flush() {
+  const flush = Effect.gen(function* () {
     const started = clock.currentTimeMillisUnsafe();
     for (const at of retries) if (at <= started) retries.delete(at);
     for (let round = 0; round < maxRounds; round++) {
-      const batches = await dependencies.claim();
+      const batches = yield* tryBackgroundWork(() => dependencies.claim());
       // Pipeline one bounded claim on the shared connection. All sends get the
       // same one-second transport budget within the shortest five-second lease.
-      const results = await Promise.allSettled(
-        batches.map(async (batch) => {
-          await dependencies.send(JSON.stringify(batch.changes));
-          dependencies.finish(batch.id);
-        }),
+      const [, failed] = yield* Effect.partition(
+        batches,
+        (batch) =>
+          Effect.tryPromise({
+            try: async () => {
+              await dependencies.send(JSON.stringify(batch.changes));
+              dependencies.finish(batch.id);
+            },
+            catch: () => batch,
+          }),
+        { concurrency: "unbounded" },
       );
-      let failed = false;
-      for (const [index, result] of results.entries()) {
-        if (result.status === "fulfilled") continue;
-        failed = true;
-        const { retryMs } = batches[index]!;
-        if (retryMs !== null) schedule(retryMs);
-      }
-      if (failed) {
+      if (failed.length) {
+        for (const { retryMs } of failed) {
+          if (retryMs !== null) schedule(retryMs);
+        }
         dependencies.reportFailure("Realtime relay could not publish some batches.");
-        if (batches.length === claimLimit && !retries.size) schedule(outboxRetryMs);
+        if (batches.length === claimLimit && failed.every(({ retryMs }) => retryMs === null)) {
+          schedule(outboxRetryMs);
+        }
         break;
       }
       if (batches.length < claimLimit) break;
       if (round + 1 === maxRounds) return started;
     }
     return Math.min(...retries);
-  }
+  });
   const loop = yield* createWakeLoop(
-    tryBackgroundWork(flush).pipe(
+    flush.pipe(
       Effect.catch(() => {
         dependencies.reportFailure("Realtime relay is unavailable; it will retry.");
         schedule(outboxRetryMs);

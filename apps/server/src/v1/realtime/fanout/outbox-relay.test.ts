@@ -125,6 +125,38 @@ test("relay resumes capped work and keeps failed lease deadlines across earlier 
   expect(finished).toEqual(["a", "b", "c", "d"]);
 });
 
+test("a later lease cannot delay the backlog after a full claim exhausts its attempts", async () => {
+  let idle = Effect.void;
+  await using clock = await effectClock(0, () => idle);
+  const queue = [
+    { ...batch("later"), retryMs: 60_000 },
+    { ...batch("spent"), retryMs: null },
+    batch("waiting"),
+  ];
+  const finished: string[] = [];
+  const worker = await clock.run(
+    createOutboxRelay(
+      {
+        claim: async () => queue.splice(0, 1),
+        send: async () => {
+          if (clock.now() === 0) throw new Error("offline");
+        },
+        finish: (id) => finished.push(id),
+        reportFailure: () => {},
+      },
+      { claimLimit: 1 },
+    ),
+  );
+  idle = worker.idle;
+  await clock.run(idle);
+  await clock.run(worker.trigger);
+  await clock.advance(11_000);
+  expect(finished).toEqual(["waiting"]);
+  queue.push(batch("later"));
+  await clock.advance(49_000);
+  expect(finished).toEqual(["waiting", "later"]);
+});
+
 test("an idle relay claims at start and then every five minutes, and a publish failure wakes it when the batch is due", async () => {
   let idle = Effect.void;
   await using clock = await effectClock(0, () => idle);
