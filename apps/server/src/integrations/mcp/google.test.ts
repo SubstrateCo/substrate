@@ -67,6 +67,31 @@ test("catalog namespaces reviewed reads and sends one grant only to selected ser
   ]);
 });
 
+test("a Google catalog uses at most four transport slots and visits every product", async () => {
+  const selected = googleWorkspaceConnection({
+    tier: "personal",
+    clientId: "client",
+    secret: "secret",
+    services: ["gmail", "drive", "sheets", "docs", "slides"],
+  });
+  let active = 0;
+  let peak = 0;
+  const endpoints = new Set<string>();
+  const adapter = createGoogleWorkspaceAdapter({
+    discoverTools: async ({ endpoint }) => {
+      endpoints.add(endpoint);
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      return [];
+    },
+    callTool: async () => ({ content: [] }),
+  });
+  await adapter.discoverGoogleWorkspaceTools({ connection: selected, headers });
+  expect(peak).toBe(4);
+  expect(endpoints.size).toBe(5);
+});
+
 test("calls resolve the remote name on its approved product and preserve dispatch authorization", async () => {
   const f = fixture();
   const beforeDispatch = async () => {};

@@ -71,12 +71,13 @@ export function createExcelAdapter(request: typeof safeFetch = safeFetch) {
     // All variable path components have a restricted alphabet; no caller can choose a host or operation.
     const url = `${EXCEL_GRAPH_ENDPOINT}/me/drive/items/${encodeURIComponent(workbookId)}/workbook/worksheets/${encodeURIComponent(worksheetId)}/range(address='${address}')?$select=address,rowCount,columnCount,values`;
     await input.beforeDispatch?.();
+    if (input.signal?.aborted) throw new ManagedMcpTransportError("timeout");
     try {
       const response = await request(url, {
         method: "GET",
         headers: { Authorization: authorization, Accept: "application/json" },
         redirect: "error",
-        signal: AbortSignal.timeout(15_000),
+        ...(input.signal && { signal: input.signal }),
       });
       if (!response.ok) {
         await response.body?.cancel();

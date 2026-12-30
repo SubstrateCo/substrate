@@ -2,12 +2,14 @@ import {
   googleWorkspaceProducts,
   googleWorkspaceSelection,
   classifyGoogleWorkspaceTool,
+  type GoogleWorkspaceService,
 } from "@substrate/contracts/mcp-connections/google";
 
 import { ManagedMcpTransportError } from "./egress";
 import type { Invocation } from "./elicitation";
 import { assertSchemaUnchanged, type RemoteTool } from "./tool-policy";
 import { callTool, discoverTools } from "./transport";
+import { Effect } from "effect";
 
 type GoogleConnection = Parameters<typeof googleWorkspaceSelection>[0];
 
@@ -27,33 +29,38 @@ export function createGoogleWorkspaceAdapter(
     const { services, access } = selection;
     const selected = tool ? services.filter((service) => tool.startsWith(`${service}.`)) : services;
     if (!selected.length) throw new ManagedMcpTransportError("google_tool");
-    const entries = await Promise.all(
-      selected.map(async (service) => {
-        const product = googleWorkspaceProducts[service];
-        const tools = await transport.discoverTools({
-          endpoint: product.endpoint,
-          headers,
-          googleWorkspace: true,
-        });
-        const names = new Set<string>();
-        return tools.flatMap((remote) => {
-          const bare = remote.name.startsWith(`${service}.`)
-            ? remote.name.slice(service.length + 1)
-            : remote.name;
-          const kind = classifyGoogleWorkspaceTool(product.endpoint, remote.name);
-          const read = kind === "read" && remote.readOnly;
-          const write =
-            kind === "write" &&
-            access === "write" &&
-            !remote.readOnly &&
-            remote.reviewedWrite === true;
-          if (!read && !write) return [];
-          const name = `${service}.${bare}`;
-          if (names.has(name)) throw new ManagedMcpTransportError("google_catalog");
-          names.add(name);
-          return [{ endpoint: product.endpoint, remote, tool: { ...remote, name } }];
-        });
-      }),
+    async function discover(service: GoogleWorkspaceService) {
+      const product = googleWorkspaceProducts[service];
+      const tools = await transport.discoverTools({
+        endpoint: product.endpoint,
+        headers,
+        googleWorkspace: true,
+      });
+      const names = new Set<string>();
+      return tools.flatMap((remote) => {
+        const bare = remote.name.startsWith(`${service}.`)
+          ? remote.name.slice(service.length + 1)
+          : remote.name;
+        const kind = classifyGoogleWorkspaceTool(product.endpoint, remote.name);
+        const read = kind === "read" && remote.readOnly;
+        const write =
+          kind === "write" &&
+          access === "write" &&
+          !remote.readOnly &&
+          remote.reviewedWrite === true;
+        if (!read && !write) return [];
+        const name = `${service}.${bare}`;
+        if (names.has(name)) throw new ManagedMcpTransportError("google_catalog");
+        names.add(name);
+        return [{ endpoint: product.endpoint, remote, tool: { ...remote, name } }];
+      });
+    }
+    const entries = await Effect.runPromise(
+      Effect.forEach(
+        selected,
+        (service) => Effect.tryPromise({ try: () => discover(service), catch: (error) => error }),
+        { concurrency: 4 },
+      ),
     );
     return entries.flat();
   }

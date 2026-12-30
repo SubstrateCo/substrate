@@ -142,6 +142,29 @@ test("Excel strips sensitive network errors instead of exposing request credenti
   );
 });
 
+test("Excel skips cancelled dispatch and forwards cancellation to Graph", async () => {
+  const controller = new AbortController();
+  const signals: RequestInit["signal"][] = [];
+  const adapter = createExcelAdapter(async (_, init) => {
+    signals.push(init.signal);
+    return Response.json(range);
+  });
+  const input = { ...call, signal: controller.signal };
+  await adapter.callExcelTool(input);
+  expect(
+    await failure(
+      adapter.callExcelTool({
+        ...input,
+        beforeDispatch: async () => {
+          controller.abort();
+        },
+      }),
+    ),
+  ).toMatchObject({ code: "timeout" });
+  expect(signals).toHaveLength(1);
+  expect(signals[0]?.aborted).toBe(true);
+});
+
 test("Excel sends no credential when last-moment authorization denies dispatch", async () => {
   let requests = 0;
   const adapter = createExcelAdapter(async () => {
