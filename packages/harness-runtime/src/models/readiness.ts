@@ -46,9 +46,10 @@ export function createHarnessReadiness(options: {
   const catalogs = new Map<string, Catalog>();
   const scope = Scope.makeUnsafe();
   // Invalidated probes still own the CLI until their native cleanup finishes.
-  const probes = Effect.all(
-    Record.map(installCatalog, () => FiberSet.make<unknown, never>()),
-  ).pipe(Scope.provide(scope), Effect.runSync);
+  const probes = Effect.all(Record.map(installCatalog, () => FiberSet.make<unknown, never>())).pipe(
+    Scope.provide(scope),
+    Effect.runSync,
+  );
   let disposed = false;
 
   function changed(harness: HarnessKind) {
