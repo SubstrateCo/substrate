@@ -8,10 +8,14 @@ import type { PresencePerson, StoredPresencePreferences } from "@substrate/datab
 import { environment } from "../../../environment";
 import { createPresenceScriptRunner } from "./script-runner";
 import { RedisClient } from "bun";
-import { Effect } from "effect";
+import { Data, Effect } from "effect";
 import { z } from "zod";
 
 const sweepBatchSize = 128;
+
+class PresenceSweepError extends Data.TaggedError("PresenceSweepError")<{
+  readonly cause: unknown;
+}> {}
 
 export const presencePublication = z.union([
   z
@@ -109,7 +113,7 @@ export function createPresenceStore(options: { url?: string; topic?: string } = 
             (userId) =>
               Effect.tryPromise({
                 try: () => mutate({ userId }, "read"),
-                catch: (cause) => cause,
+                catch: (cause) => new PresenceSweepError({ cause }),
               }),
             { concurrency: sweepBatchSize, discard: true },
           ),
