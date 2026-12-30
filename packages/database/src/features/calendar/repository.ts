@@ -71,6 +71,10 @@ const eventCalendarOn = and(
   eq(calendars.organizationId, calendarEvents.organizationId),
   eq(calendars.entityId, calendarEvents.calendarEntityId),
 );
+const attendeeEventOn = and(
+  eq(calendarEventAttendees.organizationId, calendarEvents.organizationId),
+  eq(calendarEventAttendees.eventEntityId, calendarEvents.entityId),
+);
 
 type CalendarChange = Partial<typeof calendars.$inferInsert> & { name?: string };
 
@@ -96,17 +100,13 @@ function calendarName(calendar: ProviderCalendar) {
 
 function attendeeCount() {
   return sql<number>`(SELECT count(*)::int FROM ${calendarEventAttendees}
-    WHERE ${calendarEventAttendees.organizationId} = ${calendarEvents.organizationId}
-      AND ${calendarEventAttendees.eventEntityId} = ${calendarEvents.entityId}
-      AND NOT ${calendarEventAttendees.isResource})`;
+    WHERE ${attendeeEventOn} AND NOT ${calendarEventAttendees.isResource})`;
 }
 
 function selfResponseStatus() {
   return sql<AttendeeResponseStatus | null>`(SELECT ${calendarEventAttendees.responseStatus}
     FROM ${calendarEventAttendees}
-    WHERE ${calendarEventAttendees.organizationId} = ${calendarEvents.organizationId}
-      AND ${calendarEventAttendees.eventEntityId} = ${calendarEvents.entityId}
-      AND ${isOwnerAttendee()}
+    WHERE ${attendeeEventOn} AND ${isOwnerAttendee()}
     ORDER BY ${calendarEventAttendees.normalizedEmail}
     LIMIT 1)`;
 }
@@ -177,7 +177,6 @@ export function calendarRepository(context: RepositoryContext) {
     calendar: CalendarRow,
     change: CalendarChange,
   ) {
-    if (!Object.keys(change).length) return presentCalendar(calendar);
     const { name, ...fields } = change;
     const [row] = await ctx.db
       .update(calendars)
@@ -226,6 +225,15 @@ export function calendarRepository(context: RepositoryContext) {
             ),
           ),
       ),
+    );
+  }
+
+  function hasAttendee(condition: SQL) {
+    return exists(
+      db
+        .select({ one: sql`1` })
+        .from(calendarEventAttendees)
+        .where(and(attendeeEventOn, condition)),
     );
   }
 
@@ -411,14 +419,16 @@ export function calendarRepository(context: RepositoryContext) {
     update(input: Omit<CalendarUpdateInput, "organizationId">) {
       return context.transaction(async (ctx) => {
         const calendar = await requireCalendar(ctx, input.calendarEntityId);
-        const change: CalendarChange = {};
         if (effectiveSyncStatus(calendar) === "disconnected")
           throw new ValidationError("Reconnect the calendar first.");
         if (input.paused)
-          Object.assign(change, { ...clearedLease, syncStatus: "paused", nextSyncAt: null });
-        if (!input.paused && calendar.syncStatus === "paused")
-          Object.assign(change, { syncStatus: "pending", nextSyncAt: new Date() });
-        return changeCalendar(ctx, calendar, change);
+          return changeCalendar(ctx, calendar, {
+            ...clearedLease,
+            syncStatus: "paused",
+            nextSyncAt: null,
+          });
+        if (calendar.syncStatus !== "paused") return presentCalendar(calendar);
+        return changeCalendar(ctx, calendar, { syncStatus: "pending", nextSyncAt: new Date() });
       });
     },
 
@@ -503,23 +513,11 @@ export function calendarRepository(context: RepositoryContext) {
           query
             ? or(
                 containsText(eventHeader.title, query),
-                exists(
-                  db
-                    .select({ one: sql`1` })
-                    .from(calendarEventAttendees)
-                    .where(
-                      and(
-                        eq(calendarEventAttendees.organizationId, calendarEvents.organizationId),
-                        eq(calendarEventAttendees.eventEntityId, calendarEvents.entityId),
-                        or(
-                          containsText(calendarEventAttendees.normalizedEmail, query),
-                          containsText(
-                            sql`coalesce(${calendarEventAttendees.displayName}, '')`,
-                            query,
-                          ),
-                        ),
-                      ),
-                    ),
+                hasAttendee(
+                  or(
+                    containsText(calendarEventAttendees.normalizedEmail, query),
+                    containsText(sql`coalesce(${calendarEventAttendees.displayName}, '')`, query),
+                  )!,
                 ),
               )
             : undefined,
@@ -621,18 +619,7 @@ export function calendarRepository(context: RepositoryContext) {
       ];
       if (!emails.length) return [];
       return summaries(
-        exists(
-          db
-            .select({ one: sql`1` })
-            .from(calendarEventAttendees)
-            .where(
-              and(
-                eq(calendarEventAttendees.organizationId, calendarEvents.organizationId),
-                eq(calendarEventAttendees.eventEntityId, calendarEvents.entityId),
-                inArray(calendarEventAttendees.normalizedEmail, emails),
-              ),
-            ),
-        ),
+        hasAttendee(inArray(calendarEventAttendees.normalizedEmail, emails)),
         [desc(calendarEvents.startsAt), desc(calendarEvents.entityId)],
         limit,
       );

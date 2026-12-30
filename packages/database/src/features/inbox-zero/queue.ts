@@ -3,6 +3,7 @@ import type {
   InboxItem,
   InboxPage,
   InboxQuery,
+  InboxSource,
 } from "@substrate/contracts/inbox-zero";
 
 import { pageSize, RepositoryContext } from "../../core/repository-context";
@@ -17,7 +18,7 @@ import {
   inboxThreads,
 } from "./queue-queries";
 import { inboxOwner } from "./sources";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 const inboxCursor = z.strictObject({
@@ -26,14 +27,12 @@ const inboxCursor = z.strictObject({
   id: z.uuid(),
 });
 
-function cursorPosition(config: InboxConfig, value?: string) {
+function cursorPosition(sources: InboxSource[], revision: number, value?: string) {
   if (value === undefined) return undefined;
   try {
     const cursor = inboxCursor.parse(JSON.parse(Buffer.from(value, "base64url").toString()));
-    if (cursor.revision !== config.revision) throw new Error("Invalid cursor");
-    const position = config.sources
-      .filter((source) => source.enabled)
-      .findIndex((source) => source.id === cursor.sourceId);
+    if (cursor.revision !== revision) throw new Error("Invalid cursor");
+    const position = sources.findIndex((source) => source.id === cursor.sourceId);
     if (position < 0) throw new Error("Invalid cursor");
     return { position, id: cursor.id };
   } catch {
@@ -49,25 +48,27 @@ export async function listInbox(
   resolvedOwnerId?: string,
 ): Promise<InboxPage> {
   const limit = pageSize(input.limit);
-  const cursor = cursorPosition(config, input.cursor);
+  const sources = config.sources.filter((source) => source.enabled);
+  const cursor = cursorPosition(sources, config.revision, input.cursor);
   const ownerId = resolvedOwnerId ?? (await inboxOwner(ctx));
   const owner = RepositoryContext.forRead(ctx.db, {
     organizationId: ctx.scope.organizationId,
     actorEntityId: ownerId,
   });
-  const sources = config.sources.filter((source) => source.enabled);
   const counts: Record<string, number> = Object.fromEntries(
     config.sources.map((source) => [source.id, 0]),
   );
-  const queries = [
-    ...(sources.some((source) => source.kind === "tasks") ? [inboxTasks(ctx, owner)] : []),
-    ...(sources.some((source) => source.kind === "channel") ? [inboxThreads(ctx, owner)] : []),
-  ];
+  const queries: SQL[] = [];
+  const details: SQL[] = [];
+  if (sources.some((source) => source.kind === "tasks")) {
+    queries.push(inboxTasks(ctx, owner));
+    details.push(inboxTaskItems(ctx));
+  }
+  if (sources.some((source) => source.kind === "channel")) {
+    queries.push(inboxThreads(ctx, owner));
+    details.push(inboxThreadItems());
+  }
   if (!queries.length) return { config, counts, total: 0, items: [], nextCursor: null };
-  const details = [
-    ...(sources.some((source) => source.kind === "tasks") ? [inboxTaskItems(ctx)] : []),
-    ...(sources.some((source) => source.kind === "channel") ? [inboxThreadItems()] : []),
-  ];
   const [result] = await ctx.db.execute<{
     counts: Record<string, number>;
     rows: { position: number; id: string; item: InboxItem }[];
