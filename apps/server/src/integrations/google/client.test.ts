@@ -363,18 +363,18 @@ describe("Google retries", () => {
   });
 
   test("Retry-After sets a longer wait, and a wait too long for one request is returned", async () => {
-    const honoured = client([{ status: 429, headers: { "retry-after": "7" } }, { body: {} }]);
+    const honoured = client([{ status: 429, headers: { "retry-after": "30" } }, { body: {} }]);
     await Effect.runPromise(honoured.google.get(url, json));
-    expect(honoured.delays).toEqual([7000]);
+    expect(honoured.delays).toEqual([30_000]);
 
     const shorter = client([{ status: 429, headers: { "retry-after": "0" } }, { body: {} }]);
     await Effect.runPromise(shorter.google.get(url, json));
     expect(shorter.delays).toEqual([375]);
 
-    const long = client([{ status: 429, headers: { "retry-after": "3600" } }, { body: {} }]);
+    const long = client([{ status: 429, headers: { "retry-after": "31" } }, { body: {} }]);
     const error = await failure(long.google.get(url, json));
     expect(error).toBeInstanceOf(GoogleRateLimited);
-    expect(error).toMatchObject({ retryAfterMs: 3_600_000 });
+    expect(error).toMatchObject({ retryAfterMs: 31_000 });
     expect(long.delays).toEqual([]);
     expect(long.requests).toHaveLength(1);
   });

@@ -10,7 +10,7 @@ import {
   GoogleScopeMissing,
   GoogleUnavailable,
 } from "./errors";
-import { Cause, Clock, Duration, Effect, Random, Schedule } from "effect";
+import { Clock, Duration, Effect, Random, Schedule } from "effect";
 import { z } from "zod";
 
 export type GoogleFetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -41,7 +41,7 @@ const withRequestTimeout = Effect.timeoutOrElse({
 });
 
 export const googleMaxRetries = 3;
-const baseDelayMs = 500;
+const backoff = Schedule.exponential(500).pipe(Schedule.setInputType<GoogleError | z.ZodError>());
 const maxDelayMs = 30_000;
 
 const scopeReasons = new Set(["insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"]);
@@ -99,18 +99,6 @@ function classifyGoogleFailure(
   return new GoogleUnavailable(`provider_http_${status}`, "The Google request failed.", status);
 }
 
-function retryable(error: GoogleError, method: string) {
-  if (error instanceof GoogleRateLimited) return true;
-  const serverError = error instanceof GoogleUnavailable && (error.status ?? 0) >= 500;
-  return serverError && method === "GET";
-}
-
-function retryDelay(error: GoogleError, retry: number, random: number) {
-  const backoff = Math.min(maxDelayMs, baseDelayMs * 2 ** retry) * (0.5 + random / 2);
-  const requested = error instanceof GoogleRateLimited ? (error.retryAfterMs ?? 0) : 0;
-  return Math.max(backoff, requested);
-}
-
 export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
   const { product, fetch: fetcher = fetch, refreshToken } = options;
   let token = options.token;
@@ -157,12 +145,15 @@ export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
   ): Effect.fn.Return<T, GoogleError | z.ZodError> {
     const url = assertGoogleApiURL(target);
     let refreshed = false;
-    const policy = Schedule.fromStepWithMetadata(
-      Effect.succeed(
-        Effect.fnUntraced(function* ({
-          input: error,
-          attempt: count,
-        }: Schedule.InputMetadata<GoogleError | z.ZodError>) {
+    const policy = backoff.pipe(
+      Schedule.while(({ input: error, attempt: count }) => {
+        if (error instanceof GoogleReauthRequired) return refreshToken !== undefined;
+        if (count > googleMaxRetries) return false;
+        if (error instanceof GoogleRateLimited) return (error.retryAfterMs ?? 0) <= maxDelayMs;
+        return method === "GET" && error instanceof GoogleUnavailable && (error.status ?? 0) >= 500;
+      }),
+      Schedule.modifyDelay(({ input: error, duration }) =>
+        Effect.gen(function* () {
           if (error instanceof GoogleReauthRequired && refreshToken) {
             if (refreshed)
               return yield* Effect.fail(
@@ -180,18 +171,11 @@ export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
                 throw error;
               },
             }).pipe(withRequestTimeout);
-            return [undefined, Duration.zero] satisfies [void, Duration.Duration];
+            return Duration.zero;
           }
-          const retry = count - 1;
-          if (
-            retry >= googleMaxRetries ||
-            !(error instanceof GoogleError) ||
-            !retryable(error, method)
-          )
-            return yield* Cause.done();
-          const delay = retryDelay(error, retry, yield* Random.next);
-          if (delay > maxDelayMs) return yield* Cause.done();
-          return [undefined, Duration.millis(delay)] satisfies [void, Duration.Duration];
+          const requested = error instanceof GoogleRateLimited ? (error.retryAfterMs ?? 0) : 0;
+          const step = Math.min(maxDelayMs, Duration.toMillis(duration));
+          return Math.max(requested, step * (0.5 + (yield* Random.next) / 2));
         }),
       ),
     );
