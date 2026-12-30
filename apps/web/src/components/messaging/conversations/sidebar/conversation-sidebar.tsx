@@ -506,11 +506,11 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
         <div
           ref={drag.ref}
           className={cn(
-            "group/row relative max-md:flex max-md:items-center max-md:gap-1",
+            "group/row relative flex items-center gap-1 md:pr-1",
             drag.isDragging && "opacity-40",
           )}
         >
-          <div className="grid min-w-0 grid-cols-1 max-md:flex-1 max-md:shrink-0">
+          <div className="grid min-w-0 flex-1 grid-cols-1 max-md:shrink-0">
             <Button asChild variant="sidebar" size={mobile ? "selection" : "default"}>
               <IntentLink
                 {...conversationLink(conversation.id)}
@@ -539,11 +539,9 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
               </IntentLink>
             </Button>
           </div>
-          <div className="absolute inset-y-0 right-1 flex items-center max-md:static">
-            <RowActions label="Conversation actions" alwaysVisible={mobile}>
-              {menuButton}
-            </RowActions>
-          </div>
+          <RowActions label="Conversation actions" alwaysVisible={mobile}>
+            {menuButton}
+          </RowActions>
           <RowDropEdge itemId={conversation.id} />
         </div>
       )}
@@ -613,7 +611,7 @@ function ConversationItemContent({ conversation, viewerId, mobile }: Conversatio
           </span>
         </ActionTooltip>
       )}
-      <span className="ml-auto flex shrink-0 md:group-focus-within/row:invisible md:group-hover/row:invisible md:group-has-aria-expanded/row:invisible">
+      <span className="ml-auto flex shrink-0">
         <ConversationUnreadBadge conversation={conversation} />
       </span>
     </>

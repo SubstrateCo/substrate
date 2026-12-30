@@ -396,11 +396,11 @@ function RecordRow({
         <div
           ref={drag.ref}
           className={cn(
-            "group/row relative max-md:flex max-md:items-center max-md:gap-1",
+            "group/row relative flex items-center gap-1 md:pr-1",
             drag.isDragging && "opacity-40",
           )}
         >
-          <div className="flex min-w-0 items-center max-md:flex-1 max-md:shrink-0">
+          <div className="flex min-w-0 flex-1 items-center max-md:shrink-0">
             {children.length > 0 && (
               <CollapsibleTrigger asChild>
                 <IconAction
@@ -456,11 +456,9 @@ function RecordRow({
               </Button>
             </div>
           </div>
-          <div className="absolute inset-y-0 right-1 flex items-center max-md:static">
-            <RowActions label={`${item.name} actions`} alwaysVisible={mobile}>
-              {button}
-            </RowActions>
-          </div>
+          <RowActions label={`${item.name} actions`} alwaysVisible={mobile}>
+            {button}
+          </RowActions>
           <RowDropEdge itemId={item.id} />
         </div>
       )}
