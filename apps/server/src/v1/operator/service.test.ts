@@ -1,4 +1,4 @@
-import { readOrganizationBilling } from "@substrate/database/trusted";
+import { measureDatabaseWork, readOrganizationBilling } from "@substrate/database/trusted";
 
 import { session, user } from "../../../../../packages/database/src/core/authentication/schema";
 import { readOperatorBillingAudit } from "../../../../../packages/database/src/core/billing/operator";
@@ -196,6 +196,17 @@ test.each([{ banned: true }, { emailVerified: false }, { twoFactorEnabled: false
     expect(await readOrganizationBilling(f.db, f.orgA)).toBeNull();
   },
 );
+
+test("operator detail initializes billing once and preserves the trial on later reads", async () => {
+  const scope = await operator();
+  const api = service();
+  expect(await readOrganizationBilling(f.db, f.orgA)).toBeNull();
+  const first = await api.detail(scope, f.orgA);
+  expect(first).toMatchObject({ success: true, data: { organization: { id: f.orgA } } });
+  const next = await measureDatabaseWork(() => api.detail(scope, f.orgA));
+  expect(next.result).toEqual(first);
+  expect(next.statements).toBeLessThanOrEqual(5);
+});
 
 test("operator grants are audited with reason and before/after, then uncomp starts a fresh trial", async () => {
   const scope = await operator();

@@ -58,8 +58,11 @@ export function createOperatorService(deps: {
     const organization = await findOrganization(deps.db, organizationId);
     if (!organization || organization.id !== organizationId)
       throw new ServiceError("NOT_FOUND", "Workspace not found.");
-    await ensureOrganizationBilling(deps.db, organizationId);
-    const row = await readOrganizationBilling(deps.db, organizationId);
+    let row = await readOrganizationBilling(deps.db, organizationId);
+    if (!row) {
+      await ensureOrganizationBilling(deps.db, organizationId);
+      row = await readOrganizationBilling(deps.db, organizationId);
+    }
     if (!row) throw new ServiceError("NOT_FOUND", "Workspace not found.");
     const access = billingAccess(row, new Date());
     const iso = (value: Date | null) => value?.toISOString() ?? null;
