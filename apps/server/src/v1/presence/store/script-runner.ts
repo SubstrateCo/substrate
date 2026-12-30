@@ -1,6 +1,10 @@
 import { presenceLeaseScript } from "./lease-script";
 import type { RedisClient } from "bun";
-import { z } from "zod";
+import { Cache, Duration, Effect, Exit, Schema } from "effect";
+
+const decodeSha = Schema.decodeUnknownEffect(
+  Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/)),
+);
 
 type PresenceScriptCommand = (
   command: "SCRIPT" | "EVALSHA",
@@ -8,31 +12,29 @@ type PresenceScriptCommand = (
 ) => ReturnType<RedisClient["send"]>;
 
 export function createPresenceScriptRunner(send: PresenceScriptCommand) {
-  let cached: Promise<string> | undefined;
-  function load() {
-    cached ??= send("SCRIPT", ["LOAD", presenceLeaseScript])
-      .then((value) =>
-        z
-          .string()
-          .regex(/^[0-9a-f]{40}$/)
-          .parse(value),
-      )
-      .catch((error: Error) => {
-        cached = undefined;
-        throw error;
-      });
-    return cached;
-  }
+  const load = Effect.tryPromise({
+    try: () => send("SCRIPT", ["LOAD", presenceLeaseScript]),
+    catch: (error) => error,
+  }).pipe(Effect.flatMap(decodeSha));
+  const cache = Effect.runSync(
+    Cache.makeWith((_generation: number) => load, {
+      capacity: 1,
+      timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero),
+    }),
+  );
+  let generation = 0;
   return async (args: string[]) => {
-    const current = load();
-    const sha = await current;
-    try {
-      return await send("EVALSHA", [sha, ...args]);
-    } catch (error) {
-      if (!(error instanceof Error) || !error.message.startsWith("NOSCRIPT")) throw error;
-      // Reloads have the same SHA. A late miss must only invalidate its own load.
-      if (cached === current) cached = undefined;
-      return send("EVALSHA", [await load(), ...args]);
+    for (let attempt = 0; ; attempt++) {
+      const current = generation;
+      const sha = await Effect.runPromise(Cache.get(cache, current));
+      try {
+        return await send("EVALSHA", [sha, ...args]);
+      } catch (error) {
+        if (!(error instanceof Error) || !/^NOSCRIPT(?: |$)/.test(error.message)) throw error;
+        // Reloads have the same SHA. A late miss must only invalidate its own load.
+        if (generation === current) generation++;
+        if (attempt > 0) throw error;
+      }
     }
   };
 }
