@@ -185,7 +185,7 @@ test("a full Stripe batch preserves the backoff of a retry on the next page", as
   const { fixture } = await setUp();
   await addMember("carol");
   fixture.stripe.fail("setSeats", 2);
-  const provision = fixture.work.provision;
+  const provision = fixture.work.provision.bind(fixture.work);
   fixture.work.provision = async (item) => item.organizationId !== f.orgA || provision(item);
   const { clock, stop } = await running(fixture);
   try {
