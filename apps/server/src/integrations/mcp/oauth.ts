@@ -12,7 +12,7 @@ import { readBoundedText } from "../../shared/bounded-stream";
 import { digest, nonce } from "../../shared/security/oauth";
 import { safeFetch } from "./egress";
 import { openSecret, sealSecret } from "./vault";
-import { Cache, Context, Duration, Effect } from "effect";
+import { Cache, Context, Duration, Effect, Result, Schema } from "effect";
 import { z } from "zod";
 
 type Identity = { organizationId: string; userId: string; connectionId: string };
@@ -33,6 +33,11 @@ export class ManagedOAuthError extends Error {
     this.name = "ManagedOAuthError";
   }
 }
+
+class RefreshError extends Schema.TaggedError<
+  RefreshError,
+  { readonly brand: unique symbol }
+>()("RefreshError", { cause: Schema.Defect() }) {}
 
 const registration = z.object({
   clientId: z.string().min(1),
@@ -406,7 +411,9 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
         timeToLive: Duration.zero,
         requireServicesAt: "lookup",
         lookup: (_key: string) =>
-          Refresh.use((run) => Effect.tryPromise({ try: run, catch: (error) => error })),
+          Refresh.use((run) =>
+            Effect.tryPromise({ try: run, catch: (cause) => new RefreshError({ cause }) }),
+          ),
       }),
     );
   }
@@ -450,11 +457,14 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
       active = makeRefreshCache();
       pending.set(db, active);
     }
-    return Effect.runPromise(
-      Effect.provideService(Cache.get(active, key), Refresh, () =>
-        refresh(db, input, connection, config, grant),
+    const result = await Effect.runPromise(
+      Cache.get(active, key).pipe(
+        Effect.provideService(Refresh, () => refresh(db, input, connection, config, grant)),
+        Effect.result,
       ),
     );
+    if (Result.isFailure(result)) throw result.failure.cause;
+    return result.success;
   }
 
   async function refresh(
