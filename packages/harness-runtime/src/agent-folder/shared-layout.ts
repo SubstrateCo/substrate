@@ -9,6 +9,7 @@ import { diagnosticLog, type AcpDiagnosticLog } from "../acp/connection/diagnost
 import { HarnessError } from "../errors.ts";
 import { nativeCall } from "../native.ts";
 import {
+  lstatOptional,
   managedPath,
   readOptional,
   resolveAgentDirectory,
@@ -36,11 +37,6 @@ const entries = (path: string) =>
   readdir(path, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "ENOENT") throw error;
     return [];
-  });
-const stat = (path: string) =>
-  lstat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
-    return undefined;
   });
 
 function notes(text: string) {
@@ -70,11 +66,11 @@ export const adoptSharedLayout = Effect.fnUntraced(function* (
   repairClaude = false,
 ) {
   const marker = yield* managedPath(folder, ".agents/shared-layout-v1");
-  if ((yield* nativeCall(() => readOptional(marker))) !== undefined) return;
+  if ((yield* readOptional(marker)) !== undefined) return;
   const shared = yield* managedPath(folder, "AGENTS.md");
   const claude = yield* managedPath(folder, "CLAUDE.md");
-  const original = yield* nativeCall(() => readOptional(shared));
-  const legacy = yield* nativeCall(() => readOptional(claude));
+  const original = yield* readOptional(shared);
+  const legacy = yield* readOptional(claude);
   let oldClaude = legacy !== undefined && !isBridge(legacy) ? legacy : undefined;
   const sharedNotes = original === undefined ? "" : notes(original).trim();
   const claudeNotes = oldClaude === undefined ? "" : notes(oldClaude).trim();
@@ -90,9 +86,8 @@ export const adoptSharedLayout = Effect.fnUntraced(function* (
 
   if (oldClaude !== undefined) {
     const backup = yield* managedPath(folder, ".agents/legacy/CLAUDE.md", false, true);
-    if ((yield* nativeCall(() => readOptional(backup))) === undefined)
-      yield* writeAtomic(backup, oldClaude);
-    if (original === undefined || !notes(original).trim()) {
+    if ((yield* readOptional(backup)) === undefined) yield* writeAtomic(backup, oldClaude);
+    if (!sharedNotes) {
       yield* writeAtomic(
         shared,
         oldClaude.includes(managedInstructionsMarkers.begin)
@@ -108,8 +103,7 @@ export const adoptSharedLayout = Effect.fnUntraced(function* (
     !original.includes(managedInstructionsMarkers.end)
   ) {
     const backup = yield* managedPath(folder, ".agents/legacy/AGENTS.md", false, true);
-    if ((yield* nativeCall(() => readOptional(backup))) === undefined)
-      yield* writeAtomic(backup, original);
+    if ((yield* readOptional(backup)) === undefined) yield* writeAtomic(backup, original);
     yield* writeAtomic(
       shared,
       `${managedInstructionsMarkers.begin}\n${managedInstructionsMarkers.end}\n${original}`,
@@ -126,7 +120,7 @@ function copySkill(source: string, target: string) {
     async filter(from, to) {
       const input = await lstat(from);
       if (!input.isDirectory() && !input.isFile()) return false;
-      const existing = await stat(to);
+      const existing = await lstatOptional(to);
       return !existing || (input.isDirectory() && existing.isDirectory());
     },
   });
@@ -157,7 +151,7 @@ export function transferLocalSkills(folder: string, agent: HarnessAgent, log?: A
   const marker = ".agents/last-harness";
   return Effect.gen(function* () {
     const file = yield* managedPath(folder, marker, false, true);
-    const saved = yield* nativeCall(() => readOptional(file));
+    const saved = yield* readOptional(file);
     if (saved === agent.harness) return;
     const previous = harnessKinds.find((kind) => kind === saved);
     // Before native folders, all harnesses stored skills in Codex's .agents/skills.
@@ -187,7 +181,8 @@ const convertClaudeLinks = Effect.fnUntraced(function* (
     const target = join(native, entry.name);
     const source = join(shared, entry.name);
     yield* nativeCall(async () => {
-      if ((await readlink(target)) !== source || !(await stat(source))?.isDirectory()) return;
+      if ((await readlink(target)) !== source || !(await lstatOptional(source))?.isDirectory())
+        return;
       const pending = join(native, `.transfer-${crypto.randomUUID()}`);
       try {
         await copySkill(source, pending);
@@ -214,7 +209,7 @@ export const prepareClaudeBridge = Effect.fnUntraced(function* (
   log?: AcpDiagnosticLog,
 ) {
   const target = yield* managedPath(folder, "CLAUDE.md");
-  const previous = yield* nativeCall(() => readOptional(target));
+  const previous = yield* readOptional(target);
   if (previous === undefined) return yield* writeAtomic(target, bridge);
   if (isBridge(previous)) return;
   if (!owner) return yield* Effect.fail(new AgentFileConflict("CLAUDE.md"));
@@ -227,7 +222,7 @@ export const prepareClaudeBridge = Effect.fnUntraced(function* (
   if (expected !== folder) return yield* Effect.fail(new AgentFileConflict("CLAUDE.md"));
   const custom = notes(previous).replace(/^[ \t]*@AGENTS\.md[ \t]*(?:\r?\n|$)/gm, "");
   const shared = yield* managedPath(folder, "AGENTS.md");
-  const sharedText = yield* nativeCall(() => readOptional(shared));
+  const sharedText = yield* readOptional(shared);
   const duplicate = sharedText !== undefined && notes(sharedText).trim() === custom.trim();
   const next =
     duplicate || !custom.trim() ? bridge : bridge + (custom.startsWith("\n") ? "" : "\n") + custom;
@@ -235,7 +230,7 @@ export const prepareClaudeBridge = Effect.fnUntraced(function* (
   const backup = `.agents/backups/CLAUDE.${crypto.randomUUID()}.md`;
   const path = yield* managedPath(folder, backup, false, true);
   yield* nativeCall(() => copyFile(target, path, constants.COPYFILE_EXCL));
-  if ((yield* nativeCall(() => readOptional(path))) !== previous)
+  if ((yield* readOptional(path)) !== previous)
     return yield* Effect.fail(new AgentFileConflict("CLAUDE.md"));
   yield* writeAtomic(target, next);
   diagnosticLog(log)("harness.agent.claude-repaired", {

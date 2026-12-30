@@ -37,7 +37,7 @@ const writeManagedSkill = Effect.fnUntraced(function* (
   skill: ManagedSkill,
 ) {
   const target = yield* managedPath(agentRoot, path, false, skill.installed);
-  const previous = yield* nativeCall(() => readOptional(target));
+  const previous = yield* readOptional(target);
   const owned =
     previous?.startsWith("---\n") &&
     (previous.split("\n---\n", 1)[0]?.includes("\nsubstrateManaged: true") ||
@@ -84,7 +84,7 @@ const prepareInstructions = Effect.fn("harness.prepareInstructions")(function* (
   const { replaceInstructions = false } = options;
   const content = `${agent.instructions}\n`;
   const target = yield* managedPath(folder, definition.instructions, false, true);
-  const previous = yield* nativeCall(() => readOptional(target));
+  const previous = yield* readOptional(target);
   if (definition.prepareInstructionsBridge)
     yield* definition.prepareInstructionsBridge(folder, owner, options.log);
   if (previous === undefined || replaceInstructions) {

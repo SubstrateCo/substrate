@@ -2,7 +2,7 @@ import type { HarnessConfiguration, ManagedSkill } from "@substrate/contracts/ha
 
 import { createHarnessHost } from "../host.ts";
 import { runLifecycle } from "../native.ts";
-import { organizationDirectory, safePath } from "../paths.ts";
+import { resolveOrganizationDirectory } from "../paths.ts";
 import { saveNativeSkill, scanNativeSkills } from "./native-config.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { ok, rejects } from "node:assert/strict";
@@ -45,14 +45,16 @@ const config = (): HarnessConfiguration => ({
 
 describe("native skill files", () => {
   test("scanning a missing native folder is read-only", async () => {
-    const directory = await organizationDirectory(root, "org-a");
+    const directory = await runLifecycle(resolveOrganizationDirectory(root, "org-a"));
     expect(await runLifecycle(scanNativeSkills(directory, "claude"))).toEqual([]);
     expect(await readdir(directory)).toEqual([]);
   });
 
   test("reads YAML block scalars and preserves unrelated metadata on save", async () => {
-    const directory = await organizationDirectory(root, "org-a");
-    const path = await safePath(directory, ".claude/skills/review/SKILL.md", false, true);
+    const directory = await runLifecycle(resolveOrganizationDirectory(root, "org-a"));
+    const review = join(directory, ".claude/skills/review");
+    await mkdir(review, { recursive: true });
+    const path = join(review, "SKILL.md");
     await writeFile(
       path,
       "---\nname: review\ndescription: >-\n  Review changes\n  carefully.\nallowed-tools: Read\n---\n\nOriginal body",
@@ -105,8 +107,8 @@ test("host scopes local file operations to a safe organization ID", async () => 
 });
 
 test("rejects a junction that redirects managed writes outside the organization", async () => {
-  const directory = await organizationDirectory(root, "org-a");
-  const other = await organizationDirectory(root, "org-b");
+  const directory = await runLifecycle(resolveOrganizationDirectory(root, "org-a"));
+  const other = await runLifecycle(resolveOrganizationDirectory(root, "org-b"));
   await symlink(
     other,
     join(directory, ".claude"),

@@ -10,7 +10,7 @@ import {
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
 import { nativeCall, NativeLifecycleError, unwrapNativeError } from "../native.ts";
-import { managedPath, readOptional } from "../paths.ts";
+import { lstatOptional, managedPath, readOptional } from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
 import { writeAtomic } from "./atomic-write.ts";
 import { skillUpdateDue } from "./skill-updates.ts";
@@ -47,7 +47,7 @@ function packageRoot(directory: string) {
 
 const readState = Effect.fnUntraced(function* (root: string) {
   const path = yield* managedPath(root, "updates.json");
-  const text = yield* nativeCall(() => readOptional(path));
+  const text = yield* readOptional(path);
   return yield* Effect.try({
     try: () => (text ? skillPackageStateSchema.parse(JSON.parse(text)) : { ...defaults }),
     catch: (cause) => new NativeLifecycleError({ cause }),
@@ -75,7 +75,7 @@ const queued = Effect.fnUntraced(function* <T, E>(root: string, task: Effect.Eff
 
 function changeState(
   root: string,
-  change: (state: SkillPackages["updates"]) => SkillPackages["updates"],
+  changes: Partial<SkillPackages["updates"]>,
   fallback?: SkillPackages["updates"],
 ) {
   return queued(
@@ -85,7 +85,7 @@ function changeState(
         ? readState(root).pipe(Effect.catch(() => Effect.succeed(fallback)))
         : readState(root);
       const target = yield* managedPath(root, "updates.json");
-      yield* writeAtomic(target, JSON.stringify(change(current)));
+      yield* writeAtomic(target, JSON.stringify({ ...current, ...changes }));
     }),
   );
 }
@@ -94,17 +94,15 @@ const tracked = Effect.fnUntraced(function* (root: string) {
   const result = yield* nativeCall(() =>
     listSkills({ cwd: root, scope: "project", agents: ["universal"] }),
   );
-  return result.skills.filter((skill) => skill.source);
+  return result.skills.flatMap(({ name, description, source }) =>
+    source ? [{ name, description, source }] : [],
+  );
 });
 
 export const scanSkillPackages = Effect.fn("harness.scanSkills")(function* (directory: string) {
   const root = yield* packageRoot(directory);
   return {
-    skills: (yield* tracked(root)).map((skill) => ({
-      name: skill.name,
-      description: skill.description,
-      source: skill.source!,
-    })),
+    skills: yield* tracked(root),
     updates: yield* queued(root, readState(root)),
   };
 });
@@ -189,12 +187,7 @@ const activate = Effect.fn("harness.activateSkill")(function* (
   yield* nativeCall(() => rm(pending, { recursive: true, force: true }));
   yield* nativeCall(() => cp(source, pending, { recursive: true, dereference: false }));
   yield* nativeCall(() => rm(backup, { recursive: true, force: true }));
-  const exists = yield* nativeCall(() =>
-    lstat(target).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-      return undefined;
-    }),
-  );
+  const exists = yield* nativeCall(() => lstatOptional(target));
   yield* Effect.uninterruptible(
     Effect.gen(function* () {
       if (exists) yield* nativeCall(() => rename(target, backup));
@@ -214,14 +207,7 @@ export const installSkillPackage = Effect.fn("harness.installSkill")(function* (
   skillRepositorySchema.parse(source);
   packageSkillNameSchema.parse(name);
   const target = yield* managedPath(directory, `${harnessDefinitions[harness].skills}/${name}`);
-  if (
-    yield* nativeCall(() =>
-      lstat(target).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") throw error;
-        return undefined;
-      }),
-    )
-  )
+  if (yield* nativeCall(() => lstatOptional(target)))
     throw new HarnessError("invalid-skill", "A skill with this name is already installed.");
   const root = yield* packageRoot(directory);
   const result = yield* nativeCall(() =>
@@ -274,7 +260,7 @@ export const setSkillUpdateFrequency = Effect.fnUntraced(function* (
   frequency: SkillUpdateFrequency,
 ) {
   const root = yield* packageRoot(directory);
-  yield* changeState(root, (state) => ({ ...state, frequency }));
+  yield* changeState(root, { frequency });
 });
 
 const runSkillsUpdate = Effect.fn("harness.runSkillsUpdate")(function* (root: string) {
@@ -323,20 +309,13 @@ export const updateSkillPackages = Effect.fn("harness.updateSkills")(function* (
   if (scheduled && !skillUpdateDue(state, now)) return;
   const skills = yield* tracked(root);
   if (!skills.length) return;
-  yield* changeState(root, (current) => ({ ...current, lastAttemptAt: now, error: null }));
+  yield* changeState(root, { lastAttemptAt: now, error: null });
   yield* Effect.gen(function* () {
     for (const skill of skills) {
       const name = packageSkillNameSchema.parse(skill.name);
       const native = yield* managedPath(directory, `${harnessDefinitions[harness].skills}/${name}`);
       const original = yield* managedPath(root, `.agents/skills/${name}`);
-      if (
-        yield* nativeCall(() =>
-          lstat(native).catch((error: NodeJS.ErrnoException) => {
-            if (error.code !== "ENOENT") throw error;
-            return undefined;
-          }),
-        )
-      ) {
+      if (yield* nativeCall(() => lstatOptional(native))) {
         if ((yield* validateTree(native)) !== (yield* validateTree(original)))
           return yield* Effect.fail(
             new HarnessError(
@@ -348,26 +327,20 @@ export const updateSkillPackages = Effect.fn("harness.updateSkills")(function* (
     }
     yield* runUpdate ? nativeCall(() => runUpdate(root)) : runSkillsUpdate(root);
     for (const skill of yield* tracked(root)) yield* activate(directory, harness, root, skill.name);
-    yield* changeState(root, (current) => ({
-      ...current,
-      lastAttemptAt: now,
-      lastSuccessAt: now,
-      error: null,
-    }));
+    yield* changeState(root, { lastAttemptAt: now, lastSuccessAt: now, error: null });
   }).pipe(
     Effect.catchCause((cause) =>
       Effect.gen(function* () {
         const error = unwrapNativeError(Cause.squash(cause));
         yield* changeState(
           root,
-          (current) => ({
-            ...current,
+          {
             lastAttemptAt: now,
             error:
               error instanceof HarnessError
                 ? error.message
                 : "Could not update skills. Check your connection and try again.",
-          }),
+          },
           state,
         );
         return yield* Effect.fail(

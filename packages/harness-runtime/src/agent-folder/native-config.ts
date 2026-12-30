@@ -26,7 +26,7 @@ export const scanNativeSkills = Effect.fnUntraced(function* (
       directory,
       `${harnessDefinitions[harness].skills}/${safeId(entry.name)}/SKILL.md`,
     );
-    const text = yield* nativeCall(() => readOptional(path));
+    const text = yield* readOptional(path);
     if (!text) continue;
     const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text);
     const yaml = match?.[1];
@@ -71,11 +71,11 @@ export const saveNativeSkill = Effect.fnUntraced(function* (
 
   const path = yield* managedPath(
     directory,
-    `${harnessDefinitions[harness].skills}/${safeId(skill.id)}/SKILL.md`,
+    `${harnessDefinitions[harness].skills}/${skill.id}/SKILL.md`,
     false,
     true,
   );
-  const existing = yield* nativeCall(() => readOptional(path));
+  const existing = yield* readOptional(path);
   const match = existing?.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
   const frontmatter = parseDocument(match?.[1] ?? "{}");
   if (frontmatter.errors.length)

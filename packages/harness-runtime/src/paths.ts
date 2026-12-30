@@ -7,18 +7,35 @@ import { Effect, Semaphore } from "effect";
 import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
-export async function readOptional(path: string): Promise<string | undefined> {
-  return readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
-    return undefined;
-  });
+function missing(error: NodeJS.ErrnoException) {
+  if (error.code !== "ENOENT") throw error;
+  return undefined;
 }
 
-function isSafeId(value: string): boolean {
-  return (
-    harnessIdSchema.safeParse(value).success &&
-    !/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(value)
+export function readOptional(path: string) {
+  return nativeCall(() => readFile(path, "utf8").catch(missing));
+}
+
+export function lstatOptional(path: string) {
+  return lstat(path).catch(missing);
+}
+
+function createDirectory(path: string) {
+  return nativeCall(() =>
+    mkdir(path).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== "EEXIST") throw error;
+        return false;
+      },
+    ),
   );
+}
+
+const reservedId = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
+
+function isSafeId(value: string): boolean {
+  return harnessIdSchema.safeParse(value).success && !reservedId.test(value);
 }
 
 const invalidIdError = () =>
@@ -42,7 +59,7 @@ export const managedPath = Effect.fnUntraced(function* (
   const canonicalRoot = yield* nativeCall(() => realpath(root));
   const target = resolve(canonicalRoot, path);
   const rel = relative(canonicalRoot, target);
-  if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`)) {
+  if (!within(rel)) {
     return yield* Effect.fail(
       new HarnessError("unsafe-path", "Path is outside its account boundary."),
     );
@@ -51,27 +68,13 @@ export const managedPath = Effect.fnUntraced(function* (
   const parts = rel.split(sep).filter(Boolean);
   for (const [index, part] of parts.entries()) {
     current = join(current, part);
-    const stat = yield* nativeCall(() =>
-      lstat(current).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") throw error;
-        return undefined;
-      }),
-    );
+    const stat = yield* nativeCall(() => lstatOptional(current));
     if (stat?.isSymbolicLink())
       return yield* Effect.fail(
         new HarnessError("unsafe-path", "Managed paths cannot contain symlinks or junctions."),
       );
     if (!stat && (directory || (createParents && index < parts.length - 1))) {
-      const createdHere = yield* nativeCall(() =>
-        mkdir(current).then(
-          () => true,
-          (error: NodeJS.ErrnoException) => {
-            if (error.code !== "EEXIST") throw error;
-            return false;
-          },
-        ),
-      );
-      if (!createdHere) {
+      if (!(yield* createDirectory(current))) {
         const created = yield* nativeCall(() => lstat(current));
         if (created.isSymbolicLink() || !created.isDirectory())
           return yield* Effect.fail(
@@ -86,13 +89,8 @@ export const managedPath = Effect.fnUntraced(function* (
   return target;
 });
 
-export function safePath(...args: Parameters<typeof managedPath>) {
-  return runLifecycle(managedPath(...args));
-}
-
-function within(root: string, path: string) {
-  const rel = relative(root, path);
-  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
+function within(rel: string) {
+  return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
 }
 
 /**
@@ -116,7 +114,7 @@ export const resolveWorkspaceDirectory = Effect.fnUntraced(function* (
     );
   yield* nativeCall(() => mkdir(accountDirectory, { recursive: true }));
   const account = yield* nativeCall(() => realpath(accountDirectory));
-  if (within(account, canonical) || within(canonical, account))
+  if (within(relative(account, canonical)) || within(relative(canonical, account)))
     return yield* Effect.fail(
       new HarnessError("invalid-workspace", "The working folder overlaps Substrate's folders."),
     );
@@ -146,7 +144,7 @@ function folderName(name: string) {
       .replace(/[^a-z0-9-]+/g, "-")
       .slice(0, 80)
       .replace(/^-+|-+$/g, "") || "agent";
-  return /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(slug) ? `agent-${slug}` : slug;
+  return reservedId.test(slug) ? `agent-${slug}` : slug;
 }
 
 /** ID folders stay in place. New readable names are assigned once, apart from agent identity. */
@@ -161,33 +159,20 @@ export const resolveAgentDirectory = Effect.fnUntraced(
     yield* safeIdEffect(agentId);
     const root = yield* resolveOrganizationDirectory(accountDirectory, organizationId);
     const assignment = yield* managedPath(root, `.agent-${agentId}.directory`);
-    const saved = yield* nativeCall(() => readOptional(assignment));
+    const saved = yield* readOptional(assignment);
     if (saved !== undefined)
       return yield* managedPath(root, join("_agents", yield* safeIdEffect(saved)), create);
+    if (!name || !create) return yield* managedPath(root, agentId, create);
     const original = yield* managedPath(root, agentId);
-    const exists = yield* nativeCall(() =>
-      lstat(original).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") throw error;
-        return undefined;
-      }),
-    );
-    if (exists || !name || !create) return yield* managedPath(root, agentId, create);
+    if (yield* nativeCall(() => lstatOptional(original)))
+      return yield* managedPath(root, agentId, true);
     const namedRoot = yield* managedPath(root, "_agents", true);
     const base = folderName(name);
     for (let index = 0; ; index++) {
       const suffix = index === 0 ? "" : `--${agentId.slice(0, 8)}${index > 1 ? `-${index}` : ""}`;
       const candidate = yield* safeIdEffect(`${base}${suffix}`);
       const path = yield* managedPath(namedRoot, candidate);
-      const created = yield* nativeCall(() =>
-        mkdir(path).then(
-          () => true,
-          (error: NodeJS.ErrnoException) => {
-            if (error.code !== "EEXIST") throw error;
-            return false;
-          },
-        ),
-      );
-      if (!created) continue;
+      if (!(yield* createDirectory(path))) continue;
       yield* writeAtomic(assignment, candidate);
       return path;
     }
@@ -210,10 +195,6 @@ export const resolveKeeperDirectory = Effect.fnUntraced(function* (
 
 export function workspaceDirectory(...args: Parameters<typeof resolveWorkspaceDirectory>) {
   return runLifecycle(resolveWorkspaceDirectory(...args));
-}
-
-export function organizationDirectory(...args: Parameters<typeof resolveOrganizationDirectory>) {
-  return runLifecycle(resolveOrganizationDirectory(...args));
 }
 
 export function agentDirectory(...args: Parameters<typeof resolveAgentDirectory>) {
