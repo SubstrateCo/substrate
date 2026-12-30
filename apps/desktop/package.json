@@ -104,6 +104,7 @@
       ]
     },
     "dmg": {
+      "writeUpdateInfo": false,
       "artifactName": "${productName}-mac-${arch}.${ext}"
     }
   }
