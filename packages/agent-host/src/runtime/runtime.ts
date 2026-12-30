@@ -6,7 +6,7 @@ import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
 
 import type { ChangeSink, RuntimeTimers } from "../ports.ts";
 import { createLocalTools } from "../tools/local-tools.ts";
-import { outputView, toolOutputs } from "../turns/tool-results.ts";
+import { answersOrigin, outputView, toolOutputs } from "../turns/tool-results.ts";
 import type { RuntimeContext } from "./context.ts";
 import { createRuntimeCycle } from "./cycle.ts";
 import { createEpochs } from "./epochs.ts";
@@ -230,71 +230,69 @@ export function createAgentWorkRuntime(
     }, hintWindowMs);
   }
 
-  const dispose = Effect.runSync(
-    Effect.cached(
-      Effect.gen(function* () {
-        stopped = true;
-        yield* timers.close;
-        requests.dispose();
-        yield* Effect.all([control.close, execution.close], {
-          concurrency: "unbounded",
-          discard: true,
-        });
-      }),
-    ),
+  const dispose = Effect.gen(function* () {
+    stopped = true;
+    yield* timers.close;
+    requests.dispose();
+    yield* Effect.all([control.close, execution.close], {
+      concurrency: "unbounded",
+      discard: true,
+    });
+  }).pipe(Effect.cached, Effect.runSync);
+
+  function tick() {
+    if (!active()) return;
+    if (answersDue()) control.fork(deliver, deliveryFailure);
+    if (cycleDue()) cycling.wake();
+    else if (!cycling.busy()) control.fork(reflect(), "Could not check agent memory reviews.");
+  }
+
+  const start = Effect.gen(function* () {
+    yield* runtimeCall(() => context.server.register(options.device)).pipe(
+      Effect.catch(() => Effect.sync(() => context.log("Could not register this desktop."))),
+    );
+    if (!active()) return;
+    yield* epochs.rotateOutdatedPolicy().pipe(Effect.ignore);
+    yield* control.run(refreshSettings, refreshFailure);
+    if (!active()) return;
+    timers.every(tick, cycleIntervalMs);
+    cycling.wake();
+    yield* cycling.idle;
+  }).pipe(
+    (task) => control.run(task, "Could not start agent work."),
+    Effect.cached,
+    Effect.runSync,
   );
 
-  const start = Effect.runSync(
-    Effect.cached(
-      control.run(
-        Effect.gen(function* () {
-          yield* runtimeCall(() => context.server.register(options.device)).pipe(
-            Effect.catch(() => Effect.sync(() => context.log("Could not register this desktop."))),
-          );
-          if (!active()) return;
-          yield* epochs.rotateOutdatedPolicy().pipe(Effect.ignore);
-          yield* control.run(refreshSettings, refreshFailure);
-          if (!active()) return;
-          timers.every(() => {
-            if (!active()) return;
-            if (answersDue()) control.fork(deliver, deliveryFailure);
-            if (!cycleDue()) {
-              if (!cycling.busy()) control.fork(reflect(), "Could not check agent memory reviews.");
-              return;
-            }
-            cycling.wake();
-          }, cycleIntervalMs);
-          cycling.wake();
-          yield* cycling.idle;
-        }),
-        "Could not start agent work.",
+  const shutdown = Effect.gen(function* () {
+    draining = true;
+    executor.markStopping("retire");
+    yield* timers.close;
+    yield* control.close;
+    executor.markStopping("retire");
+    yield* executor.end(
+      [...executor.live.values()],
+      "retire",
+      runtimeCall(() => context.harness.closeOrganization(org)).pipe(
+        Effect.catch(() =>
+          Effect.sync(() => context.log("Could not close the organization's agent sessions.")),
+        ),
       ),
-    ),
-  );
+    );
+    yield* execution.close;
+    yield* receipts.flush();
+    yield* executor.reportEnds();
+  }).pipe(Effect.ensuring(dispose), Effect.orDie, Effect.cached, Effect.runSync);
 
-  const shutdown = Effect.runSync(
-    Effect.cached(
-      Effect.gen(function* () {
-        draining = true;
-        executor.markStopping("retire");
-        yield* timers.close;
-        yield* control.close;
-        executor.markStopping("retire");
-        yield* executor.end(
-          [...executor.live.values()],
-          "retire",
-          runtimeCall(() => context.harness.closeOrganization(org)).pipe(
-            Effect.catch(() =>
-              Effect.sync(() => context.log("Could not close the organization's agent sessions.")),
-            ),
-          ),
-        );
-        yield* execution.close;
-        yield* receipts.flush();
-        yield* executor.reportEnds();
-      }).pipe(Effect.ensuring(dispose), Effect.orDie),
-    ),
-  );
+  const sync = Effect.fn("agentHost.sync")(function* (agentsChanged: boolean) {
+    if (!active()) return;
+    memoryCleanup.invalidate();
+    if (agentsChanged) executor.unsynchronize();
+    yield* control.run(refreshSettings, refreshFailure);
+    cycling.wake();
+    yield* cycling.idle;
+    yield* control.run(deliver, deliveryFailure);
+  });
 
   return {
     start: () => runRuntime(active() ? start : Effect.void),
@@ -316,19 +314,8 @@ export function createAgentWorkRuntime(
       control.fork(refreshSettings, refreshFailure);
     },
     /** Reconnects and session or app changes run the cycle, and deliver answers, at once. */
-    sync(options: { agentsChanged?: boolean } = {}) {
-      return runRuntime(
-        Effect.gen(function* () {
-          if (!active()) return;
-          memoryCleanup.invalidate();
-          if (options.agentsChanged) executor.unsynchronize();
-          yield* control.run(refreshSettings, refreshFailure);
-          cycling.wake();
-          yield* cycling.idle;
-          yield* control.run(deliver, deliveryFailure);
-        }),
-      );
-    },
+    sync: (options: { agentsChanged?: boolean } = {}) =>
+      runRuntime(sync(options.agentsChanged ?? false)),
     hint,
     onHarnessEvent(event: HarnessEvent) {
       if (!stopped && event.organizationId === org) executor.onEvent(event);
@@ -357,87 +344,58 @@ export function createAgentWorkRuntime(
      * same turn. The server consumes that item before the agent sees the result, so it never
      * starts a later turn; the turn's end reports it again if this report fails.
      */
-    observeToolCall(
+    observeToolCall: Effect.fn("agentHost.observeToolCall")(function* (
       request: WorkspaceApiRequest,
       result: WorkspaceApiResult,
       decided?: { requestId: string },
     ) {
-      return runRuntime(
-        Effect.gen(function* () {
-          const held = executor.live.get(request.turn.turnId);
-          if (decided && held?.attempt === request.turn.attempt) {
-            held.approvals.set(decided.requestId, "received");
-            yield* receipts.record(held, { kind: "approval", id: decided.requestId });
-          }
-          const outputs = toolOutputs(request, result);
-          if (!outputs.length) return;
-          const state = executor.live.get(request.turn.turnId);
-          if (!state || state.attempt !== request.turn.attempt) return;
-          const createdAt = new Date(context.now()).toISOString();
-          // A thread answer can deliberately start a top-level message
-          // in its origin channel, but a post to another thread or destination is not an answer.
-          if (request.tool === "reply") {
-            const origin = state.session.origin ?? state.session.destination;
-            state.answeredInPlace ||= outputs.some(
-              (output) =>
-                output.kind === "message" &&
-                output.conversationId === origin?.conversationId &&
-                ((state.session.kind === "dm" &&
-                  !origin.threadId &&
-                  !request.input.to &&
-                  !request.input.topLevel) ||
-                  (origin.threadId !== null && output.threadId === origin.threadId) ||
-                  (state.session.kind === "thread" &&
-                    request.input.topLevel === true &&
-                    output.threadId === null)),
-            );
-          }
-          state.outputs.push(...outputs);
-          yield* executor.append(
-            state,
-            outputs.map((output) => ({
-              kind: "output" as const,
-              data: outputView(output, createdAt),
-            })),
-          );
-          context.progressed({ turnId: state.turnId });
-        }),
+      const held = executor.live.get(request.turn.turnId);
+      if (decided && held?.attempt === request.turn.attempt) {
+        held.approvals.set(decided.requestId, "received");
+        yield* receipts.record(held, { kind: "approval", id: decided.requestId });
+      }
+      const outputs = toolOutputs(request, result);
+      if (!outputs.length) return;
+      const state = executor.live.get(request.turn.turnId);
+      if (!state || state.attempt !== request.turn.attempt) return;
+      const createdAt = new Date(context.now()).toISOString();
+      state.answeredInPlace ||= answersOrigin(state.session, request, outputs);
+      state.outputs.push(...outputs);
+      yield* executor.append(
+        state,
+        outputs.map((output) => ({
+          kind: "output" as const,
+          data: outputView(output, createdAt),
+        })),
       );
-    },
+      context.progressed({ turnId: state.turnId });
+    }, runRuntime),
     handleLocalTool: localTools,
-    memoryList(userAgentId: string) {
-      return runRuntime(
-        Effect.gen(function* () {
-          const agent = yield* runtimeCall(() => context.agents.get(userAgentId));
-          if (!agent?.home)
-            return yield* new RuntimeWorkError({
-              cause: new Error("Open memory on the agent's home desktop."),
-            });
-          return yield* runtimeCall(() =>
-            context.store.memories.list(org, userAgentId, undefined, context.now()),
-          );
-        }),
+    memoryList: Effect.fn("agentHost.memoryList")(function* (userAgentId: string) {
+      const agent = yield* runtimeCall(() => context.agents.get(userAgentId));
+      if (!agent?.home)
+        return yield* new RuntimeWorkError({
+          cause: new Error("Open memory on the agent's home desktop."),
+        });
+      return yield* runtimeCall(() =>
+        context.store.memories.list(org, userAgentId, undefined, context.now()),
       );
-    },
+    }, runRuntime),
     memoryUpdate: (id: string, text: string) => runRuntime(editMemory({ op: "replace", id, text })),
     memoryRemove: (id: string) => runRuntime(editMemory({ op: "remove", id })),
 
-    turnEvents(turnId: string, after?: number) {
-      return runRuntime(
-        Effect.gen(function* () {
-          const events = yield* runtimeCall(() =>
-            context.store.events.list(org, turnId, after ?? 0, turnEventsPageSize),
-          );
-          // Events exist only for attempts that ran here: only an empty page needs the check.
-          if (
-            !events.length &&
-            !(yield* runtimeCall(() => context.store.turnRuns.ranHere(org, turnId)))
-          )
-            return yield* new RuntimeWorkError({ cause: new Error("Turn not found.") });
-          return events;
-        }),
+    turnEvents: Effect.fn("agentHost.turnEvents")(function* (turnId: string, after?: number) {
+      const events = yield* runtimeCall(() =>
+        context.store.events.list(org, turnId, after ?? 0, turnEventsPageSize),
       );
-    },
+      // Events exist only for attempts that ran here: only an empty page needs the check.
+      if (
+        !events.length &&
+        !(yield* runtimeCall(() => context.store.turnRuns.ranHere(org, turnId)))
+      )
+        return yield* new RuntimeWorkError({ cause: new Error("Turn not found.") });
+      return events;
+    }, runRuntime),
     turnRuns(turnId: string) {
       return runRuntime(
         runtimeCall(() => context.store.turnRuns.forTurn(org, turnId)).pipe(

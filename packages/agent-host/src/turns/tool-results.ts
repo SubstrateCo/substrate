@@ -6,10 +6,29 @@ import {
 } from "@substrate/contracts/agent-tools/tools";
 import { approvalPendingCode, type TurnEventData } from "@substrate/contracts/agent-work";
 
-import type { TurnOutput } from "../runtime/context.ts";
+import type { LiveTurn, TurnOutput } from "../runtime/context.ts";
 import { z } from "zod";
 
 const fields = z.record(z.string(), z.unknown());
+
+export function answersOrigin(
+  session: LiveTurn["session"],
+  request: WorkspaceApiRequest,
+  outputs: TurnOutput[],
+) {
+  if (request.tool !== "reply") return false;
+  const origin = session.origin ?? session.destination;
+  if (!origin) return false;
+  const direct =
+    session.kind === "dm" && !origin.threadId && !request.input.to && !request.input.topLevel;
+  // A thread answer may deliberately start a top-level message in its origin channel.
+  const topLevel = session.kind === "thread" && request.input.topLevel === true;
+  return outputs.some((output) => {
+    if (output.kind !== "message" || output.conversationId !== origin.conversationId) return false;
+    if (direct || (topLevel && output.threadId === null)) return true;
+    return origin.threadId !== null && output.threadId === origin.threadId;
+  });
+}
 
 /** The turn event of an output. A request event leaves out its kind; the request view has it. */
 export function outputView(output: TurnOutput, createdAt: string): TurnEventData["output"] {
