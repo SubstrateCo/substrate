@@ -2,6 +2,34 @@ import { withMigrationUpgrade } from "../../testing/database/migration-upgrade";
 import { rejection } from "../../testing/rejection";
 import { expect, test } from "bun:test";
 
+test("the runtime can change general access without gaining unrestricted entity updates", async () => {
+  await withMigrationUpgrade(async (sql, upgrade) => {
+    const role = sql(`sharing_runtime_${crypto.randomUUID().replaceAll("-", "")}`);
+    await sql`CREATE ROLE ${role} NOLOGIN`;
+    try {
+      await upgrade(
+        { after: "0114_tables_entity_types", run: async () => {} },
+        {
+          after: "0123_romantic_chat",
+          async run() {
+            await sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`;
+          },
+        },
+      );
+      await sql.begin(async (tx) => {
+        await tx`SET LOCAL ROLE ${role}`;
+        await tx`UPDATE public.entities SET workspace_level = 'view' WHERE false`;
+        const [privilege] = await tx`SELECT has_column_privilege(current_user, 'public.entities',
+          'organization_id', 'UPDATE') AS allowed`;
+        expect(privilege?.allowed).toBe(false);
+      });
+    } finally {
+      await sql`DROP OWNED BY ${role}`;
+      await sql`DROP ROLE ${role}`;
+    }
+  });
+}, 60_000);
+
 test("resource permissions preserve workspace access and narrow only unsupported active comments", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
     const org = "resource-permissions";

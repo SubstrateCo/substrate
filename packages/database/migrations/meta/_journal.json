@@ -876,6 +876,13 @@
       "when": 1798593434123,
       "tag": "0124_resource_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798595215143,
+      "tag": "0125_resource_access_runtime",
+      "breakpoints": true
     }
   ]
 }

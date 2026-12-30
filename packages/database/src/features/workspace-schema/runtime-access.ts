@@ -130,6 +130,7 @@ export const sharedColumns = [
     [
       "access_entity_id",
       "access_version",
+      "workspace_level",
       "updated_at",
       "deleted_at",
       "title",
