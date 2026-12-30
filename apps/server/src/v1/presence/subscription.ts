@@ -1,7 +1,8 @@
 import { environment } from "../../environment";
+import { type BackgroundWorkError, tryBackgroundWork } from "../../shared/background-work-error";
 import { createRedisSubscription } from "../../shared/redis-subscription";
 import { presencePublication, type PresencePublication } from "./store/store";
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 
 export type PresenceInterestKind = "state" | "preferences";
 export interface PresenceInterests {
@@ -19,7 +20,7 @@ export function createPresenceSubscription(
     { userId: string; kind: PresenceInterestKind; count: number }
   >();
   let stopped = false;
-  let reconcile: ((channels: string[]) => Promise<void>) | undefined;
+  let reconcile: ((channels: string[]) => Effect.Effect<void, BackgroundWorkError>) | undefined;
   const subscription = createRedisSubscription(
     environment.valkeyURL,
     "Presence",
@@ -27,16 +28,22 @@ export function createPresenceSubscription(
       if (!available) reconcile = undefined;
       setAvailable(available);
     },
-    ({ client, fail, ready, down }) => {
+    ({ client, fail: disconnect, ready, down }) => {
       const subscribed = new Set<string>();
-      let pending: Promise<void> = Promise.resolve();
+      const lock = Semaphore.makeUnsafe(1);
+      function fail(cause: unknown) {
+        if (reconcile !== sync) return;
+        reconcile = undefined;
+        disconnect(cause);
+      }
       function sync(channels: string[]) {
-        const next = pending.then(async () => {
-          if (stopped || reconcile !== sync) throw new Error("Presence subscription unavailable");
+        return tryBackgroundWork(async () => {
           for (const channel of channels) {
+            if (stopped || reconcile !== sync) throw new Error("Presence subscription unavailable");
             const interest = interests.get(channel);
             if (interest && !subscribed.has(channel)) {
               await client.subscribe(channel, (message) => {
+                if (reconcile !== sync || !interests.has(channel)) return;
                 try {
                   const publication = presencePublication.parse(JSON.parse(message));
                   if (publication.userId !== interest.userId || publication.type !== interest.kind)
@@ -52,18 +59,25 @@ export function createPresenceSubscription(
               subscribed.delete(channel);
             }
           }
-        });
-        pending = next.catch(fail);
-        return next;
+          if (stopped || reconcile !== sync) throw new Error("Presence subscription unavailable");
+        }).pipe(
+          Effect.tapError((error) => Effect.sync(() => fail(error.cause))),
+          lock.withPermit,
+        );
       }
       reconcile = sync;
       return Effect.gen(function* () {
-        yield* Effect.promise(() => sync([...interests.keys()]));
+        yield* sync([...interests.keys()]);
         ready();
         return yield* down;
       });
     },
   );
+
+  function update(channel: string) {
+    if (!reconcile) throw new Error("Presence subscription unavailable");
+    return Effect.runPromise(reconcile([channel]).pipe(Effect.mapError((error) => error.cause)));
+  }
 
   return {
     async retain(userId: string, kind: PresenceInterestKind) {
@@ -72,15 +86,14 @@ export function createPresenceSubscription(
       const interest = interests.get(channel);
       if (interest) interest.count++;
       else interests.set(channel, { userId, kind, count: 1 });
-      if (!reconcile) throw new Error("Presence subscription unavailable");
-      await reconcile([channel]);
+      await update(channel);
     },
     async release(userId: string, kind: PresenceInterestKind) {
       const channel = `${topic}:${kind}:${userId}`;
       const interest = interests.get(channel);
       if (!interest) return;
       if (--interest.count === 0) interests.delete(channel);
-      await reconcile?.([channel]);
+      if (reconcile) await update(channel);
     },
     start: () => subscription.start(),
     stop() {

@@ -38,8 +38,12 @@ test("presence fanout subscribes only to interested users, reference counts loca
   try {
     await Promise.all([a.start(), b.start()]);
     expect(await subscribers(state)).toBe(0);
-    await a.retain("target", "state");
-    await a.retain("target", "state");
+    await Promise.all([
+      a.retain("target", "state"),
+      a.release("target", "state"),
+      a.retain("target", "state"),
+      a.retain("target", "state"),
+    ]);
     await b.retain("other", "state");
     await b.retain("target", "preferences");
     expect(await subscribers(state)).toBe(1);
@@ -76,7 +80,11 @@ test("presence fanout subscribes only to interested users, reference counts loca
     expect(first).toEqual([{ type: "state", userId: "target", state: "active" }]);
     await a.release("target", "state");
     expect(await subscribers(state)).toBe(1);
-    await a.release("target", "state");
+    await Promise.all([
+      a.release("target", "state"),
+      a.retain("target", "state"),
+      a.release("target", "state"),
+    ]);
     expect(await subscribers(state)).toBe(0);
     await b.release("target", "preferences");
     expect(await subscribers(preferences)).toBe(0);
@@ -122,13 +130,25 @@ test.each(["malformed", "rejected"] as const)(
       await subscription.start();
       await subscription.retain("target", "state");
       await subscription.retain("target", "preferences");
+      await subscription.retain("temporary", "state");
       const current = { type: "state", userId: "target", state: "away" } as const;
       await publisher.publish(
         `${topic}:state:target`,
         failure === "malformed" ? "not JSON" : JSON.stringify(current),
       );
       await disconnected.promise;
+      await subscription.release("temporary", "state");
+      await expect(subscription.retain("target", "state")).rejects.toThrow(
+        "Presence subscription unavailable",
+      );
+      await subscription.release("target", "state");
       await reconnected.promise;
+      expect(
+        await publisher.publish(
+          `${topic}:state:temporary`,
+          JSON.stringify({ ...current, userId: "temporary" }),
+        ),
+      ).toBe(0);
       expect(await publisher.publish(`${topic}:state:target`, JSON.stringify(current))).toBe(1);
       const changed = { type: "preferences", userId: "target", organizationId: null } as const;
       expect(await publisher.publish(`${topic}:preferences:target`, JSON.stringify(changed))).toBe(
