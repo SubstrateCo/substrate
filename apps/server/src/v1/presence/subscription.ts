@@ -62,7 +62,7 @@ export function createPresenceSubscription(
           if (stopped || reconcile !== sync) throw new Error("Presence subscription unavailable");
         }).pipe(
           Effect.tapError((error) => Effect.sync(() => fail(error.cause))),
-          lock.withPermit,
+          Semaphore.withPermit(lock),
         );
       }
       reconcile = sync;
@@ -76,7 +76,11 @@ export function createPresenceSubscription(
 
   function update(channel: string) {
     if (!reconcile) throw new Error("Presence subscription unavailable");
-    return Effect.runPromise(reconcile([channel]).pipe(Effect.mapError((error) => error.cause)));
+    return Effect.runPromise(
+      reconcile([channel]).pipe(
+        Effect.mapError((error) => (error.cause instanceof Error ? error.cause : error)),
+      ),
+    );
   }
 
   return {

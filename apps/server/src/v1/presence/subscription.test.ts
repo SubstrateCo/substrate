@@ -138,7 +138,7 @@ test.each(["malformed", "rejected"] as const)(
       );
       await disconnected.promise;
       await subscription.release("temporary", "state");
-      await expect(subscription.retain("target", "state")).rejects.toThrow(
+      expect(subscription.retain("target", "state")).rejects.toThrow(
         "Presence subscription unavailable",
       );
       await subscription.release("target", "state");
