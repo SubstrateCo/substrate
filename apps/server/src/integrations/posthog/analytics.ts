@@ -1,6 +1,7 @@
 import type { AnalyticsEffect, AnalyticsEvent, MessageAnalyticsFact } from "@substrate/database";
 
 import { createHash } from "node:crypto";
+import { Effect, Exit, FiberSet, Scope } from "effect";
 import type { PostHog } from "posthog-node";
 
 type Client = Pick<PostHog, "capture" | "identify" | "groupIdentify">;
@@ -12,7 +13,9 @@ export function createAnalytics(
   resolveMessage?: (fact: MessageAnalyticsFact) => Promise<AnalyticsEvent | undefined>,
 ) {
   const users = new Set<string>();
-  const pending = new Set<Promise<void>>();
+  const scope = Scope.makeUnsafe();
+  const pending = Effect.runSync(FiberSet.make<void, never>().pipe(Scope.provide(scope)));
+  const run = Effect.runSync(FiberSet.runtime(pending)());
 
   function safely(send: () => void) {
     try {
@@ -35,8 +38,8 @@ export function createAnalytics(
         distinctId: user.id,
         properties: hasProfile ? properties : undefined,
       });
-      if (users.size >= identityCacheSize) users.delete(users.values().next().value!);
       users.add(user.id);
+      if (users.size > identityCacheSize) users.delete(users.values().next().value!);
     });
   }
 
@@ -96,20 +99,23 @@ export function createAnalytics(
           continue;
         }
         if (!resolveMessage) continue;
-        const task = Promise.resolve()
-          .then(() => resolveMessage(event))
-          .then((resolved) => {
+        run(
+          Effect.gen(function* () {
+            yield* Effect.yieldNow;
+            const resolved = yield* Effect.tryPromise(() => resolveMessage(event));
             if (resolved) capture(resolved);
-          })
-          .catch(() => {
-            console.warn("PostHog message analytics enrichment failed");
-          });
-        pending.add(task);
-        void task.then(() => pending.delete(task));
+          }).pipe(
+            Effect.catch(() =>
+              Effect.sync(() => console.warn("PostHog message analytics enrichment failed")),
+            ),
+          ),
+        );
       }
     },
-    async drain() {
-      await Promise.all(pending);
+    drain() {
+      return Effect.runPromise(
+        FiberSet.awaitEmpty(pending).pipe(Effect.ensuring(Scope.close(scope, Exit.void))),
+      );
     },
   };
 }

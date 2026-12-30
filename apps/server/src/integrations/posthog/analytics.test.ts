@@ -167,6 +167,22 @@ test("tracking returns before message enrichment finishes, and shutdown can drai
   expect(r.captured).toHaveLength(1);
 });
 
+test("drain waits for enrichment added while earlier messages are pending", async () => {
+  const r = recorder();
+  const first = Promise.withResolvers<AnalyticsEvent>();
+  const second = Promise.withResolvers<AnalyticsEvent>();
+  const analytics = createAnalytics(r.client, ({ id }) =>
+    id === fact.id ? first.promise : second.promise,
+  );
+  analytics.track([fact]);
+  const drained = analytics.drain().then(() => r.captured.length);
+  analytics.track([{ ...fact, id: "message-2" }]);
+  first.resolve(event);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  second.resolve({ ...event, id: "agent-2" });
+  expect(await drained).toBe(2);
+});
+
 test("disabled analytics does no enrichment; enqueue and enrichment failures do not escape", async () => {
   let reads = 0;
   const disabled = createAnalytics(undefined, async () => {
@@ -208,8 +224,11 @@ test("identity cache stays bounded and falls back for identities created before 
   for (let index = 0; index < 10_001; index++) analytics.identifyUser({ id: `user-${index}` });
   analytics.identifyUser({ id: "user-10000" });
   expect(r.users).toHaveLength(10_001);
+  analytics.identifyUser({ id: "user-10000", name: "Updated" });
+  analytics.identifyUser({ id: "user-1" });
+  expect(r.users.at(-1)?.properties).toEqual({ name: "Updated" });
   analytics.identifyUser({ id: "user-0" });
-  expect(r.users).toHaveLength(10_002);
+  expect(r.users).toHaveLength(10_003);
   analytics.track([event]);
   expect(r.users.at(-1)?.distinctId).toBe("owner");
   expect(r.organizations).toEqual([]);
