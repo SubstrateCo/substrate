@@ -98,19 +98,27 @@ test("vault and upstream failures return an empty 502 without exposing error det
   expect(remote.seen).toHaveLength(1);
 });
 
-test("a rejected token is refreshed once, and the request is sent again", async () => {
+test("each new token rejection refreshes credentials and retries the request once", async () => {
+  let valid = "fresh";
   const remote = await upstream((request, response) => {
-    if (request.headers.authorization !== "Bearer fresh") {
+    if (request.headers.authorization !== `Bearer ${valid}`) {
       response.writeHead(401, { "www-authenticate": 'Bearer resource_metadata="x"' }).end();
       return;
     }
     response.writeHead(200, { "content-type": "application/json" }).end("{}");
   });
-  const f = await proxy((request) => ready(request.refresh ? "fresh" : "stale"));
-  const response = await call(f.proxy.issue(route(`${remote.origin}/mcp`)));
-  expect(response.status).toBe(200);
-  expect(remote.seen.map((entry) => entry.authorization)).toEqual(["Bearer stale", "Bearer fresh"]);
-  expect(f.requests.map((request) => request.refresh)).toEqual([undefined, true]);
+  const f = await proxy((request) => ready(request.refresh ? valid : "stale"));
+  const lease = f.proxy.issue(route(`${remote.origin}/mcp`));
+  expect((await call(lease)).status).toBe(200);
+  valid = "renewed";
+  expect((await call(lease)).status).toBe(200);
+  expect(remote.seen.map((entry) => entry.authorization)).toEqual([
+    "Bearer stale",
+    "Bearer fresh",
+    "Bearer fresh",
+    "Bearer renewed",
+  ]);
+  expect(f.requests.map((request) => request.refresh)).toEqual([undefined, true, true]);
 });
 
 test("requests that the server rejects together share one credential refresh", async () => {

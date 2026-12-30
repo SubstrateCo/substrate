@@ -69,8 +69,7 @@ interface RouteState extends McpProxyRoute {
   token: string;
   lifetime: AbortController;
   cached?: Extract<McpCredentials, { status: "ready" }>;
-  /** The refresh in flight. Requests that the server rejects together share it. */
-  refreshing?: Lifecycle<McpCredentials>;
+  refresh?: Lifecycle<McpCredentials>;
 }
 
 /**
@@ -89,9 +88,7 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
   const runRequest = yield* FiberSet.makeRuntimePromise().pipe(Scope.provide(requests));
   let authority = "";
 
-  const credentialsFor = Effect.fnUntraced(function* (route: RouteState, refresh: boolean) {
-    if (!refresh && route.cached) return route.cached;
-    if (refresh && route.refreshing) return yield* route.refreshing;
+  const loadCredentials = Effect.fnUntraced(function* (route: RouteState, refresh: boolean) {
     route.cached = undefined;
     const request: McpCredentialRequest = {
       organizationId: route.organizationId,
@@ -99,24 +96,16 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
       revision: route.revision,
     };
     if (refresh) request.refresh = true;
-    const load = nativeCall(() => credentials(request)).pipe(
-      Effect.tap((result) =>
-        Effect.sync(() => {
-          if (result.status === "ready" && routes.get(route.id) === route) route.cached = result;
-        }),
-      ),
-    );
-    if (!refresh) return yield* load;
-    route.refreshing = yield* Effect.cached(
-      load.pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            route.refreshing = undefined;
-          }),
-        ),
-      ),
-    );
-    return yield* route.refreshing;
+    const result = yield* nativeCall(() => credentials(request));
+    if (result.status === "ready" && routes.get(route.id) === route) route.cached = result;
+    return result;
+  });
+
+  const credentialsFor = Effect.fnUntraced(function* (route: RouteState, refresh: boolean) {
+    if (!refresh) return route.cached ?? (yield* loadCredentials(route, false));
+    // Share simultaneous rejections, but always refresh again after a later rejection.
+    route.refresh ??= yield* Effect.cachedWithTTL(loadCredentials(route, true), 0);
+    return yield* route.refresh;
   });
 
   function signInRequired(response: ServerResponse, route: RouteState, body: Buffer | undefined) {
