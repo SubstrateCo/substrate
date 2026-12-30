@@ -11,7 +11,7 @@ import { cn } from "cn";
 const width = { default: 240, min: 180, max: 360 };
 
 const sidebarVariants = cva(
-  "flex h-full min-h-0 w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground max-md:bg-surface lg:rounded-xl lg:border",
+  "flex h-full min-h-0 w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground max-md:bg-surface lg:rounded-xl lg:border dark:lg:border-t-foreground/20",
   {
     variants: {
       mobileView: {

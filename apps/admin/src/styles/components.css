@@ -23,6 +23,22 @@
   }
 }
 
+/* Paint shadows outside the panels' scroll containers, into the desktop gutters. */
+@media (width >= theme(--breakpoint-lg)) {
+  [data-page-root] > [data-slot="resizable-panel-group"] {
+    overflow: visible !important;
+
+    & > [data-slot="resizable-panel"] {
+      border-radius: var(--radius-xl);
+      box-shadow: var(--elevation-surface);
+
+      &:has([data-page-outlet]) {
+        box-shadow: var(--elevation-raised);
+      }
+    }
+  }
+}
+
 /* Scope calendar tokens at the panel itself, without wrapping the resizable panel. */
 [data-calendar-canvas] {
   --border: var(--calendar-border);

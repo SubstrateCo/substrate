@@ -10,7 +10,7 @@ const contentVariants = cva("@container flex min-h-0 min-w-0 flex-1 flex-col ove
   variants: {
     hasAside: { true: "lg:h-full", false: "md:h-full" },
     mobileView: { sidebar: "max-md:hidden", content: "" },
-    root: { true: "lg:rounded-xl lg:border lg:bg-surface lg:shadow-raised" },
+    root: { true: "lg:rounded-xl lg:border lg:bg-surface dark:lg:border-t-foreground/20" },
   },
 });
 
