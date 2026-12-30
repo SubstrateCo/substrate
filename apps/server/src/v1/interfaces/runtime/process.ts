@@ -1,5 +1,7 @@
 import { interfaceNode, type InterfaceNode } from "@substrate/contracts/interfaces";
+import { Effect } from "effect";
 
+import { readBoundedText } from "../../../shared/bounded-stream";
 import { interfaceRuntimeLimits } from "./bootstrap.mts";
 import { InterfaceRenderError } from "./limits";
 import { dirname, join } from "node:path";
@@ -43,61 +45,62 @@ export function runnerCommand(
 }
 
 /** The child gets no inherited environment, shell, credentials, sockets or other descriptors. */
-export async function executeScript(input: string): Promise<InterfaceNode> {
-  let child: Bun.Subprocess<"pipe", "pipe", "ignore">;
-  try {
-    child = Bun.spawn(runnerCommand(), {
-      env: {},
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "ignore",
-      cwd: dirname(fileURLToPath(import.meta.url)),
-    });
-  } catch {
-    throw new InterfaceRenderError("unavailable");
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const expired = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        child.kill("SIGKILL");
-        reject(new InterfaceRenderError("failed"));
-      }, interfaceRuntimeLimits.wallMs);
-    });
-    const receive = async () => {
-      await child.stdin.write(input);
-      await child.stdin.end();
-      const reader = child.stdout.getReader();
-      const chunks: Uint8Array[] = [];
-      let size = 0;
+const runner = Effect.acquireRelease(
+  Effect.try({
+    try: () =>
+      Bun.spawn(runnerCommand(), {
+        env: {},
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "ignore",
+        cwd: dirname(fileURLToPath(import.meta.url)),
+      }),
+    catch: () => new InterfaceRenderError("unavailable"),
+  }),
+  (child) =>
+    Effect.promise(async () => {
       try {
-        for (;;) {
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          size += chunk.value.byteLength;
-          if (size > interfaceRuntimeLimits.outputBytes)
-            throw new InterfaceRenderError("invalid_output");
-          chunks.push(chunk.value);
-        }
+        if (child.exitCode === null) child.kill("SIGKILL");
       } finally {
-        reader.releaseLock();
+        await child.exited;
       }
-      const exit = await child.exited;
-      if (exit !== 0) {
-        const unavailable = new Set([9, 78, 126, 127]);
-        throw new InterfaceRenderError(unavailable.has(exit) ? "unavailable" : "failed");
-      }
-      const result = interfaceNode.safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      if (!result.success) throw new InterfaceRenderError("invalid_output");
-      return result.data;
-    };
-    return await Promise.race([receive(), expired]);
-  } catch (error) {
-    if (error instanceof InterfaceRenderError) throw error;
-    throw new InterfaceRenderError("failed");
-  } finally {
-    clearTimeout(timer);
-    child.kill("SIGKILL");
-    await child.exited;
-  }
+    }),
+);
+
+export async function executeScript(input: string): Promise<InterfaceNode> {
+  if (Buffer.byteLength(input) > interfaceRuntimeLimits.inputBytes)
+    throw new InterfaceRenderError("invalid_input");
+
+  const run = Effect.gen(function* () {
+    const child = yield* runner;
+    const output = yield* Effect.tryPromise({
+      async try() {
+        await child.stdin.write(input);
+        await child.stdin.end();
+        const text = await readBoundedText(
+          child.stdout,
+          interfaceRuntimeLimits.outputBytes,
+          () => new InterfaceRenderError("invalid_output"),
+        );
+        const exit = await child.exited;
+        if (exit !== 0) {
+          const unavailable = [9, 78, 126, 127].includes(exit);
+          throw new InterfaceRenderError(unavailable ? "unavailable" : "failed");
+        }
+        return text;
+      },
+      catch: (error) =>
+        error instanceof InterfaceRenderError ? error : new InterfaceRenderError("failed"),
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: interfaceRuntimeLimits.wallMs,
+        orElse: () => Effect.fail(new InterfaceRenderError("failed")),
+      }),
+    );
+    return yield* Effect.try({
+      try: () => interfaceNode.parse(JSON.parse(output)),
+      catch: () => new InterfaceRenderError("invalid_output"),
+    });
+  });
+  return Effect.runPromise(Effect.scoped(run));
 }
