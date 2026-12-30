@@ -88,6 +88,7 @@ async function upsertMembers(
   const excludedConsent = sql`excluded.consented_at`;
   switch (change) {
     case "join":
+    case "consent":
       return insert
         .onConflictDoUpdate({
           target,
@@ -100,17 +101,6 @@ async function upsertMembers(
         .returning();
     case "leave":
       return insert.onConflictDoUpdate({ target, set: { leftAt: now } }).returning();
-    case "consent":
-      return insert
-        .onConflictDoUpdate({
-          target,
-          set: { leftAt: null, consentedAt: now },
-          setWhere: or(
-            isNotNull(messagingParticipants.leftAt),
-            isNull(messagingParticipants.consentedAt),
-          ),
-        })
-        .returning();
     case "author":
       return insert.onConflictDoNothing().returning();
   }
@@ -182,12 +172,7 @@ export async function activeMembers(
         )
         .orderBy(asc(actors.type), name, asc(actors.entityId))
     : [];
-  const byConversation = new Map<string, typeof rows>();
-  for (const row of rows) {
-    const group = byConversation.get(row.conversationId) ?? [];
-    group.push(row);
-    byConversation.set(row.conversationId, group);
-  }
+  const byConversation = Map.groupBy(rows, (row) => row.conversationId);
   for (const [conversationId, group] of byConversation) {
     const people = new Set(group.map((row) => row.userId));
     byConversation.set(

@@ -123,20 +123,22 @@ export function conversationOperations(
   authenticate: MessagingSessionResolver,
   read: MessagingReader,
 ) {
-  /**
-   * Hints a change of who takes part in a conversation (see `membershipHints`). `management`
-   * changes also reach the admins of a private conversation's workspace, whose managed list shows
-   * its member count; a public channel's readers already include every member of the workspace.
-   */
-  async function changed(
-    tx: DatabaseExecutor,
-    conversation: Conversation,
-    people: { joined?: MemberActor[]; left?: MemberActor[] } = {},
-    management = false,
-  ) {
+  type MemberChanges = Parameters<typeof membershipHints>[1];
+
+  function hintMembers(tx: DatabaseExecutor, conversation: Conversation, people?: MemberChanges) {
     const effects = effectsFor(tx);
     for (const hint of membershipHints(conversation, people)) effects.hint(hint);
-    if (!management || (conversation.kind === "channel" && !conversation.private)) return;
+    return effects;
+  }
+
+  /** Admins also see managed member counts. Public channels already reach the workspace. */
+  async function hintManagementChange(
+    tx: DatabaseExecutor,
+    conversation: Conversation,
+    people?: MemberChanges,
+  ) {
+    const effects = hintMembers(tx, conversation, people);
+    if (conversation.kind === "channel" && !conversation.private) return;
     for (const admin of await humanAdminActors(tx, [conversation.organizationId]))
       effects.hint({
         audience: realtimeKeys.actor(admin.organizationId, admin.actorId),
@@ -486,7 +488,7 @@ export function conversationOperations(
           [{ ...actor, organizationId: scope.organizationId }, ...selected],
           "join",
         );
-        await changed(tx, conversation);
+        hintMembers(tx, conversation);
         return conversationView({
           ...conversation,
           name: channel ? channel.title : conversation.name,
@@ -527,18 +529,13 @@ export function conversationOperations(
           ...(await writeMembers(tx, conversationId, partners, "consent")),
         ];
         if (added.length)
-          await changed(
-            tx,
-            conversation,
-            {
-              joined: added.map((row) => ({
-                entityId: row.actorEntityId,
-                organizationId: row.organizationId,
-                type: row.actorType,
-              })),
-            },
-            true,
-          );
+          await hintManagementChange(tx, conversation, {
+            joined: added.map((row) => ({
+              entityId: row.actorEntityId,
+              organizationId: row.organizationId,
+              type: row.actorType,
+            })),
+          });
         return { added: added.length };
       });
     },
@@ -585,12 +582,9 @@ export function conversationOperations(
             eq(messagingParticipants.actorEntityId, actorId),
           ),
         );
-        await changed(
-          tx,
-          conversation,
-          { left: [human(actorId, conversation.organizationId)] },
-          true,
-        );
+        await hintManagementChange(tx, conversation, {
+          left: [human(actorId, conversation.organizationId)],
+        });
         effectsFor(tx).hint({
           audience: realtimeKeys.user(target.userId!),
           domain: accessRevoked ? "access" : "messaging",
@@ -608,7 +602,7 @@ export function conversationOperations(
           throw new ValidationError("Start a direct conversation with the agent instead.");
         const [agent] = await ownedAgents(tx, scope, [agentId]);
         const added = await writeMembers(tx, conversationId, [agent!], "join");
-        if (added.length) await changed(tx, conversation);
+        if (added.length) hintMembers(tx, conversation);
         return { actorId: agent!.entityId };
       });
     },
@@ -629,7 +623,7 @@ export function conversationOperations(
           ),
         );
         if (!removed.length) throw new AccessDeniedError();
-        await changed(tx, conversation);
+        hintMembers(tx, conversation);
         return { removed: true };
       });
     },
@@ -649,10 +643,7 @@ export function conversationOperations(
             )
           ).length > 0;
         if (changed)
-          for (const hint of membershipHints(conversation, {
-            joined: [human(actor.entityId, scope.organizationId)],
-          }))
-            effectsFor(tx).hint(hint);
+          hintMembers(tx, conversation, { joined: [human(actor.entityId, scope.organizationId)] });
         return { joined: true, changed };
       });
     },
@@ -673,12 +664,9 @@ export function conversationOperations(
           [{ ...actor, organizationId: scope.organizationId }],
           "leave",
         );
-        await changed(
-          tx,
-          conversation,
-          { left: [human(actor.entityId, scope.organizationId)] },
-          true,
-        );
+        await hintManagementChange(tx, conversation, {
+          left: [human(actor.entityId, scope.organizationId)],
+        });
         effectsFor(tx).hint({ audience: realtimeKeys.user(scope.userId), domain: "messaging" });
         return { left: true };
       });
@@ -689,7 +677,7 @@ export function conversationOperations(
         const { viewer } = await authenticate(tx);
         const conversation = await requireManaged(tx, viewer, conversationId);
         await setOwner(tx, conversation, userId);
-        if (conversation.createdBy !== userId) await changed(tx, conversation, {}, true);
+        if (conversation.createdBy !== userId) await hintManagementChange(tx, conversation);
         return { ownerUserId: userId };
       });
     },
