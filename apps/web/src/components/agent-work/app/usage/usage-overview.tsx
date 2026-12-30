@@ -29,7 +29,7 @@ import { BarChart3, Laptop } from "lucide-react";
 function UsageStats({ totals }: { totals: UsageTotals }) {
   const share = cacheReadShare(totals);
   return (
-    <dl className="grid grid-cols-2 gap-4 @xl:grid-cols-4">
+    <dl className="grid shrink-0 grid-cols-2 gap-4 @xl:grid-cols-4">
       {[
         ["Est. API cost", metricLabel(totals, "costUsd")],
         ["Total tokens", metricLabel(totals, "tokens")],
@@ -122,7 +122,7 @@ export function UsageOverview({
     );
   else
     results = (
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-hidden">
         <UsageStats totals={summary.totals} />
         <section aria-label="Usage over time" className="min-w-0 shrink-0 space-y-4">
           <div className="space-y-1">

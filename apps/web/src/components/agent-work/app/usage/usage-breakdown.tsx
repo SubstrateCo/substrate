@@ -96,7 +96,7 @@ export function UsageBreakdown({ models }: { models: ModelUsage[] }) {
   return (
     <section
       aria-label="Model breakdown"
-      className="max-h-80 min-h-32 min-w-0 flex-1 overflow-auto overscroll-contain"
+      className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain"
     >
       <AppTable
         name="Model usage"
