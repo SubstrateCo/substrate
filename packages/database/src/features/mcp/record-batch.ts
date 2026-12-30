@@ -1,7 +1,7 @@
 import type { RecordBatchReturning } from "@substrate/contracts/agent-tools/tools";
 
 /** The MCP transaction owns the entire batch, including its one request receipt. */
-export async function runRecordBatch<Input, Detail>(
+async function runRecordBatch<Input, Detail>(
   items: readonly Input[],
   writeItem: (item: Input) => Promise<Detail>,
   getId: (detail: Detail, input: Input) => string,

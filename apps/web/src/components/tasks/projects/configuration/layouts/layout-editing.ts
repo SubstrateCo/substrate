@@ -75,7 +75,7 @@ export function updateLayoutSection(
   };
 }
 
-export function cleanSectionPlacements(section: TaskLayoutSection): TaskLayoutSection {
+function cleanSectionPlacements(section: TaskLayoutSection): TaskLayoutSection {
   if (!section.placements) return section;
   const items = new Set(section.items);
   return {

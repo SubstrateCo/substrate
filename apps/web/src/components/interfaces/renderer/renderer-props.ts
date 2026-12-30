@@ -71,7 +71,7 @@ export function opacityProp(node: InterfaceNode): number | undefined {
   return opacitySchema.safeParse(node.props.opacity).data;
 }
 
-export function booleanProp(node: InterfaceNode, key: string): boolean {
+function booleanProp(node: InterfaceNode, key: string): boolean {
   return node.props[key] === true;
 }
 

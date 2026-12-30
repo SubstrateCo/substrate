@@ -18,7 +18,7 @@ const hexColor = z.string().regex(HEX_COLOR);
  * Avatar settings. Parse stored or user-supplied settings with this schema: unknown values fall
  * back to the defaults, so a bad setting never breaks rendering.
  */
-export const avatarConfigSchema = z.object({
+const avatarConfigSchema = z.object({
   body: z.enum(AVAILABLE_BODIES).catch("squircle"),
   /** A `BODY_COLORS` name or a hex colour. */
   color: z.union([z.enum(BODY_COLOR_NAMES), hexColor]).catch("slate"),

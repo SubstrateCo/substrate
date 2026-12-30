@@ -1,4 +1,4 @@
-export const fileShortcutLimit = 5;
+const fileShortcutLimit = 5;
 const storedLimit = 50;
 
 /** Store only record IDs, newest first, without repeated visits. */

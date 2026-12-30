@@ -121,6 +121,3 @@ export function BoardCard({
     </li>
   );
 }
-
-export const boardCardTarget =
-  "font-medium wrap-break-word outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring/50";

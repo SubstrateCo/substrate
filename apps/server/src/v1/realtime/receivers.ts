@@ -2,7 +2,7 @@ import type { RealtimeReceiver, ReceiverIdentity } from "@substrate/database/rea
 
 import { Effect, Exit, Fiber, Request, RequestResolver, Schema, Scope, Semaphore } from "effect";
 
-export class ReceiverBatchError extends Schema.TaggedError<
+class ReceiverBatchError extends Schema.TaggedError<
   ReceiverBatchError,
   { readonly brand: unique symbol }
 >()("ReceiverBatchError", { cause: Schema.Defect() }) {}

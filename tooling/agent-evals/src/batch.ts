@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
-export const evalsRoot = resolve(import.meta.dirname, "../../../.runtime/evals");
+const evalsRoot = resolve(import.meta.dirname, "../../../.runtime/evals");
 
 export function assertIsolatedWorker(
   environment: NodeJS.ProcessEnv = process.env,

@@ -55,7 +55,7 @@ export const automaticClaimCapacity = Effect.fn("automaticClaimCapacity")(functi
   return Math.max(0, automaticBurst - Math.ceil(debt / refillMs) - device.assigned);
 });
 
-export const reserveAutomaticStartEffect = Effect.fn("reserveAutomaticStartEffect")(function* (
+const reserveAutomaticStartEffect = Effect.fn("reserveAutomaticStartEffect")(function* (
   db: DatabaseExecutor,
   deviceId: string,
   now: Date,

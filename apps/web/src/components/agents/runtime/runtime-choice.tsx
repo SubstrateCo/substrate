@@ -115,7 +115,7 @@ export function RuntimeField(props: {
 }
 
 /** One card per harness, with what it is and whether it can run on this desktop. */
-export function RuntimeChoice(props: {
+function RuntimeChoice(props: {
   value: HarnessKind | undefined;
   readiness: Record<HarnessKind, HarnessReadiness>;
   disabled?: boolean;
@@ -152,7 +152,7 @@ export function RuntimeChoice(props: {
 }
 
 /** The chosen harness on this desktop: its version, update controls, and connected account. */
-export function HarnessSetup({ harness, agentId }: { harness: HarnessKind; agentId?: string }) {
+function HarnessSetup({ harness, agentId }: { harness: HarnessKind; agentId?: string }) {
   return (
     <HarnessUpdater>
       {(update) => (

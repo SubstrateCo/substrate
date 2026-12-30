@@ -10,7 +10,7 @@ import { iso } from "../formatting";
 import { messagingBatch } from "./batch";
 
 /** An agent edits only messages its own actor posted. */
-export async function editOwnMessage(
+async function editOwnMessage(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: { entityId: string; type: ActorType },

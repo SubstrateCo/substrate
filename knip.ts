@@ -103,6 +103,10 @@ export default {
       entry: ["src/**/*.test.ts"],
       project: ["src/**/*.ts"],
     },
+    "tooling/agent-evals": {
+      // Docker and subprocess tests launch these by path.
+      entry: ["src/cli.ts", "src/evolution/cli.ts", "src/experiments/crash-worker.fixture.ts"],
+    },
     "packages/events": {
       entry: ["src/**/*.tear.ts"],
       project: productionSources("src/**/*.ts"),

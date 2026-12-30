@@ -102,7 +102,7 @@ type TaskSelection = {
   visible: boolean;
 };
 
-export type TaskInspectorDetail = Pick<
+type TaskInspectorDetail = Pick<
   ProjectDetail,
   "project" | "level" | "actors" | "tasks" | "links"
 > &

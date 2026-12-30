@@ -39,7 +39,7 @@ async function planOneTableConfiguration(ctx: RepositoryContext, input: UpdateTa
   };
 }
 
-export function tableConfigurations(input: McpInput<"update_custom_tables">): UpdateTable[] {
+function tableConfigurations(input: McpInput<"update_custom_tables">): UpdateTable[] {
   if (input.updates) return input.updates.map((item) => ({ ...item, requestId: input.requestId }));
   const { updates: _, returning: __, ...single } = input;
   return [updateTable.parse(single)];

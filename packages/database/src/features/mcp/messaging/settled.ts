@@ -63,7 +63,7 @@ export function settleThreads(
   );
 }
 
-export async function settleThread(
+async function settleThread(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: { entityId: string; type: ActorType },

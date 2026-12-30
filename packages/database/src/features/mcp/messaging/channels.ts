@@ -14,7 +14,7 @@ import { and, eq, inArray } from "drizzle-orm";
  * Creates a channel for the agent's owner. A channel belongs to a person, so the owner creates
  * and owns it; the agent reads it through its owner's membership, as it reads every conversation.
  */
-export async function createChannel(
+async function createChannel(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   input: {

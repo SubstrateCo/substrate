@@ -73,7 +73,7 @@ export interface AdapterContext {
 }
 
 /** Per-turn options. Native prompts are routed through the host for each live turn. */
-export interface TurnOptions {
+interface TurnOptions {
   mode: TurnKind;
 }
 

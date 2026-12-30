@@ -6,7 +6,7 @@ import { useInvalidatingMutation } from "./invalidation";
 import { queryKeys } from "./keys";
 import { configureInboxZero, listInboxZero } from "@/api/inbox-zero";
 
-export const inboxZeroOptions = (organizationId: string) =>
+const inboxZeroOptions = (organizationId: string) =>
   infiniteQueryOptions({
     queryKey: queryKeys.inboxZero(organizationId),
     // SAFETY: The first page has no cursor; the server supplies subsequent cursors.

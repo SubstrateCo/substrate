@@ -16,7 +16,7 @@ import { z } from "zod";
 const numericValue = z.number();
 
 /** The text of an empty cell. The grid leaves such a cell blank; details and editors show it. */
-export const notSetText = "Not set";
+const notSetText = "Not set";
 
 /** A reference's label. A record the reader cannot open shows its type, never its name. */
 export function referenceLabel(reference: RecordReference) {
