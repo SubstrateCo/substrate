@@ -278,6 +278,7 @@ test.each([1, 2])(
   },
 );
 
+// oxlint-disable-next-line architecture/schema-only-test -- Verifies image bytes and MIME type survive MCP-over-ACP; the schema only extracts the recorded response.
 test("an image result reaches an MCP-over-ACP agent as an image block", async () => {
   const file = "bug";
   const data = Buffer.from("webp bytes").toString("base64");
