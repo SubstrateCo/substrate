@@ -85,9 +85,41 @@ test("an SDK layer update gives up after a bounded wait for an unanswered offer"
     setSystemTime();
   }
   expect(pendingBeforeDeadline).toBe(true);
-  expect(busyReads).toBe(4);
+  expect(busyReads).toBe(3);
   expect(operations()).not.toContain("tracks/update");
   expect((await receiverState()).connection).toMatchObject({ retiredAt: null, needsAnswer: true });
+});
+
+test("a conflict at the quality deadline survives a subsequent session change", async () => {
+  const s = await fixture();
+  const { update, operations } = await subscribedCamera(s);
+  const meetings = s.bob.repositories.meetings;
+  const start = Date.now();
+  let expired = false;
+  const reserve: typeof meetings.reserve = async () => {
+    expired = true;
+    setSystemTime(new Date(start + 5_000));
+    throw new ConflictError("Reservation failed.");
+  };
+  const resolveSession: typeof meetings.resolveSession = async (...args) => {
+    if (expired) throw new ConflictError("Session changed.");
+    return meetings.resolveSession(...args);
+  };
+  try {
+    setSystemTime(new Date(start));
+    expect(
+      await update({
+        ...s.bob,
+        repositories: { ...s.bob.repositories, meetings: { ...meetings, reserve, resolveSession } },
+      }),
+    ).toMatchObject({
+      success: false,
+      error: { code: "CONFLICT", message: "Reservation failed." },
+    });
+  } finally {
+    setSystemTime();
+  }
+  expect(operations()).not.toContain("tracks/update");
 });
 
 test("a provider rejection of an SDK layer update leaves the connection usable", async () => {

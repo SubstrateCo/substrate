@@ -14,6 +14,7 @@ import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import { validateMediaDescription, validatePublication } from "./sfu/publication";
 import { SfuError, withSfuError, type MeetingSfu } from "./sfu/sfu";
+import { Clock, Effect, Schedule } from "effect";
 import type { z } from "zod";
 
 type Context = z.output<typeof meetingParticipantInput>;
@@ -71,23 +72,57 @@ export function createPartytracksService({
       .resolveSession({ ...context, sessionId, direction: "duplex" })
       .then(publish);
   }
+  function readConnection(scope: WorkspaceScope, context: Context, sessionId: string) {
+    return Effect.tryPromise({
+      try: () => connectionFor(scope, context, sessionId),
+      catch: (error) => error,
+    });
+  }
   /**
    * Cloudflare requires one mutation at a time per session, and later mutations wait behind
    * an unanswered SFU offer. Wait briefly for the connection, then let the reservation decide.
    */
-  async function freeConnectionFor(
-    scope: WorkspaceScope,
-    context: Context,
-    sessionId: string,
+  const freeConnectionFor = Effect.fnUntraced(function* (
+    read: ReturnType<typeof readConnection>,
     untilAnswered: boolean,
-    deadline = Date.now() + busyWaitMs,
+    deadline?: number,
   ) {
-    for (;;) {
-      const connection = await connectionFor(scope, context, sessionId);
-      if (!busy(connection, untilAnswered) || Date.now() >= deadline) return connection;
-      await Bun.sleep(busyPollMs);
-    }
-  }
+    const end = deadline ?? (yield* Clock.currentTimeMillis) + busyWaitMs;
+    return yield* Effect.repeat(read, {
+      while: (connection) => busy(connection, untilAnswered),
+      schedule: Schedule.forever.pipe(
+        Schedule.while(({ now }) => now < end),
+        Schedule.modifyDelay(({ now }) => Effect.succeed(Math.min(busyPollMs, end - now))),
+      ),
+    });
+  });
+  // The SDK sends layer updates outside its own queue and never repeats a rejected one.
+  const reserveQuality = Effect.fnUntraced(function* (
+    scope: WorkspaceScope,
+    target: Target,
+    read: ReturnType<typeof readConnection>,
+    trackIds: string[],
+  ) {
+    const deadline = (yield* Clock.currentTimeMillis) + busyWaitMs;
+    const wait = freeConnectionFor(read, true, deadline);
+    const reserve = Effect.tryPromise({
+      try: () =>
+        scope.repositories.meetings
+          .reserve(target, "quality", undefined, "duplex", trackIds)
+          .then(publish),
+      catch: (error) => error,
+    });
+    yield* wait;
+    return yield* Effect.retry(reserve, {
+      while: Effect.fnUntraced(function* (error: unknown) {
+        if (!(error instanceof ConflictError) || (yield* Clock.currentTimeMillis) >= deadline)
+          return false;
+        if (!busy(yield* read, true) || (yield* Clock.currentTimeMillis) >= deadline) return false;
+        yield* wait;
+        return true;
+      }),
+    });
+  });
   /**
    * A definite SFU rejection left the session as it was. Free this attempt and keep the
    * connection: the SDK retries a push or pull. Reports false if the connection must retire.
@@ -120,7 +155,9 @@ export function createPartytracksService({
   ) {
     const provider = await providerFor(scope, context);
     const repository = scope.repositories.meetings;
-    const connection = await freeConnectionFor(scope, context, sessionId, untilAnswered);
+    const connection = await Effect.runPromise(
+      freeConnectionFor(readConnection(scope, context, sessionId), untilAnswered),
+    );
     const target: Target = { ...context, connectionId: connection.id, direction: "duplex" };
     return { provider, repository, connection, target };
   }
@@ -414,7 +451,8 @@ export function createPartytracksService({
       return serviceResult(async () => {
         const provider = await providerFor(scope, context);
         const repository = scope.repositories.meetings;
-        const connection = await connectionFor(scope, context, sessionId);
+        const read = readConnection(scope, context, sessionId);
+        const connection = await Effect.runPromise(read);
         const target = { ...context, connectionId: connection.id, direction: "duplex" as const };
         const tracks = await repository
           .resolveMids(
@@ -436,28 +474,8 @@ export function createPartytracksService({
           input.tracks.some((track) => track.location !== "remote")
         )
           throw new ValidationError("The tracks do not match these subscriptions.");
-        // The SDK sends layer updates outside its own queue and never repeats a rejected one.
-        const deadline = Date.now() + busyWaitMs;
-        let reserved;
-        while (!reserved) {
-          await freeConnectionFor(scope, context, sessionId, true, deadline);
-          try {
-            reserved = await repository
-              .reserve(
-                target,
-                "quality",
-                undefined,
-                "duplex",
-                tracks.map((track) => track.id),
-              )
-              .then(publish);
-          } catch (error) {
-            const taken =
-              error instanceof ConflictError &&
-              busy(await connectionFor(scope, context, sessionId), true);
-            if (!taken || Date.now() >= deadline) throw error;
-          }
-        }
+        const trackIds = tracks.map((track) => track.id);
+        const reserved = await Effect.runPromise(reserveQuality(scope, target, read, trackIds));
         try {
           return await withSfuError(() =>
             provider.update(sessionId, input.tracks.map(withLayerFallback)),
