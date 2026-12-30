@@ -6,7 +6,7 @@ import type { AcpAuthStatus, AcpLaunch } from "./api.ts";
 import { compareVersions, parseVersion } from "./detect/detect.ts";
 import type { UsageCommand } from "./quota-fallback.ts";
 import { quotaResetTime } from "./quota.ts";
-import { Clock, Effect } from "effect";
+import { Cache, Clock, Effect } from "effect";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
@@ -112,13 +112,18 @@ export function parseAntigravityAccount(stdout: string) {
   return email ? { label: email, email, active: true } : undefined;
 }
 
+function readUsage(launch: AcpLaunch, run: UsageCommand) {
+  return nativeCall((signal) => run(launch, signal)).pipe(
+    Effect.map(parseAntigravityQuota),
+    Effect.orElseSucceed(() => undefined),
+  );
+}
+
 /** A refresh after switching accounts must not join a previous session's pending read. */
 export function readLocalAntigravityQuota(launch: AcpLaunch) {
   return Effect.all(
     [
-      nativeCall(async (signal) => parseAntigravityQuota(await runUsage(launch, signal))).pipe(
-        Effect.orElseSucceed(() => undefined),
-      ),
+      readUsage(launch, runUsage),
       nativeCall(async (signal) =>
         parseAntigravityAccount(await runCli(launch, signal, ["login", "--status"])),
       ).pipe(Effect.orElseSucceed(() => undefined)),
@@ -131,51 +136,20 @@ export function readLocalAntigravityQuota(launch: AcpLaunch) {
   );
 }
 
-interface PendingProbe {
-  controller: AbortController;
-  result: Promise<QuotaSnapshot | undefined>;
-  listeners: number;
-}
-
-const pending = new Map<string, PendingProbe>();
-
 /** Share only in-flight reads. A later session may have a different CLI sign-in. */
-function readAntigravityQuota(launch: AcpLaunch, run = runUsage) {
-  const key = JSON.stringify([launch.command, launch.env]);
-  return Effect.acquireUseRelease(
-    Effect.sync(() => {
-      let probe = pending.get(key);
-      if (!probe) {
-        const controller = new AbortController();
-        probe = {
-          controller,
-          listeners: 0,
-          result: Promise.resolve()
-            .then(() => run(launch, controller.signal))
-            .then(parseAntigravityQuota, () => undefined),
-        };
-        pending.set(key, probe);
-      }
-      probe.listeners += 1;
-      return probe;
-    }),
-    (probe) => Effect.promise(() => probe.result),
-    (probe) =>
-      Effect.sync(() => {
-        probe.listeners -= 1;
-        if (probe.listeners === 0) {
-          pending.delete(key);
-          probe.controller.abort();
-        }
-      }),
-  );
-}
+const pending = Effect.runSync(
+  Cache.make({
+    capacity: Infinity,
+    timeToLive: 0,
+    lookup: ({ launch, run }: { launch: AcpLaunch; run: UsageCommand }) => readUsage(launch, run),
+  }),
+);
 
 export const makeAntigravityQuotaRefresh = Effect.fnUntraced(function* (
   launch: AcpLaunch,
   closed: Promise<void>,
   publish: (quota: QuotaSnapshot | null) => void,
-  run?: UsageCommand,
+  run = runUsage,
 ) {
   const scope = yield* Effect.scope;
   let lastRead: number | undefined;
@@ -200,7 +174,7 @@ export const makeAntigravityQuotaRefresh = Effect.fnUntraced(function* (
       if (lastRead !== undefined && now - lastRead < quotaRefreshMs) return;
       lastRead = now;
       const revision = authRevision;
-      yield* readAntigravityQuota(launch, run).pipe(
+      yield* Cache.get(pending, { launch, run }).pipe(
         Effect.raceFirst(onClosed),
         Effect.tap((snapshot) =>
           Effect.sync(() => {
