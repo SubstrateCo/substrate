@@ -34,7 +34,17 @@ import {
   readableCondition,
 } from "./permissions/visibility";
 import type { WorkspaceScope } from "./session/identity";
-import { and, eq, exists, inArray, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 export interface ActorScope {
@@ -150,7 +160,7 @@ export class RepositoryContext {
     );
   }
 
-  private activeActor(actorEntityId: string) {
+  private activeActor(actorEntityId: string | string[]) {
     return {
       entityOn: and(
         eq(activeActorEntity.entityId, activeActor.entityId),
@@ -158,7 +168,9 @@ export class RepositoryContext {
       ),
       where: and(
         eq(activeActor.organizationId, this.scope.organizationId),
-        eq(activeActor.entityId, actorEntityId),
+        Array.isArray(actorEntityId)
+          ? inArray(activeActor.entityId, actorEntityId)
+          : eq(activeActor.entityId, actorEntityId),
         activeActorCondition(activeActor),
         isNull(activeActorEntity.deletedAt),
       ),
@@ -178,6 +190,18 @@ export class RepositoryContext {
       .where(active.where);
     if (!actor) throw new AccessDeniedError();
     return actor;
+  }
+
+  async requireActiveActors(actorEntityIds: readonly string[]) {
+    if (!actorEntityIds.length) return;
+    const ids = [...new Set(actorEntityIds)];
+    const active = this.activeActor(ids);
+    const [row] = await this.db
+      .select({ total: count() })
+      .from(activeActor)
+      .innerJoin(activeActorEntity, active.entityOn)
+      .where(active.where);
+    if (row?.total !== ids.length) throw new AccessDeniedError();
   }
 
   async requireOrganizationAdmin({ human = false }: { human?: boolean } = {}) {

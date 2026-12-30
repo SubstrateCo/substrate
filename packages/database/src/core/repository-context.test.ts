@@ -12,6 +12,18 @@ import { eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("active actor batches accept repeated people and agents but deny any unavailable actor", async () => {
+  const { actor, agentId } = await agentIdentity(f);
+  const context = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const ids = [f.bob, actor.entityId, f.bob];
+  await context.requireActiveActors(ids);
+  expect(await rejection(context.requireActiveActors([...ids, f.outsider]))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, agentId));
+  expect(await rejection(context.requireActiveActors(ids))).toBeInstanceOf(AccessDeniedError);
+});
+
 test("actor filtering keeps only grants at or above the requested level", async () => {
   const owner = f.forActor(f.alice);
   const project = await owner.projects.create({ name: "Shared" });

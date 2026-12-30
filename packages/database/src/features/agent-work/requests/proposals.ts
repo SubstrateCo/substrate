@@ -123,13 +123,15 @@ const namedTargets = Effect.fn("namedTargets")(function* (
     (entity) => entity.entityType !== "channel" || recordTargetIds.has(entity.entityId),
   );
   const recordIds: string[] = [];
+  const actorIds: string[] = [];
   for (const entity of records) {
     if (entity.organizationId !== ctx.scope.organizationId)
       return yield* failWork(new AccessDeniedError());
-    if (entity.entityType === "actor") yield* step(() => ctx.requireActiveActor(entity.entityId));
+    if (entity.entityType === "actor") actorIds.push(entity.entityId);
     else recordIds.push(entity.entityId);
     rest.delete(entity.entityId);
   }
+  if (actorIds.length) yield* step(() => ctx.requireActiveActors(actorIds));
   if (recordIds.length) {
     const accesses = yield* step(() => ctx.requireAccessAll(recordIds, "view"));
     for (const { entity } of accesses)
