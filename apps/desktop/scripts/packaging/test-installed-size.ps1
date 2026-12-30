@@ -1,7 +1,8 @@
 # Run against a completed Windows install on NTFS, with the matching unpacked release.
 param(
   [Parameter(Mandatory)][string]$Installed,
-  [Parameter(Mandatory)][string]$Unpacked
+  [Parameter(Mandatory)][string]$Unpacked,
+  [int]$EstimatedSizeKiB
 )
 
 $ErrorActionPreference = "Stop"
@@ -30,4 +31,10 @@ foreach ($file in Get-ChildItem -LiteralPath $root -File -Recurse) {
 Write-Output "Release bytes: $logical; installed allocation: $allocated"
 if (!$logical -or $allocated -gt $logical * 0.60) {
   throw "The installed payload must save at least 40% of the unpacked bytes."
+}
+if ($PSBoundParameters.ContainsKey("EstimatedSizeKiB")) {
+  # Allow for per-file rounding and installer metadata outside the unpacked payload.
+  if ([Math]::Abs($EstimatedSizeKiB * 1KB - $allocated) -gt 1MB) {
+    throw "Installed apps reports $EstimatedSizeKiB KiB for $allocated bytes."
+  }
 }
