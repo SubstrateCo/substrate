@@ -1,8 +1,7 @@
 import {
-  createFolder,
-  saveFile,
-  updateFileRecord,
-  listLibrary,
+  type createFolder,
+  type saveFile,
+  type updateFileRecord,
   fileEntryName,
   libraryRecordTypes,
   type LibraryRecord,
@@ -97,8 +96,7 @@ export function libraryRepository(ctx: RepositoryContext) {
     ctx.effects.hint(recordHint(org, entity, ["detail"]));
   }
 
-  async function list(raw: ListLibrary) {
-    const input = listLibrary.parse(raw);
+  async function list(input: ListLibrary) {
     if (input.parentFolderId)
       await ctx.requireAccess(input.parentFolderId, "view", { type: "file_folder" });
     const inLocation = (table: typeof fileFolders | typeof libraryFiles) => {
@@ -237,8 +235,7 @@ export function libraryRepository(ctx: RepositoryContext) {
     };
   }
 
-  async function makeFolder(raw: z.output<typeof createFolder>) {
-    const input = createFolder.parse(raw);
+  async function makeFolder(input: z.output<typeof createFolder>) {
     return ctx.transaction(async (tx) => {
       const repo = libraryRepository(tx);
       const prior = await previousRequest(
@@ -299,8 +296,7 @@ export function libraryRepository(ctx: RepositoryContext) {
     return rows[0]?.entityId;
   }
 
-  async function save(raw: z.output<typeof saveFile>) {
-    const input = saveFile.parse(raw);
+  async function save(input: z.output<typeof saveFile>) {
     return ctx.transaction(async (tx) => {
       const repo = libraryRepository(tx);
       const prior = await previousRequest(
@@ -340,7 +336,7 @@ export function libraryRepository(ctx: RepositoryContext) {
           ),
         );
       if (!file) throw new AccessDeniedError();
-      const title = fileEntryName.parse(input.name ?? file.filename);
+      const title = input.name ?? fileEntryName.parse(file.filename);
       const existing = input.overwrite
         ? await editableFileNamed(tx, title, input.parentFolderId)
         : undefined;
@@ -395,8 +391,7 @@ export function libraryRepository(ctx: RepositoryContext) {
     });
   }
 
-  async function update(raw: z.output<typeof updateFileRecord>) {
-    const input = updateFileRecord.parse(raw);
+  async function update(input: z.output<typeof updateFileRecord>) {
     return ctx.transaction(async (tx) => {
       const repo = libraryRepository(tx);
       const prior = await previousRequest(

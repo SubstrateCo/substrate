@@ -22,7 +22,7 @@ import { resolveAgentAttachments } from "../agent-attachments";
 import { attachmentReferences, createAttachmentRepository } from "../repository";
 import { libraryRepository } from "./library";
 import { libraryFiles } from "./library.schema";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
@@ -56,6 +56,32 @@ async function savedFile(parentFolderId?: string) {
     }),
   );
 }
+
+test("library operations consume normalized input once and preserve root filtering", async () => {
+  const parses = [
+    spyOn(createFolder, "parse"),
+    spyOn(saveFile, "parse"),
+    spyOn(updateFileRecord, "parse"),
+    spyOn(listLibrary, "parse"),
+  ];
+  try {
+    const root = await folder("  Reports  ");
+    const file = await savedFile(root.entityId);
+    const renamed = await repo().update(
+      updateFileRecord.parse({
+        requestId: crypto.randomUUID(),
+        recordId: file.entityId,
+        name: "  Notes  ",
+      }),
+    );
+    const page = await repo().list(listLibrary.parse({ parentFolderId: null }));
+    expect(renamed.name).toBe("Notes");
+    expect(page.items.map((item) => item.name)).toEqual(["Reports"]);
+    expect(parses.map((parse) => parse.mock.calls.length)).toEqual([1, 1, 1, 1]);
+  } finally {
+    for (const parse of parses) parse.mockRestore();
+  }
+});
 
 test("nested folders inherit root access and retry once", async () => {
   const root = await folder("Meetings");
