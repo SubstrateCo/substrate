@@ -8,7 +8,7 @@ import type { DeviceScope } from "../../shared/scope/types";
 import { ServiceError } from "../../shared/service-result";
 import { redactText } from "./redaction";
 import type { ElicitResult } from "@modelcontextprotocol/sdk/types.js";
-import { setTimeout } from "node:timers/promises";
+import { Clock, Effect, Schedule } from "effect";
 
 function unsupported(): never {
   throw new ServiceError("FORBIDDEN", "This provider prompt cannot be displayed safely.");
@@ -77,31 +77,38 @@ export async function requestDecision(
 ) {
   const text = JSON.stringify(card.payload);
   if (redactText(text, secrets) !== text) unsupported();
-  signal.throwIfAborted();
-  if (Date.now() >= input.expiresAt.getTime())
-    throw new ServiceError("CONFLICT", "The owner request expired.");
+  const deadline = input.expiresAt.getTime();
+  const remaining = () => deadline - Effect.runSync(Clock.currentTimeMillis);
+  const expired = new ServiceError("CONFLICT", "The owner request expired.");
+  const checkActive = () => {
+    signal.throwIfAborted();
+    if (remaining() <= 0) throw expired;
+  };
+  checkActive();
   const opened = await managedMcp.openPrompt(db, { ...input, payload: card.payload });
   const promptId = opened.result;
   const close = async (status: "delivered" | "orphaned" | "expired") =>
     publish(await scope.device.agentWork.closeRequest(promptId, status));
   try {
     await publish(opened);
-    for (;;) {
-      signal.throwIfAborted();
-      if (Date.now() >= input.expiresAt.getTime())
-        throw new ServiceError("CONFLICT", "The owner request expired.");
-      const id = await managedMcp.promptAnswer(db, { ...input, promptId });
-      if (id !== null) {
-        const answer = card.answers.get(id);
-        if (!answer || !(await close("delivered")).changed)
-          throw new ServiceError("CONFLICT", "The owner request closed.");
-        signal.throwIfAborted();
-        return answer;
-      }
-      await setTimeout(1000, undefined, { signal });
-    }
+    checkActive();
+    const poll = Effect.tryPromise({
+      try: () => managedMcp.promptAnswer(db, { ...input, promptId }),
+      catch: (cause) => cause,
+    }).pipe(
+      Effect.repeat({ schedule: Schedule.spaced("1 second"), while: (id) => id === null }),
+      Effect.timeoutOrElse({ duration: remaining(), orElse: () => Effect.fail(expired) }),
+    );
+    const id = await Effect.runPromise(poll, { signal });
+    checkActive();
+    const answer = id === null ? undefined : card.answers.get(id);
+    if (!answer || !(await close("delivered")).changed)
+      throw new ServiceError("CONFLICT", "The owner request closed.");
+    checkActive();
+    return answer;
   } catch (error) {
-    await close(Date.now() >= input.expiresAt.getTime() ? "expired" : "orphaned");
+    await close(error === expired || remaining() <= 0 ? "expired" : "orphaned");
+    signal.throwIfAborted();
     throw error;
   }
 }
