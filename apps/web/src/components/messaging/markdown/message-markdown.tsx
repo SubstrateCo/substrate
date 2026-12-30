@@ -1,6 +1,6 @@
 import { referenceKindOf } from "@substrate/contracts/messaging/references";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, memo, useContext, type ReactNode } from "react";
 
 import { EntityReference, type WorkspaceReference } from "../references/entity-reference";
 import { diagramLanguage } from "./diagram-source";
@@ -68,6 +68,32 @@ const components = {
   img: ({ alt }) => <span className="text-muted-foreground">[Image: {alt || "attachment"}]</span>,
 } satisfies Options["components"];
 
+// Reference labels and access can change independently of the Markdown syntax.
+const MarkdownBody = memo(function MarkdownBody({
+  body,
+  workspaceReferences,
+  linkPreviews,
+}: {
+  body: string;
+  workspaceReferences: boolean;
+  linkPreviews: boolean;
+}) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={[
+        remarkGfm,
+        ...(workspaceReferences ? [remarkWorkspaceReferences] : []),
+        remarkMessageLinks,
+        ...(linkPreviews ? [remarkLinkPreviews] : []),
+      ]}
+      skipHtml
+      components={components}
+    >
+      {body}
+    </ReactMarkdown>
+  );
+});
+
 export function MessageMarkdown({
   body,
   references,
@@ -88,18 +114,7 @@ export function MessageMarkdown({
         data-slot="message-markdown"
         className="typeset typeset-message mt-0.5 min-w-0 text-sm/relaxed wrap-anywhere"
       >
-        <ReactMarkdown
-          remarkPlugins={[
-            remarkGfm,
-            ...(references ? [remarkWorkspaceReferences] : []),
-            remarkMessageLinks,
-            ...(linkPreviews ? [remarkLinkPreviews] : []),
-          ]}
-          skipHtml
-          components={components}
-        >
-          {body}
-        </ReactMarkdown>
+        <MarkdownBody body={body} workspaceReferences={!!references} linkPreviews={linkPreviews} />
       </div>
     </MessageReferences>
   );
