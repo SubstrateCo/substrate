@@ -6,7 +6,8 @@ import type {
 
 import { handleMcpRequest, rpcBody } from "./server";
 import type { ExternalMcpService } from "./service";
-import { expect, test } from "bun:test";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { expect, spyOn, test } from "bun:test";
 import { z } from "zod";
 
 const assistant: ExternalAssistantIdentity = {
@@ -41,6 +42,18 @@ const initializeResult = z.object({
   }),
 });
 
+function send(tools: ExternalMcpService, message: unknown) {
+  const request = new Request("https://api.example.test/mcp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify(message),
+  });
+  return handleMcpRequest(tools, assistant, request, rpcBody.parse(message));
+}
+
 async function initialize(
   names: Pick<ExternalAssistantSetup, "assistantName" | "ownerName" | "organizationName">,
 ) {
@@ -54,19 +67,9 @@ async function initialize(
       clientInfo: { name: "test", version: "1" },
     },
   };
-  const request = new Request("https://api.example.test/mcp", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify(message),
-  });
-  const response = await handleMcpRequest(
+  const response = await send(
     service({ ...names, enabledApps: [], ownerInstructions: "" }),
-    assistant,
-    request,
-    rpcBody.parse(message),
+    message,
   );
   expect(response?.status).toBe(200);
   return initializeResult.parse(await response!.json()).result;
@@ -108,14 +111,59 @@ test("a hostile name stays quoted data and leaves the key points in the head", a
     expect(head).toContain(tool);
 });
 
-test("retired names explain their replacement in external discovery and execution without dispatch", async () => {
-  const setup: ExternalAssistantSetup = {
-    assistantName: "Muse",
-    ownerName: "Alice",
-    organizationName: "Acme",
-    enabledApps: [],
-    ownerInstructions: "",
+const setup: ExternalAssistantSetup = {
+  assistantName: "Muse",
+  ownerName: "Alice",
+  organizationName: "Acme",
+  enabledApps: [],
+  ownerInstructions: "",
+};
+
+test("a failed connection closes the request transport and preserves the error", async () => {
+  const transport = WebStandardStreamableHTTPServerTransport.prototype;
+  const error = new Error("Connection failed");
+  const start = spyOn(transport, "start").mockRejectedValueOnce(error);
+  const close = spyOn(transport, "close");
+  try {
+    await expect(send(service(setup), { jsonrpc: "2.0", id: 1, method: "ping" })).rejects.toBe(
+      error,
+    );
+    expect(close).toHaveBeenCalledTimes(1);
+  } finally {
+    start.mockRestore();
+    close.mockRestore();
+  }
+});
+
+const toolError = z.object({
+  result: z.object({
+    isError: z.boolean(),
+    content: z.array(z.object({ text: z.string() })),
+  }),
+});
+
+test("batched searches share setup and the next request rechecks access", async () => {
+  let reads = 0;
+  const tools: ExternalMcpService = {
+    ...service(setup),
+    setup: async () => (++reads === 1 ? setup : null),
   };
+  const batch = [1, 2].map((id) => ({
+    jsonrpc: "2.0",
+    id,
+    method: "tools/call",
+    params: { name: "search", arguments: { name: "private_operation" } },
+  }));
+  const response = await send(tools, batch);
+  const results = toolError.array().parse(await response!.json());
+  expect(results).toHaveLength(2);
+  for (const { result } of results)
+    expect(result.content[0]!.text).toContain("Operation unavailable on this session.");
+  expect(reads).toBe(1);
+  expect(await send(tools, { jsonrpc: "2.0", id: 3, method: "tools/list" })).toBeNull();
+});
+
+test("retired names explain their replacement in external discovery and execution without dispatch", async () => {
   const calls: string[] = [];
   const tools: ExternalMcpService = {
     ...service(setup),
@@ -133,27 +181,8 @@ test("retired names explain their replacement in external discovery and executio
     ["search", { name: "private_operation" }],
   ] as const) {
     const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
-    const response = await handleMcpRequest(
-      tools,
-      assistant,
-      new Request("https://api.example.test/mcp", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json, text/event-stream",
-        },
-        body: JSON.stringify(body),
-      }),
-      rpcBody.parse(body),
-    );
-    const result = z
-      .object({
-        result: z.object({
-          isError: z.boolean(),
-          content: z.array(z.object({ text: z.string() })),
-        }),
-      })
-      .parse(await response!.json());
+    const response = await send(tools, body);
+    const result = toolError.parse(await response!.json());
     expect(result.result.isError).toBe(true);
     const text = result.result.content[0]!.text;
     if (JSON.stringify(args).includes("search_names") || name === "search_names") {

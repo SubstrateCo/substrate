@@ -151,8 +151,9 @@ export async function handleMcpRequest(
   body: RpcBody,
 ): Promise<Response | null> {
   let setup: ReturnType<ExternalMcpService["setup"]> | undefined;
-  const readSetup = async () => {
-    const found = await (setup ??= service.setup(assistant));
+  const getSetup = () => (setup ??= service.setup(assistant));
+  const requireSetup = async () => {
+    const found = await getSetup();
     if (!found) throw new ServiceError("NOT_FOUND", "Item not found or access denied.");
     return found;
   };
@@ -160,7 +161,7 @@ export async function handleMcpRequest(
   let instructions: string | undefined;
   let info: Implementation = serverInfo;
   if (methods.has("initialize") || methods.has("tools/list")) {
-    const found = await (setup ??= service.setup(assistant));
+    const found = await getSetup();
     if (!found) return null;
     if (methods.has("initialize")) {
       instructions = externalInstructions(found);
@@ -177,7 +178,7 @@ export async function handleMcpRequest(
   if (service.events && externalProviderInfo[assistant.provider].wake.includes("mcp_event"))
     serveEvents(mcp, assistant, service.events);
   mcp.server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: toolList(externalToolCatalog((await readSetup()).enabledApps)),
+    tools: toolList(externalToolCatalog((await requireSetup()).enabledApps)),
   }));
   mcp.server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     const { name } = params;
@@ -187,7 +188,7 @@ export async function handleMcpRequest(
       const args = toolArguments.parse(params.arguments ?? {});
       if (name === "search")
         return searchOperations(
-          externalToolCatalog((await readSetup()).enabledApps).server,
+          externalToolCatalog((await requireSetup()).enabledApps).server,
           args,
           unavailable,
         );
@@ -231,8 +232,8 @@ export async function handleMcpRequest(
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
   });
-  await mcp.connect(transport);
   try {
+    await mcp.connect(transport);
     return await transport.handleRequest(request, { parsedBody: body });
   } finally {
     await mcp.close();
