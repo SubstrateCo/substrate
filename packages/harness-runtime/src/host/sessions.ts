@@ -561,8 +561,8 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     },
     changeFiles: Effect.fn("harness.changeFiles")(function* (
       scope: HarnessLocalScope,
-      directory: Effect.Effect<string, NativeLifecycleError | HarnessError>,
-      action: (root: string) => Effect.Effect<void, NativeLifecycleError | HarnessError>,
+      directory: Lifecycle<string>,
+      action: (root: string) => Lifecycle<void>,
     ) {
       yield* assertOpen();
       const key = `${scope.organizationId}/${scope.agentId}`;
@@ -573,25 +573,16 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
         () => Effect.sync(() => changingFiles.delete(key)),
       );
       const root = yield* directory;
-      const live = [...sessions.values()].filter(
-        (session) =>
-          session.ref.organizationId === scope.organizationId &&
-          session.ref.agentId === scope.agentId,
-      );
-      if (
-        live.some((session) => session.turn) ||
-        [...opening.values()].some(
-          (session) =>
-            session.organizationId === scope.organizationId && session.agentId === scope.agentId,
-        )
-      )
+      const matches = (session: Pick<HarnessSessionRef, "organizationId" | "agentId">) =>
+        session.organizationId === scope.organizationId && session.agentId === scope.agentId;
+      const live = [...sessions.values()].filter((session) => matches(session.ref));
+      if (live.some((session) => session.turn) || [...opening.values()].some(matches))
         return yield* Effect.fail(
           new HarnessError("turn-active", "Wait until this agent is idle to change skills."),
         );
-      const failures = yield* closeFailures(
+      const [failure] = yield* closeFailures(
         live.map((session) => closeSession(session, "configuration")),
       );
-      const [failure] = failures;
       if (failure) return yield* failure;
       yield* action(root);
     }, Effect.scoped),

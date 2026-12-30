@@ -85,7 +85,7 @@ export function createHarnessHost<Binding = unknown>(
         configurations,
         clock,
         sessions,
-        assertOpen,
+        assertHarness,
       });
       const modelDiscovery = new AbortController();
       const signIns = createSignIns({
@@ -218,13 +218,12 @@ export function createHarnessHost<Binding = unknown>(
           disposal = runLifecycle(
             Effect.gen(function* () {
               modelDiscovery.abort();
-              const failures = yield* closeFailures([
+              const [failure] = yield* closeFailures([
                 readiness.dispose(),
                 sessions.dispose(),
                 signIns.dispose(),
                 installs.dispose(),
               ]);
-              const [failure] = failures;
               if (failure) return yield* failure;
             }).pipe(Effect.ensuring(Effect.sync(() => events.clear()))),
           );

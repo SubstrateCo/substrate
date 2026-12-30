@@ -1,8 +1,7 @@
-import {
-  harnessKinds,
-  type HarnessConfiguration,
-  type HarnessHost,
-  type HarnessLocalScope,
+import type {
+  HarnessConfiguration,
+  HarnessHost,
+  HarnessLocalScope,
 } from "@substrate/contracts/harness-runtime";
 
 import { prepareAgentFiles } from "../agent-folder/config.ts";
@@ -14,7 +13,7 @@ import {
 import * as skillPackages from "../agent-folder/skill-packages.ts";
 import { skillUpdateDue } from "../agent-folder/skill-updates.ts";
 import { HarnessError } from "../errors.ts";
-import { nativeCall, NativeLifecycleError, runLifecycle } from "../native.ts";
+import { type Lifecycle, nativeCall, NativeLifecycleError, runLifecycle } from "../native.ts";
 import { safeIdEffect, resolveAgentDirectory } from "../paths.ts";
 import type { HostSessions } from "./sessions.ts";
 import type { HostClock, HarnessHostOptions } from "./types.ts";
@@ -27,7 +26,7 @@ interface HostFileOptions {
   configurations: ReadonlyMap<string, HarnessConfiguration>;
   clock: HostClock;
   sessions: Pick<HostSessions, "changeFiles">;
-  assertOpen(): void;
+  assertHarness(scope: HarnessLocalScope): void;
 }
 
 type FileMethods = Pick<
@@ -47,18 +46,27 @@ type FileMethods = Pick<
 /** Owns agent-folder access and local skill operations, not session lifecycle. */
 export function createHostFiles(options: HostFileOptions) {
   const { accountDirectory, configurations, clock, sessions } = options;
+  function configuredAgent(scope: HarnessLocalScope) {
+    return configurations
+      .get(scope.organizationId)
+      ?.agents.find((agent) => agent.id === scope.agentId);
+  }
+
+  function agentForHarness(scope: HarnessLocalScope) {
+    return configurations
+      .get(scope.organizationId)
+      ?.agents.find((agent) => agent.id === scope.agentId && agent.harness === scope.harness);
+  }
+
   const directory = Effect.fnUntraced(function* (scope: HarnessLocalScope, create = false) {
     yield* Effect.try({
-      try: () => options.assertOpen(),
+      try: () => options.assertHarness(scope),
       catch: (cause) =>
         cause instanceof HarnessError ? cause : new NativeLifecycleError({ cause }),
     });
-    if (!harnessKinds.includes(scope.harness))
-      return yield* Effect.fail(new HarnessError("invalid-harness", "Unknown harness."));
     yield* safeIdEffect(scope.organizationId);
     yield* safeIdEffect(scope.agentId);
-    const configuration = configurations.get(scope.organizationId);
-    const agent = configuration?.agents.find((agent) => agent.id === scope.agentId);
+    const agent = configuredAgent(scope);
     if (!agent)
       return yield* Effect.fail(
         new HarnessError("agent-not-found", "Agent is not configured in this organization."),
@@ -77,22 +85,22 @@ export function createHostFiles(options: HostFileOptions) {
 
   const packageDirectory = Effect.fnUntraced(function* (scope: HarnessLocalScope) {
     const root = yield* directory(scope);
-    if (
-      !configurations
-        .get(scope.organizationId)
-        ?.agents.some((agent) => agent.id === scope.agentId && agent.harness === scope.harness)
-    )
+    if (!agentForHarness(scope))
       return yield* Effect.fail(
         new HarnessError("invalid-harness", "Use this agent's configured harness."),
       );
     return root;
   });
 
-  function changeFiles(
-    scope: HarnessLocalScope,
-    action: (root: string) => Effect.Effect<void, HarnessError | NativeLifecycleError>,
-  ) {
+  function changeFiles(scope: HarnessLocalScope, action: (root: string) => Lifecycle<void>) {
     return sessions.changeFiles(scope, packageDirectory(scope), action);
+  }
+
+  function withPackageDirectory<A>(
+    scope: HarnessLocalScope,
+    action: (root: string) => Lifecycle<A>,
+  ) {
+    return runLifecycle(packageDirectory(scope).pipe(Effect.flatMap(action)));
   }
 
   const assertCustomSkill = Effect.fnUntraced(function* (
@@ -117,22 +125,17 @@ export function createHostFiles(options: HostFileOptions) {
       );
     },
     scanSkillPackages(scope) {
-      return runLifecycle(
-        packageDirectory(scope).pipe(Effect.flatMap(skillPackages.scanSkillPackages)),
-      );
+      return withPackageDirectory(scope, skillPackages.scanSkillPackages);
     },
     previewSkillSource(input) {
-      return runLifecycle(
-        packageDirectory(input).pipe(
-          Effect.flatMap((root) => skillPackages.previewSkillSource(root, input.source)),
-        ),
+      return withPackageDirectory(input, (root) =>
+        skillPackages.previewSkillSource(root, input.source),
       );
     },
     async installSkillPackage(input) {
-      const reserved = configurations
-        .get(input.organizationId)
-        ?.agents.find((agent) => agent.id === input.agentId)
-        ?.managedSkills.some((skill) => skill.id === input.name);
+      const reserved = configuredAgent(input)?.managedSkills.some(
+        (skill) => skill.id === input.name,
+      );
       if (reserved)
         throw new HarnessError("invalid-skill", "This name is reserved for a managed skill.");
       return runLifecycle(
@@ -165,10 +168,8 @@ export function createHostFiles(options: HostFileOptions) {
       );
     },
     setSkillUpdateFrequency(input) {
-      return runLifecycle(
-        packageDirectory(input).pipe(
-          Effect.flatMap((root) => skillPackages.setSkillUpdateFrequency(root, input.frequency)),
-        ),
+      return withPackageDirectory(input, (root) =>
+        skillPackages.setSkillUpdateFrequency(root, input.frequency),
       );
     },
     saveSkill(input) {
@@ -194,9 +195,7 @@ export function createHostFiles(options: HostFileOptions) {
       );
     },
     async resetDefaults(scope) {
-      const agent = configurations
-        .get(scope.organizationId)
-        ?.agents.find((agent) => agent.id === scope.agentId && agent.harness === scope.harness);
+      const agent = agentForHarness(scope);
       if (!agent)
         throw new HarnessError("agent-not-found", "Agent is not configured for this harness.");
       return runLifecycle(
