@@ -183,6 +183,16 @@ for (const type of Object.keys(policies) as CreatedType[]) {
     ).toBeInstanceOf(ValidationError);
     const agentPermissions = f.forActor(agent.actorId).permissions;
     for (const level of ["view", "edit", "owner", "comment"] as const) {
+      if (
+        level === "comment" &&
+        (root === "file" || root === "file_folder" || root === "interface")
+      ) {
+        expect(await rejection(permissions.grant({ ...grant, level }))).toBeInstanceOf(
+          ValidationError,
+        );
+        await checkReaders("owner");
+        continue;
+      }
       await permissions.grant({ ...grant, level });
       if (level === "owner") {
         await agentPermissions.revoke(grant);

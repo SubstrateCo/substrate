@@ -8,6 +8,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { createRepositories } from "../../repositories";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../testing/queries";
+import { recordFixtures } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
 import { accountAttentionKeys } from "../attention/summary";
 import { notifications } from "../notifications/schema";
@@ -136,6 +137,23 @@ test("only a current resource owner can decide; workspace admins and other organ
   expect(
     await rejection(x.alice.accessRequests.decide(request.accessRequestId!, "approve")),
   ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("comment requests use the sharing container's supported levels", async () => {
+  const x = await fixture();
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const folder = await recordFixtures.file_folder(ctx);
+  const request = (recordId: string) =>
+    x.bob.accessRequests.request({ ...x.input, recordId, level: "comment" });
+  expect(await rejection(request(folder.entityId))).toBeInstanceOf(ValidationError);
+  expect(await x.alice.feed.list()).toEqual([]);
+  const { result: task } = await x.alice.tasks.create({
+    projectEntityId: x.project.entityId,
+    title: "Review",
+  });
+  const { result } = await request(task.entityId);
+  await x.alice.accessRequests.decide(result.accessRequestId!, "approve");
+  expect(await f.accessLevel(f.bob, x.project.entityId)).toBe("comment");
 });
 
 test("child requests resolve to the sharing container and concurrent requests make one pending row", async () => {

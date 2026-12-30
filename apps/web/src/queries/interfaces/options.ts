@@ -89,6 +89,9 @@ export function useShareInterface(organizationId: string, interfaceId: string) {
     onSuccess: async (_, variables) => {
       await Promise.all([
         client.invalidateQueries({
+          queryKey: queryKeys.resourceAccess(organizationId, interfaceId),
+        }),
+        client.invalidateQueries({
           queryKey: interfaceSnapshotQueryOptions(organizationId, interfaceId).queryKey,
         }),
         client.invalidateQueries({

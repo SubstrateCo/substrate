@@ -1,6 +1,6 @@
 import { organizationApps } from "../../core/apps/schema";
 import { entityGrants } from "../../core/permissions/schema";
-import { AccessDeniedError, AppDisabledError, ConflictError } from "../../errors";
+import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } from "../../errors";
 import { entities, messageEntityReferences, messagingParticipants } from "../../schema";
 import { ownerAgentWork } from "../../testing/agent-work/agent-work";
 import { detail, dmToolsFixture } from "../../testing/agent-work/mcp";
@@ -329,6 +329,11 @@ test("Interface sharing reports dependencies without source grants, then shares 
     actorId: f.bob,
     level: "view",
   };
+  const invalid = { recordId: created.interfaceId, actorId: f.bob, level: "comment" };
+  for (const change of [invalid, { updates: [invalid] }])
+    expect(
+      await rejection(x.call("share_records", { requestId: crypto.randomUUID(), ...change })),
+    ).toBeInstanceOf(ValidationError);
   const blocked = await x.call("share_records", input);
   expect(blocked).toMatchObject({
     shared: false,
@@ -458,7 +463,7 @@ test("generic Interface archive, restore and approved delete dispatch to the dom
     name: "Disposable plan",
     definition: staticDefinition,
   });
-  for (const archived of [true, false]) {
+  for (const archived of [true, false, true]) {
     await x.call("archive_records", {
       requestId: crypto.randomUUID(),
       recordIds: [created.interfaceId],

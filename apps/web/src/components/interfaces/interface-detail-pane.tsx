@@ -128,6 +128,7 @@ function InterfaceSnapshotView({
 }) {
   const desktop = useMinWidth("md");
   const [sheet, onSheetChange] = useState<"share" | "details" | null>(null);
+  const accessLabel = snapshot.canShare ? "Share" : "View access";
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={snapshot.name}>
       <PageView
@@ -147,23 +148,19 @@ function InterfaceSnapshotView({
                       <Info aria-hidden="true" />
                       Details
                     </Button>
-                    {snapshot.canShare && (
-                      <Button variant="outline" size="sm" onClick={() => onSheetChange("share")}>
-                        <UserPlus aria-hidden="true" />
-                        Share
-                      </Button>
-                    )}
+                    <Button variant="outline" size="sm" onClick={() => onSheetChange("share")}>
+                      <UserPlus aria-hidden="true" />
+                      {accessLabel}
+                    </Button>
                   </>
                 ) : (
                   <>
                     <IconAction label="Details" onClick={() => onSheetChange("details")}>
                       <Info aria-hidden="true" />
                     </IconAction>
-                    {snapshot.canShare && (
-                      <IconAction label="Share" onClick={() => onSheetChange("share")}>
-                        <UserPlus aria-hidden="true" />
-                      </IconAction>
-                    )}
+                    <IconAction label={accessLabel} onClick={() => onSheetChange("share")}>
+                      <UserPlus aria-hidden="true" />
+                    </IconAction>
                   </>
                 )}
               </>
@@ -209,8 +206,9 @@ function InterfaceSnapshotView({
           </div>
         </PageSheetBody>
       </PageSheet>
-      {snapshot.canShare && sheet === "share" && (
+      {sheet === "share" && (
         <InterfaceShareSheet
+          canManage={snapshot.canShare}
           organizationId={organizationId}
           interfaceId={snapshot.interfaceId}
           name={snapshot.name}

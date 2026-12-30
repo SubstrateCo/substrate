@@ -30,7 +30,7 @@ Moving to another access root or to My files (parentFolderId null) requires owne
 Use update_record_links with updates: [{ recordId, otherRecordId, linked: true }] to connect a saved file to a meeting, task or other record. Use list_related for backlinks.
 A contextual link does not share content. attach_files explicitly shares bytes with a record's readers; use it only when the owner asks for that sharing.
 Files and folders can be mentioned with @[file:<entityId>] and @[file_folder:<entityId>].
-Share a root with share_records. Nested items inherit access; share the returned accessEntityId instead. For new file and folder shares use view, edit or owner. Files have no discussion. Keep existing comment grants unchanged unless asked.
+Share a root with share_records. Nested items inherit access; share the returned accessEntityId instead. Files and folders support view, edit or owner. They have no discussion.
 Use delete_records with recordType file or file_folder and recordIds for permanent deletion with owner approval. Empty a folder before deleting it. Deleting a saved file does not remove copies attached elsewhere.
 To clean up attachments in a discussion, use remove_message_attachments with the exact messageId, attachmentId and filename from the message or list_files. Authorized removals run immediately and detach only the selected references, leaving saved files and shared bytes intact. Keep the final version out of the selection and verify the remaining attachments in the result.
 Storage cleanup prunes unreferenced stored files older than 24 hours, then queues their objects for removal after a further 24-hour grace period. Other references keep their bytes; a detach does not promise physical deletion.

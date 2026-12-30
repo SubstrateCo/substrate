@@ -1,6 +1,6 @@
 import {
   permissionLabels,
-  permissionLevels,
+  shareLevels,
   type PermissionLevel,
 } from "@substrate/contracts/access/levels";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
@@ -11,6 +11,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { AccessSheet } from "./access-sheet";
+import { GeneralAccess } from "./general-access";
+import { useGeneralAccess } from "./use-general-access";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
@@ -40,6 +42,7 @@ class ShareAccessError extends Error {
 }
 
 export function ShareAccessSheet({
+  entityId,
   name,
   recordType,
   description,
@@ -48,8 +51,6 @@ export function ShareAccessSheet({
   members,
   pending,
   canManage = true,
-  labels = permissionLabels,
-  ownerNoun = "owner",
   accessNote = "Direct access · These people’s agents use the same access.",
   onSave,
   onReviewRemoval,
@@ -60,6 +61,7 @@ export function ShareAccessSheet({
   onRetry,
   tabs = [],
 }: {
+  entityId: string;
   name: string;
   recordType: RecordTypesWith<"share", true>;
   description: ReactNode;
@@ -68,8 +70,6 @@ export function ShareAccessSheet({
   members: ComponentProps<typeof AccessList>["members"];
   pending: boolean;
   canManage?: boolean;
-  labels?: Record<PermissionLevel, string>;
-  ownerNoun?: string;
   accessNote?: ReactNode;
   onSave: (actorId: string, level: PermissionLevel | null) => Promise<void>;
   onReviewRemoval?: (person: AccessPerson) => void;
@@ -80,6 +80,8 @@ export function ShareAccessSheet({
   onRetry?: () => void;
   tabs?: ShareAccessTab[];
 }) {
+  const access = useGeneralAccess(entityId);
+  const workspaceLevel = access.query.data?.workspaceLevel;
   const [recipients, setRecipients] = useState<PickedRecipient[]>([]);
   const [change, setChange] = useState<Change | null>(null);
   const dropCompleted = (done: ReadonlySet<string>) =>
@@ -106,17 +108,24 @@ export function ShareAccessSheet({
       dropCompleted(error.completed);
     },
   });
-  const busy = pending || mutation.isPending;
+  const busy = pending || mutation.isPending || access.mutation.isPending;
   const project = recordType === "project";
   const removing = change?.level === null;
-  const levels = permissionLevels.filter((level) => project || level !== "comment");
+  const levels = shareLevels(recordType);
   const available = people.filter((p) => !members.some((m) => m.actorEntityId === p.entityId));
   const review = (next: Change) => {
     mutation.reset();
     setChange(next);
   };
   const peoplePanel = (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 px-5 py-5 max-sm:px-4">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5 max-sm:px-4">
+      <GeneralAccess
+        access={access}
+        name={name}
+        recordType={recordType}
+        canManage={canManage}
+        pending={busy}
+      />
       {canManage && (
         <div className="shrink-0">
           <SharePeopleForm
@@ -125,7 +134,6 @@ export function ShareAccessSheet({
             people={available}
             recipients={recipients}
             onRecipientsChange={setRecipients}
-            labels={labels}
             pending={busy}
             onReview={review}
           />
@@ -136,7 +144,7 @@ export function ShareAccessSheet({
           )}
         </div>
       )}
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-2" aria-label="Access">
+      <section className="flex min-h-60 min-w-0 flex-1 flex-col gap-2" aria-label="Access">
         <div className="grid shrink-0 gap-1">
           <Heading level={3} variant="label">
             People with access
@@ -153,8 +161,7 @@ export function ShareAccessSheet({
           people={people}
           members={members}
           pending={busy}
-          labels={labels}
-          ownerNoun={ownerNoun}
+          workspaceLevel={workspaceLevel}
           levels={levels}
           onChange={canManage ? (person, level) => review({ people: [person], level }) : undefined}
           onRemove={
@@ -166,7 +173,7 @@ export function ShareAccessSheet({
         {canManage && members.some((member) => member.isLastActiveOwner) && (
           <div className="shrink-0">
             <FieldDescription>
-              Add another {ownerNoun} before changing or removing the only {ownerNoun}.
+              Add another owner before changing or removing the only owner.
             </FieldDescription>
           </div>
         )}
@@ -244,6 +251,11 @@ export function ShareAccessSheet({
             if (!busy && canManage) mutation.mutate(change);
           }}
         >
+          {!project && workspaceLevel && (
+            <FieldDescription>
+              Workspace members keep at least {permissionLabels[workspaceLevel]} access.
+            </FieldDescription>
+          )}
           {change.people.length > 1 && (
             <ul className="grid gap-2 text-sm">
               {change.people.map((person) => (
@@ -263,7 +275,6 @@ function SharePeopleForm({
   people,
   recipients,
   onRecipientsChange,
-  labels,
   pending,
   onReview,
 }: {
@@ -272,7 +283,6 @@ function SharePeopleForm({
   people: readonly AccessPerson[];
   recipients: PickedRecipient[];
   onRecipientsChange: (recipients: PickedRecipient[]) => void;
-  labels: Record<PermissionLevel, string>;
   pending: boolean;
   onReview: (change: Change) => void;
 }) {
@@ -308,7 +318,7 @@ function SharePeopleForm({
             label="Access"
             value={level}
             onChange={setLevel}
-            options={levels.map((value) => ({ value, label: labels[value] }))}
+            options={levels.map((value) => ({ value, label: permissionLabels[value] }))}
             disabled={pending}
           />
         </div>

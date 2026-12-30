@@ -118,6 +118,7 @@ test("interface lists filter names and descriptions in SQL and keep keyset posit
   const ids = [a.interfaceId, b.interfaceId].sort();
   const first = await interfaceList(ctx, { query: "target", limit: 1 });
   expect(first.items.map((item) => item.interfaceId)).toEqual([ids[0]!]);
+  await interfaceRepository(ctx).archive(ids[0]!, true);
   await interfaceRepository(ctx).delete(ids[0]!);
   const second = await interfaceList(ctx, {
     query: "target",

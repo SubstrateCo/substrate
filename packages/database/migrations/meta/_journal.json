@@ -876,6 +876,13 @@
       "when": 1798593928187,
       "tag": "0124_workspace_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798596094475,
+      "tag": "0125_resource_permissions",
+      "breakpoints": true
     }
   ]
 }

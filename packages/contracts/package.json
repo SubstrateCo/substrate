@@ -116,6 +116,7 @@
     "./auth/permissions": "./src/auth/permissions.ts",
     "./auth/roles": "./src/auth/roles.ts",
     "./access/capabilities": "./src/access/capabilities.ts",
+    "./access/audience": "./src/access/audience.ts",
     "./access/levels": "./src/access/levels.ts",
     "./organizations/input": "./src/organizations/input.ts",
     "./desktop/links": "./src/desktop/links.ts",

@@ -5,7 +5,6 @@ import { taskStatusValues } from "@substrate/contracts/tasks";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { requireAppsEnabled } from "../../../core/apps/access";
-import { requireOpenAccess } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
 import {
   activeExtensionSchema,
@@ -63,13 +62,10 @@ export async function authorizeVariantScope(
   const actor = await ctx.requireActiveActor();
   await requireAppsEnabled(ctx, requiredAppsForEntityType(scope.objectKey));
   if (write && actor.type !== (agent ? "agent" : "human")) throw new AccessDeniedError();
-  const access = await ctx.requireAccess(scope.scopeId, write ? "owner" : "view", {
+  const access = await ctx.authorize(scope.scopeId, write ? "editStructure" : "view", {
     type: scope.objectKey === "table_row" ? "table" : "project",
   });
-  if (write) {
-    requireOpenAccess(access);
-    if (claim) await ctx.claimRoot(access);
-  }
+  if (write && claim) await ctx.claimRoot(access);
 }
 
 /** Server-only. A catalog is readable only through its authorized container. */

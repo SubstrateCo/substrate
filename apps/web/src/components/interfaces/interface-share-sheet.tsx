@@ -1,6 +1,7 @@
 import {
   permissionLabels,
   permissionVerbs,
+  shareLevels,
   type PermissionLevel,
 } from "@substrate/contracts/access/levels";
 
@@ -18,9 +19,12 @@ import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { SelectField } from "@/components/forms/select-field";
+import { AccessList } from "@/components/people/access-list";
 import type { SelectableActor } from "@/components/people/actor-select";
 import { ActorSelectField } from "@/components/people/actor-select-field";
 import { AccessSheet, AccessSheetBody } from "@/components/records/management/access-sheet";
+import { GeneralAccess } from "@/components/records/management/general-access";
+import { useGeneralAccess } from "@/components/records/management/use-general-access";
 import { Button } from "@/components/ui/button";
 import { FieldDescription } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
@@ -32,12 +36,10 @@ import {
 } from "@/queries/interfaces/options";
 import { ArrowUpRight, Check, RefreshCw, TriangleAlert } from "lucide-react";
 
-type ShareAction = Exclude<PermissionLevel, "comment"> | "remove";
+type ShareAction = PermissionLevel | "remove";
 
 const shareOptions: { value: ShareAction; label: string }[] = [
-  { value: "view", label: permissionLabels.view },
-  { value: "edit", label: permissionLabels.edit },
-  { value: "owner", label: permissionLabels.owner },
+  ...shareLevels("interface").map((value) => ({ value, label: permissionLabels[value] })),
   { value: "remove", label: "Remove direct access" },
 ];
 
@@ -62,10 +64,10 @@ function shareConfirmDescription(input: {
   return `${input.recipientName} will be able to ${permissionVerbs[input.action]} ${input.interfaceName}. Sharing this interface does not grant access to any source table.`;
 }
 
-function useRecipientSearch(organizationId: string) {
+function useRecipientSearch(organizationId: string, enabled: boolean) {
   const [query, setQuery] = useState("");
   const [recipient, setRecipient] = useState<SelectableActor | null>(null);
-  const people = useQuery(interfaceSharePeopleQueryOptions(organizationId, query));
+  const people = useQuery({ ...interfaceSharePeopleQueryOptions(organizationId, query), enabled });
   const initialLoad = !query && !recipient;
   const actors: SelectableActor[] = (people.data ?? []).map((person) => ({
     entityId: person.entityId,
@@ -108,23 +110,32 @@ function useRecipientSearch(organizationId: string) {
 }
 
 export function InterfaceShareSheet({
+  canManage,
   organizationId,
   interfaceId,
   name,
   onClose,
 }: {
+  canManage: boolean;
   organizationId: string;
   interfaceId: string;
   name: string;
   onClose: () => void;
 }) {
-  const people = useRecipientSearch(organizationId);
+  const people = useRecipientSearch(organizationId, canManage);
   const { recipient } = people;
   const recipientId = recipient?.entityId ?? null;
   const [action, setAction] = useState<ShareAction>("view");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [status, setStatus] = useState("");
   const share = useShareInterface(organizationId, interfaceId);
+  const access = useGeneralAccess(interfaceId);
+  const workspaceLevel = access.query.data?.workspaceLevel;
+  const grants = access.query.data && "members" in access.query.data ? access.query.data : null;
+  const onlyOwner = grants?.members.some(
+    (member) => member.actorEntityId === recipientId && member.isLastActiveOwner,
+  );
+  const busy = share.isPending || access.mutation.isPending;
   function resetShare() {
     setStatus("");
     share.reset();
@@ -134,12 +145,12 @@ export function InterfaceShareSheet({
 
   const preview = useQuery({
     ...interfaceSharePreviewQueryOptions(organizationId, interfaceId, recipientId ?? ""),
-    enabled: Boolean(recipientId) && !removing,
+    enabled: canManage && Boolean(recipientId) && !removing,
   });
 
   const ready = preview.isSuccess && preview.data.ready;
   const limitedReady = ready && preview.data.missing.some((source) => source.optional);
-  const canSubmit = Boolean(recipient) && !share.isPending && (removing || ready);
+  const canSubmit = canManage && Boolean(recipient) && !busy && !onlyOwner && (removing || ready);
 
   const submitLabel = shareSubmitLabel(removing, limitedReady);
 
@@ -162,7 +173,7 @@ export function InterfaceShareSheet({
             query={people.query}
             onQueryChange={people.setQuery}
             status={people.status}
-            disabled={share.isPending}
+            disabled={busy}
             onChange={(value) => {
               people.choose(value);
               resetShare();
@@ -172,7 +183,7 @@ export function InterfaceShareSheet({
             label="Access"
             value={action}
             options={shareOptions}
-            disabled={share.isPending}
+            disabled={busy}
             onChange={(value) => {
               setAction(value);
               resetShare();
@@ -180,6 +191,11 @@ export function InterfaceShareSheet({
           />
         </div>
 
+        {onlyOwner && (
+          <FieldDescription>
+            Add another owner before changing or removing the only owner.
+          </FieldDescription>
+        )}
         {recipient && removing && (
           <FieldDescription>
             Removing direct interface access works even when data sources are unavailable, and does
@@ -222,14 +238,37 @@ export function InterfaceShareSheet({
   return (
     <>
       <AccessSheet
-        title={`Share ${name}`}
+        title={canManage ? `Share ${name}` : `View access to ${name}`}
         description="Sharing an interface does not grant access to its data sources. Each person sees only the records they can already open."
-        pending={share.isPending}
+        pending={busy}
         onClose={onClose}
       >
-        <AccessSheetBody>{body}</AccessSheetBody>
+        <AccessSheetBody>
+          <GeneralAccess
+            access={access}
+            name={name}
+            recordType="interface"
+            canManage={canManage}
+            pending={busy}
+          />
+          {canManage && body}
+          {grants && (
+            <section className="flex min-h-60 flex-col gap-2">
+              <Heading level={3} variant="label">
+                People with access
+              </Heading>
+              <AccessList
+                people={grants.people.map((person) => ({ ...person, email: "" }))}
+                members={grants.members}
+                pending={busy}
+                levels={shareLevels("interface")}
+                workspaceLevel={workspaceLevel}
+              />
+            </section>
+          )}
+        </AccessSheetBody>
       </AccessSheet>
-      {confirmOpen && recipient && (
+      {canManage && confirmOpen && recipient && (
         <ConfirmDialog
           title={removing ? "Remove direct access?" : `Share ${name}?`}
           description={shareConfirmDescription({
@@ -266,7 +305,13 @@ export function InterfaceShareSheet({
               },
             );
           }}
-        />
+        >
+          {workspaceLevel && (
+            <FieldDescription>
+              Workspace members keep at least {permissionLabels[workspaceLevel]} access.
+            </FieldDescription>
+          )}
+        </ConfirmDialog>
       )}
     </>
   );

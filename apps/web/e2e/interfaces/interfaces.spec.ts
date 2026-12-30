@@ -83,6 +83,10 @@ test("share preflight blocks missing table sources without silent grants, and re
   const viewer = await client(actors.member);
   await visit(viewer, undefined, "/interfaces", { interfaceId: created.interfaceId });
   await expect(viewer.page.getByText(secretBanner, { exact: true })).toBeVisible();
+  await viewer.page.getByRole("button", { name: "View access", exact: true }).click();
+  const access = viewer.page.getByRole("dialog", { name: `View access to ${created.name}` });
+  await expect(access.getByText("Viewer", { exact: true })).toBeVisible();
+  await expect(access.getByRole("combobox")).toHaveCount(0);
 
   // Revoke the viewer's source table access; the private snapshot must disappear without refreshing.
   await write(actors.sender, {
@@ -93,5 +97,6 @@ test("share preflight blocks missing table sources without silent grants, and re
     level: null,
   });
   await expect(viewer.page.getByText("Interface unavailable", { exact: true })).toBeVisible();
+  await expect(access).toHaveCount(0);
   await expect(viewer.page.getByText(secretBanner, { exact: true })).toHaveCount(0);
 });

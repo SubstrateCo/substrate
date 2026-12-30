@@ -1,8 +1,9 @@
 import "@/components/test-support";
+import type { AudienceChange } from "@substrate/contracts/access/audience";
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import { ApiError } from "@substrate/contracts/http-result";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
@@ -66,10 +67,24 @@ await mock.module("@/api/interfaces/requests", () => ({
   shareInterface: shareInterfaceMock,
 }));
 
+const changeAudience = mock(async (_change: AudienceChange) => {});
+await mock.module("@/queries/resource-access", () => ({
+  useResourceAccess: () => ({
+    query: {
+      data: {
+        workspaceLevel: null,
+        members: [{ actorEntityId: "owner", level: "owner", isLastActiveOwner: true }],
+        people: [{ entityId: "owner", name: "Morgan Lee" }],
+      },
+    },
+    mutation: useMutation({ mutationFn: changeAudience }),
+  }),
+}));
 const { InterfaceShareSheet } = await import("./interface-share-sheet");
-const Providers = await appProviders();
+const Providers = await appProviders({ scope: { organizationId: "org-1", userId: "user" } });
 
 beforeEach(() => {
+  changeAudience.mockClear();
   searchRelationPeopleMock.mockReset();
   searchRelationPeopleMock.mockResolvedValue(defaultPeople);
   previewInterfaceShareMock.mockReset();
@@ -77,7 +92,7 @@ beforeEach(() => {
   shareInterfaceMock.mockResolvedValue({ interfaceId: "ui-1" });
 });
 
-function renderSheet() {
+function renderSheet(canManage = true) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -85,6 +100,7 @@ function renderSheet() {
     <Providers>
       <QueryClientProvider client={client}>
         <InterfaceShareSheet
+          canManage={canManage}
           organizationId="org-1"
           interfaceId="ui-1"
           name="Dinner service"
@@ -96,12 +112,48 @@ function renderSheet() {
   return { client, view };
 }
 
+test("a viewer can inspect interface access without loading a recipient picker", async () => {
+  const { client, view } = renderSheet(false);
+  try {
+    expect(await view.findByText("Morgan Lee")).toBeTruthy();
+    expect(view.queryByRole("combobox")).toBeNull();
+    expect(searchRelationPeopleMock).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
+
 async function pickSam(view: ReturnType<typeof render>) {
   const picker = await view.findByRole("combobox", { name: "Person" });
   fireEvent.click(picker);
   const option = await view.findByRole("option", { name: /Sam Rivera/ });
   fireEvent.click(option);
 }
+
+test("workspace sharing warns about independent sources and shows the server rejection", async () => {
+  const userMessage = "Give the workspace access to required sources first.";
+  changeAudience.mockRejectedValueOnce(
+    new ApiError("FORBIDDEN", "Source restricted", 403, { userMessage }),
+  );
+  const { client, view } = renderSheet();
+  try {
+    fireEvent.click(await view.findByRole("combobox", { name: "General access" }));
+    fireEvent.click(await view.findByRole("option", { name: "Workspace can edit" }));
+    expect(await view.findByText(/Source table permissions stay unchanged/)).toBeTruthy();
+    expect(changeAudience).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole("button", { name: "Allow workspace editing" }));
+    expect((await view.findByRole("alert")).textContent).toContain(userMessage);
+    expect(changeAudience.mock.calls[0]?.[0]).toEqual({
+      workspaceLevel: "edit",
+      expectedWorkspaceLevel: null,
+    });
+    expect(shareInterfaceMock).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
 
 test("missing required source blocks sharing, shows whole-table scope warning, and never silently grants", async () => {
   previewInterfaceShareMock.mockResolvedValue({

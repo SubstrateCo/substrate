@@ -66,7 +66,7 @@ export function ProjectFieldSettings({
 }) {
   const identity = useWorkspaceScope();
   const { resource, capabilities } = useLoadedProject(identity.organizationId, projectEntityId);
-  if (!capabilities.canManageAccess || resource.status !== "ready") return null;
+  if (!capabilities.canEditStructure || resource.status !== "ready") return null;
   const { project } = resource.data;
   return (
     <SettingsCard

@@ -1,3 +1,4 @@
+import { structureLevels } from "@substrate/contracts/access/capabilities";
 import { realtimeTaskLimit, recordHint, type RecordAspect } from "@substrate/contracts/realtime";
 import type { TableActivityAction } from "@substrate/contracts/tables/activity";
 import { validateTableAutomation as validateDefinitions } from "@substrate/contracts/tables/automation";
@@ -41,8 +42,8 @@ import { recordActivities, recordActivity, type NativeActivityInput } from "../a
 import { entityActivity } from "../activity/schema";
 import { recordSources } from "../context/source";
 import { objectVariantRecords } from "../objects/variants/schema";
-import { changeResourceAccess } from "../resources/access-changes";
 import { deleteOwnedContainer, releaseDeletedRecords } from "../resources/deleted-records";
+import { changeRecordAccess } from "../resources/sharing";
 import { planCellWrites, validateCellWrites, type CellWrite } from "./cell-writes";
 import { deleteTableDefinition } from "./deletion";
 import { listTablePage, listTables } from "./list";
@@ -481,26 +482,30 @@ function tableOperations(ctx: RepositoryContext) {
   }
   async function share(input: ShareTable) {
     return ctx.transaction(async (tx) => {
-      const access = await tx.requireStructuralAccess(input.tableId, "owner", { type: "table" });
       const previous = await previousRequest(
         tx,
         "table_access",
         input.requestId,
         requestFingerprint(input),
       );
-      if (previous) return { tableId: previous };
-      await changeResourceAccess(tx, access, {
+      if (previous) {
+        await tx.requireAccess(previous, "owner", { type: "table" });
+        return { tableId: previous };
+      }
+      await changeRecordAccess(tx, {
+        type: "table",
+        entityId: input.tableId,
         actorEntityId: input.actorEntityId,
-        level: input.level ?? undefined,
+        level: input.level,
       });
       await recordRequest(tx, "table_access", input.requestId, input.tableId);
       return { tableId: input.tableId };
     });
   }
-  /** Deletes the table and every row in it for good. Only an owner deletes it. */
+  /** Deletes an archived table and every row in it for good. */
   async function remove(tableId: string) {
     return ctx.transaction(async (tx) => {
-      await tx.requireStructuralAccess(tableId, "owner", { type: "table" });
+      await tx.authorize(tableId, "delete", { type: "table" });
       await deleteOwnedContainer(tx, tableId);
       await deleteTableDefinition(tx.db, scope.organizationId, tableId);
       return { tableId };
@@ -615,7 +620,9 @@ function tableOperations(ctx: RepositoryContext) {
   async function update(input: UpdateTable) {
     return ctx.transaction(async (tx) => {
       const repo = tableOperations(tx);
-      const access = await tx.requireAccess(input.tableId, "owner", { type: "table" });
+      const access = await tx.requireAccess(input.tableId, structureLevels.table, {
+        type: "table",
+      });
       const previous = await previousRequest(
         tx,
         "update_table",

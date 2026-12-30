@@ -78,6 +78,7 @@ test("each table write hints the table's readers for the views it changes", asyn
     audience: realtimeKeys.actor(f.orgA, f.bob),
     domain: "access",
   });
+  await tables.archive(tableId, true);
   // A deleted table has no readers left to hint by record: each reader hears that access changed.
   const deleted = await tables.delete(tableId);
   for (const actor of [f.alice, f.bob])

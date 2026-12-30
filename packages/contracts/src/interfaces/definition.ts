@@ -1,4 +1,4 @@
-import { permissionLevels } from "../access/levels.ts";
+import { shareLevels } from "../access/levels.ts";
 import { organizationId, workspaceInput } from "../workspace.ts";
 import { interfaceNode, type InterfaceNode } from "./nodes.ts";
 import { z } from "zod";
@@ -72,7 +72,7 @@ export const interfaceShareRequest = interfaceShareQuery
   .extend({
     interfaceId: z.uuid(),
     requestId: z.uuid(),
-    level: z.enum(permissionLevels).nullable(),
+    level: z.enum(shareLevels("interface")).nullable(),
   })
   .strict();
 export const interfaceCreateRequest = createInterface.extend({ organizationId });

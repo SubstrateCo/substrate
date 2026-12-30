@@ -26,6 +26,7 @@ import { provisionExtensionFields } from "../objects/extensions/catalog";
 import { patchObjectExtensions, readObjectExtensions } from "../objects/extensions/repository";
 import { purgeOrganization } from "../organization-purge/purge";
 import { resourceRepository } from "../resources/repository";
+import { archiveTable } from "./lifecycle";
 import { tablesRepository } from "./repository";
 import { dataTables, tableColumns, tableRowActors, tableRowReferences, tableRows } from "./schema";
 import { beforeEach, expect, test } from "bun:test";
@@ -88,6 +89,7 @@ test("owner teardown removes all domain values, including deleted rows, but keep
     await f.db.select().from(tableRows).where(eq(tableRows.entityId, deleted.entityId)),
   ).toHaveLength(1);
   const other = await make("Other organization", [], ctx(f.outsider, f.orgB));
+  await archiveTable(ctx(), table.entityId, true);
   const history = await f.db.select().from(entityActivity).orderBy(asc(entityActivity.id));
   const grants = await f.db
     .select()
@@ -191,6 +193,7 @@ test("inbound Table and extension cells lose deleted-table targets but retain un
       .from(objectExtensionReferences)
       .where(eq(objectExtensionReferences.fieldId, exact.id)),
   ).toHaveLength(2);
+  await archiveTable(ctx(), target.entityId, true);
   const history = await f.db.select().from(entityActivity).orderBy(asc(entityActivity.id));
   await repo().delete(target.entityId);
 
@@ -297,6 +300,7 @@ test("domain teardown rolls back with the caller transaction", async () => {
     expectedVersion: 0,
     set: { [column.id]: [row.entityId] },
   });
+  await archiveTable(ctx(), target.entityId, true);
   const definitions = await f.db.select().from(dataTables).orderBy(asc(dataTables.entityId));
   const columns = await f.db
     .select()

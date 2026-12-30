@@ -20,7 +20,7 @@ import { recordActivity } from "../activity/activity";
 import { recordSource } from "../context/source";
 import { deleteOwnedContainer } from "../resources/deleted-records";
 import { changeRecordAccess } from "../resources/sharing";
-import { tableForAccess, tablesRepository } from "../tables/repository";
+import { tableForAccess } from "../tables/repository";
 import { interfaceObject } from "./object";
 import { interfaceVersions, interfaces } from "./schema";
 import { and, eq, or, sql } from "drizzle-orm";
@@ -50,9 +50,18 @@ type ShareInterface = {
 };
 
 /** Publish only dependencies the author can open, with live, declared columns. */
-export async function requireSources(ctx: RepositoryContext, definition: InterfaceDefinition) {
+export async function requireSources(
+  ctx: RepositoryContext,
+  definition: InterfaceDefinition,
+  audience?: "workspace",
+) {
   for (const source of definition.sources) {
+    if (audience && source.optional) continue;
     const access = await ctx.requireAccess(source.tableId, "view", { type: "table" });
+    if (audience && !access.entity.workspaceLevel)
+      throw new ValidationError(
+        "Share required source tables with the workspace before sharing this interface.",
+      );
     requireOpenAccess(access);
     const table = await tableForAccess(ctx, access);
     if (
@@ -181,8 +190,7 @@ function interfaceOperations(ctx: RepositoryContext) {
   async function update(input: UpdateInterface): Promise<InterfaceDetail> {
     return ctx.transaction(async (tx) => {
       const repo = interfaceOperations(tx);
-      const access = await tx.requireAccess(input.interfaceId, "edit", { type: "interface" });
-      requireOpenAccess(access);
+      const access = await tx.authorize(input.interfaceId, "editStructure", { type: "interface" });
       const previous = await previousRequest(
         tx,
         "update_interface",
@@ -273,7 +281,8 @@ function interfaceOperations(ctx: RepositoryContext) {
     }
     for (const [tableId, source] of sources) {
       try {
-        const table = await tablesRepository(ctx).get(tableId);
+        const sourceAccess = await ctx.requireAccess(tableId, "view", { type: "table" });
+        const table = await tableForAccess(ctx, sourceAccess);
         const columnsExist = [...source.columns].every((id) =>
           table.columns.some((column) => column.id === id && !column.retired),
         );
@@ -282,7 +291,13 @@ function interfaceOperations(ctx: RepositoryContext) {
           tableId,
           name: table.name,
           optional: source.optional,
-          canGrant: columnsExist && table.level === "owner" && !table.archived,
+          canGrant:
+            columnsExist &&
+            !recordDenial("table", "share", {
+              level: table.level,
+              archived: table.archived,
+              inherited: sourceAccess.container.entityId !== tableId,
+            }),
         });
       } catch (error) {
         if (!(error instanceof AccessDeniedError || error instanceof AppDisabledError)) throw error;

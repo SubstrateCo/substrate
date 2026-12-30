@@ -1,5 +1,6 @@
-import { atLeast } from "@substrate/contracts/access/levels";
+import { atLeast, permissionLevels, shareLevels } from "@substrate/contracts/access/levels";
 import { realtimeKeys } from "@substrate/contracts/realtime";
+import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
 import { ConflictError, ValidationError } from "../../errors";
 import { activeActorCondition } from "../actors/access";
@@ -12,7 +13,6 @@ import {
   type AuthorizedAccess,
   type PermissionLevel,
 } from "../repository-context";
-import { permissionLevel } from "./level";
 import { entityGrants } from "./schema";
 import { entityAccessLevel, isMemberEdited } from "./visibility";
 import { and, eq, lt, sql } from "drizzle-orm";
@@ -100,9 +100,11 @@ export async function accessWithoutGrant(
   return grant.remainingLevel;
 }
 
-function requirePermissionLevel(level: PermissionLevel) {
-  if (!permissionLevel.enumValues.includes(level))
-    throw new ValidationError("Unknown permission level.");
+export function requireShareLevel(type: EntityType, level: PermissionLevel) {
+  const levels = shareLevels(type);
+  if (!levels.length) throw new ValidationError("This record cannot be shared directly.");
+  if (!levels.includes(level))
+    throw new ValidationError(`Unsupported access level. Choose one of: ${levels.join(", ")}.`);
 }
 
 export type PermissionChange = { actorEntityId: string } & (
@@ -115,12 +117,6 @@ export async function changePermission(
   access: AuthorizedAccess<"owner">,
   input: PermissionChange,
 ) {
-  let existing: PermissionLevel | undefined;
-  if (input.minimum) {
-    existing = await directGrantLevel(ctx, access, input.actorEntityId);
-    if (atLeast(existing, input.level)) return;
-  }
-  if (input.level !== undefined) requirePermissionLevel(input.level);
   const { db: tx, scope } = ctx;
   const { entity } = access;
   const entityId = entity.entityId;
@@ -128,6 +124,17 @@ export async function changePermission(
     throw new ValidationError("This record inherits its access. Share its parent instead.");
   if (isMemberEdited(entity.entityType))
     throw new ValidationError("Everyone in the organization can already edit this record.");
+  if (input.level !== undefined) {
+    // Internal grants also back calendars and channels, outside direct resource sharing.
+    if (recordTypes[entity.entityType].share) requireShareLevel(entity.entityType, input.level);
+    else if (!permissionLevels.includes(input.level))
+      throw new ValidationError("Unknown permission level.");
+  }
+  let existing: PermissionLevel | undefined;
+  if (input.minimum) {
+    existing = await directGrantLevel(ctx, access, input.actorEntityId);
+    if (atLeast(existing, input.level)) return;
+  }
   if (input.level) {
     const target = await ctx.requireActiveActor(input.actorEntityId);
     if (target.type !== "human")

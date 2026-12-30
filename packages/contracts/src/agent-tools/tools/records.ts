@@ -124,7 +124,7 @@ const share = z.strictObject({
   level: level
     .nullable()
     .describe(
-      "view | comment | edit | owner, or null to remove access. Omit comment from new file and folder shares; they have no discussions.",
+      "view (Viewer), edit (Editor), owner (Owner), or null to remove access. Only projects and tables support comment (Commenter).",
     ),
 });
 const shareResult = share.extend({
@@ -205,7 +205,7 @@ export const recordTools = {
   archive_records: {
     targets: [{ field: "recordIds[]", access: "edit", type: archivableTypes }],
     title: "Archive or restore records",
-    description: `Archive one or more records, or restore them with archived false. Works for ${archivableTypes.join(", ")}; types may be mixed. The whole batch succeeds or nothing changes. An archived record keeps its history but takes no new links. An archived task, and an archived project with all its tasks, are read-only. Archived channels block new messages, calls and agent turns; existing calls and agent turns can finish. Projects and channels need owner access; the others need edit access.`,
+    description: `Archive one or more records, or restore them with archived false. Works for ${archivableTypes.join(", ")}; types may be mixed. The whole batch succeeds or nothing changes. An archived record keeps its history but takes no new links. An archived task, and an archived project with all its tasks, are read-only. Archived channels block new messages, calls and agent turns; existing calls and agent turns can finish. Projects, tables, interfaces and channels need owner access; the others need edit access.`,
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -219,7 +219,7 @@ export const recordTools = {
   delete_records: {
     targets: [{ field: "recordIds[]", access: "view", type: deletableTypes }],
     title: "Delete records",
-    description: `Delete one or more records of the same recordType for good, in one owner-approved batch. Works for ${deletableTypes.join(", ")}. Supply explicit IDs, all matching recordType. A task goes with its subtasks. A project must be archived first, goes with all its tasks, and needs owner access. Files and empty folders need owner access. The whole batch succeeds or nothing is deleted. The call returns APPROVAL_PENDING, and the result arrives in a later turn. Do not retry it.`,
+    description: `Delete one or more records of the same recordType for good, in one owner-approved batch. Works for ${deletableTypes.join(", ")}. Supply explicit IDs, all matching recordType. Use archive_records first for projects, tables and interfaces. These require owner access, as do files and empty folders. Deleting a task includes its subtasks, a project includes its tasks, and a table includes its rows. The whole batch succeeds or nothing is deleted. The call returns APPROVAL_PENDING, and the result arrives in a later turn. Do not retry it.`,
     readOnly: false,
     destructive: true,
     approval: "owner",
@@ -244,7 +244,7 @@ export const recordTools = {
       { field: "records[].review.missing[].tableId", type: "table" },
     ],
     title: "Share a record or remove access",
-    description: `Give a person view, comment, edit or owner access to a record, change their level, or remove their direct access with level null. Use recordId, actorId and level for one change, or updates (up to 100 record/person/level items) for an atomic batch; do not mix forms. Batch results are records in input order. Any failure or blocked required source review changes no grants. Works for ${shareableTypes.join(", ")}; everyone in the workspace already reads contacts and companies. Share only with people, never with agents: agents use their owner's access. Find a person's actor ID with list_assignees. Removing access keeps the last owner, and a person assigned to a task keeps access to its project until reassigned. Needs owner access.`,
+    description: `Give a person view, edit or owner access, change their level, or remove direct access with level null. Only projects and tables also support comment. Use recordId, actorId and level for one change, or updates (up to 100 record/person/level items) for an atomic batch; do not mix forms. Batch results are records in input order. Any failure or blocked required source review changes no grants. Works for ${shareableTypes.join(", ")}; everyone in the workspace already reads contacts and companies. Share only with people, never with agents: agents use their owner's access. Find a person's actor ID with list_assignees. Removing access keeps the last owner, and a person assigned to a task keeps access to its project until reassigned. Needs owner access.`,
     readOnly: false,
     idempotent: true,
     input: z

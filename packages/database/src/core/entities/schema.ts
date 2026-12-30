@@ -58,7 +58,8 @@ export const entities = pgTable(
     check(
       "entities_project_workspace_level",
       sql`${table.workspaceLevel} IS NULL OR
-      (${table.entityType} = 'project' AND ${table.accessEntityId} = ${table.entityId}
+      (${table.entityType}::text IN ('project', 'table', 'file', 'file_folder', 'interface')
+       AND ${table.accessEntityId} = ${table.entityId}
        AND ${table.workspaceLevel} IN ('view', 'edit'))`,
     ),
     unique("entities_organization_entity_unique").on(table.organizationId, table.entityId),

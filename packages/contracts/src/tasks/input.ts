@@ -1,4 +1,4 @@
-import { permissionLevels } from "../access/levels.ts";
+import { shareLevels } from "../access/levels.ts";
 import { scalarExtensionWrite } from "../agent-tools/tools/extensions.ts";
 import { attachmentFileIds } from "../files/attachments.ts";
 import { projectIcon } from "../files/pictures.ts";
@@ -92,7 +92,7 @@ export const tasksWrite = z.discriminatedUnion("action", [
   projectRequest.extend({
     action: z.literal("share"),
     actorEntityId: z.uuid(),
-    level: z.enum(permissionLevels),
+    level: z.enum(shareLevels("project")),
   }),
   projectRevocationRequest
     .extend({

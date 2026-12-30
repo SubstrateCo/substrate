@@ -333,7 +333,8 @@ export class RepositoryContext {
     if (reason !== null) {
       if (reason === "archived" || reason === "containerArchived")
         requireOpenAccess(access, options.archivedMessage);
-      if (reason === "archiveFirst") throw new ValidationError("Archive the project first.");
+      if (reason === "archiveFirst")
+        throw new ValidationError(`Archive the ${entity.entityType} first.`);
       if (reason === "inherited")
         throw new ValidationError("This record inherits its access. Share its parent instead.");
       throw new AccessDeniedError();
@@ -341,7 +342,7 @@ export class RepositoryContext {
     const structuralAction =
       action === "share" ||
       action === "delete" ||
-      (action === "archive" && (entity.entityType === "project" || entity.entityType === "table"));
+      (action === "archive" && recordTypes[entity.entityType].share);
     if (structuralAction || options.structural) {
       this.writeEffects();
       await this.claimContainers(new Map([[container.entityId, accessVersion]]));

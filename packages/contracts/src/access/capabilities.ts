@@ -11,6 +11,13 @@ export const openRecordLevels = {
   manage: "owner",
 } as const satisfies Record<string, PermissionLevel>;
 
+/** Table schemas and views, interface definitions, and project fields. */
+export const structureLevels = {
+  table: "owner",
+  interface: "edit",
+  project: "owner",
+} as const satisfies Partial<Record<ContentType, PermissionLevel>>;
+
 /** Lifecycle actions can apply to archived records. Channels use conversation membership. */
 const archiveLevels = {
   label: "edit",
@@ -35,6 +42,7 @@ const deleteLevels = {
 export const recordActionLevels = {
   view: "view",
   ...openRecordLevels,
+  editStructure: "edit",
   share: openRecordLevels.manage,
   archive: "edit",
   delete: "edit",
@@ -62,7 +70,8 @@ export function recordDenial(type: EntityType, action: RecordAction, facts: Reco
     case "delete": {
       const minimum = minimumFor(deleteLevels, type);
       if (!minimum || !atLeast(level, minimum)) return "denied";
-      if (type === "project" && !archived) return "archiveFirst";
+      if (!archived && (type === "project" || type === "table" || type === "interface"))
+        return "archiveFirst";
       return type === "task" && containerArchived ? "containerArchived" : null;
     }
     case "share":
@@ -70,6 +79,11 @@ export function recordDenial(type: EntityType, action: RecordAction, facts: Reco
       if (archived || containerArchived) return "archived";
       if (type !== "project" && facts.inherited !== false) return "inherited";
       return null;
+    case "editStructure": {
+      const minimum = minimumFor(structureLevels, type);
+      if (!minimum || !atLeast(level, minimum)) return "denied";
+      break;
+    }
     case "comment":
     case "edit":
     case "manage":
@@ -85,6 +99,7 @@ export function recordCapabilities(type: ContentType, access: RecordFacts) {
     canView: can("view"),
     canComment: can("comment"),
     canEdit: can("edit"),
+    canEditStructure: can("editStructure"),
     canManageAccess: can("manage"),
     canShare: can("share"),
     canArchive: can("archive"),
