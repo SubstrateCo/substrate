@@ -1,5 +1,6 @@
 import { messagingTools } from "./messaging.ts";
 import { fieldValues } from "./shared.ts";
+import { sidebarTools } from "./sidebar.ts";
 import { expect, test } from "bun:test";
 
 test("channel updates require a change for each single or batch item", () => {
@@ -80,7 +81,7 @@ test("messaging batches retain every nested replay target and created channel", 
     ],
   };
   expect(
-    messagingTools.update_sidebar_sections.targets.flatMap((target) =>
+    sidebarTools.update_sidebar_sections.targets.flatMap((target) =>
       fieldValues(moves, target.field),
     ),
   ).toEqual([first, second]);

@@ -55,6 +55,7 @@ Input reminders for core operations (not full schemas):
 
 - reply { requestId, body, ask?: { question, options?: [{ label }] }, topLevel?, to?: { conversationId?, recordId?, threadId? } }
 - get_records { recordId } and list_related { recordId, group? }
+- Sidebar groups: search { subject }.
 - archive_records { requestId, recordIds, archived }, delete_records { requestId, recordType, recordIds } and share_records { requestId, recordId, actorId, level }
 - list_companies { query?, includeMetadata? } and list_contacts { query?, email?, phone?, includeMetadata? }
 ${appSection(enabledApps)}

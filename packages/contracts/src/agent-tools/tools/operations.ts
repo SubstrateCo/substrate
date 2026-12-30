@@ -15,6 +15,7 @@ import { objectTools } from "./objects.ts";
 import { recordTools } from "./records.ts";
 import { mcpTools, toolApps, toolBatches, type McpToolName } from "./registry.ts";
 import type { ToolDefinition } from "./shared.ts";
+import { sidebarTools } from "./sidebar.ts";
 
 /** Only domain-specific entry points belong here. Lifecycle support comes from the record registry. */
 const commands = {
@@ -67,8 +68,8 @@ const commands = {
 
 function category(name: McpToolName) {
   if (
-    [contextTools, inboxZeroTools, labelTools, recordTools, objectTools].some((tools) =>
-      Object.hasOwn(tools, name),
+    [contextTools, inboxZeroTools, labelTools, recordTools, objectTools, sidebarTools].some(
+      (tools) => Object.hasOwn(tools, name),
     )
   )
     return "workspace";
@@ -173,6 +174,10 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
     if (record.archive) actions.set("archive", "archive_records");
     if (record.delete) actions.set("delete", "delete_records");
     if (record.share) actions.set("share", "share_records");
+    if (record.sidebar) {
+      actions.set("groups", "list_sidebar_sections");
+      actions.set("group", "update_sidebar_sections");
+    }
     if (record.attach) actions.set("attach", "attach_files");
     if (record.responsible) actions.set("assigned", "list_responsible_records");
     if (record.context) {

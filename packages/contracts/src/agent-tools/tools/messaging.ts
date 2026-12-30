@@ -7,7 +7,6 @@ import {
   messageMoveDestinations,
   storedConversationKind,
 } from "../../messaging/input.ts";
-import { sidebarSectionLimits } from "../../messaging/sidebar/sidebar.ts";
 import { attachmentTypes, discussionTypes } from "../../records/registry.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { messageRecord } from "./links.ts";
@@ -26,22 +25,6 @@ import {
 import { z } from "zod";
 
 const sidebarSectionRef = z.object({ id, name: z.string() });
-const sidebarName = z.string().trim().min(1).max(sidebarSectionLimits.name);
-const sidebarPosition = z
-  .number()
-  .int()
-  .min(1)
-  .max(sidebarSectionLimits.sections)
-  .describe("Where the group goes: 1 is first. A number past the last group moves it last.");
-const sidebarMoveResult = z.object({
-  action: z.literal("move"),
-  section: sidebarSectionRef.extend({ created: z.boolean() }).nullable(),
-  conversationIds: z.array(id),
-});
-const sidebarGroupResult = z.object({
-  deleted: z.boolean(),
-  sections: z.array(sidebarSectionRef).describe("Every group after the change, in sidebar order."),
-});
 
 export const channelRecordDetail = z.object({
   conversationId: id,
@@ -180,20 +163,6 @@ const singleMessagingTools = {
           ),
       }),
     ),
-  },
-  list_sidebar_sections: {
-    title: "List sidebar groups",
-    description:
-      "List the owner's private sidebar groups and conversations in order, excluding built-in sections. Use update_sidebar_sections for membership and group edits.",
-    readOnly: true,
-    input: z.strictObject({}),
-    output: z.object({
-      sections: z.array(
-        sidebarSectionRef.extend({
-          conversations: z.array(z.object({ id, kind: storedConversationKind, name: z.string() })),
-        }),
-      ),
-    }),
   },
   read_conversation: {
     title: "Read conversation",
@@ -529,60 +498,5 @@ export const messagingTools = {
       ...singleMessagingTools.update_threads.targets,
       { field: "updates[].messageId", access: "message" },
     ],
-  },
-  update_sidebar_sections: {
-    title: "Update sidebar groups",
-    description:
-      "Organize the owner's private sidebar with typed updates: move conversations to a section name (created if missing), rename or reorder a group, or delete a group to restore built-in placement. Section names are case-insensitive. null on a move restores built-in placement. Owner membership is required; record discussions cannot be grouped. Updates run atomically in input order; later names refer to the state after earlier updates. Supply each group once, including renamed aliases, and move each conversation once, at most 50 conversations total. Results contain only records in input order. Reuse requestId only for identical input.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    targets: [{ field: "updates[].conversationIds[]", access: "conversation" }],
-    input: z.strictObject({
-      requestId,
-      updates: z
-        .array(
-          z.discriminatedUnion("action", [
-            z.strictObject({
-              action: z.literal("move"),
-              conversationIds: z
-                .array(id)
-                .min(1)
-                .max(50)
-                .describe("Conversations from list_conversations."),
-              section: sidebarName
-                .nullable()
-                .describe("Group name, created if missing; null restores built-in placement."),
-            }),
-            z.strictObject({
-              action: z.literal("rename"),
-              section: sidebarName,
-              name: sidebarName,
-              position: sidebarPosition.optional(),
-            }),
-            z.strictObject({
-              action: z.literal("reorder"),
-              section: sidebarName,
-              position: sidebarPosition,
-            }),
-            z.strictObject({
-              action: z.literal("delete"),
-              section: sidebarName,
-            }),
-          ]),
-        )
-        .min(1)
-        .max(50),
-    }),
-    output: z.strictObject({
-      records: z.array(
-        z.discriminatedUnion("action", [
-          sidebarMoveResult,
-          sidebarGroupResult.extend({ action: z.literal("rename") }),
-          sidebarGroupResult.extend({ action: z.literal("reorder") }),
-          sidebarGroupResult.extend({ action: z.literal("delete") }),
-        ]),
-      ),
-    }),
   },
 } as const;

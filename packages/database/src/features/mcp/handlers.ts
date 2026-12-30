@@ -31,7 +31,6 @@ import { editOwnMessages } from "./messaging/editing";
 import { mcpMessagingQueries } from "./messaging/messaging";
 import { fixedReplyTarget, publishingTools, replyConversation } from "./messaging/publishing";
 import { settleThreads } from "./messaging/settled";
-import { mcpSidebarTools } from "./messaging/sidebar";
 import { mcpNotificationTools } from "./notifications";
 import { mcpTaskQueries } from "./projects/tasks";
 import { agentWrites } from "./projects/writes";
@@ -39,6 +38,7 @@ import { requireScalarFields } from "./record-extensions";
 import { creationMetadata } from "./records/metadata";
 import { mcpRecordTools } from "./records/records";
 import { mcpSearchQueries } from "./records/search";
+import { mcpRecordSidebarTools } from "./sidebar";
 import { mcpTableTools } from "./tables/tables";
 
 type Agent = Parameters<typeof agentActions>[2];
@@ -231,8 +231,8 @@ export function serverToolHandlers(
       return createChannels(ctx, identity, value);
     },
     update_channels: (value) => updateChannels(ctx, identity, value),
-    list_sidebar_sections: () => mcpSidebarTools(ctx, identity).list(),
-    update_sidebar_sections: (value) => mcpSidebarTools(ctx, identity).update(value),
+    list_sidebar_sections: (value) => mcpRecordSidebarTools(ctx, identity).list(value),
+    update_sidebar_sections: (value) => mcpRecordSidebarTools(ctx, identity).update(value),
     read_conversation: (value) => messaging.readConversation(value),
     read_thread: (value) => messaging.readThread(value),
     move_messages: (value) => moveMessages(ctx, identity, value),

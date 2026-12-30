@@ -1,6 +1,7 @@
 import { appIds } from "../apps/index.ts";
 import { searchOperations, selectOperation } from "../harness-runtime/mcp/discovery.ts";
 import type { JsonObject } from "../harness-runtime/mcp/tools.ts";
+import { sidebarRecordTypes } from "../records/registry.ts";
 import { agentToolProvider } from "./provider.ts";
 import { operationCatalog } from "./tools/operations.ts";
 import { externalServerTools, leaseTools, toolBatches } from "./tools/registry.ts";
@@ -11,6 +12,25 @@ const operations = new Map(
   leaseTools("main", appIds).map((name) => [name, provider.describe(name)!]),
 );
 const catalog = operationCatalog([...operations.keys()]);
+
+test("sidebar-capable records advertise the shared grouping tools", () => {
+  for (const subject of sidebarRecordTypes) {
+    const actions = searchOperations(operations, { subject }, undefined, catalog).operations!;
+    expect(actions).toContainEqual({ action: "groups", name: "list_sidebar_sections" });
+    expect(actions).toContainEqual({
+      action: "group",
+      name: "update_sidebar_sections",
+      batchLimit: 50,
+    });
+  }
+  const actions = searchOperations(
+    operations,
+    { subject: "contact" },
+    undefined,
+    catalog,
+  ).operations!;
+  expect(actions.some(({ name }) => name === "update_sidebar_sections")).toBe(false);
+});
 
 test("advertised batch limits match the public input each agent receives", () => {
   for (const [name, batch] of Object.entries(toolBatches)) {

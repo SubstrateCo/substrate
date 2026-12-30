@@ -48,6 +48,7 @@ import { multiAppScenarios } from "./scenarios/multi-app.ts";
 import { ontologyScenarios } from "./scenarios/ontology.ts";
 import { recordScenarios } from "./scenarios/records.ts";
 import { recoveryScenarios } from "./scenarios/recovery.ts";
+import { sidebarScenarios } from "./scenarios/sidebar.ts";
 import { stressScenarios } from "./scenarios/stress.ts";
 import { tableSemanticsScenarios } from "./scenarios/table-semantics.ts";
 import { tableScenarios } from "./scenarios/tables.ts";
@@ -69,6 +70,7 @@ const paperworkDay = spokenDay(4);
 const certificateDay = spokenDay(6);
 
 export const scenarios: Scenario[] = [
+  ...sidebarScenarios,
   ...autonomyScenarios,
   ...collaborationScenarios,
   ...longCollaborationScenarios,

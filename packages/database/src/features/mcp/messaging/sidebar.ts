@@ -119,7 +119,9 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
       input: McpInput<"update_sidebar_sections">,
     ): Promise<McpOutput<"update_sidebar_sections">> {
       const { updates } = input;
-      const ids = updates.flatMap((item) => (item.action === "move" ? item.conversationIds : []));
+      const ids = updates.flatMap((item) =>
+        item.action === "move" ? (item.conversationIds ?? []) : [],
+      );
       if (ids.length > 50 || new Set(ids).size !== ids.length)
         throw new ValidationError(
           "Move at most 50 conversations in total, with each conversation in only one move.",
@@ -135,7 +137,15 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
         for (const item of updates) {
           const tools = mcpSidebarTools(tx, identity);
           if (item.action === "move") {
-            records.push({ action: item.action, ...(await tools.moveOne(item)) });
+            if (!item.conversationIds)
+              throw new ValidationError("For conversations, supply conversationIds.");
+            records.push({
+              action: item.action,
+              ...(await tools.moveOne({
+                conversationIds: item.conversationIds,
+                section: item.section,
+              })),
+            });
           } else {
             const owner = await sidebarOwner(tx.db, identity);
             const section = await sectionNamed(tx.db, owner, item.section);

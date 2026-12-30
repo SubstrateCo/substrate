@@ -260,6 +260,7 @@ async function runServerTool(
   await run.requireApps(toolApps(tool));
   const definition: ToolDefinition = mcpTools[tool];
   const input = parseAgentToolInput(tool, raw);
+  await run.requireApps(toolApps(tool, input));
   const scope = configurationInput(tool, input);
   if (scope) await run.requireApps(requiredAppsForEntityType(scope.objectKey));
   if (policy === "approval") return proposeCall(run, tool, input, itemId);

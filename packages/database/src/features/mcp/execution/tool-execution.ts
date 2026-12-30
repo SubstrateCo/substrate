@@ -107,6 +107,8 @@ export function usesOptionalApps(tool: ServerToolName) {
   return (
     tool === "read_object_configuration" ||
     tool === "publish_object_configuration" ||
+    tool === "list_sidebar_sections" ||
+    tool === "update_sidebar_sections" ||
     toolApps(tool).some(isOptionalApp)
   );
 }
@@ -150,7 +152,7 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   const configurationApps = scope
     ? requiredAppsForEntityType(scope.objectKey).filter(isOptionalApp)
     : [];
-  const apps = [...toolApps(tool).filter(isOptionalApp), ...configurationApps];
+  const apps = [...toolApps(tool, input).filter(isOptionalApp), ...configurationApps];
   if (call.enabledApps) {
     const enabled = call.enabledApps;
     if (apps.some((app) => !enabled.includes(app))) return yield* failWork(new AppDisabledError());

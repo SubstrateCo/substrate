@@ -19,6 +19,7 @@ import { objectTools } from "./objects.ts";
 import { maxRecordBatch } from "./record-batch.ts";
 import { recordTools } from "./records.ts";
 import type { ToolDefinition } from "./shared.ts";
+import { sidebarTools } from "./sidebar.ts";
 import { tableTools } from "./tables.ts";
 import { taskTools } from "./tasks.ts";
 import { z } from "zod";
@@ -32,6 +33,7 @@ const serverTools = {
   ...contextTools,
   ...inboxZeroTools,
   ...recordTools,
+  ...sidebarTools,
   ...labelTools,
   ...objectConfigurationTools,
   ...objectTools,
@@ -239,7 +241,10 @@ function toolEnabled(name: McpToolName, enabledApps: readonly AppId[]): boolean 
   );
 }
 
-export function toolApps(name: McpToolName): readonly AppId[] {
+export function toolApps(name: McpToolName, input?: McpInput<McpToolName>): readonly AppId[] {
+  if (Object.hasOwn(sidebarTools, name) && input && "recordType" in input) {
+    if (input.recordType) return recordTypes[input.recordType].apps;
+  }
   const definition: ToolDefinition = mcpTools[name];
   return definition.requiredApps ?? [];
 }

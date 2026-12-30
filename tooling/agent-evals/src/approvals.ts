@@ -9,7 +9,10 @@ function allow(scenarios: string, ...tools: McpToolName[]) {
 }
 
 allow("rename-channel", "update_channels");
-allow("group-sidebar-channels sidebar-ungroup tidy-sidebar-groups", "update_sidebar_sections");
+allow(
+  "group-sidebar-channels sidebar-ungroup tidy-sidebar-groups group-sidebar-records",
+  "update_sidebar_sections",
+);
 allow("create-channel create-private-channel channel-corrected-mid-turn", "create_channels");
 allow("settle-thread settle-then-reopen", "update_threads");
 allow("fix-posted-message", "update_messages");

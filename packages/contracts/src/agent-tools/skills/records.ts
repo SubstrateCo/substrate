@@ -25,6 +25,13 @@ Each app's skill says what its records mean. These rules hold for every record.
 - relation defaults to related_to; between two tasks it can also be blocks, blocked_by, duplicates or duplicated_by, read from recordId to otherRecordId. Edit access is required on recordId and view access on the other end. Linking grants no access and sends no notification.
 - Mention any linkable record as \`@[<type>:<id>]\`, with the exact type and ID returned by tools. A mention grants no access.
 
+## Private sidebar groups
+
+- If a record type's discovered operations include group, use \`list_sidebar_sections { recordType }\` and \`update_sidebar_sections { requestId, recordType, updates }\`. This changes only your owner's private sidebar, not records or access. Groups are separate for each record type.
+- A move is \`{ action: "move", recordIds: [...], section: "Group name" }\`: the group is created if missing, names ignore case, and null ungroups. Moves append in input order; optional afterRecordId places the batch after a destination record, or null puts it first. Move at most 50 distinct records per call.
+- Other updates are \`{ action: "rename", section, name, position? }\`, \`{ action: "reorder", section, position }\` (1 first), and \`{ action: "delete", section }\`. Deleting a group does not delete its records. Updates are atomic and run in order; later names use earlier changes. Name each group once, including renamed aliases.
+- Omit recordType and use conversationIds instead of recordIds for a conversation sidebar.
+
 ## What counts as approval
 
 - Submit what your owner requested without asking again. Report only confirmed results. APPROVAL_PENDING means proposed, not done; wait for the receipt before dependent steps.
