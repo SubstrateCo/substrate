@@ -7,14 +7,15 @@ const preloads = {
   "meeting-preload.ts": "meeting-preload.cjs",
 };
 
-export async function bundlePreload(
-  outdir = fileURLToPath(new URL("../.runtime/", import.meta.url)),
-) {
+const developmentDirectory = fileURLToPath(new URL("../.runtime/", import.meta.url));
+
+export async function bundlePreload(outdir = developmentDirectory) {
   for (const [entry, naming] of Object.entries(preloads)) {
     const result = await Bun.build({
       entrypoints: [fileURLToPath(new URL(`../src/${entry}`, import.meta.url))],
       outdir,
       naming,
+      minify: { whitespace: outdir !== developmentDirectory },
       target: "node",
       format: "cjs",
       external: ["electron"],

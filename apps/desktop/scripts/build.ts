@@ -21,6 +21,7 @@ const result = await Bun.build({
   entrypoints: [fileURLToPath(new URL("../src/main.ts", import.meta.url))],
   outdir: `${desktop}/dist`,
   naming: "app.js",
+  minify: { whitespace: true },
   target: "node",
   format: "esm",
   external: ["electron"],
@@ -44,6 +45,7 @@ const cacheWorker = await Bun.build({
   entrypoints: [fileURLToPath(new URL("../src/cache/workspace-cache-worker.ts", import.meta.url))],
   outdir: `${desktop}/dist`,
   naming: "workspace-cache-worker.mjs",
+  minify: { whitespace: true },
   target: "node",
   format: "esm",
 });
