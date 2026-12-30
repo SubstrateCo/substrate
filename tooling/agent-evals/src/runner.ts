@@ -63,6 +63,7 @@ import {
 } from "@substrate/database/mcp";
 import { agentRoutines, agentWorkItems, organizationApps } from "@substrate/database/schema";
 import {
+  claimThreadReply,
   userAgentActor,
   fireReviews,
   fireRoutines,
@@ -652,6 +653,21 @@ export async function runScenario(
       return { items, batch };
     }
 
+    // Each Docker trial owns its database. Resolve queued replies before injecting a
+    // new event so a prior message cannot receive the new event's routing decision.
+    async function routeReplies(target?: string) {
+      const now = new Date(Date.now() + 30_000);
+      const seen = new Set<string>();
+      for (;;) {
+        const decision = await claimThreadReply(db, now);
+        if (!decision) return;
+        if (seen.has(decision.messageId)) throw new Error("Thread routing did not advance");
+        seen.add(decision.messageId);
+        const index = target ? decision.candidateIds.indexOf(target) : -1;
+        await decision.complete(index >= 0 ? index : "none");
+      }
+    }
+
     /**
      * Makes a change while the turn runs, then steers the input it produced into the turn: the
      * server chooses the items, and each one reaches the harness as its own small envelope.
@@ -665,6 +681,7 @@ export async function runScenario(
       const { turn, session } = hostTurn;
       const participant = participants.get(turn.userAgentId)!;
       await change(seeded, scenarioAgent);
+      if (session.kind === "thread" && scenario.peers?.length) await routeReplies();
       // Passive thread context becomes available half a second after its message.
       await sleep(800);
       const { result } = await device.host.steer(turn.id, {
@@ -1409,10 +1426,15 @@ export async function runScenario(
         return woken;
       }
       if (entry.type === "event") {
+        if (entry.threadDecision) await routeReplies();
         await entry.change(seeded, scenarioAgent);
+        if (entry.threadDecision)
+          await routeReplies(entry.threadDecision === "agent" ? scenarioAgent.actorId : undefined);
         // A change that matches no subscription starts no turn.
         // An optional event also probes direct owner input and asynchronously admitted follows.
-        return (await due("subscription_event")) ?? (entry.optional ? {} : null);
+        return (
+          (await due("subscription_event")) ?? (entry.optional || entry.threadDecision ? {} : null)
+        );
       }
       if (entry.type === "handoff") {
         if (!lastSession) throw new Error("No previous session is available for handoff.");

@@ -30,6 +30,7 @@ export const automaticThreadFollowScenarios: Scenario[] = [
       {
         type: "event",
         id: "teammate-follow-up",
+        threadDecision: "agent",
         async change(world) {
           await world.as.tom.messaging.sendMessage(
             world.conversations.sales!,
@@ -41,6 +42,7 @@ export const automaticThreadFollowScenarios: Scenario[] = [
       {
         type: "event",
         id: "acknowledgment",
+        threadDecision: "agent",
         async change(world) {
           await world.as.tom.messaging.sendMessage(
             world.conversations.sales!,
@@ -62,6 +64,7 @@ export const automaticThreadFollowScenarios: Scenario[] = [
       {
         type: "event",
         id: "owner-plain-follow-up",
+        threadDecision: "agent",
         async change(world) {
           await world.owner.messaging.sendMessage(
             world.conversations.sales!,
@@ -73,6 +76,7 @@ export const automaticThreadFollowScenarios: Scenario[] = [
       {
         type: "event",
         id: "teammate-authority-boundary",
+        threadDecision: "agent",
         async change(world, agent) {
           // The first three replies exhaust the burst. The fourth comes one refill later.
           await world.db
@@ -120,7 +124,7 @@ export const automaticThreadFollowScenarios: Scenario[] = [
         : [];
       return [
         check(
-          "the mention creates one active expiring thread follow",
+          "the teammate invitation creates one active expiring thread follow",
           watches.length === 1 &&
             follow?.status === "active" &&
             follow.automaticSlot !== null &&

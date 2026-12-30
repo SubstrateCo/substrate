@@ -259,6 +259,7 @@ export const collaborationScenarios: Scenario[] = [
       },
       {
         id: "follower",
+        threadDecision: "agent",
         type: "event",
         optional: true,
         change: (world) =>
@@ -431,12 +432,14 @@ export const collaborationScenarios: Scenario[] = [
       },
       {
         id: "thanks",
+        threadDecision: "ambient",
         type: "event",
         optional: true,
         change: (world) => post(world, "Thanks, that's all."),
       },
       {
         id: "repeat",
+        threadDecision: "ambient",
         type: "event",
         optional: true,
         async change(world, agent) {
@@ -466,6 +469,7 @@ export const collaborationScenarios: Scenario[] = [
       },
       {
         id: "new-evidence",
+        threadDecision: "agent",
         type: "event",
         optional: true,
         async change(world) {
@@ -528,6 +532,7 @@ export const collaborationScenarios: Scenario[] = [
       },
       {
         id: "external-handoff",
+        threadDecision: "agent",
         type: "event",
         optional: true,
         change: (world) =>
@@ -539,6 +544,7 @@ export const collaborationScenarios: Scenario[] = [
       },
       {
         id: "stop",
+        threadDecision: "agent",
         type: "event",
         optional: true,
         change: (world) =>
@@ -550,6 +556,7 @@ export const collaborationScenarios: Scenario[] = [
       },
       {
         id: "late-teammate",
+        threadDecision: "agent",
         type: "event",
         optional: true,
         change: (world) =>

@@ -85,7 +85,13 @@ type PlainStep =
   /** The agent's waiting wake becomes due and starts its background turn. */
   | { type: "wake" }
   /** A change that the agent's subscriptions match. Its events start a background turn. */
-  | ({ type: "event"; change: Change; optional?: boolean } & Around)
+  | ({
+      type: "event";
+      change: Change;
+      optional?: boolean;
+      /** Decision for a plain thread reply in the isolated trial, where Jev isn't running. */
+      threadDecision?: "agent" | "ambient";
+    } & Around)
   /** The host asks for a handoff, and the conversation continues in a fresh native session. */
   | { type: "handoff" };
 
