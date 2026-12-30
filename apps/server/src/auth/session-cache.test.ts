@@ -259,10 +259,12 @@ test("the cache lifetime includes time spent waiting for the session", async () 
   expect(await read()).toBe(await fresh);
 });
 
-test("zero capacity keeps no session", async () => {
-  const { read, getSession } = setup(sessionFixture(), 0);
-  await read();
-  await read();
+test("zero capacity reflects workspace changes immediately for the same cookie", async () => {
+  const session = sessionFixture();
+  const { read, getSession } = setup(session, 0);
+  expect((await read())?.session.activeOrganizationId).toBe("organization-1");
+  session.session.activeOrganizationId = "new-workspace";
+  expect((await read())?.session.activeOrganizationId).toBe("new-workspace");
   expect(getSession).toHaveBeenCalledTimes(2);
 });
 
