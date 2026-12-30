@@ -123,11 +123,20 @@ describe("pinned request", () => {
         return response
           .writeHead(200, { "content-type": "application/json" })
           .end(`"${"x".repeat(64 * 1024)}"`);
+      case "/chunked":
+        response.writeHead(200, { "content-type": "application/json" });
+        response.write("x".repeat(64 * 1024));
+        response.write("x");
+        return;
       case "/unchanged":
         return response.writeHead(304, { etag: '"v1"' }).end();
       case "/unavailable":
         return response.writeHead(503, { "content-type": "application/json" }).end("{}");
       case "/hang":
+        return;
+      case "/partial":
+        response.writeHead(200, { "content-type": "application/json" });
+        response.write('{"client_id":');
         return;
       default:
         return response.writeHead(404).end();
@@ -192,6 +201,10 @@ describe("pinned request", () => {
     expect(request("/large")).rejects.toThrow("Metadata is too large.");
   });
 
+  test("stops a chunked body over 64 KiB without waiting for EOF", async () => {
+    await expect(request("/chunked")).rejects.toThrow("Metadata is too large.");
+  });
+
   test("passes revalidation and server errors through without a body", async () => {
     const unchanged = await request("/unchanged");
     expect(unchanged.status).toBe(304);
@@ -203,5 +216,11 @@ describe("pinned request", () => {
 
   test("stops at the deadline", async () => {
     expect(request("/hang", new Headers(), AbortSignal.timeout(50))).rejects.toThrow();
+  });
+
+  test("preserves the cancellation reason while waiting for a partial document", async () => {
+    const signal = AbortSignal.timeout(100);
+    const result = await request("/partial", new Headers(), signal).catch((error: Error) => error);
+    expect(result).toBe(signal.reason);
   });
 });

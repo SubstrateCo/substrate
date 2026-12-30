@@ -1,6 +1,7 @@
 import { resolvePublicUrl, type ResolveAddresses } from "../../links/public-url";
 import { wakeHttpsOptions } from "./https-options";
 import type { WakeRequest } from "./request";
+import { Effect } from "effect";
 import * as https from "node:https";
 
 const timeoutMs = 10_000;
@@ -32,17 +33,23 @@ export function createWakeSender(resolve?: ResolveAddresses): SendWake {
     if (signal.aborted) throw new Error("The wake receiver could not be reached.");
     if (!target) throw new TypeError("The wake host is not public.");
     const body = Buffer.from(wake.body);
-    return new Promise<number>((resolveStatus, reject) => {
+    const send = Effect.callback<number, Error>((resume) => {
       const outgoing = https.request(
         target.url,
         wakeHttpsOptions(target, wake, body, signal),
         (response) => {
-          resolveStatus(response.statusCode ?? 0);
+          resume(Effect.succeed(response.statusCode ?? 0));
           response.destroy();
         },
       );
-      outgoing.on("error", () => reject(new Error("The wake receiver could not be reached.")));
+      outgoing.on("error", (error) => resume(Effect.fail(error)));
       outgoing.end(body);
+      return Effect.sync(() => {
+        outgoing.destroy();
+      });
+    });
+    return Effect.runPromise(send, { signal }).catch(() => {
+      throw new Error("The wake receiver could not be reached.");
     });
   };
 }

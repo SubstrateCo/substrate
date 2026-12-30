@@ -2,6 +2,7 @@ import { resolvePublicUrl, type ResolveAddresses } from "../../links/public-url"
 import { wakeHttpsOptions } from "./https-options";
 import type { WakeRequest } from "./request";
 import { standardWebhookHeaders } from "./standard-webhooks";
+import { Effect } from "effect";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import * as https from "node:https";
 import { z } from "zod";
@@ -19,8 +20,10 @@ export class CallbackTimeout extends Error {
   }
 }
 
+type WakeAnswer = { status: number; body: string };
+
 /** One POST and the receiver's answer. Throws when it cannot be reached in time. */
-export type PostWake = (request: WakeRequest) => Promise<{ status: number; body: string }>;
+export type PostWake = (request: WakeRequest) => Promise<WakeAnswer>;
 
 /**
  * POSTs to a public HTTPS host only, as the wake sender does: every DNS answer must be public,
@@ -38,38 +41,38 @@ export function createWakePoster(resolve?: ResolveAddresses): PostWake {
     if (signal.aborted) throw new CallbackTimeout();
     if (!target) throw new TypeError("The callback host is not public.");
     const body = Buffer.from(wake.body);
-    // A fixed error: a timeout is told apart only by its name.
-    const failed = (message: string) =>
-      signal.aborted ? new CallbackTimeout() : new Error(message);
-    return new Promise((resolveAnswer, reject) => {
+    const answerFailed = new Error("The callback answer failed.");
+    const post = Effect.callback<WakeAnswer, Error>((resume) => {
       const outgoing = https.request(
         target.url,
         wakeHttpsOptions(target, wake, body, signal),
         (response) => {
-          const chunks: Buffer[] = [];
+          const answer = Buffer.alloc(answerLimit);
           let size = 0;
-          const done = () => {
-            resolveAnswer({
-              status: response.statusCode ?? 0,
-              body: Buffer.concat(chunks).toString("utf8"),
-            });
+          const done = (body: string) => {
+            resume(Effect.succeed({ status: response.statusCode ?? 0, body }));
             response.destroy();
           };
+          response.on("error", () => resume(Effect.fail(answerFailed)));
+          if (Number(response.headers["content-length"]) > answerLimit) return done("");
           response.on("data", (chunk: Buffer) => {
+            if (size + chunk.length > answerLimit) return done("");
+            answer.set(chunk, size);
             size += chunk.length;
-            if (size > answerLimit) {
-              chunks.length = 0;
-              done();
-              return;
-            }
-            chunks.push(chunk);
           });
-          response.on("end", done);
-          response.on("error", () => reject(failed("The callback answer failed.")));
+          response.once("end", () => done(answer.toString("utf8", 0, size)));
         },
       );
-      outgoing.on("error", () => reject(failed("The callback could not be reached.")));
+      outgoing.on("error", (error) => resume(Effect.fail(error)));
       outgoing.end(body);
+      return Effect.sync(() => {
+        outgoing.destroy();
+      });
+    });
+    return Effect.runPromise(post, { signal }).catch((error: unknown) => {
+      if (signal.aborted) throw new CallbackTimeout();
+      if (error === answerFailed) throw answerFailed;
+      throw new Error("The callback could not be reached.");
     });
   };
 }

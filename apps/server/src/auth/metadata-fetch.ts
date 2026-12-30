@@ -5,6 +5,7 @@ import {
   resolvePublicUrl,
 } from "../v1/links/public-url";
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
+import { Effect } from "effect";
 import * as http from "node:http";
 import * as https from "node:https";
 
@@ -24,7 +25,8 @@ export function requestMetadata(
   headers: Headers,
   signal: AbortSignal,
 ): Promise<Response> {
-  return new Promise((resolve, reject) => {
+  const fetch = Effect.callback<Response, Error>((resume) => {
+    const reject = (error: Error) => resume(Effect.fail(error));
     const request = target.url.protocol === "https:" ? https.request : http.request;
     const outgoing = request(
       target.url,
@@ -43,6 +45,7 @@ export function requestMetadata(
         },
       },
       (response) => {
+        response.on("error", reject);
         const status = response.statusCode ?? 0;
         const responseHeaders = new Headers();
         for (const [name, value] of Object.entries(response.headers))
@@ -55,13 +58,15 @@ export function requestMetadata(
           return fail("Metadata redirects are refused.");
         if (status !== 200) {
           response.destroy();
-          resolve(new Response(null, { status, headers: responseHeaders }));
+          resume(Effect.sync(() => new Response(null, { status, headers: responseHeaders })));
           return;
         }
         if (!jsonType.test(response.headers["content-type"] ?? ""))
           return fail("Metadata must be JSON.");
         if (!["", "identity"].includes(response.headers["content-encoding"] ?? ""))
           return fail("Metadata must not be compressed.");
+        if (Number(response.headers["content-length"]) > maxBytes)
+          return fail("Metadata is too large.");
         const chunks: Buffer[] = [];
         let length = 0;
         response.on("data", (chunk: Buffer) => {
@@ -69,16 +74,22 @@ export function requestMetadata(
           if (length > maxBytes) return fail("Metadata is too large.");
           chunks.push(chunk);
         });
-        response.on("end", () =>
-          resolve(
-            new Response(Buffer.concat(chunks, length), { status, headers: responseHeaders }),
-          ),
-        );
-        response.on("error", reject);
+        response.once("end", () => {
+          if (length > maxBytes) return;
+          const body = Buffer.concat(chunks, length);
+          resume(Effect.succeed(new Response(body, { status, headers: responseHeaders })));
+        });
       },
     );
     outgoing.on("error", reject);
     outgoing.end();
+    return Effect.sync(() => {
+      outgoing.destroy();
+    });
+  });
+  return Effect.runPromise(fetch, { signal }).catch((error: unknown) => {
+    signal.throwIfAborted();
+    throw error;
   });
 }
 
