@@ -18,9 +18,13 @@ import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
 import { nativeCall, type NativeLifecycleError } from "../../native.ts";
 import type { AcpDiagnosticLog } from "../connection/diagnostics.ts";
-import { DriverTurns, type DriverTurn } from "../driver-turns.ts";
+import {
+  cancelTimer,
+  delegatedCancelError,
+  DriverTurns,
+  type DriverTurn,
+} from "../driver-turns.ts";
 import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
-import { cancelTimer, delegatedCancelError } from "../turn-scope.ts";
 import { stopResultV2 } from "./events.ts";
 import {
   StateUpdate,

@@ -1,18 +1,23 @@
-import type { HarnessError } from "../errors.ts";
+import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
+import { nativeCall } from "../native.ts";
 import { diagnosticError, diagnosticLog, type AcpDiagnosticLog } from "./connection/diagnostics.ts";
 import type { AcpPromptResult } from "./driver.ts";
-import { requestError } from "./requests/request-errors.ts";
-import {
-  cancelTimer,
-  markCancelling,
-  runTurnPrompt,
-  subagentTimeoutError,
-  type TurnScope,
-} from "./turn-scope.ts";
-import { Deferred, Effect, type Fiber, Result } from "effect";
+import { promptError, requestError } from "./requests/request-errors.ts";
+import { Deferred, Effect, type Fiber, FiberSet, Result } from "effect";
 
-export interface DriverTurn extends TurnScope {
+export function cancelTimer(timer: Fiber.Fiber<void> | undefined): undefined {
+  timer?.interruptUnsafe();
+  return undefined;
+}
+
+export const delegatedCancelError = () =>
+  new HarnessError("request-cancelled", "Interrupted before delegated work settled.");
+
+export interface DriverTurn {
+  readonly done: Deferred.Deferred<AcpPromptResult, HarnessError>;
+  readonly run: <A>(task: Effect.Effect<A>) => Fiber.Fiber<A>;
+  readonly deadline: (milliseconds: number, expire: () => void) => Fiber.Fiber<void>;
   subagents: Set<string>;
   heldForSubagents: boolean;
   awaitFollowUp: boolean;
@@ -36,30 +41,46 @@ export abstract class DriverTurns<T extends DriverTurn> {
     create: (turn: DriverTurn) => T,
     onSuccess: (turn: T, response: R) => void,
   ) {
-    return runTurnPrompt({
-      hasTurn: () => this.turn !== undefined,
-      create: (scope) =>
-        create({
-          ...scope,
-          subagents: new Set(),
-          heldForSubagents: false,
-          awaitFollowUp,
-          cancelled: false,
+    return Effect.gen({ self: this }, function* () {
+      if (this.turn)
+        return yield* Effect.fail(new HarnessError("turn-active", "A turn is already running."));
+      const done = yield* Deferred.make<AcpPromptResult, HarnessError>();
+      const tasks = yield* FiberSet.make();
+      const run = yield* FiberSet.runtime(tasks)();
+      const turn = create({
+        done,
+        run,
+        deadline: (milliseconds, expire) => run(Effect.delay(Effect.sync(expire), milliseconds)),
+        subagents: new Set(),
+        heldForSubagents: false,
+        awaitFollowUp,
+        cancelled: false,
+      });
+      this.turn = turn;
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (this.turn === turn) this.clear(turn);
         }),
-      register: (turn) => {
-        this.turn = turn;
-      },
-      isCurrent: (turn) => this.turn === turn,
-      clear: (turn) => this.clear(turn),
-      log: this.log,
-      send,
-      onSuccess,
-      onFailure: (turn, error) => this.end(turn, error),
-    });
+      );
+      this.log("acp.turn.started", { level: "info" });
+      run(
+        nativeCall(send).pipe(
+          Effect.match({
+            onSuccess: (response) => onSuccess(turn, response),
+            onFailure: (error) => this.end(turn, promptError(error)),
+          }),
+        ),
+      );
+      return yield* Deferred.await(done);
+    }).pipe(Effect.scoped);
   }
 
   beginCancel() {
-    if (this.turn) markCancelling(this.turn);
+    const turn = this.turn;
+    if (!turn) return;
+    turn.cancelled = true;
+    turn.cancelling = true;
+    turn.quiet = cancelTimer(turn.quiet);
   }
 
   fail(error: Error) {
@@ -69,7 +90,7 @@ export abstract class DriverTurns<T extends DriverTurn> {
   protected boundChildren(turn: T) {
     turn.childDeadline ??= turn.deadline(runtimeLimits.acp.subagentWaitMs, () => {
       this.log("acp.turn.wait-expired", { level: "warn", reason: "subagents" });
-      this.end(turn, subagentTimeoutError());
+      this.end(turn, new HarnessError("timeout", "Timed out waiting for subagents to finish."));
     });
   }
 

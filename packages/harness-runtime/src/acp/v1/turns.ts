@@ -3,9 +3,13 @@ import type { Usage } from "@substrate/contracts/harness-runtime";
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
 import { type NativeLifecycleError, nativeCall } from "../../native.ts";
-import { DriverTurns, type DriverTurn } from "../driver-turns.ts";
+import {
+  cancelTimer,
+  delegatedCancelError,
+  DriverTurns,
+  type DriverTurn,
+} from "../driver-turns.ts";
 import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
-import { cancelTimer, delegatedCancelError } from "../turn-scope.ts";
 import type { ChildWorkV1 } from "./peer-strategy.ts";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { Deferred, Effect, type Fiber } from "effect";
