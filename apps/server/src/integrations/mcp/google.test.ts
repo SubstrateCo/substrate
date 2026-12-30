@@ -3,6 +3,7 @@ import {
   googleWorkspaceProducts,
 } from "@substrate/contracts/mcp-connections/google";
 
+import { ManagedMcpTransportError } from "./egress";
 import { createGoogleWorkspaceAdapter } from "./google";
 import { failure } from "./test-support";
 import { isReadOnlyTool } from "./tool-policy";
@@ -90,6 +91,23 @@ test("a Google catalog uses at most four transport slots and visits every produc
   await adapter.discoverGoogleWorkspaceTools({ connection: selected, headers });
   expect(peak).toBe(4);
   expect(endpoints.size).toBe(5);
+});
+
+test("Google discovery preserves managed failures and hides unexpected provider details", async () => {
+  for (const error of [new ManagedMcpTransportError("timeout"), new Error("Bearer secret")]) {
+    const adapter = createGoogleWorkspaceAdapter({
+      discoverTools: async () => {
+        throw error;
+      },
+      callTool: async () => ({ content: [] }),
+    });
+    const result = await failure(adapter.discoverGoogleWorkspaceTools({ connection, headers }));
+    expect(result.message).toBe(
+      error instanceof ManagedMcpTransportError
+        ? error.message
+        : "Managed MCP request failed (upstream).",
+    );
+  }
 });
 
 test("calls resolve the remote name on its approved product and preserve dispatch authorization", async () => {

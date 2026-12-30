@@ -58,7 +58,14 @@ export function createGoogleWorkspaceAdapter(
     const entries = await Effect.runPromise(
       Effect.forEach(
         selected,
-        (service) => Effect.tryPromise({ try: () => discover(service), catch: (error) => error }),
+        (service) =>
+          Effect.tryPromise({
+            try: () => discover(service),
+            catch: (error) =>
+              error instanceof ManagedMcpTransportError
+                ? error
+                : new ManagedMcpTransportError("upstream"),
+          }),
         { concurrency: 4 },
       ),
     );
