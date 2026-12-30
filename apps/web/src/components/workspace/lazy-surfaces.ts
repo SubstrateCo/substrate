@@ -30,6 +30,12 @@ export const LazyAgentUsagePage = lazy(() =>
   })),
 );
 
+export const LazyFirstAgentOnboarding = lazy(() =>
+  import("@/components/onboarding/first-agent-onboarding").then((module) => ({
+    default: module.FirstAgentOnboarding,
+  })),
+);
+
 /** Diagram engines load only for visible fenced diagrams, never for plain Markdown. */
 export const loadMermaidRenderer = () => import("@/components/messaging/markdown/render-mermaid");
 export const loadPlantUmlRenderer = () => import("@/components/messaging/markdown/render-plantuml");
