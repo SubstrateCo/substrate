@@ -7,9 +7,10 @@ import {
 
 import type { AcpLaunch } from "../acp/api.ts";
 import type { AgentDetection } from "../acp/detect/detect.ts";
+import { installCatalog } from "../install/catalog.ts";
 import { inspectHarness } from "../install/inspection.ts";
 import type { Lifecycle } from "../native.ts";
-import { Effect, Exit, Fiber, Scope } from "effect";
+import { Effect, Exit, Fiber, FiberSet, Record, Scope } from "effect";
 
 const detectionFreshMs = 60_000;
 const modelsFreshMs = 5 * 60_000;
@@ -44,6 +45,10 @@ export function createHarnessReadiness(options: {
   const detections = new Map<HarnessKind, Detection>();
   const catalogs = new Map<string, Catalog>();
   const scope = Scope.makeUnsafe();
+  // Invalidated probes still own the CLI until their native cleanup finishes.
+  const probes = Effect.all(
+    Record.map(installCatalog, () => FiberSet.make<unknown, never>()),
+  ).pipe(Scope.provide(scope), Effect.runSync);
   let disposed = false;
 
   function changed(harness: HarnessKind) {
@@ -56,7 +61,8 @@ export function createHarnessReadiness(options: {
     previous?.task.interruptUnsafe();
     const entry: Detection = {
       checkedAt: options.now(),
-      task: yield* Effect.forkIn(
+      task: yield* FiberSet.run(
+        probes[harness],
         Effect.gen(function* () {
           const result = yield* options.detect(harness).pipe(
             Effect.catch(() =>
@@ -86,7 +92,7 @@ export function createHarnessReadiness(options: {
           );
           return result;
         }),
-        scope,
+        { startImmediately: false },
       ),
     };
     detections.set(harness, entry);
@@ -116,13 +122,8 @@ export function createHarnessReadiness(options: {
     invalidate,
     invalidateModels,
     stopProbes: Effect.fnUntraced(function* (harness: HarnessKind) {
-      const pending: Fiber.Fiber<unknown>[] = [];
-      for (const entry of catalogs.values())
-        if (entry.harness === harness) pending.push(entry.task);
-      const native = detections.get(harness);
-      if (native) pending.push(native.task);
       invalidate(harness);
-      yield* Effect.forEach(pending, Fiber.await, { discard: true });
+      yield* FiberSet.awaitEmpty(probes[harness]);
     }),
     inspect: Effect.fnUntraced(function* (refresh = false): Effect.fn.Return<HarnessInspection[]> {
       if (disposed) return [];
@@ -156,7 +157,8 @@ export function createHarnessReadiness(options: {
         harness,
         expires: Infinity,
         controller: new AbortController(),
-        task: yield* Effect.forkIn(
+        task: yield* FiberSet.run(
+          probes[harness],
           Effect.gen(function* () {
             if (catalogs.get(key) !== entry) return unavailable;
             const detected = yield* Fiber.await(yield* detection(harness));
@@ -172,7 +174,7 @@ export function createHarnessReadiness(options: {
             entry.expires = options.now() + (catalog.status === "unavailable" ? 0 : modelsFreshMs);
             return { ...catalog, checkedAt: options.now() };
           }),
-          scope,
+          { startImmediately: false },
         ),
       };
       catalogs.set(key, entry);

@@ -6,6 +6,7 @@ import { runLifecycle } from "../native.ts";
 import { nativeCall } from "../native.ts";
 import { createHarnessReadiness } from "./readiness.ts";
 import { expect, test } from "bun:test";
+import { Effect, Fiber } from "effect";
 
 const ready = (harness: HarnessKind): HarnessModelCatalog => ({
   harness,
@@ -242,6 +243,30 @@ test("disposing readiness aborts native discovery and prevents late status hints
   expect((await pending).status).toBe("unavailable");
   expect(f.changes).toHaveLength(changes);
   expect(await runLifecycle(f.state.inspect())).toEqual([]);
+});
+
+test("an updater waits for an invalidated probe to release the CLI", async () => {
+  const started = Promise.withResolvers<AbortSignal>();
+  const release = Promise.withResolvers<HarnessModelCatalog>();
+  const f = fixture({
+    discover: async (_harness, _directory, signal) => {
+      started.resolve(signal);
+      return release.promise;
+    },
+  });
+  const models = runLifecycle(f.state.models("claude", "account"));
+  const signal = await started.promise;
+  f.state.invalidateModels("claude");
+  const stopping = Effect.runFork(f.state.stopProbes("claude"));
+  try {
+    expect(signal.aborted).toBe(true);
+    expect(stopping.pollUnsafe()).toBeUndefined();
+  } finally {
+    release.resolve(ready("claude"));
+    await runLifecycle(Fiber.join(stopping));
+    await runLifecycle(f.state.dispose());
+  }
+  expect((await models).status).toBe("unavailable");
 });
 
 test("an updater drains warm native probes and no consumer can restart them while it runs", async () => {
