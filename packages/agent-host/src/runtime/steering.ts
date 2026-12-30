@@ -1,4 +1,3 @@
-import type { AgentSourceMessage } from "@substrate/contracts/agent-work";
 import type { HostItem, HostReconcileResult } from "@substrate/contracts/agent-work/control";
 import {
   harnessCodesWithClassification,
@@ -54,16 +53,14 @@ export function createSteering(
     reviewText: string,
   ) {
     const canSend = () => context.transportAvailable() && running(state);
-    if (!canSend()) {
-      yield* reportSteer(state, itemId, "undelivered");
-      return false;
-    }
-    const recorded = yield* Effect.result(
-      executor.append(state, [
-        { kind: "input_submitted", data: { inputId: itemId, text: reviewText } },
-      ]),
-    );
-    if (Result.isFailure(recorded) || !canSend()) {
+    const recorded =
+      canSend() &&
+      (yield* Effect.isSuccess(
+        executor.append(state, [
+          { kind: "input_submitted", data: { inputId: itemId, text: reviewText } },
+        ]),
+      ));
+    if (!recorded || !canSend()) {
       yield* reportSteer(state, itemId, "undelivered");
       return false;
     }
@@ -89,28 +86,23 @@ export function createSteering(
   });
 
   /** The thread messages a steered item added, so that the next turn does not add them again. */
-  const sawThreadMessages = Effect.fnUntraced(function* (
-    state: LiveTurn,
-    messages: AgentSourceMessage[],
-  ) {
-    if (state.isolated || !state.session.origin?.threadId) return;
-    if (messages.length)
-      yield* runtimeCall(() =>
-        context.store.nativeSessions.advanceThreadCursor(
-          org,
-          state.sessionId,
-          messages.map((message) => message.id),
-          context.now(),
-          state.epoch,
-        ),
-      );
+  const sawThreadMessages = Effect.fnUntraced(function* (state: LiveTurn, messageIds: string[]) {
+    if (state.isolated || !state.session.origin?.threadId || !messageIds.length) return;
+    yield* runtimeCall(() =>
+      context.store.nativeSessions.advanceThreadCursor(
+        org,
+        state.sessionId,
+        messageIds,
+        context.now(),
+        state.epoch,
+      ),
+    );
   });
 
-  const deliver = Effect.fn("agentHost.deliverInput")(function* (
+  const prepareBatch = Effect.fn("agentHost.prepareInputBatch")(function* (
     state: LiveTurn,
     items: HostItem[],
   ) {
-    for (const item of items) state.steered.add(item.id);
     // Only check when input arrives. A changed list takes effect when the session reopens.
     const servers = yield* Effect.result(
       runtimeCall(() => context.store.mcpConnections.forAgent(org, state.userAgentId)),
@@ -118,7 +110,6 @@ export function createSteering(
     if (Result.isFailure(servers) || !sameMcpServers(state.mcpRevisions, servers.success)) {
       if (Result.isSuccess(servers)) state.mcpRevisions = null;
       else context.log("Could not check MCP connections for the live turn.");
-      for (const item of items) yield* reportSteer(state, item.id, "undelivered");
       return;
     }
     const sources = yield* Effect.result(
@@ -126,7 +117,6 @@ export function createSteering(
     );
     if (Result.isFailure(sources)) {
       context.log("Could not add a message to the live turn.");
-      for (const item of items) yield* reportSteer(state, item.id, "undelivered");
       return;
     }
     const messages = new Map(sources.success.messages.map((message) => [message.id, message]));
@@ -134,10 +124,7 @@ export function createSteering(
     const session = yield* Effect.result(
       runtimeCall(() => context.store.nativeSessions.get(org, state.sessionId)),
     );
-    if (Result.isFailure(session)) {
-      for (const item of items) yield* reportSteer(state, item.id, "undelivered");
-      return;
-    }
+    if (Result.isFailure(session)) return;
     const native = session.success;
     const prefix = native?.prefix ?? "";
     const initialBudget = yield* Effect.result(
@@ -150,17 +137,28 @@ export function createSteering(
       const error = initialBudget.failure.cause;
       if (!(error instanceof MemoryBudgetError)) return yield* initialBudget.failure;
       context.log(error.message);
+      return;
+    }
+    return { native, messages, hidden, prefix, initialBudget: initialBudget.success };
+  });
+
+  const deliver = Effect.fn("agentHost.deliverInput")(function* (
+    state: LiveTurn,
+    items: HostItem[],
+  ) {
+    for (const item of items) state.steered.add(item.id);
+    const batch = yield* prepareBatch(state, items);
+    if (!batch) {
       for (const item of items) yield* reportSteer(state, item.id, "undelivered");
       return;
     }
-    let firstBudget: MemoryBudget | undefined = initialBudget.success;
-    for (const item of items) {
+    const { native, messages, hidden, prefix, initialBudget } = batch;
+    for (const [index, item] of items.entries()) {
       if (!state.isolated && item.source === "record_event") {
         yield* reportSteer(state, item.id, "undelivered");
         continue;
       }
-      const budget = firstBudget ?? new MemoryBudget(prefix);
-      firstBudget = undefined;
+      const budget = index === 0 ? initialBudget : new MemoryBudget(prefix);
       const excludePrivate = excludePrivateMemory(state.session);
       const rendered = hidden.has(item.id)
         ? []
@@ -220,10 +218,9 @@ export function createSteering(
           state.ownerInputSources.set(key, sources);
         yield* sawThreadMessages(
           state,
-          rendered.flatMap((entry) => {
-            const message = entry.messageId ? messages.get(entry.messageId) : undefined;
-            return message ? [message] : [];
-          }),
+          rendered.flatMap(({ messageId }) =>
+            messageId && messages.has(messageId) ? [messageId] : [],
+          ),
         );
       }
     }
