@@ -47,7 +47,6 @@ test("a live duration tick updates the header without reading the transcript aga
   const view = render(
     <Providers>
       <ActivityTurnTranscript
-        standalone
         agentId={current.userAgentId}
         agentName="Research"
         turnId={current.id}

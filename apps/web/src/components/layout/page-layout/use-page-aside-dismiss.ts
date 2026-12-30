@@ -1,13 +1,8 @@
-import { useEffect, useEffectEvent, type RefObject } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import { useWorkspaceSheets } from "@/components/layout/sheet/workspace-sheets-context";
 
-export function usePageAsideDismiss(
-  onClose: () => void,
-  enabled: boolean,
-  label: string,
-  ownDialog?: RefObject<HTMLElement | null>,
-) {
+export function usePageAsideDismiss(onClose: () => void, enabled: boolean, label: string) {
   const sheets = useWorkspaceSheets()?.sheets;
   useEffect(() => {
     if (enabled) return sheets?.registerAside(label);
@@ -24,9 +19,7 @@ export function usePageAsideDismiss(
             '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]',
           ),
         ].some(
-          (overlay) =>
-            overlay !== ownDialog?.current &&
-            !overlay.closest('[data-state="closed"], [hidden], [aria-hidden="true"]'),
+          (overlay) => !overlay.closest('[data-state="closed"], [hidden], [aria-hidden="true"]'),
         )
       )
         return;
@@ -35,5 +28,5 @@ export function usePageAsideDismiss(
     };
     document.addEventListener("keydown", dismiss);
     return () => document.removeEventListener("keydown", dismiss);
-  }, [enabled, ownDialog]);
+  }, [enabled]);
 }

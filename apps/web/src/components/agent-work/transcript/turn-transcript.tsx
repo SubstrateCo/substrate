@@ -17,6 +17,7 @@ import { PaneState } from "@/components/feedback/states/pane-state";
 import { PageAside } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { usePageAsideDismiss } from "@/components/layout/page-layout/use-page-aside-dismiss";
+import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useFocusWhenCovered } from "@/hooks/interaction/use-focus-when-covered";
 import { useNow } from "@/hooks/timing/use-now";
@@ -222,14 +223,12 @@ function TurnTranscript({
 }
 
 export function ActivityTurnTranscript({
-  standalone,
   agentId,
   agentName,
   device,
   turnId,
   onClose,
 }: {
-  standalone?: boolean;
   agentId: string;
   agentName: string;
   device?: string;
@@ -240,15 +239,17 @@ export function ActivityTurnTranscript({
   const found = useQuery(turnOptions(userId, organizationId, turnId));
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   return (
-    <TurnTranscript
-      standalone={standalone}
-      work={found}
-      agentId={agentId}
-      agentName={agentName}
-      device={device}
-      requests={needsYou.data?.requests ?? []}
-      onClose={onClose}
-    />
+    <PageSheet open transient label="Agent transcript" onOpenChange={(open) => !open && onClose()}>
+      <TurnTranscript
+        standalone
+        work={found}
+        agentId={agentId}
+        agentName={agentName}
+        device={device}
+        requests={needsYou.data?.requests ?? []}
+        onClose={onClose}
+      />
+    </PageSheet>
   );
 }
 

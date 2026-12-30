@@ -31,14 +31,18 @@ function SheetOverlay({
   );
 }
 
+// Match the desktop PageLayout gutter and PageContent frame.
+const pageSheetLayout =
+  "@container w-full overflow-clip max-sm:overflow-clip lg:my-2 lg:mr-2 lg:max-w-full lg:rounded-xl lg:border lg:border-(--page-border) lg:**:data-[slot=page-header]:border-b-(--page-border)";
+
 const sheetContentVariants = cva(
   "pointer-events-auto absolute z-20 flex max-h-dvh max-w-full flex-col overflow-hidden bg-surface text-sm text-foreground shadow-floating duration-200 ease-drawer outline-none data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:border-t data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:border-l motion-reduce:animate-none! max-sm:overflow-y-auto max-sm:overscroll-contain data-open:animate-in data-open:fade-in-0 data-[side=bottom]:data-open:slide-in-from-bottom-full data-[side=right]:data-open:slide-in-from-right-full data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-[side=bottom]:data-closed:slide-out-to-bottom-full data-[side=right]:data-closed:slide-out-to-right-full",
   {
     variants: {
       layout: {
         default: "",
-        page: "@container w-full overflow-clip max-sm:overflow-clip lg:w-xl lg:max-w-full",
-        "page-wide": "@container w-full overflow-clip max-sm:overflow-clip lg:w-2xl lg:max-w-full",
+        page: [pageSheetLayout, "lg:w-xl"],
+        "page-wide": [pageSheetLayout, "lg:w-2xl"],
         access: "w-full sm:w-2xl",
       },
     },

@@ -126,8 +126,11 @@ export function PageSheet(props: PageSheetProps) {
             }}
             onInteractOutside={(event) => {
               const original = event.detail.originalEvent;
+              const notification =
+                original.target instanceof Element &&
+                original.target.closest("[data-sonner-toast]");
               if (
-                wide ||
+                notification ||
                 original.type === "focusin" ||
                 ("button" in original && original.button !== 0)
               ) {
@@ -141,7 +144,7 @@ export function PageSheet(props: PageSheetProps) {
               <SheetTitle>{label}</SheetTitle>
             </div>
             {back && (
-              <div className="shrink-0 border-b px-4 py-2">
+              <div className="flex shrink-0 items-center border-b px-4 max-lg:py-2 lg:box-content lg:h-12 lg:border-b-(--page-border)">
                 <Button variant="link" size="sm" onClick={back}>
                   <ArrowLeft aria-hidden="true" data-icon="inline-start" />
                   {returnLabel ? `Back to ${returnLabel.toLowerCase()}` : "Back to previous panel"}

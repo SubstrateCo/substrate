@@ -13,7 +13,6 @@ import { TurnActions } from "./turns/turn-work";
 import { WorkspaceAgentActivity } from "./workspace-agent-activity";
 import { isAccessFailure } from "@/api/access-failure";
 import { DesktopTitleBarContent } from "@/components/desktop/desktop-frame";
-import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { Button } from "@/components/ui/button";
 import { WorkspaceScopeContext } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
@@ -204,21 +203,13 @@ export function WorkspaceActivity({
           desktopTarget && createPortal(desktopActivity, desktopTarget)
         ))}
       {transcript && (
-        <PageSheet
-          open
-          transient
-          label="Agent transcript"
-          onOpenChange={(open) => !open && setTranscript(undefined)}
-        >
-          <ActivityTurnTranscript
-            standalone
-            agentId={transcript.agent.userAgentId}
-            agentName={transcript.agent.agent.name}
-            device={transcript.agent.device?.name}
-            turnId={transcript.turnId}
-            onClose={() => setTranscript(undefined)}
-          />
-        </PageSheet>
+        <ActivityTurnTranscript
+          agentId={transcript.agent.userAgentId}
+          agentName={transcript.agent.agent.name}
+          device={transcript.agent.device?.name}
+          turnId={transcript.turnId}
+          onClose={() => setTranscript(undefined)}
+        />
       )}
     </WorkspaceScopeContext>
   );
