@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { CatchBoundary, useNavigate } from "@tanstack/react-router";
 
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 
-import { FirstAgentOnboarding } from "./first-agent-onboarding";
+import { ErrorScreen } from "@/components/feedback/states/error-screen";
+import { PageLoading } from "@/components/feedback/states/page-loading";
 import { useWriteComposerDraft } from "@/components/messaging/composer/composer-draft-context";
+import { LazyFirstAgentOnboarding } from "@/components/workspace/lazy-surfaces";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import {
@@ -13,6 +15,7 @@ import {
   messageLink,
   type RecordLink,
 } from "@/lib/navigation/record-links";
+import { leaveDocument } from "@/lib/navigation/unsaved-drafts";
 import { needsFirstAgent } from "@/lib/onboarding/first-agent";
 import { resourceState } from "@/lib/resource-state";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
@@ -44,22 +47,30 @@ export function FirstAgentGate({ children }: { children: ReactNode }) {
   if (!needed && !onboarding) return children;
   const finish = (link: RecordLink) => navigate(link).finally(() => setOnboarding(false));
   return (
-    <FirstAgentOnboarding
-      onCreated={async (agentId) => {
-        // The agent page offers to start the conversation again if this fails.
-        const conversation = await directMessage
-          .mutateAsync({ agentIds: [agentId] })
-          .catch(() => undefined);
-        if (conversation) writeDraft(conversation.id, starterMessage);
-        return finish(agentLink(organizationId, agentId));
-      }}
-      onAssistantDone={(assistant, conversationId) =>
-        finish(
-          conversationId
-            ? messageLink(organizationId, conversationId)
-            : assistantLink(organizationId, assistant.id),
-        )
-      }
-    />
+    <CatchBoundary getResetKey={() => organizationId} errorComponent={OnboardingError}>
+      <Suspense fallback={<PageLoading />}>
+        <LazyFirstAgentOnboarding
+          onCreated={async (agentId) => {
+            // The agent page offers to start the conversation again if this fails.
+            const conversation = await directMessage
+              .mutateAsync({ agentIds: [agentId] })
+              .catch(() => undefined);
+            if (conversation) writeDraft(conversation.id, starterMessage);
+            return finish(agentLink(organizationId, agentId));
+          }}
+          onAssistantDone={(assistant, conversationId) =>
+            finish(
+              conversationId
+                ? messageLink(organizationId, conversationId)
+                : assistantLink(organizationId, assistant.id),
+            )
+          }
+        />
+      </Suspense>
+    </CatchBoundary>
   );
+}
+
+function OnboardingError() {
+  return <ErrorScreen onRetry={() => void leaveDocument(null)} />;
 }
