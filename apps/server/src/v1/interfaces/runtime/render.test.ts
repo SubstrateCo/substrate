@@ -182,7 +182,11 @@ test("the process concurrency budget rejects excess work without a waiting queue
   const running = Array.from({ length: interfaceRuntimeLimits.concurrentRuns }, () =>
     expectFailure(renderInterface(definition("while(true) {}"), {}), "failed"),
   );
-  await expectFailure(renderInterface(definition("return {}"), {}), "busy");
+  await expectFailure(renderInterface(definition("return {}"), { rows: [new Date()] }), "busy");
+  expect(await renderInterface({ sources: [], root: text }, {})).toEqual(text);
   await Promise.all(running);
-  expect(await renderInterface(definition(`return ${JSON.stringify(text)};`), {})).toEqual(text);
+  const retries = Array.from({ length: interfaceRuntimeLimits.concurrentRuns }, () =>
+    renderInterface(definition(`return ${JSON.stringify(text)};`), {}),
+  );
+  expect(await Promise.all(retries)).toEqual(retries.map(() => text));
 });

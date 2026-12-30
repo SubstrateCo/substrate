@@ -3,13 +3,14 @@ import {
   type InterfaceDefinition,
   type InterfaceNode,
 } from "@substrate/contracts/interfaces";
+import { Effect, Option, Semaphore } from "effect";
 
 import { interfaceRuntimeLimits } from "./bootstrap.mts";
 import { plainJson } from "./json";
 import { InterfaceRenderError } from "./limits";
 import { executeScript } from "./process";
 
-let activeRuns = 0;
+const scriptRuns = Semaphore.makeUnsafe(interfaceRuntimeLimits.concurrentRuns);
 
 /** Inputs must already be fetched under the current viewer's source permissions. */
 export async function renderInterface(
@@ -42,30 +43,31 @@ export async function renderInterface(
     Buffer.byteLength(definition.script) > interfaceRuntimeLimits.scriptBytes
   )
     throw new InterfaceRenderError("invalid_input");
-  if (activeRuns >= interfaceRuntimeLimits.concurrentRuns) throw new InterfaceRenderError("busy");
-  activeRuns++;
-  try {
-    // Include only declared sources; absence of an optional source stays absent. Do not
-    // pass the definition, request context or unrelated source results to the runner.
-    // SAFETY: a new null-prototype dictionary has no entries; every insertion below is an array.
-    const sources = Object.create(null) as Record<string, unknown[]>;
-    for (const source of definition.sources) {
-      const descriptor = Object.getOwnPropertyDescriptor(data, source.key);
-      if (!descriptor) continue;
-      if (!("value" in descriptor) || !Array.isArray(descriptor.value))
-        throw new InterfaceRenderError("invalid_input");
-      sources[source.key] = descriptor.value;
-    }
-    const input = plainJson(
-      { script: definition.script, data: sources },
-      interfaceRuntimeLimits.inputBytes,
-      interfaceRuntimeLimits.inputDepth,
-    );
-    return await executeScript(input);
-  } catch (error) {
-    if (error instanceof InterfaceRenderError) throw error;
-    throw new InterfaceRenderError("failed");
-  } finally {
-    activeRuns--;
-  }
+
+  const run = Effect.tryPromise({
+    try: () => {
+      // Include only declared sources; absence of an optional source stays absent. Do not
+      // pass the definition, request context or unrelated source results to the runner.
+      // SAFETY: a new null-prototype dictionary has no entries; every insertion below is an array.
+      const sources = Object.create(null) as Record<string, unknown[]>;
+      for (const source of definition.sources) {
+        const descriptor = Object.getOwnPropertyDescriptor(data, source.key);
+        if (!descriptor) continue;
+        if (!("value" in descriptor) || !Array.isArray(descriptor.value))
+          throw new InterfaceRenderError("invalid_input");
+        sources[source.key] = descriptor.value;
+      }
+      const input = plainJson(
+        { script: definition.script, data: sources },
+        interfaceRuntimeLimits.inputBytes,
+        interfaceRuntimeLimits.inputDepth,
+      );
+      return executeScript(input);
+    },
+    catch: (error) =>
+      error instanceof InterfaceRenderError ? error : new InterfaceRenderError("failed"),
+  });
+  const result = await Effect.runPromise(scriptRuns.withPermitsIfAvailable(1)(run));
+  if (Option.isNone(result)) throw new InterfaceRenderError("busy");
+  return result.value;
 }
