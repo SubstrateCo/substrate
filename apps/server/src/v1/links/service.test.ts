@@ -210,6 +210,50 @@ test("section links share in-flight and cached titles, but query strings stay di
   expect(hrefs).toEqual(["https://example.com/guide", "https://example.com/guide?version=2"]);
 });
 
+test("a synchronous reader failure is cached as a missing title", async () => {
+  let reads = 0;
+  const service = createLinkMetadataService({
+    rateLimiter: allowRateLimiter,
+    read: () => {
+      reads++;
+      throw new Error("offline");
+    },
+  });
+  const scope = { userId: "owner", organizationId: "workspace" };
+  const input = { href: "https://example.com/page" };
+  await service.metadata(scope, input);
+  expect(await service.metadata(scope, input)).toEqual({ success: true, data: { title: null } });
+  expect(reads).toBe(1);
+});
+
+test("cache churn preserves a pending fetch and its TTL starts at completion", async () => {
+  const page = Promise.withResolvers<{ title: string }>();
+  const slow = { href: "https://example.com/slow" };
+  const scope = { userId: "owner", organizationId: "workspace" };
+  let time = 0;
+  let reads = 0;
+  const service = createLinkMetadataService({
+    rateLimiter: allowRateLimiter,
+    now: () => time,
+    read: async (href) => {
+      if (href !== slow.href) return { title: "Fast" };
+      reads++;
+      return page.promise;
+    },
+  });
+  const first = service.metadata(scope, slow);
+  for (let index = 0; index < 1033; index++)
+    await service.metadata(scope, { href: `https://example.com/${index}` });
+  time = 60 * 60_000;
+  const second = service.metadata(scope, slow);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  page.resolve({ title: "Slow" });
+  await Promise.all([first, second]);
+  time += 60 * 60_000 - 1;
+  expect(await service.metadata(scope, slow)).toEqual({ success: true, data: { title: "Slow" } });
+  expect(reads).toBe(1);
+});
+
 test("expired entries do not evict a still-fresh title when the cache is full", async () => {
   let time = 0;
   const hrefs: string[] = [];
@@ -303,9 +347,11 @@ test("concurrent limiter admissions cannot start more than 32 page fetches", asy
   const admitted = Promise.withResolvers<void>();
   const page = Promise.withResolvers<{ title: string }>();
   let reads = 0;
+  let consumed = 0;
   const service = createLinkMetadataService({
     rateLimiter: {
       consume: async () => {
+        consumed++;
         await admitted.promise;
         return { allowed: true, retryAfterSeconds: 0 };
       },
@@ -323,6 +369,14 @@ test("concurrent limiter admissions cannot start more than 32 page fetches", asy
     admitted.resolve();
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(reads).toBe(32);
+    expect(await service.metadata(scope, { href: "https://example.com/extra" })).toMatchObject({
+      success: false,
+      error: { code: "RATE_LIMITED" },
+    });
+    expect(consumed).toBe(33);
+    requests.push(service.metadata(scope, { href: "https://example.com/0#section" }));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(consumed).toBe(34);
   } finally {
     page.resolve({ title: "Title" });
     await Promise.all(requests);
@@ -331,4 +385,6 @@ test("concurrent limiter admissions cannot start more than 32 page fetches", asy
     success: false,
     error: { code: "RATE_LIMITED" },
   });
+  expect(await requests[33]).toEqual({ success: true, data: { title: "Title" } });
+  expect(reads).toBe(32);
 });
