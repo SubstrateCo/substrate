@@ -1,12 +1,11 @@
 import { ApiError, apiErrorMessage } from "@substrate/contracts/http-result";
 import type { OperatorBillingAction } from "@substrate/contracts/operator";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { compOrganization, uncompOrganization } from "@/api/operator";
 import { useOperator } from "@/components/auth/operator-context";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageHeader } from "@/components/layout/page-header";
@@ -16,12 +15,12 @@ import { BillingSummary } from "@/components/organizations/billing-summary";
 import { ComplimentaryDialog } from "@/components/organizations/complimentary-dialog";
 import { DeleteOrganizationDialog } from "@/components/organizations/delete-organization-dialog";
 import { Button } from "@/components/ui/button";
-import { operatorKeys, organizationQuery } from "@/queries/operator/queries";
+import { useBillingChange } from "@/queries/operator/billing";
+import { organizationQuery } from "@/queries/operator/queries";
 import { ArrowLeft, Trash2 } from "lucide-react";
 
 export function OrganizationDetails({ organizationId }: { organizationId: string }) {
   const operator = useOperator();
-  const client = useQueryClient();
   const detail = useQuery(organizationQuery(operator.user.id, organizationId));
   const [deleting, setDeleting] = useState(false);
   const [deleted, setDeleted] = useState<{ objectsRemoved: boolean } | null>(null);
@@ -29,25 +28,7 @@ export function OrganizationDetails({ organizationId }: { organizationId: string
     kind: OperatorBillingAction;
     expectedUserId: string;
   } | null>(null);
-  const mutation = useMutation({
-    mutationFn: (
-      input: Parameters<typeof compOrganization>[1] & { action: OperatorBillingAction },
-    ) =>
-      input.action === "comp"
-        ? compOrganization(organizationId, {
-            expectedUserId: input.expectedUserId,
-            until: input.until,
-            note: input.note,
-          })
-        : uncompOrganization(organizationId, {
-            expectedUserId: input.expectedUserId,
-            note: input.note,
-          }),
-    onSuccess: async () => {
-      setAction(null);
-      await client.invalidateQueries({ queryKey: operatorKeys.all });
-    },
-  });
+  const mutation = useBillingChange(() => setAction(null));
   const permanent = detail.error instanceof ApiError && detail.error.status < 500;
   if (deleted)
     return (
@@ -160,6 +141,7 @@ export function OrganizationDetails({ organizationId }: { organizationId: string
           onConfirm={(input) =>
             mutation.mutate({
               ...input,
+              organizationId,
               action: action.kind,
               expectedUserId: action.expectedUserId,
             })

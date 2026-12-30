@@ -1,3 +1,4 @@
+import { ApiError } from "@substrate/contracts/http-result";
 import type { OperatorUserStatus } from "@substrate/contracts/operator";
 
 import { queryOptions, skipToken } from "@tanstack/react-query";
@@ -15,8 +16,9 @@ import {
 export const operatorKeys = {
   all: ["operator"] as const,
   identity: (userId: string) => ["operator", userId, "identity"] as const,
+  lookups: (userId: string) => ["operator", userId, "lookup"] as const,
   lookup: (userId: string, query: string, offset: number) =>
-    ["operator", userId, "lookup", query, offset] as const,
+    [...operatorKeys.lookups(userId), query, offset] as const,
   users: (userId: string, query: string, offset: number, status: OperatorUserStatus) =>
     ["operator", userId, "users", query, offset, status] as const,
   banImpact: (operatorId: string, userId: string) =>
@@ -35,7 +37,12 @@ export const operatorKeys = {
 export const operatorQuery = (userId: string) =>
   queryOptions({
     queryKey: operatorKeys.identity(userId),
-    queryFn: ({ signal }) => readOperator(signal),
+    queryFn: async ({ signal }) => {
+      const operator = await readOperator(signal);
+      if (operator.user.id !== userId)
+        throw new ApiError("FORBIDDEN", "The signed-in account changed.", 403);
+      return operator;
+    },
   });
 
 export const organizationLookupQuery = (userId: string, query: string, offset = 0) =>
