@@ -8,6 +8,7 @@ import { utcTimestamp } from "@substrate/contracts/timestamps";
 
 import { environment } from "../../environment";
 import { RedisClient } from "bun";
+import { Duration, Effect, Exit, RcRef, Scope, identity } from "effect";
 import { z } from "zod";
 
 export interface QuotaScope {
@@ -61,25 +62,45 @@ return 1
 `;
 
 export function createQuotaStore(options: { url?: string; prefix?: string } = {}) {
-  let client: RedisClient | undefined;
+  const lifetime = Scope.makeUnsafe();
   const prefix = options.prefix ?? `${environment.realtimeChannel}:agent-quota`;
   const key = (scope: QuotaScope) =>
     `${prefix}:${scope.organizationId}:${scope.userId}:${scope.userAgentId}:${scope.deviceId}:${scope.harness}`;
-  const ready = async () => {
-    client ??= new RedisClient(options.url ?? environment.valkeyURL, {
-      enableOfflineQueue: false,
-      autoReconnect: true,
-      connectionTimeout: 1_000,
-    });
-    if (!client.connected) await client.connect();
+  const acquire = Effect.gen(function* () {
+    const client = yield* Effect.acquireRelease(
+      Effect.try({
+        try: () =>
+          new RedisClient(options.url ?? environment.valkeyURL, {
+            enableOfflineQueue: false,
+            autoReconnect: true,
+            connectionTimeout: 1_000,
+          }),
+        catch: identity,
+      }),
+      (client) => Effect.sync(() => client.close()),
+    );
+    yield* Effect.tryPromise({ try: () => client.connect(), catch: identity });
     return client;
-  };
+  });
+  const connection = Effect.runSync(
+    RcRef.make({ acquire, idleTimeToLive: Duration.infinity }).pipe(Scope.provide(lifetime)),
+  );
+  const send = Effect.fnUntraced(
+    function* (command: string, args: string[]) {
+      let client = yield* RcRef.get(connection);
+      if (!client.connected) {
+        yield* RcRef.invalidate(connection);
+        client = yield* RcRef.get(connection);
+      }
+      return yield* Effect.tryPromise({ try: () => client.send(command, args), catch: identity });
+    },
+    (effect) => Effect.runPromise(Effect.scoped(effect)),
+  );
   return {
     async read(scopes: QuotaScope[]): Promise<(AgentQuotaView | null)[]> {
       if (!scopes.length) return [];
       try {
-        const connection = await ready();
-        const values = await connection.send("MGET", scopes.map(key));
+        const values = await send("MGET", scopes.map(key));
         return quotaValues.parse(values);
       } catch {
         // Usage is unknown during a cache outage; agent work is not failed.
@@ -90,7 +111,6 @@ export function createQuotaStore(options: { url?: string; prefix?: string } = {}
       scope: QuotaScope,
       input: Pick<HostQuotaInput, "connectionId" | "snapshot" | "receivedAt">,
     ) {
-      const connection = await ready();
       const value =
         input.snapshot === null
           ? ""
@@ -99,13 +119,9 @@ export function createQuotaStore(options: { url?: string; prefix?: string } = {}
               connectionId: input.connectionId,
               receivedAt: observationTime(input.receivedAt),
             });
-      return (
-        Number(
-          await connection.send("EVAL", [write, "1", key(scope), value, input.connectionId]),
-        ) === 1
-      );
+      return Number(await send("EVAL", [write, "1", key(scope), value, input.connectionId])) === 1;
     },
-    close: () => client?.close(),
+    close: () => Effect.runPromise(Scope.close(lifetime, Exit.void)),
   };
 }
 export type QuotaStore = Pick<ReturnType<typeof createQuotaStore>, "read" | "report">;

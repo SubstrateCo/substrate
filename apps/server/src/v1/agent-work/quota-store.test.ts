@@ -43,7 +43,7 @@ test("quota reports order offset timestamps by instant and reject stale reports"
     ]);
   } finally {
     await store.report(scope, { connectionId, receivedAt: "2026-12-14T12:00:00Z", snapshot: null });
-    store.close();
+    await store.close();
   }
 });
 
@@ -83,7 +83,7 @@ test("quota reports preserve fractional ordering and deduplicate equivalent inst
     ]);
   } finally {
     await store.report(scope, { connectionId, receivedAt: "2026-12-14T12:00:00Z", snapshot: null });
-    store.close();
+    await store.close();
   }
 });
 
@@ -115,7 +115,59 @@ test("one malformed quota entry cannot hide valid usage in other scopes", async 
   } finally {
     await client.send("DEL", [key(valid), key(malformed), key(invalid)]);
     client.close();
-    store.close();
+    await store.close();
+  }
+});
+
+test("concurrent quota requests share a failed connection and the next request recovers", async () => {
+  const store = createQuotaStore({ prefix: `substrate:test:quota:${crypto.randomUUID()}` });
+  const scope = quotaScope();
+  const report = {
+    connectionId: crypto.randomUUID(),
+    receivedAt: "2026-12-14T12:00:00Z",
+    snapshot: null,
+  };
+  const outage = new Error("Connection failed");
+  const connect = spyOn(RedisClient.prototype, "connect").mockRejectedValueOnce(outage);
+  const close = spyOn(RedisClient.prototype, "close");
+  try {
+    const read = store.read([scope]);
+    await expect(store.report(scope, report)).rejects.toBe(outage);
+    expect(await read).toEqual([null]);
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(await store.report(scope, report)).toBe(false);
+  } finally {
+    await store.close();
+    close.mockRestore();
+    connect.mockRestore();
+  }
+});
+
+test("closing the quota store prevents a pending connection from sending a report", async () => {
+  const store = createQuotaStore();
+  const pending = Promise.withResolvers<void>();
+  const connect = spyOn(RedisClient.prototype, "connect").mockReturnValue(pending.promise);
+  const send = spyOn(RedisClient.prototype, "send").mockResolvedValue(1);
+  const close = spyOn(RedisClient.prototype, "close");
+  try {
+    const result = store.report(quotaScope(), {
+      connectionId: crypto.randomUUID(),
+      receivedAt: "2026-12-14T12:00:00Z",
+      snapshot: null,
+    });
+    const rejected = expect(result).rejects.toThrow();
+    await store.close();
+    pending.resolve();
+    await rejected;
+    expect(await store.read([quotaScope()])).toEqual([null]);
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(1);
+  } finally {
+    close.mockRestore();
+    send.mockRestore();
+    connect.mockRestore();
   }
 });
 
@@ -128,7 +180,7 @@ test("a quota cache outage leaves usage unknown for all requested scopes", async
     expect(await store.read([quotaScope(), quotaScope()])).toEqual([null, null]);
   } finally {
     send.mockRestore();
-    store.close();
+    await store.close();
   }
 });
 
@@ -193,6 +245,6 @@ test("quota snapshots replace removed pools and a retiring connection cannot cle
     expect(await store.read([scope])).toEqual([null]);
   } finally {
     await store.report(scope, { connectionId: second, receivedAt, snapshot: null });
-    store.close();
+    await store.close();
   }
 });
