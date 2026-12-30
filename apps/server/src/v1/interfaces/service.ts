@@ -9,6 +9,7 @@ import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError } from "../../shared/service-result";
 import { InterfaceRenderError } from "./runtime/limits";
 import { renderInterface } from "./runtime/render";
+import { Effect, Option, Stream, identity } from "effect";
 
 // Pick the public header explicitly. Neither the script nor source IDs belong in snapshots.
 export function summary({
@@ -21,36 +22,40 @@ export function summary({
 }
 
 type Source = InterfaceDefinition["sources"][number];
-async function readSource(
+function readSource(
   tables: Pick<WorkspaceScope["repositories"]["tables"], "query">,
   source: Source,
   budget: { bytes: number; rows: number },
 ) {
-  const rows: unknown[] = [];
-  let cursor: string | undefined;
-  let schemaVersion: number | undefined;
-  do {
-    const page = await tables.query({
-      tableId: source.tableId,
-      columnIds: source.columns,
-      filters: [],
-      sort: null,
-      limit: 100,
-      cursor,
-    });
-    if (schemaVersion !== undefined && schemaVersion !== page.schemaVersion)
-      throw new ServiceError("CONFLICT", "A source changed. Refresh this interface.");
-    schemaVersion = page.schemaVersion;
-    for (const { entityId, values } of page.rows) {
-      const row = { rowId: entityId, values };
-      budget.bytes -= Buffer.byteLength(JSON.stringify(row));
-      if (--budget.rows < 0 || budget.bytes < 0)
-        throw new ServiceError("PAYLOAD_TOO_LARGE", "This interface needs a smaller data source.");
-      rows.push(row);
-    }
-    cursor = page.nextCursor ?? undefined;
-  } while (cursor);
-  return rows;
+  type Position = { cursor: string; schemaVersion: number } | undefined;
+  return Stream.paginate(undefined, (position: Position) =>
+    Effect.tryPromise({
+      async try() {
+        const page = await tables.query({
+          tableId: source.tableId,
+          columnIds: source.columns,
+          filters: [],
+          sort: null,
+          limit: 100,
+          cursor: position?.cursor,
+        });
+        if (position && position.schemaVersion !== page.schemaVersion)
+          throw new ServiceError("CONFLICT", "A source changed. Refresh this interface.");
+        const rows = page.rows.map(({ entityId, values }) => {
+          const row = { rowId: entityId, values };
+          budget.bytes -= Buffer.byteLength(JSON.stringify(row));
+          if (--budget.rows < 0 || budget.bytes < 0)
+            throw new ServiceError("PAYLOAD_TOO_LARGE", "This interface needs a smaller data source.");
+          return row;
+        });
+        const next = page.nextCursor
+          ? Option.some({ cursor: page.nextCursor, schemaVersion: page.schemaVersion })
+          : Option.none();
+        return [rows, next] as const;
+      },
+      catch: identity,
+    }),
+  ).pipe(Stream.runCollect, Effect.runPromise);
 }
 
 export async function snapshot(

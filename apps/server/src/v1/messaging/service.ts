@@ -5,6 +5,7 @@ import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError } from "../../shared/service-result";
 import { contentLinks } from "./link-content";
+import { Effect, Option, Stream, identity } from "effect";
 import type { z } from "zod";
 
 export async function listConversationLinks(
@@ -12,21 +13,27 @@ export async function listConversationLinks(
   input: z.output<typeof conversationLinksInput>,
 ) {
   const pageSize = 50;
-  const items = [];
-  let beforeMessageId = input.beforeMessageId;
-  for (;;) {
-    const page = await scope.repositories.messaging.listLinkSources(input.conversationId, {
-      beforeMessageId,
-    });
-    for (const { body, ...source } of page.items) {
-      const links = contentLinks(body);
-      if (!links.length) continue;
-      if (items.length === pageSize) return { items, nextCursor: items.at(-1)!.messageId };
-      items.push({ ...source, links });
-    }
-    if (!page.nextCursor) return { items, nextCursor: null };
-    beforeMessageId = page.nextCursor;
-  }
+  const matches = await Stream.paginate(
+    input.beforeMessageId,
+    Effect.fnUntraced(function* (beforeMessageId: string | undefined) {
+      const page = yield* Effect.tryPromise({
+        try: () =>
+          scope.repositories.messaging.listLinkSources(input.conversationId, { beforeMessageId }),
+        catch: identity,
+      });
+      return [page.items, page.nextCursor ? Option.some(page.nextCursor) : Option.none()] as const;
+    }),
+  ).pipe(
+    // Stop parsing Markdown as soon as we find one more matching message.
+    Stream.rechunk(1),
+    Stream.map(({ body, ...source }) => ({ ...source, links: contentLinks(body) })),
+    Stream.filter(({ links }) => links.length > 0),
+    Stream.take(pageSize + 1),
+    Stream.runCollect,
+    Effect.runPromise,
+  );
+  const items = matches.slice(0, pageSize);
+  return { items, nextCursor: matches.length > pageSize ? items.at(-1)!.messageId : null };
 }
 
 export async function sendConversationMessage(
