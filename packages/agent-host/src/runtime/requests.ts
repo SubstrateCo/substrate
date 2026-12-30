@@ -9,7 +9,7 @@ import {
 import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 
 import type { LiveTurn, RuntimeContext } from "./context.ts";
-import { runtimeCall } from "./work.ts";
+import { runtimeCall, type RuntimeTask } from "./work.ts";
 import { Effect, Result, Semaphore } from "effect";
 
 type RequestOpened = Extract<HarnessEventBody, { type: "request.opened" }>;
@@ -27,6 +27,7 @@ interface OpenRequest {
 export function createRequestBridge(
   context: RuntimeContext,
   turns: {
+    append: (turn: TurnContext, events: NewTurnEvent[]) => RuntimeTask<unknown>;
     report(live: LiveTurn, state: TurnProgressState): void;
     isLive(live: LiveTurn): boolean;
   },
@@ -35,10 +36,7 @@ export function createRequestBridge(
   // The server returns each answer until closeRequest acknowledges it. Serialize the read too.
   const delivery = Semaphore.makeUnsafe(1);
   const key = (turnId: string, nativeRequestId: string) => `${turnId}:${nativeRequestId}`;
-  const append = (turn: TurnContext, events: NewTurnEvent[]) =>
-    runtimeCall(() =>
-      context.store.events.append(context.organizationId, turn, events, context.now()),
-    );
+  const { append } = turns;
 
   const close = (id: string, status: Parameters<typeof context.server.closeRequest>[2]) =>
     runtimeCall(() => context.server.closeRequest(context.organizationId, id, status));
@@ -51,11 +49,15 @@ export function createRequestBridge(
     return closed;
   });
 
-  const resolved = Effect.fnUntraced(function* (live: LiveTurn, requestId: string, note?: string) {
+  function recordResolution(turn: TurnContext, requestId: string, note?: string) {
     const events: NewTurnEvent[] = [];
     if (note) events.push({ kind: "note", data: { text: note } });
     events.push({ kind: "request_resolved", data: { requestId } });
-    yield* append(live, events);
+    return append(turn, events);
+  }
+
+  const resolved = Effect.fnUntraced(function* (live: LiveTurn, requestId: string, note?: string) {
+    yield* recordResolution(live, requestId, note);
     if (![...open.values()].some((entry) => entry.live.turnId === live.turnId))
       turns.report(live, "running");
     context.progressed({ turnId: live.turnId });
@@ -153,26 +155,17 @@ export function createRequestBridge(
             data: { code: "request_failed", message: "Could not show the request. Denied it." },
           },
         ]);
-        context.progressed({ turnId: live.turnId });
-        return;
+      } else {
+        const { id } = result.success;
+        if (!pending || !turns.isLive(live)) {
+          if (pending) remove(request);
+          if (!request.settled) yield* closeBestEffort(id, "cancelled");
+          return;
+        }
+        request.serverId = id;
+        yield* append(live, [{ kind: "request", data: { requestId: id, kind } }]);
+        turns.report(live, "waiting");
       }
-      const opened = result.success;
-      if (!pending || !turns.isLive(live)) {
-        if (pending) remove(request);
-        if (!request.settled) yield* closeBestEffort(opened.id, "cancelled");
-        return;
-      }
-      request.serverId = opened.id;
-      yield* append(live, [
-        {
-          kind: "request",
-          data: {
-            requestId: opened.id,
-            kind,
-          },
-        },
-      ]);
-      turns.report(live, "waiting");
       context.progressed({ turnId: live.turnId });
     }),
     deliver: Effect.fn("agentHost.deliverAnswers")(
@@ -208,9 +201,7 @@ export function createRequestBridge(
         remove(request);
         if (!request.serverId) continue;
         yield* closeBestEffort(request.serverId, status);
-        yield* append(request.live, [
-          { kind: "request_resolved", data: { requestId: request.serverId } },
-        ]).pipe(Effect.ignore);
+        yield* recordResolution(request.live, request.serverId).pipe(Effect.ignore);
       }
     }),
     closeOrphans: Effect.fnUntraced(function* (turn: TurnContext) {
@@ -229,9 +220,10 @@ export function createRequestBridge(
         if (event.kind !== "request" || resolved.has(event.data.requestId)) continue;
         if (event.data.kind !== "permission" && event.data.kind !== "question") continue;
         if (!(yield* closeBestEffort(event.data.requestId, "orphaned"))) continue;
-        yield* append({ turnId: turn.turnId, attempt: event.attempt }, [
-          { kind: "request_resolved", data: { requestId: event.data.requestId } },
-        ]);
+        yield* recordResolution(
+          { turnId: turn.turnId, attempt: event.attempt },
+          event.data.requestId,
+        );
       }
     }),
     waiting() {
@@ -247,4 +239,3 @@ export function createRequestBridge(
     },
   };
 }
-export type RequestBridge = ReturnType<typeof createRequestBridge>;

@@ -13,7 +13,6 @@ import { createEpochs } from "./epochs.ts";
 import { createInputReceipts } from "./input-receipts.ts";
 import { createMemoryCleanup } from "./memory/cleanup.ts";
 import { createReflection } from "./memory/reflection.ts";
-import { createRequestBridge } from "./requests.ts";
 import { createSteering } from "./steering.ts";
 import { createRuntimeClock, createRuntimeTimers } from "./timers.ts";
 import { createTurnExecutor } from "./turn-executor.ts";
@@ -85,23 +84,14 @@ export function createAgentWorkRuntime(
     },
   };
   const org = context.organizationId;
-  let executor: ReturnType<typeof createTurnExecutor>;
-  const requests = createRequestBridge(context, {
-    report: (live, state) =>
-      execution.fork(
-        executor.progress(live, { attempt: live.attempt, state }),
-        "Could not report agent request state.",
-      ),
-    isLive: (live) => executor.live.get(live.turnId) === live,
-  });
   const epochs = createEpochs(context);
   let cycles = 0;
-  executor = createTurnExecutor(context, {
-    requests,
+  const executor = createTurnExecutor(context, {
     cycles: () => cycles,
     work: execution,
     schedule: (task) => timers.schedule(task),
   });
+  const { requests } = executor;
   const receipts = createInputReceipts(context);
   const steering = createSteering(context, executor, receipts);
   const localTools = createLocalTools(context, { executor });
@@ -326,11 +316,9 @@ export function createAgentWorkRuntime(
      * may still bring the decision. Null for any other call, which does not wait.
      */
     awaitApproval(request: WorkspaceApiRequest, requestId: string) {
-      const state = executor.live.get(request.turn.turnId);
-      if (!state) return null;
-      const current = state.attempt === request.turn.attempt && !state.released && !state.stopping;
-      const sameAgent = state.userAgentId === request.agentId && request.organizationId === org;
-      if (!current || !sameAgent) return null;
+      const state = executor.runningAttempt(request.turn);
+      if (!state || state.userAgentId !== request.agentId || request.organizationId !== org)
+        return null;
       if (!state.approvals.has(requestId)) state.approvals.set(requestId, "waiting");
       return () => {
         if (state.approvals.get(requestId) === "waiting") state.approvals.delete(requestId);
@@ -349,15 +337,15 @@ export function createAgentWorkRuntime(
       result: WorkspaceApiResult,
       decided?: { requestId: string },
     ) {
-      const held = executor.live.get(request.turn.turnId);
-      if (decided && held?.attempt === request.turn.attempt) {
+      const held = executor.liveAttempt(request.turn);
+      if (decided && held) {
         held.approvals.set(decided.requestId, "received");
         yield* receipts.record(held, { kind: "approval", id: decided.requestId });
       }
       const outputs = toolOutputs(request, result);
       if (!outputs.length) return;
-      const state = executor.live.get(request.turn.turnId);
-      if (!state || state.attempt !== request.turn.attempt) return;
+      const state = executor.liveAttempt(request.turn);
+      if (!state) return;
       const createdAt = new Date(context.now()).toISOString();
       state.answeredInPlace ||= answersOrigin(state.session, request, outputs);
       state.outputs.push(...outputs);

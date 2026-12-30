@@ -52,7 +52,7 @@ export function createSteering(
     text: string,
     reviewText: string,
   ) {
-    const canSend = () => context.transportAvailable() && running(state);
+    const canSend = () => context.transportAvailable() && executor.runningAttempt(state) === state;
     const recorded =
       canSend() &&
       (yield* Effect.isSuccess(
@@ -238,16 +238,13 @@ export function createSteering(
     if (Result.isFailure(sent)) return;
     state.wrappedUp = true;
     yield* executor.append(state, [{ kind: "note", data: { text: wrapUpNote } }]);
-    yield* executor.progress(state, { attempt: state.attempt, wrappedUp: true });
+    yield* executor.progress(state, { wrappedUp: true });
   });
-
-  const running = (state: LiveTurn) =>
-    executor.live.get(state.turnId) === state && !state.stopping && !state.released;
 
   return {
     facts() {
       return [...executor.live.values()].flatMap((state) =>
-        running(state)
+        executor.runningAttempt(state)
           ? [
               {
                 turnId: state.turnId,
@@ -266,8 +263,8 @@ export function createSteering(
         (result) =>
           Effect.exit(
             Effect.gen(function* () {
-              const state = executor.live.get(result.turnId);
-              if (!state || state.attempt !== result.attempt || !running(state)) {
+              const state = executor.runningAttempt(result);
+              if (!state) {
                 for (const item of result.items)
                   yield* receipts.record(result, {
                     kind: "item",

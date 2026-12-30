@@ -46,7 +46,7 @@ import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
 import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
 import { commitEmptyReview, prepareReflection } from "./memory/reflection.ts";
 import { memoryQuery } from "./memory/relevance.ts";
-import type { RequestBridge } from "./requests.ts";
+import { createRequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { threadHistory } from "./thread-history.ts";
 import { runtimeCall, type RuntimeTask, type RuntimeWork, RuntimeWorkError } from "./work.ts";
@@ -95,7 +95,6 @@ interface StartingTurn {
 export function createTurnExecutor(
   context: RuntimeContext,
   deps: {
-    requests: RequestBridge;
     /** How many host cycles have read the live turns so far. */
     cycles: () => number;
     work: RuntimeWork;
@@ -117,6 +116,18 @@ export function createTurnExecutor(
   let synchronized = false;
   const org = context.organizationId;
   const { nativeSessions, turnRuns } = context.store;
+
+  const isLive = (state: LiveTurn) => live.get(state.turnId) === state;
+
+  function liveAttempt(turn: TurnContext) {
+    const state = live.get(turn.turnId);
+    return state?.attempt === turn.attempt ? state : undefined;
+  }
+
+  function runningAttempt(turn: TurnContext) {
+    const state = liveAttempt(turn);
+    return state && !state.stopping && !state.released ? state : undefined;
+  }
 
   const rotate = (sessionId: string) =>
     runtimeCall(() => nativeSessions.rotate(org, sessionId, context.now()));
@@ -147,13 +158,25 @@ export function createTurnExecutor(
       ),
     );
 
-  const progress = Effect.fnUntraced(function* (state: TurnContext, input: HostProgress) {
+  const progress = Effect.fnUntraced(function* (
+    state: TurnContext,
+    input: Omit<HostProgress, "attempt">,
+  ) {
     const status = yield* Effect.result(
-      runtimeCall(() => context.host.progress(org, state.turnId, input)),
+      runtimeCall(() =>
+        context.host.progress(org, state.turnId, { attempt: state.attempt, ...input }),
+      ),
     );
     if (Result.isSuccess(status)) {
       if (status.success === "stopping") context.changed({});
     } else if (!temporary(classifyFailure(status.failure))) context.changed({});
+  });
+
+  const requests = createRequestBridge(context, {
+    append,
+    isLive,
+    report: (turn, state) =>
+      deps.work.fork(progress(turn, { state }), "Could not report agent request state."),
   });
 
   function takeReport(state: LiveTurn) {
@@ -168,7 +191,7 @@ export function createTurnExecutor(
     const pending = takeReport(state);
     if (!pending) return;
     const { consumed, ...fields } = pending;
-    yield* progress(state, { attempt: state.attempt, consumedItemIds: [...consumed], ...fields });
+    yield* progress(state, { consumedItemIds: [...consumed], ...fields });
   });
 
   function report(state: LiveTurn) {
@@ -176,8 +199,7 @@ export function createTurnExecutor(
     const pending: NonNullable<LiveTurn["pendingReport"]> = {
       consumed: new Set(),
       cancel: context.later(() => {
-        if (state.pendingReport === pending && live.get(state.turnId) === state)
-          return flush(state);
+        if (state.pendingReport === pending && isLive(state)) return flush(state);
       }, reportDelayMs),
     };
     state.pendingReport = pending;
@@ -235,7 +257,7 @@ export function createTurnExecutor(
   });
 
   function releaseLive(state: LiveTurn) {
-    if (live.get(state.turnId) !== state) return false;
+    if (!isLive(state)) return false;
     live.delete(state.turnId);
     Deferred.doneUnsafe(state.ended, Effect.void);
     return true;
@@ -248,12 +270,12 @@ export function createTurnExecutor(
   ) {
     const pending = starting.get(turn.turnId);
     if (pending?.phase === "live" || pending?.phase === "submitted") {
-      const state = live.get(turn.turnId);
+      const state = liveAttempt(turn);
       // Native completion may have won the race with the cursor write.
-      if (!state || state.attempt !== turn.attempt) return;
+      if (!state) return;
       return yield* finish(state, { status: "failed", error }, { close: true });
     }
-    yield* deps.requests.closeTurn(turn.turnId);
+    yield* requests.closeTurn(turn.turnId);
     const discard = turn.handoff || pending?.keeper;
     if (discard) yield* closeNative(turn.sessionId);
     const finished = yield* reportEnd(turn.turnId, {
@@ -794,16 +816,16 @@ export function createTurnExecutor(
       submitTurn(state, { text: envelope, submissionId: `${turn.id}:${turn.attempt}` }),
     );
     if (Result.isFailure(submitted)) {
-      if (live.get(turn.id) !== state) return;
+      if (!isLive(state)) return;
       yield* state.events.drain;
-      if (live.get(turn.id) !== state) return;
+      if (!isLive(state)) return;
       if (temporary(classifyFailure(submitted.failure)))
         return yield* lostNative(state, { close: true });
       return yield* needsAttention(ref, "failed", "The agent's turn could not start.");
     }
     pending.phase = "submitted";
     if (restoreThread) yield* recordSession;
-    if (live.get(turn.id) !== state) return;
+    if (!isLive(state)) return;
     backoff.delete(session.id);
     if (!isolated) {
       if (main)
@@ -870,7 +892,7 @@ export function createTurnExecutor(
       status === "failed" && !state.reflection?.committed ? state.reflection?.capacity : undefined;
     const usage = result.usage ?? state.usage;
     takeReport(state);
-    yield* deps.requests.closeTurn(state.turnId);
+    yield* requests.closeTurn(state.turnId);
     const discard = state.handoff || state.session.kind === "memory";
     if (close || state.isolated || discard) yield* closeNative(state.sessionId);
     const resume = state.handoff ? null : interruptionNote(state.stopping);
@@ -938,7 +960,7 @@ export function createTurnExecutor(
   const recover = Effect.fn("agentHost.recover")(function* (
     turn: Pick<TurnRef, "turnId" | "attempt" | "userAgentId">,
   ) {
-    yield* deps.requests
+    yield* requests
       .closeOrphans(turn)
       .pipe(Effect.catch(() => Effect.sync(() => context.log("Could not close agent requests."))));
     const unfinished = yield* runtimeCall(() => context.store.events.unfinishedTools(org, turn));
@@ -982,7 +1004,7 @@ export function createTurnExecutor(
         if (state.stopping || state.released) yield* finishLive(state, { status: "interrupted" });
         else {
           yield* flush(state);
-          yield* deps.requests.closeTurn(state.turnId, "orphaned");
+          yield* requests.closeTurn(state.turnId, "orphaned");
           yield* recover(state);
         }
       }),
@@ -1003,7 +1025,7 @@ export function createTurnExecutor(
   }
 
   const expireReply = Effect.fnUntraced(function* (state: LiveTurn) {
-    if (live.get(state.turnId) !== state || !needsReply(state)) return;
+    if (!isLive(state) || !needsReply(state)) return;
     yield* closeNative(state.sessionId);
     yield* finish(state, { status: "failed", error: "Timed out waiting for the agent's reply." });
   });
@@ -1047,8 +1069,7 @@ export function createTurnExecutor(
           },
         ]);
         report(state).activity = event.title.slice(0, agentActivityMaxLength);
-        context.progressed({ turnId: state.turnId });
-        return;
+        break;
       case "item.completed":
         yield* append(state, [
           { kind: "tool_completed", itemId: event.itemId, data: { status: event.status } },
@@ -1069,25 +1090,22 @@ export function createTurnExecutor(
           state.activity = event.title;
           report(state).activity = event.title.slice(0, agentActivityMaxLength);
         }
-        context.progressed({ turnId: state.turnId });
-        return;
+        break;
       }
       case "plan.updated":
         yield* append(state, [{ kind: "plan", data: { plan: event.plan } }]);
-        context.progressed({ turnId: state.turnId });
-        return;
+        break;
       case "request.opened":
-        yield* deps.requests.opened(state, event);
+        yield* requests.opened(state, event);
         return;
       case "request.closed":
-        yield* deps.requests.withdrawn(state, event.requestId);
+        yield* requests.withdrawn(state, event.requestId);
         return;
       case "input.consumed":
         state.consumed.add(event.inputId);
         yield* append(state, [{ kind: "input_consumed", data: { inputId: event.inputId } }]);
         if (state.steered.has(event.inputId)) report(state).consumed.add(event.inputId);
-        context.progressed({ turnId: state.turnId });
-        return;
+        break;
       case "usage.updated":
         // Owner decision D9: no row per update; turn_finished keeps the attempt's last usage.
         state.usage = event.usage;
@@ -1125,7 +1143,9 @@ export function createTurnExecutor(
         return;
       case "session.closed":
         yield* lostNative(state);
+        return;
     }
+    context.progressed({ turnId: state.turnId });
   });
 
   function compactionText(event: Extract<HarnessEvent, { type: "compaction" }>) {
@@ -1196,7 +1216,7 @@ export function createTurnExecutor(
   const interrupt = Effect.fn("agentHost.interrupt")(function* (
     state: LiveTurn,
   ): Effect.fn.Return<InterruptResult> {
-    if (live.get(state.turnId) !== state) return "gone";
+    if (!isLive(state)) return "gone";
     return yield* state.native.interrupt().pipe(
       Effect.map((receipt): InterruptResult => {
         state.stillQueued.push(...(receipt.stillQueuedInputIds ?? []));
@@ -1216,7 +1236,7 @@ export function createTurnExecutor(
     interruption: TurnInterruption,
     closeOrganization?: Effect.Effect<void>,
   ) {
-    const states = turns.filter((state) => live.get(state.turnId) === state);
+    const states = turns.filter(isLive);
     for (const state of states) state.stopping ??= interruption;
     if (closeOrganization) yield* closeOrganization;
     else
@@ -1239,7 +1259,7 @@ export function createTurnExecutor(
           duration: delay,
           orElse: () =>
             Effect.sync(() => {
-              if (live.get(state.turnId) === state) expire();
+              if (isLive(state)) expire();
             }),
         }),
       ),
@@ -1250,7 +1270,7 @@ export function createTurnExecutor(
     state: LiveTurn,
     interruption: TurnInterruption,
   ) {
-    if (live.get(state.turnId) !== state) return;
+    if (!isLive(state)) return;
     if (state.stopping) {
       if (state.stopping === "owner" && interruption === "stop") state.stopping = interruption;
       return;
@@ -1309,6 +1329,9 @@ export function createTurnExecutor(
       );
     },
     live,
+    liveAttempt,
+    runningAttempt,
+    requests,
     busySessionIds() {
       return [
         ...new Set([
@@ -1383,20 +1406,6 @@ export function createTurnExecutor(
         outside.run(reportQuota(event), "Could not report account usage.");
         return;
       }
-      // A compaction can span turn and session scopes. Keep its lifecycle on one chain so a
-      // terminal session event cannot overtake an in-progress event still being persisted.
-      if (event.type === "compaction") {
-        const state = event.turnId ? live.get(event.turnId) : undefined;
-        if (
-          event.turnId &&
-          (!state ||
-            state.sessionId !== event.sessionId ||
-            (event.generation !== null && event.generation !== state.generation))
-        )
-          return;
-        outside.run(noteOutside(event, state), "Could not record context compaction.");
-        return;
-      }
       if (event.type === "session.closed") {
         const quota = quotas.get(event.sessionId);
         if (quota) {
@@ -1411,19 +1420,23 @@ export function createTurnExecutor(
           "Could not clear context compaction.",
         );
       }
-      let state: LiveTurn | undefined;
-      if (event.turnId) state = live.get(event.turnId);
-      else if (event.type === "session.closed")
+      let state = event.turnId ? live.get(event.turnId) : undefined;
+      if (event.turnId) {
+        if (!state || state.sessionId !== event.sessionId) return;
+        if (event.generation !== null && event.generation !== state.generation) return;
+      } else if (event.type === "session.closed") {
         state = [...live.values()].find((entry) => entry.sessionId === event.sessionId);
-      else if (event.type === "text") {
+      } else if (event.type === "text") {
         outside.run(noteOutside(event), "Could not record agent output.");
         return;
       }
-      if (!state || state.sessionId !== event.sessionId) return;
-      if (event.turnId && event.generation !== null && event.generation !== state.generation)
+      // A compaction can span turn and session scopes. Keep its lifecycle on one chain so a
+      // terminal session event cannot overtake an in-progress event still being persisted.
+      if (event.type === "compaction") {
+        outside.run(noteOutside(event, state), "Could not record context compaction.");
         return;
-      const target = state;
-      target.events.run(handle(target, event), "Could not record an agent event.");
+      }
+      if (state) state.events.run(handle(state, event), "Could not record an agent event.");
     },
     append,
     progress,
