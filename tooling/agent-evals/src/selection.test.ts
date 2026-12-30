@@ -51,6 +51,7 @@ test("explicit all and focused selections are not limited by the dev suite", () 
     "priority",
     "stress",
     "frontier",
+    "collaboration",
     "ontology",
     "regression",
     "reliability",
@@ -73,5 +74,27 @@ test("holdout does not reuse regression cases", () => {
   const regression = new Set(selectScenarios({ suite: "regression" }).map((entry) => entry.id));
   expect(selectScenarios({ suite: "holdout" }).filter((entry) => regression.has(entry.id))).toEqual(
     [],
+  );
+});
+
+test("collaboration selects large multi-domain cases and existing correction controls", () => {
+  const selected = selectScenarios({ suite: "collaboration" }).map((entry) => entry.id);
+  for (const id of [
+    "collaboration-hiring-correction",
+    "collaboration-procurement-round-trip",
+    "collaboration-large-events",
+    "collaboration-large-onboarding",
+    "collaboration-overlap-independent",
+    "collaboration-overlap-duplicate",
+    "collaboration-dispatch-recovery",
+    "collaboration-dispatch-continuity",
+    "collaboration-fulfillment-uncertain-write",
+    "collaboration-sales-noise",
+    "collaboration-marketing-handoff-stop",
+    "thread-reply-mid-turn",
+  ])
+    expect(selected).toContain(id);
+  expect(selectScenarios({ suite: "reliability" }).map((entry) => entry.id)).toContain(
+    "investigation-logistics-access-denied",
   );
 });

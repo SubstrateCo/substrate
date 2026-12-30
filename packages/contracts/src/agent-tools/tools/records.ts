@@ -12,6 +12,7 @@ import { calendarTools, calendarEventDetail } from "./calendar.ts";
 import { companyDetail, contactDetail } from "./customer-results.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { interfaceRecordDetail, interfaceShareReview } from "./interfaces.ts";
+import { labelDetail } from "./labels.ts";
 import { linkedRecordDetail } from "./links.ts";
 import { channelRecordDetail } from "./messaging.ts";
 import { recordMetadata } from "./object-metadata.ts";
@@ -23,6 +24,7 @@ import { z } from "zod";
 
 /** Domain detail schemas also describe the results of writes in their apps. */
 const recordDetails = {
+  label: labelDetail,
   channel: channelRecordDetail,
   task: taskResult,
   project: projectResult,
@@ -95,6 +97,7 @@ const recordIds = recordBatch(id).refine(
   "Supply each record ID only once.",
 );
 const fullRecord = z.discriminatedUnion("type", [
+  record("label", labelDetail),
   record("channel", channelRecordDetail),
   record("task", recordDetails.task),
   record("project", recordDetails.project),

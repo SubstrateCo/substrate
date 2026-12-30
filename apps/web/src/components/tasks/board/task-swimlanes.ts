@@ -1,3 +1,5 @@
+import type { WorkspaceLabel } from "@substrate/contracts/labels";
+
 import { taskPriorityLabels, taskPriorityOrder } from "../task-cues/task-options";
 import type { ProjectDetail, Task } from "../types";
 
@@ -14,7 +16,7 @@ export type TaskLane = { id: string; name: string; tasks: Task[] };
 export function taskSwimlanes(
   tasks: Task[],
   grouping: TaskSwimlane,
-  labels: ProjectDetail["project"]["taskLabels"],
+  labels: readonly WorkspaceLabel[],
   actors: ProjectDetail["actors"],
 ): TaskLane[] {
   if (

@@ -36,7 +36,6 @@ function fixture() {
       name: "Private project",
       description: "",
       image: null,
-      taskLabels: [],
       archivedAt: null,
       archivedByActorEntityId: null,
     },

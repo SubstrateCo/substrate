@@ -20,13 +20,13 @@ import {
   sampleTaskContent,
   type SampleContentMode,
 } from "./layout-samples";
+import { LabelBadges } from "@/components/labels/label-badge";
 import { NotSet, Property, PropertyList, RecordSection } from "@/components/layout/record-section";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { RecordDescription } from "@/components/records/detail/record-description";
 import { DateProperty } from "@/components/records/properties/date-property";
 import { orderedTaskFields } from "@/components/tasks/configured/field-order";
 import { TaskConfiguredLayout } from "@/components/tasks/detail/task-layout";
-import { TaskLabelPicker } from "@/components/tasks/labels/task-labels";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -220,7 +220,7 @@ function SampleLabels({ mode }: { mode: SampleContentMode }) {
           </CollapsibleTrigger>
         </div>
         <CollapsibleContent>
-          <TaskLabelPicker
+          <LabelBadges
             labels={[
               {
                 id: "release",

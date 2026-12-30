@@ -1,5 +1,5 @@
 {
-  "id": "add60e62-a211-459e-88e3-dfc2bfa7a5f1",
+  "id": "00417d0e-59ec-459a-9dfa-228a7a50eaa9",
   "prevId": "5ae4e8ae-600a-4421-89e8-1e27e70b789d",
   "version": "7",
   "dialect": "postgresql",
@@ -3244,6 +3244,28 @@
         }
       },
       "indexes": {
+        "entities_label_title_unique": {
+          "name": "entities_label_title_unique",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"title\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"entities\".\"entity_type\" = 'label' AND \"entities\".\"deleted_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "entities_organization_access_idx": {
           "name": "entities_organization_access_idx",
           "columns": [
@@ -3505,7 +3527,7 @@
       "checkConstraints": {
         "entities_project_workspace_level": {
           "name": "entities_project_workspace_level",
-          "value": "\"entities\".\"workspace_level\" IS NULL OR\n      (\"entities\".\"entity_type\"::text IN ('project', 'table', 'file', 'file_folder', 'interface')\n       AND \"entities\".\"access_entity_id\" = \"entities\".\"entity_id\"\n       AND \"entities\".\"workspace_level\" IN ('view', 'edit'))"
+          "value": "\"entities\".\"workspace_level\" IS NULL OR\n      (\"entities\".\"entity_type\" = 'project' AND \"entities\".\"access_entity_id\" = \"entities\".\"entity_id\"\n       AND \"entities\".\"workspace_level\" IN ('view', 'edit'))"
         },
         "entities_title_check": {
           "name": "entities_title_check",
@@ -10511,13 +10533,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "task_labels": {
-          "name": "task_labels",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "task_configuration": {
           "name": "task_configuration",
           "type": "jsonb",
@@ -10588,6 +10603,174 @@
       },
       "isRLSEnabled": false
     },
+    "public.entity_labels": {
+      "name": "entity_labels",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entity_id": {
+          "name": "entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label_entity_id": {
+          "name": "label_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "entity_labels_label_idx": {
+          "name": "entity_labels_label_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "label_entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "entity_labels_entity_fk": {
+          "name": "entity_labels_entity_fk",
+          "tableFrom": "entity_labels",
+          "tableTo": "entities",
+          "columnsFrom": [
+            "organization_id",
+            "entity_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "entity_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "entity_labels_label_fk": {
+          "name": "entity_labels_label_fk",
+          "tableFrom": "entity_labels",
+          "tableTo": "labels",
+          "columnsFrom": [
+            "organization_id",
+            "label_entity_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "entity_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "entity_labels_organization_id_entity_id_label_entity_id_pk": {
+          "name": "entity_labels_organization_id_entity_id_label_entity_id_pk",
+          "columns": [
+            "organization_id",
+            "entity_id",
+            "label_entity_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.labels": {
+      "name": "labels",
+      "schema": "",
+      "columns": {
+        "entity_id": {
+          "name": "entity_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entity_type": {
+          "name": "entity_type",
+          "type": "entity_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "'label'::entity_type",
+            "type": "stored"
+          }
+        },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "labels_entity_fk": {
+          "name": "labels_entity_fk",
+          "tableFrom": "labels",
+          "tableTo": "entities",
+          "columnsFrom": [
+            "organization_id",
+            "entity_id",
+            "entity_type"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "entity_id",
+            "entity_type"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "labels_organization_entity_unique": {
+          "name": "labels_organization_entity_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "entity_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.tasks": {
       "name": "tasks",
       "schema": "",
@@ -10653,13 +10836,6 @@
           "type": "date",
           "primaryKey": false,
           "notNull": false
-        },
-        "label_ids": {
-          "name": "label_ids",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
         },
         "source_thread_discussion": {
           "name": "source_thread_discussion",
@@ -18913,7 +19089,8 @@
         "channel",
         "table",
         "table_row",
-        "interface"
+        "interface",
+        "label"
       ]
     },
     "public.actor_type": {

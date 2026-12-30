@@ -210,7 +210,7 @@ function setup() {
   delete task.extensions;
   parentReads.length = 0;
   detail = {
-    project: { entityId: "project", name: "Launch", description: "", taskLabels: [] },
+    project: { entityId: "project", name: "Launch", description: "" },
     level: "owner",
     members: [],
     actors: [],

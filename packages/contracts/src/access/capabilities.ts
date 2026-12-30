@@ -20,6 +20,7 @@ export const structureLevels = {
 
 /** Lifecycle actions can apply to archived records. Channels use conversation membership. */
 const archiveLevels = {
+  label: "edit",
   interface: "owner",
   table: "owner",
   project: "owner",
@@ -106,7 +107,7 @@ export function recordCapabilities(type: ContentType, access: RecordFacts) {
   };
 }
 
-function minimumFor(levels: Partial<Record<ContentType, PermissionLevel>>, type: ContentType) {
+function minimumFor(levels: Partial<Record<EntityType, PermissionLevel>>, type: EntityType) {
   return levels[type];
 }
 

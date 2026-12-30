@@ -2,15 +2,16 @@ import { assignableActors } from "@substrate/contracts/tasks/project-access";
 
 import { useState, type ReactNode } from "react";
 
-import { TaskLabelPicker } from "../labels/task-labels";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
 import { OptionSelect, type SelectOption } from "@/components/forms/option-select";
+import { LabelPicker } from "@/components/labels/label-picker";
 import { NotSet, Property, PropertyList } from "@/components/layout/record-section";
 import { ActorProperty } from "@/components/records/properties/actor-property";
 import { DateProperty } from "@/components/records/properties/date-property";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { ChevronDown } from "lucide-react";
 
 export function TaskProperties({
@@ -25,13 +26,14 @@ export function TaskProperties({
 }: {
   editable: (id: string) => boolean;
   task: Task;
-  detail: Pick<ProjectDetail, "actors" | "project"> & { currentActorEntityId: string };
+  detail: Pick<ProjectDetail, "actors"> & { currentActorEntityId: string };
   canEdit: boolean;
   pending: boolean;
   onChange: (patch: Partial<TaskDraft>) => void;
   items: readonly string[];
   status?: ReactNode;
 }) {
+  const { organizationId } = useWorkspaceScope();
   const [labelsOpen, setLabelsOpen] = useState(false);
   const currentActor =
     items.includes("assignee") && canEdit && !task.assigneeActorEntityId
@@ -110,9 +112,9 @@ export function TaskProperties({
               </CollapsibleTrigger>
             </div>
             <CollapsibleContent>
-              <TaskLabelPicker
-                labels={detail.project.taskLabels}
-                value={task.labelIds}
+              <LabelPicker
+                organizationId={organizationId}
+                value={task.labelIds ?? []}
                 disabled={pending}
                 onChange={canEdit ? (labelIds) => onChange({ labelIds }) : undefined}
               />

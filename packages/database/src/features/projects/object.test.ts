@@ -19,14 +19,8 @@ test("project fields share normalization and header/domain change partitions", (
     expect(() => prepareObjectPatch(definition, before, { name })).toThrow(ValidationError);
 });
 
-test("project generic writes cannot bypass native labels, pictures or archive commands", () => {
-  for (const field of [
-    "taskLabels",
-    "image",
-    "archivedAt",
-    "archivedByActorEntityId",
-    "accessEntityId",
-  ])
+test("project generic writes cannot bypass picture or archive commands", () => {
+  for (const field of ["image", "archivedAt", "archivedByActorEntityId", "accessEntityId"])
     expect(() => prepareObjectPatch(projectObject("org"), {}, { [field]: null })).toThrow(
       ValidationError,
     );
@@ -67,7 +61,6 @@ test("project projection preserves public keys and native storage bindings", () 
       "audience",
       "description",
       "image",
-      "taskLabels",
       "name",
       "archivedAt",
       "archivedByActorEntityId",

@@ -11,6 +11,7 @@ import { objectProjection } from "../../core/objects/projection";
 import { fieldCodec, nullableCodec } from "../../core/objects/scalars";
 import { requiredText } from "../../core/validation";
 import { ValidationError } from "../../errors";
+import { appliedLabelIds } from "../labels/repository";
 import { taskHeader } from "./record";
 import { workspaceTasks } from "./tasks.schema";
 import { sql, type SQLWrapper } from "drizzle-orm";
@@ -196,7 +197,7 @@ export function taskProjection(organizationId: string, header?: Parameters<typeo
     entityType: tasks.entityType,
     projectEntityId: tasks.projectEntityId,
     parentTaskEntityId: tasks.parentTaskEntityId,
-    labelIds: tasks.labelIds,
+    labelIds: appliedLabelIds(organizationId, tasks.entityId),
     sourceThreadDiscussion: tasks.sourceThreadDiscussion,
     ...objectProjection(taskObject(organizationId, header), [
       "title",

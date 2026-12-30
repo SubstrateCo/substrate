@@ -59,7 +59,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - \`attach_files\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task, in either work mode.
 - Customer follow-up: use \`sourceRecordId\` (contact or company), never just text or \`sourceMessageId\`.
 - Set \`parentTaskId\` and use its project. Create siblings in one batch; entries run sequentially and the result contains final task details.
-- Only for requested custom fields, read the project with \`get_records { recordId: projectId, includeMetadata: true }\`. \`metadata.project\` gives this project's \`taskLabels\` and \`taskExtensions\` (scalar definitions and \`schemaVersion\`); \`metadata.objects\` includes the shared task definition. For each create entry's \`extensions\`, use that schemaVersion as \`expectedSchemaVersion\`, \`expectedVersion: 0\`, and \`set\` keyed by extension field IDs. Select values use option IDs, not names. Never send actor or record extension fields. Ordinary tasks need no metadata read.
+- Only for requested custom fields, read the project with \`get_records { recordId: projectId, includeMetadata: true }\`. \`metadata.project.taskExtensions\` gives scalar definitions and \`schemaVersion\`; \`metadata.objects\` includes the shared task definition. For each create entry's \`extensions\`, use that schemaVersion as \`expectedSchemaVersion\`, \`expectedVersion: 0\`, and \`set\` keyed by extension field IDs. Select values use option IDs, not names. Never send actor or record extension fields. Ordinary tasks need no metadata read.
 - Search once for duplicates with \`type: "task"\` and a distinctive word. Match the actual deliverable: a draft and a revised copy are separate work. Report exact matches without editing them. Skip the search for a new project or subtasks of a task you read.
 
 ## Updating tasks
@@ -70,7 +70,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - Null removes the assignee or the due date.
 - For requested custom-field changes, read the task with \`includeMetadata: true\`. Use \`metadata.extensions.schemaVersion\` and \`version\` as \`changes.extensions.expectedSchemaVersion\` and \`expectedVersion\`, with \`set\` for supplied scalar fields and \`clear\` for removed field IDs. The same optional patch goes in each \`update_tasks\` entry's \`changes.extensions\`. On a version conflict, reload and compare before retrying; do not guess revisions.
 - For variants, read project/task \`metadata.variants\`; send its revision and selection version (0 on create) in \`variant\` or \`changes.variant\`, and choose state IDs only from \`availableStateIds\`.
-- \`labelIds\` replaces a task's selected labels; \`[]\` clears them. Read the project's \`taskLabels\` for valid IDs. Changing project clears labels on the task and all subtasks; supplied \`labelIds\` apply to the root in the destination.
+- Find workspace label IDs with \`list_labels\`. Filter \`list_tasks\` with \`labelIds\`. On writes, \`labelIds\` replaces the selection; \`[]\` clears it. Use \`update_record_labels\` to add or remove individual labels. Moving a task keeps its labels and its subtasks' labels.
 - To move a task, set \`changes.projectId\`, \`changes.parentTaskId\` or both in its update entry. Its subtasks move with it. A task moved to another project without a parent becomes a top-level task there; \`parentTaskId: null\` makes a subtask top level.
 - To add information, use the task's shared discussion. Change the description only to correct it, because an update replaces the whole description.
 
@@ -78,9 +78,8 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 - \`get_records { recordId }\` returns a project's \`yourLevel\`, \`members\` and \`archived\` in \`detail\`. The write tools check access themselves and say what is missing, so do not read a project only to check access before a change.
 - An archived project and its tasks are read-only. \`list_projects\` leaves archived projects out unless you set \`archived\`.
-- \`create_projects { requestId, records: [{ name, description?, taskLabels? }] }\` creates projects as yourself. Look for existing ones with \`search\` and \`type: "project"\` first.
-- Each create entry accepts initial \`taskLabels: [{ name, color }]\`; the server assigns IDs. Colors are six-digit hex strings.
-- \`update_projects { requestId, updates: [{ recordId, changes }] }\` changes names, descriptions or label catalogs. A description replaces the whole text. Use \`changes.taskLabelChanges\` with \`add: [{ name, color }]\`, \`update: [{ id, name?, color? }]\` or \`remove: [id]\`. Renaming preserves selections; removing clears the label from all tasks. Names must be unique within each project.
+- \`create_projects { requestId, records: [{ name, description? }] }\` creates projects as yourself. Look for existing ones with \`search\` and \`type: "project"\` first.
+- \`update_projects { requestId, updates: [{ recordId, changes }] }\` changes names or descriptions. A description replaces the whole text.
 - Project batches take 1 to 100 entries, use each update recordId once, and succeed completely or change nothing. Results are \`records: [{ recordId, detail }]\` in input order. Reuse requestId only to retry identical input.
 
 ## Shared task configuration
@@ -132,11 +131,11 @@ export const tasksGuide: AppGuide = {
     "Channel mentions: use typed task/project search, list_projects and project-scoped list_assignees. Only shared results are available. Use an explicit task reference directly for a discussion note, citing the source thread.",
   ],
   inputs: [
-    "list_tasks { projectId?, archived?, assigneeActorId?, statuses?, priorities?, dueFrom?, dueBefore?, updatedSince?, sourceRecordId? }",
+    "list_tasks { projectId?, archived?, labelIds?, assigneeActorId?, statuses?, priorities?, dueFrom?, dueBefore?, updatedSince?, sourceRecordId? }",
     "list_assignees { projectId, query? }",
     "get_records { recordId, includeMetadata: true } for custom fields",
-    "create_tasks { requestId, records: [{ projectId, title, assigneeActorId?, dueDate?, priority?, sourceMessageId?, useSourceThreadAsDiscussion?, sourceRecordId? }] }",
-    "create_projects { requestId, records: [{ name, description?, taskLabels? }] }",
+    "create_tasks { requestId, records: [{ projectId, title, labelIds?, assigneeActorId?, dueDate?, priority?, sourceMessageId?, useSourceThreadAsDiscussion?, sourceRecordId? }] }",
+    "create_projects { requestId, records: [{ name, description? }] }",
     "update_tasks and update_projects { requestId, updates: [{ recordId, changes }] } or { requestId, recordIds, changes } for one shared patch.",
     'read_object_configuration { objectKey: "task", scopeId: projectId }',
   ],

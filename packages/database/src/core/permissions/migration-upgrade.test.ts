@@ -10,7 +10,7 @@ test("the runtime can change general access without gaining unrestricted entity 
       await upgrade(
         { after: "0114_tables_entity_types", run: async () => {} },
         {
-          after: "0123_romantic_chat",
+          after: "0124_workspace_labels",
           async run() {
             await sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`;
           },
@@ -45,7 +45,7 @@ test("resource permissions preserve workspace access and narrow only unsupported
     await upgrade(
       { after: "0114_tables_entity_types", run: async () => {} },
       {
-        after: "0123_romantic_chat",
+        after: "0124_workspace_labels",
         async run() {
           await sql`INSERT INTO organization (id, name, slug) VALUES (${org}, ${org}, ${org})`;
           await sql`INSERT INTO "user" (id, name, email) VALUES (${org}, 'Owner', 'permissions@example.test')`;

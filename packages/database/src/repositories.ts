@@ -52,6 +52,7 @@ import { libraryRepository } from "./features/files/library/library";
 import { createAttachmentRepository } from "./features/files/repository";
 import { inboxZeroRepository } from "./features/inbox-zero/repository";
 import { interfaceRepository } from "./features/interfaces/repository";
+import { labelRepository } from "./features/labels/repository";
 import { createResolvedMeetingRepository } from "./features/meetings/repository";
 import {
   createResolvedMeetingRingRepository,
@@ -137,6 +138,7 @@ function actorDomainFactories(context: RepositoryContext) {
       ...audienceRepository(context),
     }),
     projects: () => projectRepository(context),
+    labels: () => labelRepository(context),
     tasks: () => taskRepository(context),
     contactRecords: () => contactRecordsRepository(context),
     calendar: () => calendarRepository(context),
@@ -309,6 +311,9 @@ export class ActorRepositories {
   get projects() {
     return this.domains.projects;
   }
+  get labels() {
+    return this.domains.labels;
+  }
   get tasks() {
     return this.domains.tasks;
   }
@@ -416,6 +421,7 @@ function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: R
     entities: domain("entities", ["get"]),
     links: domain("links", ["list"]),
     permissions: domain("permissions", ["audience"]),
+    labels: domain("labels", ["list"]),
     projects: domain("projects", [
       "previewRevocation",
       "get",

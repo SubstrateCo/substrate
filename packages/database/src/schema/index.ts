@@ -37,6 +37,7 @@ export * from "../features/meetings/schema";
 export * from "../features/meetings/usage.schema";
 export * from "../features/meetings/rings/rings.schema";
 export * from "../features/projects/schema";
+export * from "../features/labels/schema";
 export * from "../features/tasks/tasks.schema";
 export * from "../features/tables/schema";
 export * from "../features/interfaces/schema";

@@ -15,4 +15,12 @@ SET level = 'view'
 FROM entities AS e
 WHERE e.organization_id = r.organization_id AND e.entity_id = r.resource_entity_id
   AND e.entity_type::text IN ('file', 'file_folder', 'interface')
-  AND r.level = 'comment' AND r.status = 'pending';
+  AND r.level = 'comment' AND r.status = 'pending';--> statement-breakpoint
+DO $$
+DECLARE
+  recipient name := public.workspace_runtime_role();
+BEGIN
+  IF recipient IS NULL THEN RETURN; END IF;
+  EXECUTE format('GRANT UPDATE (workspace_level) ON TABLE public.entities TO %I', recipient);
+END
+$$;

@@ -14,6 +14,8 @@ import { browserScenario } from "./scenarios/browser.ts";
 import { calendarScenarios } from "./scenarios/calendar.ts";
 import { codeStockScenarios } from "./scenarios/code-stock.ts";
 import { codeScenarios } from "./scenarios/code.ts";
+import { longCollaborationScenarios } from "./scenarios/collaboration-long.ts";
+import { collaborationScenarios } from "./scenarios/collaboration.ts";
 import { companyScenarios } from "./scenarios/company.ts";
 import { contactScenarios } from "./scenarios/contacts.ts";
 import { customSubscriptionScenarios } from "./scenarios/custom-subscriptions.ts";
@@ -38,6 +40,7 @@ import {
   tasksIn,
 } from "./scenarios/helpers.ts";
 import { integrationScenarios } from "./scenarios/integrations.ts";
+import { investigationScenarios } from "./scenarios/investigation.ts";
 import { marketplaceScenarios } from "./scenarios/marketplace.ts";
 import { memoryScenarios } from "./scenarios/memory.ts";
 import { messagingScenarios } from "./scenarios/messaging.ts";
@@ -67,6 +70,9 @@ const certificateDay = spokenDay(6);
 
 export const scenarios: Scenario[] = [
   ...autonomyScenarios,
+  ...collaborationScenarios,
+  ...longCollaborationScenarios,
+  ...investigationScenarios,
   browserScenario,
   researchContinuation,
   ...everydayScenarios,

@@ -11,6 +11,7 @@ import { fileLibraryTools } from "./file-library.ts";
 import { fileTools } from "./files.ts";
 import { inboxZeroTools } from "./inbox-zero.ts";
 import { interfaceTools } from "./interfaces.ts";
+import { labelTools } from "./labels.ts";
 import { localTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
@@ -31,6 +32,7 @@ const serverTools = {
   ...contextTools,
   ...inboxZeroTools,
   ...recordTools,
+  ...labelTools,
   ...objectConfigurationTools,
   ...objectTools,
   ...required(taskTools, ["tasks"]),
@@ -86,6 +88,9 @@ const byId = { field: "recordIds", limit: maxRecordBatch } as const;
 const smallCreates = { field: "records", limit: 20 } as const;
 const smallUpdates = { field: "updates", limit: 50 } as const;
 export const toolBatches: BatchCapabilities = {
+  create_labels: creates,
+  update_labels: updates,
+  update_record_labels: updates,
   create_tasks: creates,
   update_tasks: updates,
   create_projects: creates,

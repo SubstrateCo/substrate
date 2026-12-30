@@ -1,4 +1,4 @@
-import { AccessDeniedError, ValidationError } from "../../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import {
   agentRequests,
   agentWorkItems,
@@ -17,46 +17,41 @@ import { ZodError } from "zod";
 
 const f = setupDatabase();
 
-test("MCP project label operations and task selections return resolved labels and replay IDs", async () => {
+test("workspace labels resolve on tasks and replay with stable IDs", async () => {
   const { call } = await tools();
-  const input = {
+  const project = await f.forActor(f.alice).projects.create({ name: "Labels" });
+  const input: Parameters<typeof call>[1] = {
     requestId: crypto.randomUUID(),
-    records: [{ name: "Labels", taskLabels: [{ name: "Bug", color: "#ef4444" }] }],
+    records: [{ name: "Bug", color: "#ef4444" }, { name: "Frontend" }],
   };
-  const created = await call("create_projects", input);
-  expect(await call("create_projects", input)).toEqual(created);
-  const project = created.records[0]!.detail;
-  expect(created.records[0]!.recordId).toBe(project.id);
-  const bug = project.taskLabels[0]!;
+  const created = await call("create_labels", input);
+  expect(await call("create_labels", input)).toEqual(created);
+  const bug = created.records[0]!.detail;
+  const frontend = created.records[1]!.detail;
   const task = (
     await call("create_tasks", {
       requestId: crypto.randomUUID(),
-      records: [{ projectId: project.id, title: "Fix it", labelIds: [bug.id] }],
-    })
-  ).records[0]!.detail;
-  expect(task.labels).toEqual([bug]);
-  const updated = (
-    await call("update_projects", {
-      requestId: crypto.randomUUID(),
-      updates: [
-        {
-          recordId: project.id,
-          changes: {
-            taskLabelChanges: {
-              update: [{ id: bug.id, name: "Defect" }],
-              add: [{ name: "Frontend", color: "#000000" }],
-            },
-          },
-        },
+      records: [
+        { projectId: project.entityId, title: "Fix it", labelIds: [bug.id] },
+        { projectId: project.entityId, title: "Unlabeled" },
       ],
     })
   ).records[0]!.detail;
-  expect(updated.taskLabels).toHaveLength(2);
-  expect(updated.taskLabels[0]).toEqual({ ...bug, name: "Defect" });
-  expect((await call("list_tasks", { projectId: project.id })).items[0]!.labels).toEqual([
-    { ...bug, name: "Defect" },
+  expect(task.labels).toEqual([{ id: bug.id, name: "Bug", color: "#ef4444" }]);
+  const updated = (
+    await call("update_labels", {
+      requestId: crypto.randomUUID(),
+      updates: [{ recordId: bug.id, changes: { name: "Defect" } }],
+    })
+  ).records[0]!.detail;
+  expect(updated).toEqual({ ...bug, name: "Defect" });
+  expect((await call("list_labels", { query: "FEC" })).items).toEqual([updated]);
+  const page = await call("list_tasks", { labelIds: [bug.id], limit: 1 });
+  expect(page.nextCursor).toBeNull();
+  expect(page.items).toMatchObject([
+    { id: task.id, labels: [{ id: bug.id, name: "Defect", color: bug.color }] },
   ]);
-  const frontend = updated.taskLabels[1]!;
+  const selection = [{ id: frontend.id, name: frontend.name, color: frontend.color }];
   expect(
     (
       await call("update_tasks", {
@@ -64,7 +59,7 @@ test("MCP project label operations and task selections return resolved labels an
         updates: [{ recordId: task.id, changes: { labelIds: [frontend.id] } }],
       })
     ).records[0]!.detail.labels,
-  ).toEqual([frontend]);
+  ).toEqual(selection);
   expect(
     (
       await call("update_tasks", {
@@ -72,34 +67,29 @@ test("MCP project label operations and task selections return resolved labels an
         updates: [{ recordId: task.id, changes: { description: "Keep labels" } }],
       })
     ).records[0]!.detail.labels,
-  ).toEqual([frontend]);
-  await call("update_projects", {
+  ).toEqual(selection);
+  await call("archive_records", {
     requestId: crypto.randomUUID(),
-    updates: [
-      {
-        recordId: project.id,
-        changes: { taskLabelChanges: { remove: [frontend.id] } },
-      },
-    ],
+    recordIds: [frontend.id],
+    archived: true,
   });
+  expect((await call("list_labels", {})).items).toEqual([updated]);
+  expect((await call("list_labels", { archived: "archived" })).items).toEqual([
+    { ...frontend, archived: true },
+  ]);
   expect(detail("task", await call("get_records", { recordId: task.id })).labels).toEqual([]);
 });
 
-test("MCP move accepts destination labels and rolls back a move with invalid labels", async () => {
+test("MCP moves retain subtree labels and roll back on invalid selections", async () => {
   const { call } = await tools();
   const r = f.forActor(f.alice);
-  const from = await r.projects.create({
-    name: "From",
-    taskLabels: [{ name: "Bug", color: "#ef4444" }],
-  });
-  const to = await r.projects.create({
-    name: "To",
-    taskLabels: [{ name: "Review", color: "#000000" }],
-  });
+  const from = await r.projects.create({ name: "From" });
+  const to = await r.projects.create({ name: "To" });
+  const bug = await r.labels.create({ name: "Bug", color: "#ef4444" });
   const root = await r.tasks.create({
     projectEntityId: from.entityId,
     title: "Root",
-    labelIds: [from.taskLabels[0]!.id],
+    labelIds: [bug.id],
   });
   const child = await r.tasks.create({
     projectEntityId: from.entityId,
@@ -114,7 +104,11 @@ test("MCP move accepts destination labels and rolls back a move with invalid lab
         updates: [
           {
             recordId: root.entityId,
-            changes: { projectId: to.entityId, title: "Must roll back", labelIds: root.labelIds },
+            changes: {
+              projectId: to.entityId,
+              title: "Must roll back",
+              labelIds: [crypto.randomUUID()],
+            },
           },
         ],
       }),
@@ -132,13 +126,16 @@ test("MCP move accepts destination labels and rolls back a move with invalid lab
       updates: [
         {
           recordId: root.entityId,
-          changes: { projectId: to.entityId, labelIds: [to.taskLabels[0]!.id] },
+          changes: { projectId: to.entityId },
         },
       ],
     })
   ).records[0]!.detail;
-  expect(moved.labels).toEqual(to.taskLabels);
-  expect((await r.tasks.get(child.entityId)).labelIds).toEqual([]);
+  expect(moved.labels).toEqual([{ id: bug.id, name: bug.name, color: bug.color }]);
+  expect(await r.tasks.get(child.entityId)).toMatchObject({
+    projectEntityId: to.entityId,
+    labelIds: [bug.id],
+  });
 });
 
 async function tools() {
@@ -187,10 +184,7 @@ test("project batches return ordered details, replay updates, and roll back late
   const { call } = await tools();
   const created = await call("create_projects", {
     requestId: crypto.randomUUID(),
-    records: [
-      { name: "First", taskLabels: [{ name: "Bug", color: "#ef4444" }] },
-      { name: "Second", description: "Keep me" },
-    ],
+    records: [{ name: "First" }, { name: "Second", description: "Keep me" }],
   });
   expect(
     created.records.map(({ recordId, detail }) => [recordId === detail.id, detail.name]),
@@ -223,38 +217,33 @@ test("project batches return ordered details, replay updates, and roll back late
         updates: [
           { recordId: second!.recordId, changes: { name: "Must roll back" } },
           {
-            recordId: first!.recordId,
-            changes: { taskLabelChanges: { add: [{ name: "Bug", color: "#000000" }] } },
+            recordId: crypto.randomUUID(),
+            changes: { name: "Missing" },
           },
         ],
       }),
     ),
-  ).toBeInstanceOf(ValidationError);
+  ).toBeInstanceOf(AccessDeniedError);
   expect(detail("project", await call("get_records", { recordId: second!.recordId })).name).toBe(
     "Second updated",
   );
-  const before = (await call("list_projects", {})).items;
-  expect(
-    await rejection(
-      call("create_projects", {
-        requestId: crypto.randomUUID(),
-        records: [
-          { name: "Must roll back" },
-          {
-            name: "Invalid",
-            taskLabels: [
-              { name: "Duplicate", color: "#000000" },
-              { name: "Duplicate", color: "#ffffff" },
-            ],
-          },
-        ],
-      }),
-    ),
-  ).toBeInstanceOf(ValidationError);
-  expect((await call("list_projects", {})).items).toEqual(before);
 });
 
-test("task batches roll back earlier writes when a later task has invalid project labels", async () => {
+test("workspace label batches roll back earlier creations when names conflict", async () => {
+  const { call } = await tools();
+  const before = await call("list_labels", {});
+  expect(
+    await rejection(
+      call("create_labels", {
+        requestId: crypto.randomUUID(),
+        records: [{ name: "Duplicate" }, { name: "Duplicate" }],
+      }),
+    ),
+  ).toBeInstanceOf(ConflictError);
+  expect(await call("list_labels", {})).toEqual(before);
+});
+
+test("task batches roll back earlier writes when a later task has invalid workspace labels", async () => {
   const { call } = await tools();
   const project = await f.forActor(f.alice).projects.create({ name: "Batch" });
   expect(

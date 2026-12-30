@@ -1,3 +1,4 @@
+import type { WorkspaceLabel } from "@substrate/contracts/labels";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
 import { memo, useId, type ReactNode } from "react";
@@ -39,7 +40,7 @@ export function TaskBoard({
 }: TaskRowsProps & {
   swimlane?: TaskSwimlane;
   grouping?: Exclude<TaskGrouping, "type">;
-  labels?: ProjectDetail["project"]["taskLabels"];
+  labels?: readonly WorkspaceLabel[];
   actors?: ProjectDetail["actors"];
 }) {
   const { tasks, statusPending, onStatusChange, onCreate } = props;
@@ -96,7 +97,7 @@ export function TaskBoardLanes({
 }: {
   tasks: ProjectDetail["tasks"];
   swimlane: TaskSwimlane;
-  labels: ProjectDetail["project"]["taskLabels"];
+  labels: readonly WorkspaceLabel[];
   actors: ProjectDetail["actors"];
   grouping: TaskGrouping;
   statusPending: boolean;

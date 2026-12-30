@@ -16,6 +16,7 @@ import { MarkdownPreview } from "@/components/attachments/markdown-preview";
 import { MediaPlayer } from "@/components/attachments/media-player";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
+import { LabelPicker } from "@/components/labels/label-picker";
 import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
 import { RecordActivity } from "@/components/records/activity/record-activity";
 import {
@@ -38,6 +39,7 @@ import {
   filePreviewOptions,
   fileRecordOptions,
 } from "@/queries/files/library";
+import { useLabelMutation } from "@/queries/labels";
 import { Download, File, FolderInput, Trash2, UserPlus } from "lucide-react";
 
 export function FileDetail({ recordId }: { recordId: string }) {
@@ -70,6 +72,8 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
   const { open, dialogs, canEdit, canDelete, canShare } = useFileActions(record);
   const directAccess = record.accessEntityId === record.entityId;
   const file = record.entityType === "file";
+  const labels = useLabelMutation(organizationId);
+  const labelIds = record.labels?.map((label) => label.id) ?? [];
   const tools: RecordTool[] = [];
   if (canMoveFile(record))
     tools.push({
@@ -113,6 +117,29 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
             <Property label="Type">{fileType(record)}</Property>
             <FolderLocation organizationId={organizationId} record={record} />
             {file && <Property label="Size">{formatFileSize(record.size)}</Property>}
+            {file && (
+              <Property label="Labels">
+                <LabelPicker
+                  organizationId={organizationId}
+                  value={labelIds}
+                  disabled={!canEdit || labels.isPending}
+                  onChange={
+                    canEdit
+                      ? (ids) => {
+                          const add = ids.filter((id) => !labelIds.includes(id));
+                          const remove = labelIds.filter((id) => !ids.includes(id));
+                          labels.mutate({
+                            action: "assign",
+                            recordId: record.entityId,
+                            add: add.length ? add : undefined,
+                            remove: remove.length ? remove : undefined,
+                          });
+                        }
+                      : undefined
+                  }
+                />
+              </Property>
+            )}
             <Property label="Modified">
               <Timestamp value={record.updatedAt} />
             </Property>

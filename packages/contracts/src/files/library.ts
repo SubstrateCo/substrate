@@ -1,4 +1,5 @@
 import { permissionLevels } from "../access/levels.ts";
+import { workspaceLabel, workspaceLabelIds } from "../labels.ts";
 import { workspaceInput } from "../workspace.ts";
 import { fileSource } from "./attachments.ts";
 import { isMarkdownFile } from "./markdown.ts";
@@ -20,6 +21,11 @@ export const fileEntryName = z
     "Use a name without slashes or control characters.",
   );
 const write = { requestId: z.uuid() };
+const labelIds = workspaceLabelIds
+  .optional()
+  .describe(
+    "Saved files only. Replaces active workspace labels. Omit to keep them or send [] to clear.",
+  );
 export const createFolder = z.strictObject({
   ...write,
   name: fileEntryName,
@@ -28,6 +34,7 @@ export const createFolder = z.strictObject({
 export const saveFile = z.strictObject({
   ...write,
   file: fileSource,
+  labelIds,
   name: fileEntryName.optional(),
   parentFolderId: z.uuid().nullable().default(null),
   /**
@@ -40,6 +47,7 @@ export const updateFileRecord = z
   .strictObject({
     ...write,
     recordId: z.uuid(),
+    labelIds,
     name: fileEntryName.optional(),
     parentFolderId: z.uuid().nullable().optional(),
     confirmAccessChange: z
@@ -50,14 +58,21 @@ export const updateFileRecord = z
       ),
   })
   .refine(
-    (input) => input.name !== undefined || input.parentFolderId !== undefined,
-    "Set name or parentFolderId.",
+    (input) =>
+      input.name !== undefined ||
+      input.parentFolderId !== undefined ||
+      input.labelIds !== undefined,
+    "Set name, parentFolderId or labelIds.",
   );
 export const updateFileRecordInput = updateFileRecord.safeExtend(workspaceInput.shape).strip();
 export const listLibrary = z.strictObject({
   parentFolderId: z.uuid().nullable().optional(),
   query: z.string().trim().max(200).optional(),
   kind: z.enum(["file", "folder"]).optional(),
+  labelIds: workspaceLabelIds
+    .min(1)
+    .optional()
+    .describe("Find saved files with any of these workspace labels."),
   view: z.enum(["mine", "shared", "all"]).default("all"),
   cursor: z.uuid().optional(),
   limit: z.number().int().min(1).max(100).default(50),
@@ -67,6 +82,11 @@ export const libraryQuery = workspaceInput.extend({
   root: z.enum(["true"]).optional(),
   query: listLibrary.shape.query,
   kind: listLibrary.shape.kind,
+  labelIds: z
+    .string()
+    .transform((value) => value.split(","))
+    .pipe(workspaceLabelIds.min(1))
+    .optional(),
   view: listLibrary.shape.view,
   cursor: listLibrary.shape.cursor,
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -80,6 +100,7 @@ export const libraryRecord = z.object({
   accessEntityId: z.uuid(),
   level: z.enum(permissionLevels),
   archived: z.boolean(),
+  labels: z.array(workspaceLabel).optional(),
   contentType: z.string().nullable(),
   size: z.number().nullable(),
   file: z.object({ type: z.literal("file_record"), recordId: z.uuid() }).nullable(),

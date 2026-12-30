@@ -18,6 +18,7 @@ export const listFileRecords = (organizationId: string, input: ListLibrary, sign
         query: {
           organizationId,
           ...input,
+          labelIds: input.labelIds?.join(","),
           parentFolderId: input.parentFolderId ?? undefined,
           root: input.parentFolderId === null ? "true" : undefined,
           limit: String(input.limit),

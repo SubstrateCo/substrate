@@ -25,6 +25,7 @@ import { mcpFileLibraryTools } from "./file-library";
 import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
 import { mcpInboxZeroTools, requireInboxZeroOwnerRequest } from "./inbox-zero";
 import { mcpInterfaceTools, type PreparePreview } from "./interfaces";
+import { mcpLabelTools } from "./labels";
 import { createChannels, updateChannels } from "./messaging/channels";
 import { editOwnMessages } from "./messaging/editing";
 import { mcpMessagingQueries } from "./messaging/messaging";
@@ -82,6 +83,7 @@ export function serverToolHandlers(
   const tables = mcpTableTools(ctx, identity);
   const calendar = mcpCalendarTools(ctx);
   const records = mcpRecordTools(ctx, identity);
+  const labels = mcpLabelTools(ctx);
   const interfaces = mcpInterfaceTools(ctx, reader.preparePreview);
   const own = () => {
     if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
@@ -162,6 +164,10 @@ export function serverToolHandlers(
     list_related: (value) => records.related(value),
     update_record_links: (value) => records.updateLinks(value),
     archive_records: (value) => records.archive(value),
+    list_labels: (value) => labels.list(value),
+    create_labels: (value) => labels.create(value),
+    update_labels: (value) => labels.update(value),
+    update_record_labels: (value) => labels.assign(value),
     delete_records: (value) => records.delete(value),
     share_records: (value) => records.share(value),
     describe_interface_components: (value) => interfaces.components(value),

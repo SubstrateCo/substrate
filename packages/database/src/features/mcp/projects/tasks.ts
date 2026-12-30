@@ -54,7 +54,6 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
         id: project.entityId,
         name: project.name,
         description: project.description,
-        taskLabels: project.taskLabels,
         archived: !!project.archivedAt,
         yourLevel: level,
         members: members.map((member) => ({
@@ -76,6 +75,7 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
         assigneeActorEntityId: assignee ?? undefined,
         parentTaskEntityId: input.parentTaskId,
         priorities: input.priorities,
+        labelIds: input.labelIds,
         dueBefore: input.dueBefore,
         dueFrom: input.dueFrom,
         updatedSince: input.updatedSince ? new Date(input.updatedSince) : undefined,

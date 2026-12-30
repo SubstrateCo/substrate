@@ -31,6 +31,7 @@ import { storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { recordSource } from "../../context/source";
+import { appliedLabels, labeledEntities, replaceLabels } from "../../labels/repository";
 import { releaseDeletedRecords } from "../../resources/deleted-records";
 import { resolveAgentAttachments } from "../agent-attachments";
 import { fileObject } from "../objects";
@@ -60,6 +61,7 @@ export function libraryRepository(ctx: RepositoryContext) {
     ]);
     const fields = {
       ...detail,
+      labels: folder ? sql<null>`NULL` : appliedLabels(org, libraryFiles.entityId),
       path: folderPath(
         ctx,
         folder
@@ -84,6 +86,7 @@ export function libraryRepository(ctx: RepositoryContext) {
       accessEntityId: entity.accessEntityId,
       level,
       archived: !!entity.archivedAt || !!container.archivedAt,
+      labels: row.labels ?? undefined,
       contentType: row.contentType,
       size: row.size,
       file: folder ? null : { type: "file_record", recordId },
@@ -103,9 +106,10 @@ export function libraryRepository(ctx: RepositoryContext) {
   async function list(input: ListLibrary) {
     if (input.parentFolderId)
       await ctx.requireAccess(input.parentFolderId, "view", { type: "file_folder" });
+    const recursive = input.parentFolderId && (input.query || input.labelIds);
     const inLocation = (table: typeof fileFolders | typeof libraryFiles) => {
       let parent;
-      if (!input.query) {
+      if (!input.query && !recursive) {
         if (input.parentFolderId === null) parent = isNull(table.parentFolderEntityId);
         else if (input.parentFolderId)
           parent = eq(table.parentFolderEntityId, input.parentFolderId);
@@ -133,7 +137,7 @@ export function libraryRepository(ctx: RepositoryContext) {
       .as("library_entries");
     const parentId = sql<string | null>`${entries.parentFolderEntityId}`;
     let location;
-    if (input.parentFolderId && input.query)
+    if (recursive)
       location = sql`${entities.entityId} IN (
         WITH RECURSIVE folders AS (
           SELECT entity_id FROM ${fileFolders}
@@ -206,6 +210,7 @@ export function libraryRepository(ctx: RepositoryContext) {
         ...objectProjection(fileObject(org, "file"), ["name", "contentType", "size"]),
         parentFolderId: parentId,
         path: folderPath(ctx, parentId),
+        labels: appliedLabels(org, entities.entityId),
         accessEntityId: entities.accessEntityId,
         level: access.level,
         archived: sql<boolean>`${entities.archivedAt} IS NOT NULL OR ${access.rootArchivedAt} IS NOT NULL`,
@@ -225,6 +230,12 @@ export function libraryRepository(ctx: RepositoryContext) {
             ? eq(entities.entityType, input.kind === "folder" ? "file_folder" : "file")
             : undefined,
           input.query ? containsText(entities.title, input.query) : undefined,
+          input.labelIds
+            ? and(
+                eq(entities.entityType, "file"),
+                sql`${entities.entityId} IN (${labeledEntities(org, input.labelIds)})`,
+              )
+            : undefined,
           location,
           afterCursor,
         ),
@@ -234,6 +245,7 @@ export function libraryRepository(ctx: RepositoryContext) {
     return {
       items: rows.slice(0, input.limit).map((row): LibraryRecord => ({
         ...row,
+        labels: row.entityType === "file" ? row.labels : undefined,
         entityType: row.entityType === "file_folder" ? "file_folder" : "file",
         level: row.level!,
         file: row.entityType === "file" ? { type: "file_record", recordId: row.entityId } : null,
@@ -357,11 +369,13 @@ export function libraryRepository(ctx: RepositoryContext) {
           .set({ storedFileId: fileId })
           .where(on(libraryFiles, existing));
         await tx.updateHeader(existing, { title });
+        if (input.labelIds) await replaceLabels(tx, existing, input.labelIds);
         await recordActivity(
           tx,
           {
             entityId: existing,
             action: "updated",
+            changedFields: input.labelIds ? ["labelIds"] : [],
             objectChanges: objectChanges(
               fileObject(org, "file"),
               { name: access.entity.title },
@@ -386,6 +400,7 @@ export function libraryRepository(ctx: RepositoryContext) {
         parentFolderEntityId: input.parentFolderId,
         storedFileId: fileId,
       });
+      if (input.labelIds) await replaceLabels(tx, entity.entityId, input.labelIds);
       await recordActivity(tx, { entityId: entity.entityId, action: "created" }, entity);
       await recordRequest(tx, "save_file", input.requestId, entity.entityId);
       if (source.type === "message_attachment")
@@ -435,6 +450,8 @@ export function libraryRepository(ctx: RepositoryContext) {
         });
       }
       requireOpenAccess(access);
+      if (input.labelIds && before.entityType !== "file")
+        throw new ValidationError("Only saved files can have labels. Omit labelIds for folders.");
       if (destination) requireOpenAccess(destination);
       if (input.parentFolderId !== undefined) {
         const current = await repo.get(input.recordId);
@@ -503,6 +520,10 @@ export function libraryRepository(ctx: RepositoryContext) {
       );
       if (namePlan.changes.length)
         await tx.updateHeader(input.recordId, { title: namePlan.normalized.name });
+      if (input.labelIds) {
+        await replaceLabels(tx, input.recordId, input.labelIds);
+        if (!namePlan.changes.length) await tx.touch(input.recordId);
+      }
       await recordActivity(
         tx,
         {
@@ -511,6 +532,7 @@ export function libraryRepository(ctx: RepositoryContext) {
           changedFields: [
             ...namePlan.changes.map(() => "title" as const),
             ...(moving ? ["folder" as const] : []),
+            ...(input.labelIds ? ["labelIds" as const] : []),
           ],
           objectChanges: objectChanges(
             fileObject(org, before.entityType),

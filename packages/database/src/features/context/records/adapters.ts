@@ -6,6 +6,7 @@ import { calendarRecordAdapters } from "../../calendar/record-adapters";
 import { contactRecordAdapters } from "../../contacts/record-adapters";
 import { attachedFilesEdge, fileRecordAdapters } from "../../files/record-adapters";
 import { interfaceRecordAdapters, sourceInterfacesEdge } from "../../interfaces/record-adapters";
+import { entityLabels } from "../../labels/schema";
 import { messagingRecordAdapters } from "../../messaging/record-adapters";
 import {
   extensionReferencesEdge,
@@ -26,6 +27,16 @@ import { sql, type SQLWrapper } from "drizzle-orm";
  * Each record type's adapter. A new entity type does not compile until its domain adds one.
  */
 const recordAdapters = {
+  label: {
+    structure: [
+      {
+        relation: "labeled_record",
+        ids: ({ organizationId, entityId }) => sql`SELECT ${entityLabels.entityId} AS id
+        FROM ${entityLabels} WHERE ${entityLabels.organizationId} = ${organizationId}
+        AND ${entityLabels.labelEntityId} = ${entityId}`,
+      },
+    ],
+  },
   ...taskRecordAdapters,
   ...contactRecordAdapters,
   ...calendarRecordAdapters,

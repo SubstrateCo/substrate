@@ -9,7 +9,7 @@ export const filesGuide: AppGuide = {
     "Links add context only. Top-level folder access is inherited. Shared saves and attachments expose files to destination readers: only on request.",
   ],
   inputs: [
-    "list_file_records { query?, parentFolderId?, kind?, view?, cursor?, limit? }; omit parentFolderId to search all locations, null for the root.",
+    "list_file_records { query?, parentFolderId?, kind?, labelIds?, view?, cursor?, limit? }; omit parentFolderId to search all locations, null for the root.",
     "Writes need requestId: create_folders/create_files use records; update_file_records uses updates [{recordId,changes}].",
   ],
   skill: {
@@ -20,6 +20,7 @@ export const filesGuide: AppGuide = {
     content: `# Files
 
 Use list_file_records to browse saved files and folders. list_files searches message and record attachments instead.
+Use labelIds from list_labels to find files with any selected label. On create_files or update_file_records, labelIds replaces active labels on saved files only. Use update_record_labels to add or remove specific labels.
 Upload a generated local file with upload_file, then create_files to keep it in Files. An upload alone is temporary.
 To update a saved file, such as a report you write again each week, call create_files with overwrite true and the same name and parentFolderId. The file keeps its ID, links and access, and takes the new content; the old content is gone. The name matches without case. If nothing has that name there, the call saves a new file. Without overwrite, a save always makes another file, so a repeated report would pile up copies. Use overwrite only when your owner wants the file replaced; to keep both versions, save under a new name.
 Use parentFolderId to choose a folder. Folders have one parent and cannot contain themselves.

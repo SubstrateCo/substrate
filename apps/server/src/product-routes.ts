@@ -20,6 +20,7 @@ import { createFilesRoutes } from "./v1/files/routes";
 import { createInboxZeroRoutes } from "./v1/inbox-zero/routes";
 import { createIntegrationRoutes } from "./v1/integrations/routes";
 import { createInterfacesRoutes } from "./v1/interfaces/routes";
+import { createLabelRoutes } from "./v1/labels/routes";
 import { createLinkMetadataRoutes } from "./v1/links/routes";
 import { createManagedConnectionRoutes } from "./v1/mcp-connections/routes";
 import { createManagedGatewayRoutes } from "./v1/mcp-gateway/routes";
@@ -61,6 +62,7 @@ export function createProductRoutes(
     .route("/files", createFilesRoutes(services.files, scopes))
     .route("/file-library", createLibraryRoutes(services.library, ep))
     .route("/tasks", createTasksRoutes(ep))
+    .route("/labels", createLabelRoutes(ep))
     .route("/tables", createTablesRoutes(ep))
     .route("/interfaces", createInterfacesRoutes(ep))
     .route("/objects", createObjectRoutes(ep))

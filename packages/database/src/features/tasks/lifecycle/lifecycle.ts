@@ -10,6 +10,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { applicationEvents } from "../../events";
+import { appliedLabelIds } from "../../labels/repository";
 import { objectVariantCatalogs, objectVariantRecords } from "../../objects/variants/schema";
 import { workHint } from "../../realtime/routing";
 import { archivedTaskMessage, liveTask } from "../access";
@@ -65,6 +66,7 @@ export function taskLifecycle(context: RepositoryContext) {
       .select({
         projectEntityId: tasks.projectEntityId,
         parentTaskEntityId: tasks.parentTaskEntityId,
+        labelIds: appliedLabelIds(scope.organizationId, sql`${taskId}::uuid`),
       })
       .from(tasks)
       .where(
@@ -209,7 +211,6 @@ export function taskLifecycle(context: RepositoryContext) {
               RETURNING entity_id
             ), moved_tasks AS (
             UPDATE ${tasks} SET project_entity_id = ${destinationProjectId},
-              label_ids = '{}'::uuid[],
               parent_task_entity_id = CASE WHEN entity_id = ${taskId} THEN ${parentTaskId}::uuid ELSE parent_task_entity_id END
             WHERE organization_id = ${scope.organizationId} AND entity_id IN (SELECT entity_id FROM moved_entities)
             RETURNING *
@@ -254,7 +255,7 @@ export function taskLifecycle(context: RepositoryContext) {
             },
             { entityId: taskId, entityType: "task", accessEntityId: destinationProjectId },
           );
-        return updated;
+        return { ...updated, labelIds: task.labelIds };
       });
     },
   };

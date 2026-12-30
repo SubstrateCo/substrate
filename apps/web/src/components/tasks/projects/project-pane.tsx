@@ -11,7 +11,6 @@ import { TaskDetailContent, TaskSheet } from "../detail/task-detail";
 import { OpenedTaskState } from "../detail/task-record-sheet";
 import { projectName } from "../display-names";
 import { TaskCreateForm } from "../editor/task-form";
-import { ProjectLabelSettings } from "../labels/project-label-settings";
 import { TaskList } from "../list/task-list";
 import { isProjectTab, projectTabs, type ProjectTab } from "../types";
 import { ProjectSettings } from "./configuration/project-settings";
@@ -228,7 +227,6 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                   canEdit={canEdit}
                 />
               )}
-              {canEdit && <ProjectLabelSettings project={detail.project} />}
               {capabilities.canDelete && <ProjectDelete project={detail.project} />}
               {!archivedAt && capabilities.canArchive && (
                 <ProjectArchive project={detail.project} />

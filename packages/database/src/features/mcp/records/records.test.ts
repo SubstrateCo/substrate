@@ -9,7 +9,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../../errors";
 import { entityGrants } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
-import { mcpFixture } from "../../../testing/agent-work/mcp";
+import { detail, dmToolsFixture, mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../../testing/queries";
@@ -563,7 +563,7 @@ test("generic verbs reject a record type they do not cover and name the types th
   const cases = [
     [
       () => tools.archive({ requestId, recordIds: [event.entityId], archived: true }),
-      "archive_records does not work for a calendar_event. It works for task, project, contact, company, channel, table, interface.",
+      "archive_records does not work for a calendar_event. It works for task, project, contact, company, label, channel, table, interface.",
     ],
     [
       () => tools.delete({ requestId, recordType: "task", recordIds: [contact.entityId] }),
@@ -609,12 +609,61 @@ test("archive_records archives a task, and list_tasks leaves it out unless asked
   expect(await listed()).toContainEqual([task.entityId, false]);
 });
 
+test("label changes preserve unrelated labels across tasks and files and reject folders atomically", async () => {
+  const { call } = await dmToolsFixture(f);
+  const ctx = ownerContext();
+  const task = await recordFixtures.task(ctx);
+  const file = await recordFixtures.file(ctx);
+  const folder = await recordFixtures.file_folder(ctx);
+  const recordIds = [task.entityId, file.entityId];
+  const { records } = await call("create_labels", {
+    requestId: crypto.randomUUID(),
+    records: [{ name: "Keep" }, { name: "Remove" }, { name: "Add" }],
+  });
+  const keep = records[0]!.recordId;
+  const remove = records[1]!.recordId;
+  const add = records[2]!.recordId;
+  await call("update_record_labels", {
+    requestId: crypto.randomUUID(),
+    recordIds,
+    changes: { add: [keep, remove] },
+  });
+  const input = {
+    requestId: crypto.randomUUID(),
+    recordIds,
+    changes: { add: [add], remove: [remove] },
+  };
+  expect(await call("update_record_labels", input)).toEqual({ recordIds });
+  expect(
+    await rejection(
+      call("update_record_labels", {
+        requestId: crypto.randomUUID(),
+        recordIds: [task.entityId, folder.entityId],
+        changes: { remove: [keep] },
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  const read = async (recordId: string) => call("get_records", { recordId });
+  expect(detail("task", await read(task.entityId)).labels.map(({ id }) => id)).toEqual([add, keep]);
+  expect(detail("file", await read(file.entityId)).labels?.map(({ id }) => id)).toEqual([
+    add,
+    keep,
+  ]);
+  await call("update_record_labels", {
+    requestId: crypto.randomUUID(),
+    recordIds: [file.entityId],
+    changes: { remove: [add] },
+  });
+  expect(await call("update_record_labels", input)).toEqual({ recordIds });
+  expect(detail("file", await read(file.entityId)).labels?.map(({ id }) => id)).toEqual([keep]);
+});
+
 test("archive_records archives and restores mixed supported types and replays without new activity", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const ctx = ownerContext();
   const recordIds: string[] = [];
-  for (const type of ["company", "contact", "task", "project", "channel"] as const)
+  for (const type of ["company", "contact", "task", "project", "channel", "label"] as const)
     recordIds.push((await recordFixtures[type](ctx)).entityId);
   for (const archived of [true, false]) {
     const input = { requestId: crypto.randomUUID(), recordIds, archived };

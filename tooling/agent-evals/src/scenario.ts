@@ -13,6 +13,8 @@ export interface ScenarioAgent {
   conversationId: string;
   /** Isolated native working folder, for local evaluation fixtures only. */
   directory: string;
+  /** Other live agents in this trial, keyed by the scenario's peer keys. */
+  peers?: Record<string, { id: string; actorId: string }>;
   servers?: ExternalServer[];
   /** A fixture signals that the delegated operation has stalled. */
   stalled?: Promise<void>;
@@ -28,7 +30,7 @@ type Settings = Partial<Pick<AgentRunSettings, "proactiveEnabled">>;
 export type Change = (world: World, agent: ScenarioAgent) => Promise<void>;
 
 /** What happens around the turn that a message starts. */
-interface Around {
+export interface Around {
   /**
    * Runs after the turn is claimed and before the agent reads its input. Thread replies posted
    * here are in the turn's input; other changes are in the workspace when the agent looks.
@@ -40,6 +42,10 @@ interface Around {
    * already read stale.
    */
   during?: Change;
+  /** Run a second owner request while this turn waits at its first tool boundary. */
+  overlap?: { text: string };
+  /** Kill this attempt after this workspace tool succeeds, then use a recover step. */
+  interruptAfter?: McpToolName;
 }
 
 export type Step = (
@@ -69,7 +75,9 @@ type PlainStep =
   | ({ type: "mention"; conversation: string; replyTo: string; text: string } & Around)
   | { type: "routine"; prompt: string }
   | { type: "subscription-setup" }
-  | { type: "answer"; text: string }
+  | { type: "answer"; text: string; peer?: string }
+  /** Execute server-admitted peer replies and continuations, bounded by limit. */
+  | ({ type: "drain"; limit: number; peer?: string } & Around)
   | { type: "approve"; optional?: boolean }
   | { type: "decline" }
   /** A change between turns. It starts no turn. */
@@ -77,7 +85,7 @@ type PlainStep =
   /** The agent's waiting wake becomes due and starts its background turn. */
   | { type: "wake" }
   /** A change that the agent's subscriptions match. Its events start a background turn. */
-  | { type: "event"; change: Change; optional?: boolean }
+  | ({ type: "event"; change: Change; optional?: boolean } & Around)
   /** The host asks for a handoff, and the conversation continues in a fresh native session. */
   | { type: "handoff" };
 
@@ -124,6 +132,8 @@ export interface Scenario {
   appsOff?: "tasks"[];
   /** The owner's own instructions for the agent. Default: none. */
   instructions?: string;
+  /** Real same-owner agents using the trial's model, not scripted peer responses. */
+  peers?: { key: string; name: string; instructions: string }[];
   /** Opt-in exact native invocation to observe in the isolated fixture folder, in memory only. */
   execution?: readonly string[];
   /**
