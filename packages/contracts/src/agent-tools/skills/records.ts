@@ -58,6 +58,13 @@ Each app's skill says what its records mean. These rules hold for every record.
 - \`update_record_links { requestId, updates: [{ recordId, messageId, linked: true }] }\` links a message to a record by hand, without copying its contents. Use linked false to remove only such a hand-made link; links from a record's source or from a mention stay.
 - A link never gives anyone access to the record or the message. It does not notify anyone or wake an agent. Do not reveal hidden labels, source IDs or message bodies to an audience that cannot read them.
 
+## Workspace labels
+
+- Use \`list_labels { query? }\` to find shared IDs by name. Use \`archived: "all"\` to include archived labels. Create missing labels with \`create_labels { requestId, records: [{ name, color? }] }\`. Colors use six-digit hex, such as #ef4444.
+- Use \`search { labelIds, query? }\` to find accessible records with any of the selected labels. Omit the text query to see all matches. Label names are visible across the workspace. Applying a label grants no access.
+- Rename or recolor everywhere with \`update_labels { requestId, updates: [{ recordId, changes: { name?, color? } }] }\`. Use \`archive_records\` on label IDs to archive or restore them across the workspace.
+- To change only selected tasks or files, use \`update_record_labels { requestId, recordIds, changes: { add?: [labelId], remove?: [labelId] } }\`. Mixed batches are allowed. For different changes use \`updates: [{ recordId, changes }]\` instead. Other labels stay in place.
+
 ## Deleting, archiving and sharing
 
 - Do these only when your owner asks, and name the exact record first.

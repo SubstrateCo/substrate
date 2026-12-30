@@ -39,7 +39,8 @@ export const fileViews = [
 
 export type FileKind = NonNullable<ListLibrary["kind"]>;
 
-export const fileFilterFields: FilterField<"type">[] = [
+type FileFilter = "type" | "label";
+export const fileFilterFields: FilterField<FileFilter>[] = [
   {
     id: "type",
     label: "Type",
@@ -52,10 +53,12 @@ export const fileFilterFields: FilterField<"type">[] = [
   },
 ];
 
-export const fileFilterValue = (kind?: FileKind): FilterValue<"type"> =>
-  kind ? { type: { operator: "is", values: [kind] } } : {};
+export const fileFilterValue = (kind?: FileKind, labelIds?: string[]): FilterValue<FileFilter> => ({
+  ...(kind && { type: { operator: "is", values: [kind] } }),
+  ...(labelIds && { label: { operator: "is", values: labelIds } }),
+});
 
-export function fileKindFromFilterValue(value: FilterValue<"type">): FileKind | undefined {
+export function fileKindFromFilterValue(value: FilterValue<FileFilter>): FileKind | undefined {
   const kind = value.type?.values[0];
   return kind === "file" || kind === "folder" ? kind : undefined;
 }

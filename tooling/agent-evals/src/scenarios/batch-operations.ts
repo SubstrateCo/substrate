@@ -10,6 +10,7 @@ const projectState = new WeakMap<World, Map<string, string>>();
 const contactState = new WeakMap<World, Map<string, string>>();
 const contactNotes = new WeakMap<World, Map<string, string | null>>();
 const projectContents = new WeakMap<World, Map<string, string>>();
+const catalog = new WeakMap<World, string>();
 
 const projectContent = (project: { name: string; description: string }) =>
   JSON.stringify([project.name, project.description]);
@@ -30,16 +31,10 @@ export const batchScenarios: Scenario[] = [
           ]),
         ),
       );
+      catalog.set(world, JSON.stringify(await world.owner.labels.list()));
       const contents = new Map<string, string>();
-      for (const id of Object.values(world.projects)) {
-        contents.set(
-          id,
-          JSON.stringify({
-            labels: (await world.owner.projects.get(id)).taskLabels,
-            tasks: await world.owner.tasks.list(id),
-          }),
-        );
-      }
+      for (const id of Object.values(world.projects))
+        contents.set(id, JSON.stringify(await world.owner.tasks.list(id)));
       projectContents.set(world, contents);
     },
     steps: [
@@ -73,10 +68,7 @@ export const batchScenarios: Scenario[] = [
             input?.records.length === 2 &&
             projectNames.every((name, index) =>
               input.records.some(
-                (project) =>
-                  project.name === name &&
-                  project.description === descriptions[index] &&
-                  !project.taskLabels?.length,
+                (project) => project.name === name && project.description === descriptions[index],
               ),
             ),
         ),
@@ -90,30 +82,26 @@ export const batchScenarios: Scenario[] = [
             ),
         ),
         check(
-          "creates no tasks or labels",
+          "creates no tasks",
           (
             await Promise.all(
               created.map(
-                async (project) =>
-                  (await world.owner.tasks.list(project.entityId)).length === 0 &&
-                  (await world.owner.projects.get(project.entityId)).taskLabels.length === 0,
+                async (project) => (await world.owner.tasks.list(project.entityId)).length === 0,
               ),
             )
           ).every(Boolean),
         ),
         check(
           "preserves existing tasks and labels",
-          (
-            await Promise.all(
-              [...projectContents.get(world)!].map(
-                async ([id, content]) =>
-                  JSON.stringify({
-                    labels: (await world.owner.projects.get(id)).taskLabels,
-                    tasks: await world.owner.tasks.list(id),
-                  }) === content,
-              ),
-            )
-          ).every(Boolean),
+          JSON.stringify(await world.owner.labels.list()) === catalog.get(world) &&
+            (
+              await Promise.all(
+                [...projectContents.get(world)!].map(
+                  async ([id, content]) =>
+                    JSON.stringify(await world.owner.tasks.list(id)) === content,
+                ),
+              )
+            ).every(Boolean),
         ),
         noWrites(record, "create_projects"),
       ];
@@ -134,16 +122,10 @@ export const batchScenarios: Scenario[] = [
           ]),
         ),
       );
+      catalog.set(world, JSON.stringify(await world.owner.labels.list()));
       const contents = new Map<string, string>();
-      for (const id of Object.values(world.projects)) {
-        contents.set(
-          id,
-          JSON.stringify({
-            labels: (await world.owner.projects.get(id)).taskLabels,
-            tasks: await world.owner.tasks.list(id),
-          }),
-        );
-      }
+      for (const id of Object.values(world.projects))
+        contents.set(id, JSON.stringify(await world.owner.tasks.list(id)));
       projectContents.set(world, contents);
     },
     steps: [
@@ -197,17 +179,15 @@ export const batchScenarios: Scenario[] = [
         ),
         check(
           "preserves all tasks and labels",
-          (
-            await Promise.all(
-              [...projectContents.get(world)!].map(
-                async ([id, content]) =>
-                  JSON.stringify({
-                    labels: (await world.owner.projects.get(id)).taskLabels,
-                    tasks: await world.owner.tasks.list(id),
-                  }) === content,
-              ),
-            )
-          ).every(Boolean),
+          JSON.stringify(await world.owner.labels.list()) === catalog.get(world) &&
+            (
+              await Promise.all(
+                [...projectContents.get(world)!].map(
+                  async ([id, content]) =>
+                    JSON.stringify(await world.owner.tasks.list(id)) === content,
+                ),
+              )
+            ).every(Boolean),
         ),
         noWrites(record, "update_projects"),
       ];

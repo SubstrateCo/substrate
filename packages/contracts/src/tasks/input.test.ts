@@ -9,23 +9,23 @@ const updateTask = {
   action: "updateTask",
 };
 
-test("project creation accepts only explicit supported audiences", () => {
+test("project creation rejects label catalogs and unsupported audiences", () => {
   const create = { action: "createProject", organizationId: "org", name: "Launch" } as const;
   expect(tasksWrite.parse(create)).not.toHaveProperty("audience");
+  expect(tasksWrite.safeParse({ ...create, taskLabels: [] }).success).toBe(false);
   for (const audience of [null, "public", "owner", "workspace_owner"])
     expect(tasksWrite.safeParse({ ...create, audience }).success).toBe(false);
 });
 
-test("project edits accept only supplied fields, including label-only changes", () => {
+test("project edits require a name or description and reject label changes", () => {
   const update = { action: "updateProject", organizationId: "org", projectEntityId: id } as const;
-  expect(tasksWrite.safeParse({ ...update, taskLabelChanges: { remove: [id] } }).success).toBe(
-    true,
-  );
+  expect(tasksWrite.safeParse({ ...update, description: "" }).success).toBe(true);
   for (const patch of [
     {},
     { name: " " },
     { description: null },
     { name: "Launch", taskLabels: [] },
+    { name: "Launch", taskLabelChanges: { remove: [id] } },
     { name: "Launch", audience: "workspace_edit" },
   ])
     expect(tasksWrite.safeParse({ ...update, ...patch }).success).toBe(false);

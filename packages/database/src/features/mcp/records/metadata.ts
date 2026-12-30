@@ -12,7 +12,6 @@ import { readNativeMetadata } from "../../objects/discovery";
 import { readScalarObjectExtensions } from "../../objects/extensions/repository";
 import { type VariantScope } from "../../objects/variants/catalog";
 import { readVariantMetadata } from "../../objects/variants/records";
-import { projectRepository } from "../../projects/repository";
 import { relationMetadata } from "./relation-metadata";
 
 export async function creationMetadata(ctx: RepositoryContext, objectKey: ExtensionObjectKey) {
@@ -91,14 +90,12 @@ export async function recordMetadata(ctx: RepositoryContext, entity: EntityAcces
   let project;
   if (type === "project" || type === "task") {
     const projectId = type === "project" ? entity.entityId : entity.accessEntityId;
-    const row = await projectRepository(ctx).get(projectId);
     const task = native.find(
       ({ object }) => object.identity.kind === "builtin" && object.identity.key === "task",
     );
     if (!task) throw new AccessDeniedError();
     project = {
       id: projectId,
-      taskLabels: row.taskLabels,
       taskExtensions: task.extensions,
     };
   }

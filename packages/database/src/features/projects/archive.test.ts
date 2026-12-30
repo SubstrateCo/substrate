@@ -130,10 +130,6 @@ test("project and task writes reject archived projects from the access read alon
   const repos = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.alice });
   const writes = [
     () => repos.projects.update(project.entityId, { name: "Changed" }),
-    () =>
-      repos.projects.update(project.entityId, {
-        taskLabelChanges: { add: [{ name: "Bug", color: "#ef4444" }] },
-      }),
     () => repos.projects.share(project.entityId, f.bob, "view"),
     () => repos.projects.setPicture(project.entityId, null),
     () => repos.tasks.setArchived(task.entityId, true),
@@ -152,7 +148,6 @@ test("project and task writes reject archived projects from the access read alon
   expect(await alice.projects.get(project.entityId)).toMatchObject({
     name: "Archived",
     description: "Keep this",
-    taskLabels: [],
   });
   expect(await rejection(f.forActor(f.bob).projects.get(project.entityId))).toBeInstanceOf(
     AccessDeniedError,

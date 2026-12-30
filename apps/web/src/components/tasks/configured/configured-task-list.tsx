@@ -7,6 +7,7 @@ import { taskSwimlanes, type TaskLane } from "../board/task-swimlanes";
 import { taskTitle } from "../display-names";
 import { TaskPointerSensor } from "../drag/task-pointer-sensor";
 import { TaskCreateForm } from "../editor/task-form";
+import { CompactTaskLabels } from "../labels/task-labels";
 import { useTaskLabels } from "../labels/use-task-labels";
 import { blockedTaskIds } from "../links/task-relations";
 import {
@@ -48,6 +49,7 @@ import { PageBody } from "@/components/layout/page-layout";
 import { DueDate } from "@/components/time/due-date";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useLabels } from "@/queries/labels";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import {
   DndContext,
@@ -112,6 +114,7 @@ export function ConfiguredTaskList({
   onShowArchived?: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
+  const { data: labels = [] } = useLabels(organizationId);
   const [view, setView] = useState<"list" | "board">("list");
   const [saved, setFilters] = useState<TaskFilters>(defaultTaskFilters);
   const [selectedFilters, setConfiguredFilters] = useState<FilterValue<ConfiguredFilter>>({});
@@ -132,7 +135,7 @@ export function ConfiguredTaskList({
   const { groupBy, swimlane, controls, filters, fields } = useTaskViewOptions(
     view,
     liveTasks,
-    detail.project.taskLabels,
+    labels,
     saved,
     display,
     configuration.catalog,
@@ -184,7 +187,7 @@ export function ConfiguredTaskList({
     };
   };
   const board = view === "board";
-  const labelsForTask = useTaskLabels(board ? undefined : detail.project.taskLabels);
+  const labelsForTask = useTaskLabels(labels);
   const actorsById = new Map<string, ProjectDetail["actors"][number]>();
   if (display.assignee && tasks.some((task) => task.assigneeActorEntityId)) {
     for (const actor of detail.actors) {
@@ -202,6 +205,7 @@ export function ConfiguredTaskList({
       display,
       task,
       selected: selectedId === task.entityId,
+      labelsForTask,
       onSelect,
       onStateChange: canEdit && display.status && taskState(task) ? changeState : undefined,
       dragDisabled: groupBy !== "state" || update.isPending,
@@ -217,7 +221,6 @@ export function ConfiguredTaskList({
         parentTitle={
           task.parentTaskEntityId ? parentTitles.get(task.parentTaskEntityId) : undefined
         }
-        labelsForTask={labelsForTask}
         blocked={blocked.has(task.entityId)}
       />
     );
@@ -257,7 +260,7 @@ export function ConfiguredTaskList({
             filters={filters}
             onChange={setFilters}
             assignees={taskAssignees(detail.actors, liveTasks)}
-            labels={detail.project.taskLabels}
+            labels={labels}
             filtered={filtered || !!types || !!states}
             shown={tasks.length}
             total={liveTasks.length}
@@ -303,7 +306,7 @@ export function ConfiguredTaskList({
             <TaskBoardLanes
               tasks={tasks}
               actors={detail.actors}
-              labels={detail.project.taskLabels}
+              labels={labels}
               grouping={groupBy}
               swimlane={swimlane}
               statusPending={update.isPending}
@@ -427,7 +430,9 @@ function ConfiguredBoardCard({
   onStateChange,
   statusPending,
   assignee,
+  labelsForTask,
 }: TaskItemProps) {
+  const selectedLabels = labelsForTask?.(task.labelIds);
   const id = useId();
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id,
@@ -445,6 +450,9 @@ function ConfiguredBoardCard({
       >
         {taskTitle(task)}
       </TaskOpenLink>
+      {!!selectedLabels?.length && (
+        <CompactTaskLabels labels={selectedLabels} onOpen={() => onSelect(task.entityId)} />
+      )}
       <div className="relative z-10 flex items-center gap-2 text-xs text-muted-foreground">
         {display.status && (
           <>

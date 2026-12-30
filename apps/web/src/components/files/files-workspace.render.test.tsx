@@ -45,6 +45,8 @@ const reads = mock(async (_org: string, input: ListLibrary) =>
     : { items: [item], nextCursor: "00000000-0000-4000-8000-000000000002" },
 );
 await mock.module("@/api/files/library", () => ({ ...api, listFileRecords: reads }));
+const labels = await import("@/api/labels");
+await mock.module("@/api/labels", () => ({ ...labels, listLabels: async () => [] }));
 const attachments = await import("@/api/files/attachments");
 await mock.module("@/api/files/attachments", () => ({
   ...attachments,
@@ -52,6 +54,28 @@ await mock.module("@/api/files/attachments", () => ({
 }));
 await mock.module("./files-breadcrumbs", () => ({ FilesBreadcrumbs: () => null }));
 const { FilesWorkspace } = await import("./files-workspace");
+
+test("label filters search nested files and show the matching label on a result", async () => {
+  const label = { id: crypto.randomUUID(), name: "Approved", color: "#008800" };
+  reads.mockResolvedValueOnce({ items: [{ ...item, labels: [label] }], nextCursor: item.entityId });
+  const Providers = await appProviders({ scope: { userId: "user", organizationId: "org" } });
+  const view = render(
+    <Providers>
+      <FilesWorkspace view="all" query="" labelIds={[label.id]} />
+    </Providers>,
+  );
+  try {
+    await view.findByText("report.md");
+    expect(reads.mock.lastCall?.[1]).toMatchObject({
+      labelIds: [label.id],
+      parentFolderId: undefined,
+    });
+    expect(view.getByText("Approved")).toBeTruthy();
+  } finally {
+    view.unmount();
+    Providers.client.clear();
+  }
+});
 
 test.each([
   [true, false],

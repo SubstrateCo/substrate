@@ -71,6 +71,22 @@ export async function recordLabels(
   }
 
   if (missing().length) {
+    const workspaceLabels = await ctx.db
+      .select({ id: entities.entityId, title: entities.title })
+      .from(entities)
+      .where(
+        and(
+          eq(entities.organizationId, organizationId),
+          eq(entities.entityType, "label"),
+          inArray(entities.entityId, missing()),
+          isNull(entities.deletedAt),
+          ctx.readable(entities.entityId),
+        ),
+      );
+    for (const row of workspaceLabels) found.set(row.id, label(row.id, "label", row.title));
+  }
+
+  if (missing().length) {
     const conversations = await ctx.db
       .select({ id: messagingConversations.id, name: conversationDisplayName(ctx.db, scope) })
       .from(messagingConversations)

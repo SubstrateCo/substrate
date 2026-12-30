@@ -1,10 +1,11 @@
+import type { WorkspaceLabel } from "@substrate/contracts/labels";
 import { taskStatusValues } from "@substrate/contracts/tasks";
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { taskSwimlaneOptions, type TaskSwimlane } from "../board/task-swimlanes";
 import { taskPriorityOrder } from "../task-cues/task-options";
 import type { TaskDisplayFields } from "../task-fields";
-import type { ProjectDetail, Task } from "../types";
+import type { Task } from "../types";
 import type { TaskFilters, TaskView } from "./task-filters";
 import { ViewOptionControl } from "@/components/filters";
 import { useMinWidth } from "@/hooks/media/use-media-query";
@@ -27,7 +28,7 @@ export type TaskGrouping = (typeof groupingOptions)[number]["value"];
 
 export function taskViewOptions(
   tasks: readonly Partial<Task>[],
-  labels: ProjectDetail["project"]["taskLabels"],
+  labels: readonly WorkspaceLabel[],
   filters: TaskFilters,
   grouping: TaskGrouping,
   lane: TaskSwimlane,
@@ -80,7 +81,7 @@ export function taskViewOptions(
 export function useTaskViewOptions(
   view: TaskView,
   tasks: Task[],
-  labels: ProjectDetail["project"]["taskLabels"],
+  labels: readonly WorkspaceLabel[],
   filters: TaskFilters,
   display: TaskDisplayFields,
   catalog?: ProjectTaskConfiguration["catalog"],

@@ -35,6 +35,7 @@ const policies: Record<CreatedType, { root: CreatedType; member: "edit" | null }
   calendar_event: { root: "calendar", member: null },
   contact: { root: "contact", member: "edit" },
   company: { root: "company", member: "edit" },
+  label: { root: "label", member: "edit" },
 };
 
 const levels = ["view", "comment", "edit", "owner"] as const;
@@ -46,7 +47,7 @@ async function checkAccess(
   expected: PermissionLevel | null,
 ) {
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId });
-  if (type !== "channel" && type !== "calendar") {
+  if (type !== "channel" && type !== "calendar" && type !== "label") {
     const actions = recordCapabilities(type, { level: expected, archived: false });
     expect(actions.canView).toBe(expected !== null);
     expect(actions.canEdit).toBe(expected === "edit" || expected === "owner");

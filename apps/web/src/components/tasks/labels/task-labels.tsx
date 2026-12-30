@@ -1,19 +1,10 @@
-import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
+import type { WorkspaceLabel } from "@substrate/contracts/labels";
 
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { Tag } from "@/components/feedback/badges/tag";
-import { NotSet } from "@/components/layout/record-section";
+import { LabelBadge } from "@/components/labels/label-badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Check, Plus } from "lucide-react";
-
 function fittingLabels(
   widths: readonly number[],
   available: number,
@@ -33,104 +24,11 @@ function fittingLabels(
   return count;
 }
 
-export function TaskLabel({ label }: { label: Pick<ProjectLabel, "name" | "color"> }) {
-  const style: CSSProperties & { "--label-color": string } = { "--label-color": label.color };
-  return (
-    <Tag
-      icon={
-        <span
-          aria-hidden="true"
-          className="size-1.5 shrink-0 rounded-full bg-(--label-color)"
-          style={style}
-        />
-      }
-    >
-      <span className="max-w-32 truncate" title={label.name}>
-        {label.name}
-      </span>
-    </Tag>
-  );
-}
-
-function TaskLabels({
-  labels,
-  labelIds,
-}: {
-  labels: readonly ProjectLabel[];
-  labelIds: ReadonlySet<string>;
-}) {
-  const selected = labels.filter((label) => labelIds.has(label.id));
-  if (!selected.length) return null;
-  return (
-    <span className="flex min-w-0 flex-wrap items-center gap-1">
-      {selected.map((label) => (
-        <TaskLabel key={label.id} label={label} />
-      ))}
-    </span>
-  );
-}
-
-export function TaskLabelPicker({
-  labels,
-  value = [],
-  onChange,
-  disabled,
-}: {
-  labels: readonly ProjectLabel[];
-  value?: readonly string[];
-  onChange?: (ids: string[]) => void;
-  disabled?: boolean;
-}) {
-  const labelIds = new Set(value);
-  if (!onChange)
-    return value.length ? <TaskLabels labels={labels} labelIds={labelIds} /> : <NotSet />;
-  return (
-    <DropdownMenu>
-      <span className="-ml-2.5 inline-grid max-w-full min-w-0 grid-cols-1">
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="property" disabled={disabled} aria-label="Edit labels">
-            {value.length ? (
-              <TaskLabels labels={labels} labelIds={labelIds} />
-            ) : (
-              <>
-                <Plus aria-hidden="true" />
-                Add labels
-              </>
-            )}
-          </Button>
-        </DropdownMenuTrigger>
-      </span>
-      <DropdownMenuContent align="start">
-        <DropdownMenuLabel>
-          {labels.length ? "Project labels" : "Create labels in project settings"}
-        </DropdownMenuLabel>
-        {labels.map((label) => {
-          const checked = labelIds.has(label.id);
-          return (
-            <DropdownMenuItem
-              key={label.id}
-              role="menuitemcheckbox"
-              aria-checked={checked}
-              onSelect={(event) => {
-                event.preventDefault();
-                onChange(checked ? value.filter((id) => id !== label.id) : [...value, label.id]);
-              }}
-            >
-              <TaskLabel label={label} />
-              {checked && <Check aria-hidden="true" />}
-            </DropdownMenuItem>
-          );
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 export function CompactTaskLabels({
   labels,
   onOpen,
 }: {
-  labels: readonly ProjectLabel[];
+  labels: readonly WorkspaceLabel[];
   onOpen?: () => void;
 }) {
   const container = useRef<HTMLSpanElement>(null);
@@ -160,7 +58,7 @@ export function CompactTaskLabels({
     >
       {labels.slice(0, count).map((label) => (
         <span key={label.id} className="shrink-0">
-          <TaskLabel label={label} />
+          <LabelBadge label={label} />
         </span>
       ))}
       {more > 0 &&
@@ -188,7 +86,7 @@ export function CompactTaskLabels({
       >
         {labels.map((label) => (
           <span key={label.id} className="shrink-0">
-            <TaskLabel label={label} />
+            <LabelBadge label={label} />
           </span>
         ))}
         {onOpen ? (

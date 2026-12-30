@@ -173,7 +173,8 @@ export async function contextSearch(
   ctx: RepositoryContext,
   scope: SessionIdentity,
   input: {
-    query: string;
+    query?: string;
+    labelIds?: string[];
     kind?: ContextSearchKind;
     after?: string;
     limit?: number;
@@ -189,21 +190,23 @@ export async function contextSearch(
   signal?.throwIfAborted();
   const { db } = ctx;
   const limit = pageSize(input.limit ?? 30);
-  const query = input.query.trim();
+  const query = input.query?.trim() ?? "";
   const kind = input.kind ?? "all";
   const ranked = !!input.kinds && !!query;
   const rankBy = (column: SQLWrapper) => (ranked ? matchRank(column, query) : sql<number>`0`);
   const rankOrder = (column: SQLWrapper) =>
     ranked ? [matchRank(column, query), sql`lower(${column})`] : [];
   const searches = (type: ContextSearchBatchKind) =>
-    input.kinds
+    (!input.labelIds || type === "task" || type === "file") &&
+    (input.kinds
       ? input.kinds.includes(type)
-      : kind === type || (kind === "all" && type !== "person" && type !== "agent");
+      : kind === type || (kind === "all" && type !== "person" && type !== "agent"));
   const picker = input.picker;
   let recordOrder: RecordSearchInput["order"] = ranked
     ? { by: "rank" }
     : { by: "id", after: input.after };
   const channels = kind === "channel" || kind === "thread";
+  if (channels && input.labelIds) return [];
   if ((channels || picker) && input.conversationId) {
     const [source] = await db
       .select({ id: messagingConversations.id, subjectId: messagingConversations.subjectEntityId })
@@ -340,6 +343,7 @@ export async function contextSearch(
         minimum: input.editable ? "edit" : "view",
         accessRootId: input.accessRootId,
         within: relatedEntities,
+        labelIds: input.labelIds,
         exclude: anchorId,
         order: recordOrder,
         limit,

@@ -7,6 +7,7 @@ import { readableSearchEntity } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { searchDocument } from "../../../core/search/indexing";
 import { containsText, matchesWords, matchRank } from "../../../core/search/matching";
+import { labeledEntities } from "../../labels/repository";
 import { recordAdapter, recordStatus } from "./adapters";
 import { sql, type SQL } from "drizzle-orm";
 
@@ -29,6 +30,7 @@ export interface RecordSearchInput {
   accessRootId?: string;
   /** A query of entity IDs, in its first column, that results must be in. */
   within?: SQL;
+  labelIds?: string[];
   /** A record that results leave out, such as the anchor of a related search. */
   exclude?: string;
   order:
@@ -134,6 +136,9 @@ function branch(
     input.minimum === "edit" ? sql`rec.archived_at IS NULL AND loc.archived_at IS NULL` : undefined,
     input.query ? matchCondition(ctx, types, input) : undefined,
     input.within ? sql`rec.entity_id IN (${input.within})` : undefined,
+    input.labelIds
+      ? sql`rec.entity_id IN (${labeledEntities(ctx.scope.organizationId, input.labelIds)})`
+      : undefined,
     input.exclude ? sql`rec.entity_id <> ${input.exclude}::uuid` : undefined,
     position,
   ].filter((condition) => condition !== undefined);
@@ -161,13 +166,16 @@ export async function searchRecords(
   ctx: RepositoryContext,
   input: RecordSearchInput,
 ): Promise<RecordSearchRow[]> {
-  if (!input.types.length) return [];
+  const types = input.labelIds
+    ? input.types.filter((type) => type === "task" || type === "file")
+    : input.types;
+  if (!types.length || input.labelIds?.length === 0) return [];
   const query = input.eachType
     ? sql.join(
-        input.types.map((type) => branch(ctx, [type], input)),
+        types.map((type) => branch(ctx, [type], input)),
         sql` UNION ALL `,
       )
-    : branch(ctx, input.types, input);
+    : branch(ctx, types, input);
   const { order } = input;
   if (order.by !== "picker") return ctx.db.execute<RecordSearchRow>(query);
   return ctx.db.execute<RecordSearchRow>(sql`WITH picker_refs AS (
@@ -176,7 +184,7 @@ export async function searchRecords(
     FROM message_entity_references ref
     JOIN messaging_messages m ON m.conversation_id = ref.conversation_id AND m.id = ref.message_id
     WHERE ref.organization_id = ${ctx.scope.organizationId}
-      AND ref.entity_type IN (${typeList(input.types)})
+      AND ref.entity_type IN (${typeList(types)})
       AND ref.conversation_id = ${order.conversationId} AND m.deleted_at IS NULL
     GROUP BY ref.entity_id
   ) ${query}`);

@@ -1,8 +1,8 @@
-import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
+import type { WorkspaceLabel } from "@substrate/contracts/labels";
 
 import { useMemo } from "react";
 
-export function useTaskLabels(labels?: readonly ProjectLabel[]) {
+export function useTaskLabels(labels?: readonly WorkspaceLabel[]) {
   return useMemo(() => {
     if (!labels?.length) return;
     const byId = new Map(labels.map((label, index) => [label.id, { label, index }]));

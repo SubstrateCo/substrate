@@ -72,17 +72,15 @@ test.each([
   },
 );
 
-test("invalid destination labels roll back fields, moves, activity and hints", async () => {
+test("invalid workspace labels prevent field changes, moves, activity and hints", async () => {
   const repos = f.forActor(f.alice);
-  const source = await repos.projects.create({
-    name: "Source",
-    taskLabels: [{ name: "Source only", color: "#0000ff" }],
-  });
+  const source = await repos.projects.create({ name: "Source" });
+  const label = await repos.labels.create({ name: "Ready", color: "#0000ff" });
   const destination = await repos.projects.create({ name: "Destination" });
   const task = await repos.tasks.create({
     projectEntityId: source.entityId,
     title: "Before",
-    labelIds: source.taskLabels.map((label) => label.id),
+    labelIds: [label.id],
   });
   const before = await repos.activity.list(task.entityId);
   const ctx = new RepositoryContext(
@@ -95,7 +93,7 @@ test("invalid destination labels roll back fields, moves, activity and hints", a
       updateTask(ctx, task.entityId, {
         title: "After",
         projectId: destination.entityId,
-        labelIds: task.labelIds,
+        labelIds: [crypto.randomUUID()],
       }),
     ),
   ).toBeInstanceOf(ValidationError);

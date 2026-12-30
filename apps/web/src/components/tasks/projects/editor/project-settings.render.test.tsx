@@ -37,9 +37,8 @@ await mock.module("@/queries/tasks/mutations", () => ({
   useTasksMutation: () => ({ mutate, isPending: false }),
 }));
 const { ProjectForm } = await import("./project-settings");
-const { ProjectLabelSettings } = await import("../../labels/project-label-settings");
 const Providers = await appProviders({ scope: { organizationId: "org", userId: "user" } });
-const project = { entityId: "project", name: "Launch", description: "Original", taskLabels: [] };
+const project = { entityId: "project", name: "Launch", description: "Original" };
 
 test("mobile Back blocks dirty project details while desktop fallback and same-project tabs stay open", () => {
   desktop = false;
@@ -162,30 +161,6 @@ test("clearing a project description preserves a concurrent rename", async () =>
       organizationId: "org",
       projectEntityId: "project",
       description: "",
-    });
-  } finally {
-    view.unmount();
-  }
-});
-
-test("adding a label does not resubmit the project's name or description", () => {
-  mutate.mockClear();
-  const view = render(
-    <Providers>
-      <ProjectLabelSettings project={project} />
-    </Providers>,
-  );
-  try {
-    fireEvent.click(view.getByRole("button", { name: "New label" }));
-    fireEvent.change(view.getByRole("textbox", { name: "Label name" }), {
-      target: { value: "Bug" },
-    });
-    fireEvent.click(view.getByRole("button", { name: "Create label" }));
-    expect(mutate.mock.calls[0]?.[0]).toEqual({
-      action: "updateProject",
-      organizationId: "org",
-      projectEntityId: "project",
-      taskLabelChanges: { add: [{ name: "Bug", color: "#6366f1" }] },
     });
   } finally {
     view.unmount();

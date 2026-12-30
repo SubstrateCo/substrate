@@ -16,12 +16,16 @@ const fileItem = saveFile.omit({ requestId: true });
 const changes = z
   .strictObject({
     name: updateFileRecord.shape.name,
+    labelIds: updateFileRecord.shape.labelIds,
     parentFolderId: updateFileRecord.shape.parentFolderId,
     confirmAccessChange: updateFileRecord.shape.confirmAccessChange.optional(),
   })
   .refine(
-    (input) => input.name !== undefined || input.parentFolderId !== undefined,
-    "Set name or parentFolderId in changes.",
+    (input) =>
+      input.name !== undefined ||
+      input.parentFolderId !== undefined ||
+      input.labelIds !== undefined,
+    "Set name, parentFolderId or labelIds in changes.",
   );
 const updateItem = z.strictObject({
   recordId: updateFileRecord.shape.recordId,
@@ -43,6 +47,7 @@ const fileInput = z
   .strictObject({
     requestId: z.uuid(),
     file: saveFile.shape.file.optional(),
+    labelIds: saveFile.shape.labelIds,
     name: saveFile.shape.name,
     parentFolderId: z.uuid().nullable().optional(),
     overwrite: z.boolean().optional(),
@@ -83,6 +88,7 @@ const shown = [
   { field: "records[].recordId", type: libraryRecordTypes },
   { field: "records[].detail.parentFolderId", type: "file_folder" },
   { field: "records[].detail.accessEntityId", type: libraryRecordTypes },
+  { field: "records[].detail.labels[].id", type: "label" },
   { field: "recordIds[]", type: libraryRecordTypes },
 ] as const;
 export const fileLibraryTools = {
@@ -120,6 +126,8 @@ export const fileLibraryTools = {
       { field: "file.messageId", access: "message" },
       { field: "records[].file.recordId", access: "view", type: contextEntityTypes },
       { field: "records[].file.messageId", access: "message" },
+      { field: "labelIds[]", access: "view", type: "label" },
+      { field: "records[].labelIds[]", access: "view", type: "label" },
     ],
     creates: { field: "records[].recordId", compactField: "recordIds[]", type: "file" },
     shows: shown,
@@ -127,9 +135,9 @@ export const fileLibraryTools = {
     output: writeOutput,
   },
   update_file_records: {
-    title: "Rename or move file or folder",
+    title: "Rename or move files and folders, or label saved files",
     description:
-      "Rename or move with recordId and changes, recordIds and shared changes, or updates [{recordId, changes}] (1–100). All succeed or none do. Results are ordered records with recordId and final detail; returning ids skips final detail reads and returns recordIds. Editors can rename and move within the same accessEntityId. Any destination folder needs edit access. Moving to a different accessEntityId or to the root (null) requires ownership of the item and confirmAccessChange true in changes. Set it only for a requested access change. A folder moves with its contents. Cycles are refused.",
+      "Rename, move or label with recordId and changes, recordIds and shared changes, or updates [{recordId, changes}] (1–100). labelIds replaces active labels on files only; omit to preserve them. All succeed or none do. Results are ordered records with recordId and final detail; returning ids skips final detail reads and returns recordIds. Editors can rename and move within the same accessEntityId. Any destination folder needs edit access. Moving to a different accessEntityId or to the root (null) requires ownership of the item and confirmAccessChange true in changes. Set it only for a requested access change. A folder moves with its contents. Cycles are refused.",
     readOnly: false,
     idempotent: true,
     targets: [
@@ -138,6 +146,8 @@ export const fileLibraryTools = {
       { ...destination, field: "changes.parentFolderId" },
       { field: "updates[].recordId", access: "edit", type: libraryRecordTypes },
       { ...destination, field: "updates[].changes.parentFolderId" },
+      { field: "changes.labelIds[]", access: "view", type: "label" },
+      { field: "updates[].changes.labelIds[]", access: "view", type: "label" },
     ],
     shows: shown,
     input: updateInput,

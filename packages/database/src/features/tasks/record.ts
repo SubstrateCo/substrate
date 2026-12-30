@@ -6,6 +6,7 @@ export const taskHeaderOn = (tasks: ReturnType<typeof workspaceTasks>) =>
   headerOn(taskHeader, tasks);
 
 export type TaskRow = typeof tasks.$inferSelect & {
+  labelIds: string[];
   title: string;
   assigneeActorEntityId: string | null;
 };

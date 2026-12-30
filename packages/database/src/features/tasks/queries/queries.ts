@@ -13,9 +13,9 @@ import { entityCursor, type RepositoryContext } from "../../../core/repository-c
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { messageEntityReferences } from "../../context/schema";
+import { appliedLabels, labeledEntities } from "../../labels/repository";
 import { visibleConversationIds } from "../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
-import { appliedTaskLabels } from "../../projects/labels";
 import { projectHeader } from "../../projects/record";
 import { liveProjectTasks, liveTask } from "../access";
 import { taskConfiguration, taskConfigurations } from "../configuration";
@@ -83,6 +83,7 @@ type TaskQueryInput = QueryPage & {
   /** Archived tasks are left out unless this asks for them. */
   archived?: RecordArchiveState;
   statuses?: TaskStatus[];
+  labelIds?: string[];
   assigneeActorEntityId?: string;
   parentTaskEntityId?: string | null;
   priorities?: TaskPriority[];
@@ -146,7 +147,7 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
         task: columns,
         assignee: assigneeColumns,
         projectName: projectHeader.title,
-        labels: appliedTaskLabels(ctx.scope.organizationId),
+        labels: appliedLabels(ctx.scope.organizationId, tasks.entityId),
         updatedAt: entities.updatedAt,
         cursorUpdatedAt,
         archivedAt: entities.archivedAt,
@@ -165,6 +166,9 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
         eq(entities.entityType, "task"),
         archiveFilter(entities, input.archived),
         input.statuses ? inArray(tasks.status, input.statuses) : undefined,
+        input.labelIds?.length
+          ? sql`${tasks.entityId} IN (${labeledEntities(ctx.scope.organizationId, input.labelIds)})`
+          : undefined,
         input.priorities ? fieldActive(ctx.scope.organizationId, "task", "priority") : undefined,
         due ? fieldActive(ctx.scope.organizationId, "task", "dueDate") : undefined,
         input.priorities ? inArray(tasks.priority, input.priorities) : undefined,
@@ -280,7 +284,7 @@ export async function queryNativeTaskDetail(
       .select({
         assignee: assigneeColumns,
         projectName: projectHeader.title,
-        labels: appliedTaskLabels(ctx.scope.organizationId),
+        labels: appliedLabels(ctx.scope.organizationId, tasks.entityId),
         createdAt: entities.createdAt,
         updatedAt: entities.updatedAt,
         parentId: parent.entityId,

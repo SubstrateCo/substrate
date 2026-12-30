@@ -448,6 +448,16 @@ export function recordReferenceTargets(organizationId: string, linksTo: string[]
   ];
 }
 
+export function labelTargets(organizationId: string, recordId?: string): QueryTarget[] {
+  return [
+    ...(recordId ? [] : [{ queryKey: queryKeys.labels(organizationId) }]),
+    { queryKey: queryKeys.tasks(organizationId) },
+    { queryKey: queryKeys.fileLibraryList(organizationId) },
+    { queryKey: queryKeys.fileLibraryRecord(organizationId, recordId) },
+    ...searchTargets(organizationId),
+  ];
+}
+
 export function searchTargets(organizationId: string): QueryTarget[] {
   return queryKeys.searches(organizationId).map((queryKey) => ({
     queryKey,

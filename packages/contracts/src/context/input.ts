@@ -1,3 +1,4 @@
+import { workspaceLabelIds } from "../labels.ts";
 import { recordTypesWith } from "../records/registry.ts";
 import { createTaskFields } from "../tasks/input.ts";
 import { workspaceInput } from "../workspace.ts";
@@ -66,9 +67,11 @@ export const contextSearchKinds = [
 export type ContextSearchKind = (typeof contextSearchKinds)[number];
 const contextSearchBatchKind = z.enum(contextSearchKinds).exclude(["all", "channel", "thread"]);
 export type ContextSearchBatchKind = z.infer<typeof contextSearchBatchKind>;
+export const searchLabelIds = workspaceLabelIds.min(1).optional();
 export const contextSearch = workspaceInput
   .extend({
-    query: z.string().max(200),
+    query: z.string().max(200).optional(),
+    labelIds: searchLabelIds,
     kind: z.enum(contextSearchKinds).optional(),
     after: z.uuid().optional(),
     limit: z.number().int().min(1).max(100).optional(),
@@ -84,6 +87,7 @@ export const contextSearch = workspaceInput
       .refine((kinds) => new Set(kinds).size === kinds.length, "Each kind can appear once.")
       .optional(),
   })
+  .refine(({ query, labelIds }) => query !== undefined || !!labelIds, "Supply query or labelIds.")
   .refine(
     ({ picker, conversationId, after, kind, kinds }) =>
       !picker ||
@@ -114,6 +118,7 @@ const recordLabelTypes = [
   "actor",
   "task_link",
   "contact_detail",
+  "label",
 ] as const;
 export type RecordLabelType = (typeof recordLabelTypes)[number];
 /**

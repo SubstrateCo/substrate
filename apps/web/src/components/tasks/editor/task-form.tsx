@@ -1,5 +1,5 @@
+import { workspaceLabelIds } from "@substrate/contracts/labels";
 import { taskFormSchema } from "@substrate/contracts/tasks/forms";
-import { taskLabelIds } from "@substrate/contracts/tasks/labels";
 import { assignableActors } from "@substrate/contracts/tasks/project-access";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -7,7 +7,6 @@ import { useRouter } from "@tanstack/react-router";
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { TaskLabelPicker } from "../labels/task-labels";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
 import { useTaskFields } from "../use-task-fields";
@@ -24,6 +23,7 @@ import { DateField } from "@/components/forms/date-field";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { LabeledField } from "@/components/forms/labeled-field";
 import { SelectField } from "@/components/forms/select-field";
+import { LabelPicker } from "@/components/labels/label-picker";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { ActorSelect } from "@/components/people/actor-select";
@@ -74,7 +74,7 @@ function useTaskForm({
     validationLogic,
     validators: {
       onDynamic: taskFormSchema(assignees.map((actor) => actor.entityId)).extend({
-        labelIds: taskLabelIds,
+        labelIds: workspaceLabelIds,
       }),
     },
     listeners: {
@@ -354,21 +354,19 @@ export function TaskCreateForm({
             </form.Field>
           )}
         </div>
-        {!!detail.project.taskLabels.length && (
-          <Field>
-            <FieldLabel>Labels</FieldLabel>
-            <form.Field name="labelIds">
-              {(field) => (
-                <TaskLabelPicker
-                  labels={detail.project.taskLabels}
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  disabled={pending}
-                />
-              )}
-            </form.Field>
-          </Field>
-        )}
+        <Field>
+          <FieldLabel>Labels</FieldLabel>
+          <form.Field name="labelIds">
+            {(field) => (
+              <LabelPicker
+                organizationId={organizationId}
+                value={field.state.value}
+                onChange={field.handleChange}
+                disabled={pending}
+              />
+            )}
+          </form.Field>
+        </Field>
         <FileDropZone label="New task attachments" disabled={pending} onFiles={uploads.add}>
           <div className="grid gap-3 rounded-lg border border-dashed p-3">
             <div className="flex items-center justify-between gap-2">

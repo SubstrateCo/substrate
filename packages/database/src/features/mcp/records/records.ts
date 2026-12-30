@@ -1,5 +1,5 @@
 import { activityCursor } from "@substrate/contracts/activity";
-import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+import type { McpInput, RecordDetail } from "@substrate/contracts/agent-tools/tools";
 import type { CalendarView } from "@substrate/contracts/calendar";
 import { contextEntityTypes } from "@substrate/contracts/context/input";
 import {
@@ -24,6 +24,7 @@ import { attachReference, detachReference } from "../../context/service";
 import { libraryRepository } from "../../files/library/library";
 import { fileFolders, libraryFiles } from "../../files/library/library.schema";
 import { interfaceRepository } from "../../interfaces/repository";
+import { labelRepository } from "../../labels/repository";
 import { loadConversation } from "../../messaging/access";
 import { archiveChannel } from "../../messaging/channels";
 import { requireChannelRename } from "../../messaging/conversations/channel-names";
@@ -135,7 +136,10 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
           "blocks and duplicates link two tasks. Use related_to for other records.",
         );
   }
-  type ReadBatch = { calendars?: Map<string, CalendarView> };
+  type ReadBatch = {
+    calendars?: Map<string, CalendarView>;
+    labels?: Map<string, RecordDetail<"label">>;
+  };
   async function getOne(
     recordId: string,
     {
@@ -161,6 +165,15 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
     };
     if (projection === "header") return common;
     const loaders = {
+      label: async () => {
+        if (!batch.labels) {
+          const rows = await labelRepository(ctx).list();
+          batch.labels = new Map(rows.map((row) => [row.id, row]));
+        }
+        const row = batch.labels.get(recordId);
+        if (!row) throw new AccessDeniedError();
+        return row;
+      },
       channel: async () => {
         const channel = await loadConversation(ctx.db, identity, recordId);
         return {
@@ -281,6 +294,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
             await (archived ? projects.archive(recordId) : projects.restore(recordId));
           }
           if (type === "task") await taskRepository(tx).setArchived(recordId, archived);
+          if (type === "label") await labelRepository(tx).update(recordId, { archived });
           if (type === "table") await archiveTable(tx, recordId, archived);
           if (type === "interface") await interfaceRepository(tx).archive(recordId, archived);
           if (type === "contact")

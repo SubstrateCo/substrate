@@ -34,6 +34,7 @@ import { agentTurns } from "../features/agent-work/turns/turns.schema";
 import { insertMessageAttachments } from "../features/files/metadata";
 import { messageAttachments } from "../features/files/schema";
 import { inboxZeroConfigs, inboxZeroSources } from "../features/inbox-zero/schema";
+import { entityLabels } from "../features/labels/schema";
 import {
   managedMcpConnections,
   managedMcpGrants,
@@ -119,6 +120,11 @@ async function fillRecordDetails(
     await first("task"),
   ];
   const extensionFieldId = crypto.randomUUID();
+  await db.insert(entityLabels).values({
+    organizationId: org,
+    entityId: task,
+    labelEntityId: await first("label"),
+  });
   const inboxOwner = { organizationId: org, actorEntityId: f.alice };
   await db.insert(inboxZeroConfigs).values({ ...inboxOwner, revision: 1, defaultView: true });
   await db.insert(inboxZeroSources).values([
