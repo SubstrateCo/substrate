@@ -7,8 +7,9 @@ test("reconnects cap backoff before jitter and reset after a full minute", () =>
   function checkDelay(elapsedMs: number, expectedBase: number) {
     const [base, delay] = Effect.runSync(step(0, Duration.millis(elapsedMs)));
     expect(base).toBe(expectedBase);
-    expect(Duration.toMillis(delay)).toBeGreaterThanOrEqual(expectedBase * 0.75);
-    expect(Duration.toMillis(delay)).toBeLessThanOrEqual(expectedBase * 1.25);
+    expect(Math.abs(Duration.toMillis(delay) - expectedBase)).toBeLessThanOrEqual(
+      expectedBase * 0.25,
+    );
   }
   for (const base of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
     checkDelay(59_999, base);
