@@ -75,6 +75,8 @@ export type FakeStep =
   | {
       permission: {
         toolCallId: string;
+        title?: string;
+        rawInput?: JsonValue;
         options?: PermissionOption[];
         sessionId?: string;
         _meta?: Record<string, boolean>;
@@ -258,7 +260,11 @@ function fakeAgentApp(
             await client.request("session/request_permission", {
               sessionId: step.permission.sessionId ?? sessionId,
               _meta: step.permission._meta,
-              toolCall: { toolCallId: step.permission.toolCallId, title: "Run tool" },
+              toolCall: {
+                toolCallId: step.permission.toolCallId,
+                title: step.permission.title ?? "Run tool",
+                rawInput: step.permission.rawInput,
+              },
               options: step.permission.options ?? permissionOptions,
             }),
           );

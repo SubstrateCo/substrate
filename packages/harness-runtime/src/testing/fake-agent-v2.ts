@@ -226,7 +226,11 @@ export function fakeAgentAppV2(
               title: "Run tool",
               subject: {
                 type: "tool_call",
-                toolCall: { toolCallId: entry.permission.toolCallId, title: "Run tool" },
+                toolCall: {
+                  toolCallId: entry.permission.toolCallId,
+                  title: entry.permission.title ?? "Run tool",
+                  rawInput: entry.permission.rawInput,
+                },
               },
               options: entry.permission.options ?? [
                 { optionId: "allow", name: "Allow", kind: "allow_once" },

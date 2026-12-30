@@ -1,8 +1,10 @@
 import { runtimeLimits } from "../../limits.ts";
+import type { McpToolEndpoint } from "../../mcp/mcp.ts";
 import type { AcpProperty, AcpRequestData, FormField } from "./requests.ts";
 import { z } from "zod";
 
 export interface AcpRequestStrategy {
+  hostToolApproval?(data: AcpRequestData, host: McpToolEndpoint): string | undefined;
   permissionQuestionId?(data: AcpRequestData): string | undefined;
   permissionDetail?(call: NonNullable<AcpRequestData["toolCall"]>): string | undefined;
   companionTarget?(key: string, property: AcpProperty): string | undefined;
@@ -46,6 +48,17 @@ export function distinguishChoices<T extends { label: string }>(choices: T[]): T
 }
 
 export const antigravityRequests: AcpRequestStrategy = {
+  hostToolApproval(data, host) {
+    if (data.subject && (data.subject.type !== "tool_call" || data.subject.command)) return;
+    const call = data.toolCall ?? data.subject?.toolCall;
+    if (!call?.toolCallId || call.kind === "execute" || this.permissionQuestionId?.(data)) return;
+    // agy names the operation in the permission title and sends its arguments directly.
+    // Match the full leased tool name and schema so a command title alone cannot grant access.
+    const tool = host.tools.find((name) => call.title === `Run mcp_${host.server.name}_${name}`);
+    if (!tool || !host.config(tool).inputSchema.safeParse(call.rawInput).success) return;
+    const once = data.options?.filter((option) => option.kind === "allow_once");
+    if (once?.length === 1) return once[0]?.optionId ?? undefined;
+  },
   // agy carries single-choice native questions on session/request_permission.
   permissionQuestionId(data) {
     const id = (data.toolCall ?? data.subject?.toolCall)?.toolCallId;

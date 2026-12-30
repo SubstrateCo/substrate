@@ -182,6 +182,11 @@ class AcpAdapter {
     let requestId: string | undefined;
     try {
       const data = acpRequestData.parse(request.data);
+      const host = this.context.lease?.endpoint;
+      if (request.kind === "permission" && host) {
+        const option = this.profile.requests.hostToolApproval?.(data, host);
+        if (option) return request.parse(option);
+      }
       // codex-acp/dist/index.js:47478-47508 marks MCP tool approvals separately from
       // server elicitations. Trust each call without persisting a grant in Codex.
       const codexMcpApproval =

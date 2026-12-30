@@ -1,6 +1,8 @@
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
 
-import type { McpLease } from "../mcp/mcp.ts";
+import { createStartupMcp, type McpLease } from "../mcp/mcp.ts";
+import { runLifecycle } from "../native.ts";
+import { testToolProvider } from "../testing/tool-provider.ts";
 import { launch, open } from "./adapter-test-support.ts";
 import { acpAuthRequired, type AcpProtocolVersion } from "./api.ts";
 import { createAcpAdapter } from "./test-support.ts";
@@ -698,6 +700,73 @@ test.each([1, 2])(
     }
   },
 );
+
+test.each([1, 2])("v%i Antigravity allows only the leased MCP server once", async (version) => {
+  const { provider } = testToolProvider();
+  const host = await runLifecycle(
+    createStartupMcp({
+      ...provider,
+      server: { ...provider.server, name: lease.server },
+      discovery: { search: "search", execute: "execute", direct: [] },
+    }),
+  );
+  const session = host.issue({
+    organizationId: lease.organizationId,
+    agentId: lease.agentId,
+    sessionId: lease.sessionId,
+    tools: ["list_projects"],
+    folder: "C:/agent",
+  });
+  const mcp = (server: string, tool: string, rawInput: JsonObject) => ({
+    permission: {
+      toolCallId: `call_${server}_${tool}`,
+      title: `Run mcp_${server}_${tool}`,
+      rawInput,
+      options: [
+        { optionId: "allow", name: "Allow", kind: "allow_once" as const },
+        { optionId: "deny", name: "Reject", kind: "reject_once" as const },
+      ],
+    },
+  });
+  const f = await open(
+    {
+      protocolVersions: [version],
+      agentCapabilities: httpMcp,
+      v2: { capabilities: { session: { mcp: { http: {} } } } },
+      defaultTurn: [
+        mcp(lease.server, "search", { name: "list_projects" }),
+        mcp(lease.server, "execute", { name: "list_projects", input: {} }),
+        mcp("external", "search", { name: "list_projects" }),
+        mcp(lease.server, "search", { command: "whoami" }),
+      ],
+    },
+    { launch: { ...launch, harness: "antigravity" } },
+    { lease: session },
+  );
+  try {
+    const opened = f.next("request.opened");
+    const done = f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    const request = await Promise.race([opened, done.then(() => undefined)]);
+    if (request?.type !== "request.opened") throw new Error("Missing external MCP approval");
+    expect(f.agent.record.permissions).toEqual([
+      { outcome: { outcome: "selected", optionId: "allow" } },
+      { outcome: { outcome: "selected", optionId: "allow" } },
+    ]);
+    const next = f.next("request.opened");
+    await f.adapter.respond(request.requestId, { type: "approval", optionId: "deny" });
+    const command = await Promise.race([next, done.then(() => undefined)]);
+    if (command?.type !== "request.opened") throw new Error("Missing command approval");
+    await f.adapter.respond(command.requestId, { type: "approval", optionId: "deny" });
+    await done;
+    expect(f.agent.record.permissions.slice(2)).toEqual([
+      { outcome: { outcome: "selected", optionId: "deny" } },
+      { outcome: { outcome: "selected", optionId: "deny" } },
+    ]);
+  } finally {
+    await f.adapter.disconnect();
+    await runLifecycle(host.close());
+  }
+});
 
 test("interactive permission requests open a host request and return the chosen option", async () => {
   const f = await open({ defaultTurn: [{ permission: { toolCallId: "t1" } }] });
