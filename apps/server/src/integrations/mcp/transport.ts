@@ -14,10 +14,11 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { JsonSchemaType } from "@modelcontextprotocol/sdk/validation/types.js";
+import { Effect, Option, Semaphore } from "effect";
 import { z } from "zod";
 
 type Connection = { endpoint: string; headers: Record<string, string>; googleWorkspace?: boolean };
-let activeOperations = 0;
+const operations = Semaphore.makeUnsafe(16);
 
 const statelessCall = z.object({
   method: z.literal("tools/call"),
@@ -40,18 +41,64 @@ async function withClient<T>(
   invocation?: Invocation,
 ): Promise<T> {
   const approvedEndpoint = validateEndpoint(connection.endpoint).href;
-  if (activeOperations >= 16) throw new ManagedMcpTransportError("concurrency");
-  activeOperations++;
+  const operation = Effect.gen(function* () {
+    const client = yield* Effect.acquireRelease(
+      Effect.try({
+        try: () =>
+          new Client(clientInfo, {
+            capabilities: invocation?.elicit ? formCapabilities : {},
+            jsonSchemaValidator: boundedSchemaValidator,
+          }),
+        catch: () => new ManagedMcpTransportError("upstream"),
+      }),
+      (client) => cleanup(() => client.close(), "Managed MCP client close failed."),
+    );
+    const { transport, signal } = yield* Effect.acquireRelease(
+      Effect.try({
+        try: () => createTransport(approvedEndpoint, connection, fetchUpstream, invocation),
+        catch: () => new ManagedMcpTransportError("upstream"),
+      }),
+      ({ transport }) =>
+        cleanup(() => transport.terminateSession(), "Managed MCP session termination failed."),
+    );
+    return yield* Effect.tryPromise({
+      try: async () => {
+        await client.connect(transport, { signal, timeout: 15_000 });
+        return action(client, signal);
+      },
+      catch: (error) => {
+        if (error instanceof DispatchDenied) return error.denial;
+        if (error instanceof ManagedMcpTransportError) return error;
+        // SDK errors may contain upstream bodies, URLs, or credentials.
+        return new ManagedMcpTransportError("upstream");
+      },
+    });
+  });
+  const result = await Effect.runPromise(
+    operation.pipe(Effect.scoped, operations.withPermitsIfAvailable(1)),
+  );
+  if (Option.isNone(result)) throw new ManagedMcpTransportError("concurrency");
+  return result.value;
+}
+
+function cleanup(close: () => Promise<void>, warning: string) {
+  return Effect.tryPromise(close).pipe(
+    Effect.catch(() => Effect.sync(() => console.warn(warning))),
+  );
+}
+
+function createTransport(
+  approvedEndpoint: string,
+  connection: Connection,
+  fetchUpstream: typeof safeFetch,
+  invocation?: Invocation,
+) {
   const signal = AbortSignal.any([
     AbortSignal.timeout(invocation?.elicit ? 50_000 : 30_000),
     ...(invocation?.signal ? [invocation.signal] : []),
   ]);
   let requests = 0;
-  const client = new Client(clientInfo, {
-    capabilities: invocation?.elicit ? formCapabilities : {},
-    jsonSchemaValidator: boundedSchemaValidator,
-  });
-  const transport = new StreamableHTTPClientTransport(new URL(connection.endpoint), {
+  const transport = new StreamableHTTPClientTransport(new URL(approvedEndpoint), {
     requestInit: { headers: connection.headers, redirect: "error" },
     reconnectionOptions: {
       maxRetries: 0,
@@ -90,27 +137,7 @@ async function withClient<T>(
       );
     },
   });
-  try {
-    await client.connect(transport, { signal, timeout: 15_000 });
-    return await action(client, signal);
-  } catch (error) {
-    if (error instanceof DispatchDenied) throw error.denial;
-    if (error instanceof ManagedMcpTransportError) throw error;
-    // SDK errors may contain upstream bodies, URLs, or credentials.
-    throw new ManagedMcpTransportError("upstream");
-  } finally {
-    try {
-      await transport.terminateSession();
-    } catch {
-      console.warn("Managed MCP session termination failed.");
-    }
-    try {
-      await client.close();
-    } catch {
-      console.warn("Managed MCP client close failed.");
-    }
-    activeOperations--;
-  }
+  return { transport, signal };
 }
 
 async function listTools(client: Client, { endpoint, googleWorkspace }: Connection) {

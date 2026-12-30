@@ -71,6 +71,24 @@ function upstream(
 }
 
 describe("managed MCP transport", () => {
+  test("transport setup failures are sanitized and leave all 16 operation permits available", async () => {
+    const { transport } = upstream();
+    const broken = {
+      endpoint,
+      get headers(): Record<string, string> {
+        throw new Error("secret-token");
+      },
+    };
+    const error = await failure(transport.discoverTools(broken));
+    const discover = () => transport.discoverTools({ endpoint, headers: {} });
+    const batch = Promise.all(Array.from({ length: 16 }, discover));
+    const overflow = failure(discover());
+    expect(await batch).toHaveLength(16);
+    expect(await overflow).toMatchObject({ code: "concurrency" });
+    expect(error).toMatchObject({ code: "upstream" });
+    expect(error.message).not.toContain("secret-token");
+  });
+
   test("a legacy SSE request waits for its own callback and receives the correlated decision", async () => {
     let finish: (() => void) | undefined;
     const answers: object[] = [];

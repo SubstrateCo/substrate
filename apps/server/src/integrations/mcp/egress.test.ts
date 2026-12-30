@@ -72,6 +72,73 @@ test("pinned egress preserves the MCP call routing headers required by Gmail", a
   expect(upstream.requests[0]?.options.headers).toMatchObject(headers);
 });
 
+test("pre-aborted egress skips DNS and sockets", async () => {
+  const upstream = fixture();
+  const result = upstream.fetch("https://tools.example.com/mcp", { signal: AbortSignal.abort() });
+  expect(await failure(result)).toMatchObject({ code: "timeout" });
+  expect(upstream.lookups()).toBe(0);
+  expect(upstream.requests).toHaveLength(0);
+});
+
+test("aborting during DNS releases capacity and ignores late answers", async () => {
+  const endpoint = "https://tools.example.com/mcp";
+  const dns = Promise.withResolvers<LookupAddress[]>();
+  const controller = new AbortController();
+  let sockets = 0;
+  const fetch = createSafeFetch({
+    lookup: () => dns.promise,
+    request: () => {
+      sockets++;
+      throw new Error("Unexpected request");
+    },
+  });
+  const pending = Array.from({ length: 32 }, () =>
+    failure(fetch(endpoint, { signal: controller.signal })),
+  );
+  controller.abort();
+  const errors = await Promise.all(pending);
+  expect(errors.every((error) => error.message.includes("timeout"))).toBe(true);
+  dns.resolve([{ address: "8.8.8.8", family: 4 }]);
+  expect((await fixture().fetch(endpoint, {})).status).toBe(200);
+  expect(sockets).toBe(0);
+});
+
+test("interactive streams hold shared egress permits until failure or cancellation", async () => {
+  const endpoint = "https://tools.example.com/mcp";
+  const requests: EventEmitter[] = [];
+  const fetch = createSafeFetch({
+    lookup: async () => [{ address: "8.8.8.8", family: 4 }],
+    request: (_url, _options, callback) => {
+      const request = new EventEmitter();
+      requests.push(request);
+      return Object.assign(request, {
+        end: () =>
+          callback(
+            Object.assign(new PassThrough(), {
+              statusCode: 200,
+              headers: { "content-type": "text/event-stream" },
+            }),
+          ),
+      });
+    },
+  });
+  const open = () => fetch(endpoint, { method: "POST" }, true);
+  const streams = await Promise.all(Array.from({ length: 32 }, open));
+  const other = fixture();
+  try {
+    expect(await failure(other.fetch(endpoint, {}))).toMatchObject({ code: "concurrency" });
+    expect(other.lookups()).toBe(0);
+    requests.pop()!.emit("error", new Error("socket failed"));
+    expect(await failure(streams.pop()!.text())).toMatchObject({ code: "stream" });
+    streams.push(await open());
+    expect(await failure(other.fetch(endpoint, {}))).toMatchObject({ code: "concurrency" });
+    await streams.pop()!.body!.cancel();
+    expect((await other.fetch(endpoint, {})).status).toBe(200);
+  } finally {
+    await Promise.all(streams.map((response) => response.body!.cancel()));
+  }
+});
+
 test("mixed public/private DNS answers cause zero socket requests", async () => {
   const upstream = fixture({ addresses: ["8.8.8.8", "169.254.169.254"] });
   expect(await failure(upstream.fetch("https://tools.example.com/mcp", {}))).toMatchObject({

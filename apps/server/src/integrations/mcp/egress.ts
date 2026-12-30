@@ -1,5 +1,6 @@
 import { isPublicAddress as isPublicRoute } from "@substrate/contracts/urls/public-address";
 
+import { Effect, Exit, Semaphore } from "effect";
 import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import type { IncomingHttpHeaders } from "node:http";
@@ -8,7 +9,7 @@ import { isIP } from "node:net";
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
-let activeRequests = 0;
+const requests = Semaphore.makeUnsafe(32);
 
 export class ManagedMcpTransportError extends Error {
   constructor(readonly code: string) {
@@ -94,23 +95,24 @@ export function createSafeFetch(dependencies: EgressDependencies) {
     if ((init.body != null && body === undefined) || Buffer.byteLength(body ?? "") > 128 * 1024) {
       throw new ManagedMcpTransportError("request_size");
     }
-    if (activeRequests >= 32) throw new ManagedMcpTransportError("concurrency");
-    activeRequests++;
-    const slot = { streaming: false };
     const signal = AbortSignal.any([
       AbortSignal.timeout(interactive ? 50_000 : TIMEOUT_MS),
       ...(init.signal ? [init.signal] : []),
     ]);
+    if (signal.aborted) throw new ManagedMcpTransportError("timeout");
+    if (!Effect.runSync(requests.takeIfAvailable(1))) {
+      throw new ManagedMcpTransportError("concurrency");
+    }
+    // An interactive response owns its permit past the return of fetchPinned.
+    let failStream: (() => void) | undefined;
     try {
-      const addresses = await Promise.race([
-        dependencies.lookup(url.hostname, { all: true, family: 4 }),
-        new Promise<never>((_, reject) => {
-          signal.addEventListener("abort", () => reject(new ManagedMcpTransportError("timeout")), {
-            once: true,
-          });
-          if (signal.aborted) reject(new ManagedMcpTransportError("timeout"));
-        }),
-      ]);
+      const lookupResult = await Effect.runPromiseExit(
+        Effect.tryPromise(() => dependencies.lookup(url.hostname, { all: true, family: 4 })),
+        { signal },
+      );
+      if (signal.aborted) throw new ManagedMcpTransportError("timeout");
+      if (Exit.isFailure(lookupResult)) throw new ManagedMcpTransportError("network");
+      const addresses = lookupResult.value;
       if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) {
         throw new ManagedMcpTransportError("destination");
       }
@@ -154,12 +156,12 @@ export function createSafeFetch(dependencies: EgressDependencies) {
               status === 200 &&
               resultHeaders.get("content-type")?.startsWith("text/event-stream")
             ) {
-              slot.streaming = true;
               let closed = false;
               const finish = () => {
                 if (closed) return false;
                 closed = true;
-                activeRequests--;
+                if (failStream) signal.removeEventListener("abort", failStream);
+                Effect.runSync(requests.release(1));
                 return true;
               };
               const stream = new ReadableStream<Uint8Array>({
@@ -170,6 +172,7 @@ export function createSafeFetch(dependencies: EgressDependencies) {
                     controller.error(new ManagedMcpTransportError("stream"));
                     response.destroy();
                   };
+                  failStream = fail;
                   response.on("data", (chunk) => {
                     bytes += chunk.length;
                     if (bytes > MAX_BYTES) fail();
@@ -211,14 +214,17 @@ export function createSafeFetch(dependencies: EgressDependencies) {
             });
           },
         );
-        req.on("error", () => reject(new ManagedMcpTransportError("network")));
+        req.on("error", () => {
+          if (failStream) failStream();
+          else reject(new ManagedMcpTransportError("network"));
+        });
         req.end(body);
       });
     } catch (error) {
       if (error instanceof ManagedMcpTransportError) throw error;
       throw new ManagedMcpTransportError("network");
     } finally {
-      if (!slot.streaming) activeRequests--;
+      if (!failStream) Effect.runSync(requests.release(1));
     }
   };
 }
