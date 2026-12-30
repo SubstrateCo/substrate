@@ -17,7 +17,9 @@ import {
   type GetObjectCommandOutput,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { Bytes } from "effect";
+import { Data, Effect, Option, Stream, identity } from "effect";
+
+class PrefixRemovalError extends Data.TaggedError("PrefixRemovalError")<{ cause: unknown }> {}
 
 export function createS3Storage(
   config: ServerEnvironment["storage"] = environment.storage,
@@ -115,7 +117,7 @@ export function createS3Storage(
     async readHead(key, maxBytes) {
       let object: GetObjectCommandOutput;
       try {
-        object = await getObject(key, `bytes=0-${maxBytes - 1}`);
+        object = await getObject(key, `bytes=0-${Math.max(0, maxBytes - 1)}`);
       } catch (error) {
         // An empty object has no first byte, so no range of it can be satisfied.
         if (error instanceof Error && error.name === "InvalidRange")
@@ -126,22 +128,27 @@ export function createS3Storage(
       // A ranged response names the whole size after the slash: "bytes 0-99/1234".
       const total = object.ContentRange?.split("/")[1];
       const size = total === undefined ? (object.ContentLength ?? 0) : Number(total);
-      const reader = object.Body.transformToWebStream().getReader();
-      const chunks: Uint8Array[] = [];
-      let length = 0;
-      try {
-        // A server that ignores the range sends the whole object; stop at the limit.
-        while (length < maxBytes) {
-          const result = await reader.read();
-          if (result.done) break;
-          const chunk = result.value.subarray(0, maxBytes - length);
-          length += chunk.length;
-          chunks.push(chunk);
-        }
-      } finally {
-        await reader.cancel();
+      const body = object.Body.transformToWebStream();
+      if (maxBytes <= 0) {
+        await body.cancel();
+        return { bytes: new Uint8Array(), size };
       }
-      return { bytes: Bytes.concat(chunks), size };
+      // A server that ignores the range sends the whole object; stop at the limit.
+      let remaining = maxBytes;
+      const chunks = await Stream.fromReadableStream({
+        evaluate: () => body,
+        onError: identity,
+      }).pipe(
+        Stream.map((chunk) => {
+          const part = chunk.subarray(0, remaining);
+          remaining -= part.byteLength;
+          return part;
+        }),
+        Stream.takeUntil(() => remaining === 0),
+        Stream.runCollect,
+        Effect.runPromise,
+      );
+      return { bytes: Buffer.concat(chunks, maxBytes - remaining), size };
     },
     async put(key, bytes, contentType) {
       await client.send(
@@ -186,24 +193,51 @@ export function createS3Storage(
       );
     },
     removeMany,
-    async removePrefix(prefix) {
-      // A page holds at most 1,000 keys, the most one batch delete accepts.
-      let ContinuationToken: string | undefined;
-      do {
+    removePrefix(prefix) {
+      const tokens = new Set<string>();
+      async function listPage(ContinuationToken: string | undefined) {
         const page = await client.send(
           new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken }),
         );
-        if (page.IsTruncated && !page.NextContinuationToken)
+        const next = page.IsTruncated ? page.NextContinuationToken : undefined;
+        if (page.IsTruncated && !next)
           throw new Error("Storage returned a truncated listing without a continuation token.");
-        const keys = (page.Contents ?? []).flatMap(({ Key }) => (Key ? [Key] : []));
+        if (next && tokens.has(next)) throw new Error("Storage repeated a continuation token.");
+        if (next) tokens.add(next);
+        const keys = (page.Contents ?? []).map(({ Key }) => {
+          if (!Key || !Key.startsWith(prefix))
+            throw new Error("Storage returned an invalid key for the prefix.");
+          return Key;
+        });
+        return [keys, Option.fromUndefinedOr(next)] as const;
+      }
+      async function removePage(keys: readonly string[]) {
         const removed = new Set(await removeMany(keys));
         if (keys.some((key) => !removed.has(key)))
           throw new Error("Storage did not remove every object under the prefix.");
-        ContinuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
-      } while (ContinuationToken);
+      }
+      return Stream.paginate<string | undefined, string, PrefixRemovalError>(undefined, (token) =>
+        Effect.tryPromise({
+          try: () => listPage(token),
+          catch: (cause) => new PrefixRemovalError({ cause }),
+        }),
+      )
+        .pipe(
+          // Each listing page fits one batch delete (at most 1,000 keys).
+          Stream.runForEachArray((keys) =>
+            Effect.tryPromise({
+              try: () => removePage(keys),
+              catch: (cause) => new PrefixRemovalError({ cause }),
+            }),
+          ),
+          Effect.runPromise,
+        )
+        .catch((error) => {
+          throw error instanceof PrefixRemovalError ? error.cause : error;
+        });
     },
   };
-  async function removeMany(keys: string[]) {
+  async function removeMany(keys: readonly string[]) {
     if (!keys.length) return [];
     const result = await client.send(
       new DeleteObjectsCommand({ Bucket, Delete: { Objects: keys.map((Key) => ({ Key })) } }),

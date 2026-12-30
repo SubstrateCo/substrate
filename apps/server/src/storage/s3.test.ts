@@ -113,7 +113,35 @@ test("readHead asks for a byte range and reports the whole object's size", async
       size: 12,
     });
     expect(await storage.readHead("empty", 3)).toEqual({ bytes: new Uint8Array(), size: 0 });
-    expect(ranges).toEqual(["bytes=0-2", "bytes=0-4", "bytes=0-2"]);
+    expect(await storage.readHead("key", 0)).toEqual({ bytes: new Uint8Array(), size: 6 });
+    expect(ranges).toEqual(["bytes=0-2", "bytes=0-4", "bytes=0-2", "bytes=0-0"]);
+  } finally {
+    await server.stop(true);
+  }
+});
+
+test("readHead stops and cancels when a server ignores the range and keeps sending", async () => {
+  const cancelled = Promise.withResolvers<void>();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("abcdef"));
+          },
+          cancel() {
+            cancelled.resolve();
+          },
+        }),
+      );
+    },
+  });
+  try {
+    const { bytes } = await storageAt(server.url.href).readHead("key", 3);
+    expect(bytes).toEqual(new TextEncoder().encode("abc"));
+    await cancelled.promise;
   } finally {
     await server.stop(true);
   }
@@ -166,6 +194,38 @@ test("prefix removal rejects incomplete listings and requires every deletion on 
     await rejects(storage.removePrefix("org/"), {
       message: "Storage did not remove every object under the prefix.",
     });
+    expect(listed).toHaveLength(4);
+    expect(deleted).toEqual([["org/a", "org/b"], ["org/c"], ["org/a", "org/b"]]);
+  } finally {
+    await server.stop(true);
+  }
+});
+
+test("prefix removal rejects unsafe pages before deleting any of their keys", async () => {
+  let deletes = 0;
+  let listing = "";
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      if (request.method !== "GET") {
+        deletes++;
+        return new Response("<DeleteResult/>");
+      }
+      return new Response(`<ListBucketResult>${listing}</ListBucketResult>`, {
+        headers: { "content-type": "application/xml" },
+      });
+    },
+  });
+  try {
+    const storage = storageAt(server.url.href);
+    for (const key of ["org-other/a", ""]) {
+      listing = `<Contents><Key>org/a</Key></Contents><Contents><Key>${key}</Key></Contents>`;
+      await rejects(storage.removePrefix("org/"), /invalid key/);
+    }
+    listing = "<IsTruncated>true</IsTruncated><NextContinuationToken>same</NextContinuationToken>";
+    await rejects(storage.removePrefix("org/"), /repeated.*token/);
+    expect(deletes).toBe(0);
   } finally {
     await server.stop(true);
   }
