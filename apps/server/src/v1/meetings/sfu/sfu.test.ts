@@ -85,14 +85,33 @@ test("missing SFU sessions retain the session-gone signal", async () => {
   );
 });
 
+test("a gone session needs no provider body to classify the failure", async () => {
+  const gone = new Response("private", { status: 410 });
+  const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, async () => gone);
+  await rejects(
+    sfu.inspect("missing"),
+    (error: Error) => error instanceof SfuError && error.sessionGone && !error.rejected,
+  );
+  expect(gone.bodyUsed).toBe(false);
+});
+
 test("provider mutations use only the configured app path and server authentication", async () => {
-  const calls: { url: string; method?: string; authorization: string | null; body: unknown }[] = [];
+  const calls: {
+    url: string;
+    method?: string;
+    authorization: string | null;
+    body: unknown;
+    redirect?: RequestRedirect;
+    contentType: string | null;
+  }[] = [];
   const request: MeetingFetch = async (url, options) => {
     const body = z.string().optional().parse(options?.body);
     calls.push({
       url: String(url),
       method: options?.method,
       authorization: new Headers(options?.headers).get("authorization"),
+      contentType: new Headers(options?.headers).get("content-type"),
+      redirect: options?.redirect,
       body: body === undefined ? null : JSON.parse(body),
     });
     return Response.json({
@@ -113,6 +132,8 @@ test("provider mutations use only the configured app path and server authenticat
       url: "http://localhost:8788/v1/apps/app/sessions/session/tracks/new",
       method: "POST",
       authorization: "Bearer server-secret",
+      contentType: "application/json",
+      redirect: "error",
       body: {
         tracks: [{ location: "local", mid: "0", trackName: "server-track" }],
         sessionDescription: { type: "offer", sdp: "offer" },

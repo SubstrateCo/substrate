@@ -143,7 +143,7 @@ test.each([
   Response.json({ count: 1, domains: ["com"] }),
   Response.json({ count: 2, domains: ["blocked.test"] }),
   new Response("invalid JSON"),
-  new Response(" ".repeat(10 * 1024 * 1024 + 1)),
+  new Response('{"count":1,"domains":["oversize.test"]}' + " ".repeat(10 * 1024 * 1024)),
 ])("bad downloads retain the saved list and retry no sooner than five minutes: %p", async (bad) => {
   await using f = await fixture([bad, response(["fresh.test"])], ["saved.test"]);
   const stop = f.clock.stop;

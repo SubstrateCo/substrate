@@ -1,6 +1,8 @@
 import { meetingDescription, partytracksTrack } from "@substrate/contracts/meetings";
 
 import { ServiceError } from "../../../shared/service-result";
+import { Effect } from "effect";
+import { FetchHttpClient, HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import { z } from "zod";
 
 export type MeetingSfuConfig = { appId: string; appSecret: string; apiURL?: string };
@@ -68,21 +70,44 @@ function failure(status: number, errorCode?: string) {
   return new SfuError(sessionGone, rejected);
 }
 
+export function createMeetingHttp(request: MeetingFetch, token: string, timeoutMs: number) {
+  const transport = Object.assign(
+    (url: URL | RequestInfo, init?: RequestInit) => request(String(url), init),
+    { preconnect: fetch.preconnect },
+  );
+  return function send(
+    message: HttpClientRequest.HttpClientRequest,
+    readJson: (status: number) => boolean,
+  ) {
+    return Effect.gen(function* () {
+      const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+      const result = yield* client.execute(HttpClientRequest.bearerToken(message, token));
+      const data = readJson(result.status) ? yield* result.json : undefined;
+      return { status: result.status, data };
+    }).pipe(
+      Effect.scoped,
+      Effect.timeout(timeoutMs),
+      Effect.provide(FetchHttpClient.layer),
+      Effect.provideService(FetchHttpClient.Fetch, transport),
+      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+      Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+      Effect.runPromise,
+    );
+  };
+}
+
 export function createCloudflareSfu(config: MeetingSfuConfig, request: MeetingFetch = fetch) {
   const base = `${config.apiURL ?? "https://rtc.live.cloudflare.com/v1"}/apps/${encodeURIComponent(config.appId)}/sessions`;
-  async function call(path: string, method: string, body?: SfuRequest) {
-    const options: RequestInit = {
-      method,
-      headers: { Authorization: `Bearer ${config.appSecret}`, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(15_000),
-      redirect: "error",
-    };
-    if (body !== undefined) options.body = JSON.stringify(body);
+  const send = createMeetingHttp(request, config.appSecret, 15_000);
+  async function call(path: string, method: "POST" | "PUT" | "GET", body?: SfuRequest) {
     try {
-      const result = await request(`${base}/${path}`, options);
-      const parsed = response.safeParse(await result.json().catch(() => undefined));
-      if (!result.ok || !parsed.success || parsed.data.errorCode)
-        throw failure(result.status, parsed.data?.errorCode);
+      const message = HttpClientRequest.make(method)(`${base}/${path}`, {
+        body: body === undefined ? undefined : HttpBody.raw(JSON.stringify(body)),
+      }).pipe(HttpClientRequest.setHeader("Content-Type", "application/json"));
+      const { status, data } = await send(message, (code) => code !== 404 && code !== 410);
+      const parsed = response.safeParse(data);
+      if (status < 200 || status >= 300 || !parsed.success || parsed.data.errorCode)
+        throw failure(status, parsed.data?.errorCode);
       return parsed.data;
     } catch (error) {
       if (error instanceof SfuError) throw error;

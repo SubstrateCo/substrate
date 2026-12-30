@@ -1,7 +1,8 @@
 import type { MeetingIceServer } from "@substrate/contracts/meetings";
 
 import { ServiceError } from "../../../shared/service-result";
-import type { MeetingFetch } from "../sfu/sfu";
+import { createMeetingHttp, type MeetingFetch } from "../sfu/sfu";
+import { HttpBody, HttpClientRequest } from "effect/http";
 import { z } from "zod";
 
 export type MeetingTurnConfig = { keyId: string; apiToken: string };
@@ -44,31 +45,25 @@ export function createMeetingIce(
   const { keyId, apiToken } = config;
   const unavailable = () =>
     new ServiceError("CONFLICT", "Meeting relay credentials are unavailable. Try again.");
-  async function issue(organizationId: string): Promise<IssuedMeetingIce> {
-    let result: Response;
+  const send = createMeetingHttp(request, apiToken, 10_000);
+  function segment(value: string) {
     try {
-      result = await request(
-        `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiToken}`,
-            "Content-Type": "application/json",
-          },
-          // Cloudflare's examples and PartyTracks use 24 h; credentials may last up to 48 h.
-          body: JSON.stringify({
-            ttl: 86_400,
-            customIdentifier: `org:${organizationId}`,
-          }),
-          signal: AbortSignal.timeout(10_000),
-          redirect: "error",
-        },
-      );
+      return encodeURIComponent(value);
     } catch {
       throw unavailable();
     }
-    if (!result.ok) throw unavailable();
-    const parsed = credentials.safeParse(await result.json().catch(() => null));
+  }
+  const base = () => `https://rtc.live.cloudflare.com/v1/turn/keys/${segment(keyId)}/credentials`;
+  async function issue(organizationId: string): Promise<IssuedMeetingIce> {
+    // Cloudflare's examples and PartyTracks use 24 h; credentials may last up to 48 h.
+    const payload = { ttl: 86_400, customIdentifier: `org:${organizationId}` };
+    const message = HttpClientRequest.post(`${base()}/generate-ice-servers`, {
+      body: HttpBody.raw(JSON.stringify(payload), { contentType: "application/json" }),
+    });
+    const result = await send(message, (status) => status >= 200 && status < 300).catch(() => {
+      throw unavailable();
+    });
+    const parsed = credentials.safeParse(result.data);
     const username = parsed.data?.iceServers.find((server) => server.username)?.username;
     if (!parsed.success || !username) throw unavailable();
     return { iceServers: parsed.data.iceServers, username };
@@ -77,20 +72,10 @@ export function createMeetingIce(
     canRevoke: true,
     issue,
     async revoke(username) {
-      let result: Response;
-      try {
-        result = await request(
-          `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/${encodeURIComponent(username)}/revoke`,
-          {
-            method: "POST",
-            headers: { Authorization: `Bearer ${apiToken}` },
-            signal: AbortSignal.timeout(10_000),
-            redirect: "error",
-          },
-        );
-      } catch {
+      const message = HttpClientRequest.post(`${base()}/${segment(username)}/revoke`);
+      const result = await send(message, () => false).catch(() => {
         throw unavailable();
-      }
+      });
       if (result.status !== 204 && result.status !== 404) throw unavailable();
     },
   };

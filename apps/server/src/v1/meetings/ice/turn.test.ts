@@ -113,11 +113,21 @@ for (const status of [204, 404]) {
     expect(captured?.init).toMatchObject({
       method: "POST",
       redirect: "error",
-      headers: { Authorization: "Bearer secret" },
     });
+    expect(new Headers(captured?.init?.headers).get("authorization")).toBe("Bearer secret");
     expect(captured?.init?.body).toBeUndefined();
   });
 }
+
+test("TURN releases an unread response when the credential is already gone", async () => {
+  let signal: AbortSignal | null | undefined;
+  const ice = createMeetingIce({ keyId: "key", apiToken: "secret" }, async (_, init) => {
+    signal = init?.signal;
+    return new Response(new ReadableStream(), { status: 404 });
+  });
+  await ice.revoke("user");
+  expect(signal?.aborted).toBe(true);
+});
 
 test("TURN revoke failures remain retryable and never expose provider details", async () => {
   for (const status of [200, 401, 500]) {
