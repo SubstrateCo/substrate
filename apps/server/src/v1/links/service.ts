@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 const maxFetches = 32;
 const maxTitles = 1000;
 
-class PageRead extends Context.Service<PageRead, Promise<LinkMetadata | null>>()(
+class PageRead extends Context.Service<PageRead, () => Promise<LinkMetadata | null>>()(
   "server/links/PageRead",
 ) {}
 
@@ -28,23 +28,20 @@ export function createLinkMetadataService(options: {
   /** Off in test stacks: every link then has no title, as for a page without one. */
   fetchTitles?: boolean;
   read?: (href: string) => Promise<LinkMetadata | null>;
-  now?: () => number;
+  clock?: Clock.Clock;
   rateLimiter: RateLimiter;
 }) {
   const fetchTitles = options.fetchTitles ?? true;
   const read = options.read ?? readPublicPageMetadata;
-  const clock: Clock.Clock = options.now
-    ? Object.create(Clock.Clock.defaultValue(), {
-        currentTimeMillisUnsafe: { value: options.now },
-        currentTimeMillis: { value: Effect.sync(options.now) },
-      })
-    : Clock.Clock.defaultValue();
+  const clock = options.clock ?? Effect.runSync(Clock.Clock);
   const permits = Semaphore.makeUnsafe(maxFetches);
   const lookup = Effect.fnUntraced(function* (
     _key: string,
   ): Effect.fn.Return<LinkMetadata, never, PageRead> {
     const page = yield* PageRead;
-    const result = yield* Effect.promise(() => page);
+    const result = yield* Effect.tryPromise({ try: page, catch: () => null }).pipe(
+      Effect.orElseSucceed(() => null),
+    );
     yield* makeRoom(cache);
     return result ?? { title: null };
   });
@@ -58,17 +55,11 @@ export function createLinkMetadataService(options: {
       },
     }),
   );
-  const fetch = Effect.fnUntraced(
-    function* (key: string, href: string) {
-      const page = Promise.resolve()
-        .then(() => read(href))
-        .catch(() => null);
-      return yield* Effect.provideService(Cache.get(cache, key), PageRead, page);
-    },
-    permits.withPermitsIfAvailable(1),
-  );
   /** One link's title, through the cache, the per-user quota and the limit on pages fetched at once. */
-  const getMetadata = Effect.fnUntraced(function* (scope: WorkspaceIdentity, input: { href: string }) {
+  const getMetadata = Effect.fnUntraced(function* (
+    scope: WorkspaceIdentity,
+    input: { href: string },
+  ) {
     if (!fetchTitles) return success({ title: null });
     // Fragments are not sent to the website and cannot change its HTML title.
     const href = input.href.split("#", 1)[0]!;
@@ -92,7 +83,9 @@ export function createLinkMetadataService(options: {
     }
     const existing = yield* Cache.getOption(cache, key);
     if (Option.isSome(existing)) return success(existing.value);
-    const result = yield* fetch(key, href);
+    const result = yield* permits.withPermitsIfAvailable(1)(
+      Effect.provideService(Cache.get(cache, key), PageRead, () => read(href)),
+    );
     return Option.isSome(result)
       ? success(result.value)
       : publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");

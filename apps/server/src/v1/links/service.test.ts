@@ -1,8 +1,10 @@
 import { allowRateLimiter } from "../../shared/rate-limit/test-support";
 import type { RateLimiter } from "../../shared/rate-limit/types";
+import { effectClock } from "../../shared/test-support";
 import * as pageRequest from "./page-request";
 import { createLinkMetadataService } from "./service";
 import { expect, spyOn, test } from "bun:test";
+import { Clock } from "effect";
 
 function quotaLimiter(): RateLimiter {
   let remaining = 120;
@@ -47,7 +49,7 @@ test.each([
     const admissions = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     let consumed = 0;
     let reads = 0;
-    let time = 0;
+    await using clock = await effectClock();
     const service = createLinkMetadataService({
       rateLimiter: {
         consume: async () => {
@@ -55,7 +57,7 @@ test.each([
           return { allowed: true, retryAfterSeconds: 0 };
         },
       },
-      now: () => time,
+      clock: clock.runSync(Clock.Clock),
       read: async () => {
         reads++;
         return { title };
@@ -67,7 +69,7 @@ test.each([
     const second = service.metadata(scope, input);
     admissions[0]!.resolve();
     expect(await first).toEqual({ success: true, data: { title } });
-    time = delay;
+    await clock.advance(delay);
     admissions[1]!.resolve();
     expect(await second).toEqual({ success: true, data: { title } });
     expect(consumed).toBe(2);
@@ -165,11 +167,11 @@ test("a limiter outage leaves plain links usable and performs zero upstream fetc
 });
 
 test("negative results expire, and network failures keep the fallback usable", async () => {
-  let time = 0,
-    requests = 0;
+  await using clock = await effectClock();
+  let requests = 0;
   const service = createLinkMetadataService({
     rateLimiter: allowRateLimiter,
-    now: () => time,
+    clock: clock.runSync(Clock.Clock),
     read: async () => {
       requests++;
       throw new Error("offline");
@@ -180,7 +182,7 @@ test("negative results expire, and network failures keep the fallback usable", a
   expect(await service.metadata(scope, input)).toEqual({ success: true, data: { title: null } });
   await service.metadata(scope, input);
   expect(requests).toBe(1);
-  time = 6 * 60_000;
+  await clock.advance(6 * 60_000);
   await service.metadata(scope, input);
   expect(requests).toBe(2);
 });
@@ -211,21 +213,25 @@ test("section links share in-flight and cached titles, but query strings stay di
 });
 
 test("each metadata service expires entries on its own clock", async () => {
-  let time = 0;
+  await using firstClock = await effectClock();
+  await using secondClock = await effectClock();
   let reads = 0;
   const options = {
     rateLimiter: allowRateLimiter,
     read: async () => ({ title: `Title ${++reads}` }),
   };
-  const first = createLinkMetadataService({ ...options, now: () => time });
-  const second = createLinkMetadataService({ ...options, now: () => 0 });
+  const first = createLinkMetadataService({ ...options, clock: firstClock.runSync(Clock.Clock) });
+  const second = createLinkMetadataService({ ...options, clock: secondClock.runSync(Clock.Clock) });
   const scope = { userId: "owner", organizationId: "workspace" };
   const input = { href: "https://example.com/page" };
   await first.metadata(scope, input);
   await second.metadata(scope, input);
-  time = 60 * 60_000;
+  await firstClock.advance(60 * 60_000);
   expect(await first.metadata(scope, input)).toEqual({ success: true, data: { title: "Title 3" } });
-  expect(await second.metadata(scope, input)).toEqual({ success: true, data: { title: "Title 2" } });
+  expect(await second.metadata(scope, input)).toEqual({
+    success: true,
+    data: { title: "Title 2" },
+  });
 });
 
 test("a synchronous reader failure is cached as a missing title", async () => {
@@ -248,11 +254,11 @@ test("cache churn preserves a pending fetch and its TTL starts at completion", a
   const page = Promise.withResolvers<{ title: string }>();
   const slow = { href: "https://example.com/slow" };
   const scope = { userId: "owner", organizationId: "workspace" };
-  let time = 0;
+  await using clock = await effectClock();
   let reads = 0;
   const service = createLinkMetadataService({
     rateLimiter: allowRateLimiter,
-    now: () => time,
+    clock: clock.runSync(Clock.Clock),
     read: async (href) => {
       if (href !== slow.href) return { title: "Fast" };
       reads++;
@@ -262,22 +268,22 @@ test("cache churn preserves a pending fetch and its TTL starts at completion", a
   const first = service.metadata(scope, slow);
   for (let index = 0; index < 1033; index++)
     await service.metadata(scope, { href: `https://example.com/${index}` });
-  time = 60 * 60_000;
+  await clock.advance(60 * 60_000);
   const second = service.metadata(scope, slow);
   await new Promise<void>((resolve) => setImmediate(resolve));
   page.resolve({ title: "Slow" });
   await Promise.all([first, second]);
-  time += 60 * 60_000 - 1;
+  await clock.advance(60 * 60_000 - 1);
   expect(await service.metadata(scope, slow)).toEqual({ success: true, data: { title: "Slow" } });
   expect(reads).toBe(1);
 });
 
 test("expired entries do not evict a still-fresh title when the cache is full", async () => {
-  let time = 0;
+  await using clock = await effectClock();
   const hrefs: string[] = [];
   const service = createLinkMetadataService({
     rateLimiter: allowRateLimiter,
-    now: () => time,
+    clock: clock.runSync(Clock.Clock),
     read: async (href) => {
       hrefs.push(href);
       return href.endsWith("/guide") ? { title: "Guide" } : null;
@@ -286,9 +292,9 @@ test("expired entries do not evict a still-fresh title when the cache is full", 
   const scope = { userId: "owner", organizationId: "workspace" };
   await service.metadata(scope, { href: "https://example.com/guide" });
   for (let index = 0; index < 999; index++) {
-    time += 1000;
     await service.metadata(scope, { href: `https://example.com/missing/${index}` });
   }
+  await clock.advance(5 * 60_000);
   await service.metadata(scope, { href: "https://example.com/new" });
   expect(await service.metadata(scope, { href: "https://example.com/guide" })).toEqual({
     success: true,

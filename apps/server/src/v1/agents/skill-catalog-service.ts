@@ -1,8 +1,8 @@
 import { catalogSkillSchema, type SkillSearch } from "@substrate/contracts/agents/skill-catalog";
 import { failure, publicFailure, success, type ServiceResult } from "@substrate/contracts/result";
-import { Cache, Clock, Effect, Exit, Option, Semaphore } from "effect";
 
 import { parseRetryAfterMs } from "../../shared/retry-after";
+import { Cache, Clock, Effect, Exit, Option, Semaphore } from "effect";
 import { z } from "zod";
 
 const publicSearch = z.object({ skills: z.array(z.unknown()) });
@@ -11,9 +11,13 @@ type SearchReply = { result: ServiceResult<SkillSearch>; retryAfterSeconds?: num
 /** Header resets may be epoch seconds, an HTTP date, or seconds from now. */
 export function retryDelay(headers: Headers, now: number) {
   const retryMs = parseRetryAfterMs(headers.get("retry-after"), now);
-  if (retryMs !== null) return Math.max(1, Math.ceil(retryMs / 1000));
+  // Ignore implausible delays (including epoch milliseconds sent as seconds).
+  const maxSeconds = 24 * 60 * 60;
+  if (retryMs !== null && retryMs <= maxSeconds * 1000)
+    return Math.max(1, Math.ceil(retryMs / 1000));
   const reset = Number(headers.get("x-ratelimit-reset") ?? headers.get("ratelimit-reset"));
-  if (reset > 0) return Math.max(1, Math.ceil(reset > 1_000_000_000 ? reset - now / 1000 : reset));
+  const delay = reset > 1_000_000_000 ? reset - now / 1000 : reset;
+  if (reset > 0 && delay <= maxSeconds) return Math.max(1, Math.ceil(delay));
   return 60;
 }
 
@@ -21,17 +25,10 @@ export function createSkillCatalogService(options: {
   /** Catalog origin, such as https://skills.sh. */
   origin: string;
   fetch?: (input: URL, init: RequestInit) => Promise<Response>;
-  now?: () => number;
+  clock?: Clock.Clock;
 }) {
   const request = options.fetch ?? fetch;
-  const live = Effect.runSync(Clock.Clock);
-  const now = options.now ?? (() => live.currentTimeMillisUnsafe());
-  const clock: Clock.Clock = options.now
-    ? Object.create(live, {
-        currentTimeMillisUnsafe: { value: now },
-        currentTimeMillis: { value: Effect.sync(now) },
-      })
-    : live;
+  const clock = options.clock ?? Effect.runSync(Clock.Clock);
   const users = new Map<string, { start: number; count: number; busy: boolean }>();
   const slots = Semaphore.makeUnsafe(4);
   let upstreamAvailableAt = 0;
@@ -55,7 +52,7 @@ export function createSkillCatalogService(options: {
         signal: AbortSignal.timeout(10_000),
         redirect: "error",
       });
-      const time = now();
+      const time = clock.currentTimeMillisUnsafe();
       const remaining =
         response.headers.get("x-ratelimit-remaining") ??
         response.headers.get("ratelimit-remaining");
@@ -64,7 +61,7 @@ export function createSkillCatalogService(options: {
           upstreamAvailableAt,
           time + retryDelay(response.headers, time) * 1000,
         );
-      if (response.status === 429) return limited(retryDelay(response.headers, time));
+      if (response.status === 429) return limited(Math.ceil((upstreamAvailableAt - time) / 1000));
       if (!response.ok) throw new Error("Catalog unavailable");
       const body = publicSearch.parse(await response.json());
       const skills = body.skills
@@ -78,7 +75,7 @@ export function createSkillCatalogService(options: {
         reply.retryAfterSeconds = Math.ceil((upstreamAvailableAt - time) / 1000);
       return reply;
     } catch {
-      upstreamAvailableAt = Math.max(upstreamAvailableAt, now() + 5000);
+      upstreamAvailableAt = Math.max(upstreamAvailableAt, clock.currentTimeMillisUnsafe() + 5000);
       return {
         result: failure(
           "INTERNAL_ERROR",
@@ -89,7 +86,7 @@ export function createSkillCatalogService(options: {
   }
 
   const lookup = Effect.fnUntraced(function* (key: string) {
-    const time = now();
+    const time = yield* Clock.currentTimeMillis;
     if (time >= windowEnd) {
       windowEnd = time + 60_000;
       upstreamRequests = 0;
@@ -112,7 +109,7 @@ export function createSkillCatalogService(options: {
   );
 
   const search = Effect.fnUntraced(function* (userId: string, query: string) {
-    const time = now();
+    const time = yield* Clock.currentTimeMillis;
     for (const [id, state] of users)
       if (!state.busy && time - state.start >= 60_000) users.delete(id);
     let user = users.get(userId);
@@ -127,8 +124,7 @@ export function createSkillCatalogService(options: {
     const key = query.trim().toLowerCase();
     const cached = yield* Cache.getSuccess(cache, key);
     if (Option.isSome(cached)) return { result: cached.value.result };
-    if (upstreamAvailableAt > time)
-      return limited(Math.ceil((upstreamAvailableAt - time) / 1000));
+    if (upstreamAvailableAt > time) return limited(Math.ceil((upstreamAvailableAt - time) / 1000));
     user.busy = true;
     try {
       return yield* Cache.get(cache, key);
