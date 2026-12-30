@@ -6,7 +6,7 @@ import type { AcpPeer } from "./api.ts";
 import { requireAgent } from "./detect/detect.ts";
 import { openAcpPeer } from "./index.ts";
 import { readOpenCodeQuota } from "./opencode-quota.ts";
-import { Effect } from "effect";
+import { Effect, Schedule } from "effect";
 
 export const readPeerQuota = Effect.fnUntraced(function* (
   peer: AcpPeer,
@@ -17,16 +17,16 @@ export const readPeerQuota = Effect.fnUntraced(function* (
     ? yield* peer.probeQuota(cwd, signal).pipe(Effect.orElseSucceed(() => null))
     : null;
   if (peer.capabilities.authStatus) {
-    const status = () => peer.authStatus(signal).pipe(Effect.orElseSucceed(() => null));
-    let auth = yield* status();
     // codex-acp/dist/index.js:57943 returns unknown after 100ms while the account read continues.
-    if (peer.launch.harness === "codex") {
-      for (const delay of [150, 300, 600]) {
-        if (auth?.state !== "unknown" || signal.aborted) break;
-        yield* Effect.sleep(delay);
-        auth = yield* status();
-      }
-    }
+    const auth = yield* Effect.suspend(() => peer.authStatus(signal)).pipe(
+      Effect.orElseSucceed(() => null),
+      Effect.repeat({
+        schedule: Schedule.exponential(150),
+        times: 3,
+        while: (status) =>
+          peer.launch.harness === "codex" && status?.state === "unknown" && !signal.aborted,
+      }),
+    );
     if (auth?.state === "unauthenticated") return null;
     if (auth?.state === "authenticated" && auth.accounts?.length)
       return { pools: quota?.pools ?? [], accounts: auth.accounts };
