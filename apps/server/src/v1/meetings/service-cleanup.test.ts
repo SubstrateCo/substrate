@@ -134,7 +134,8 @@ test("SFU cleanup finishes sibling sessions and reports a publish failure withou
       return committed.result;
     },
   });
-  await expect(service.cleanupSfu()).rejects.toBe(failure);
+  const error = await service.cleanupSfu().catch((cause: unknown) => cause);
+  expect(error).toBe(failure);
   expect(publications).toBe(2);
   const connections = await f.db.select().from(meetingConnections);
   expect(connections.map((connection) => connection.providerSessionId)).toEqual([null, null]);

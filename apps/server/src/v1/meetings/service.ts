@@ -170,10 +170,13 @@ export function createMeetingService({
   function revokeTurn({ endpointId, username }: TurnCleanup) {
     // Retain failed work for the next pass. Never log relay credentials.
     return Effect.ignore(
-      Effect.tryPromise(async () => {
-        if (!username) return;
-        await ice.revoke(username);
-        await finishMeetingTurnCleanup(db, endpointId, username).then(publish);
+      Effect.tryPromise({
+        try: async () => {
+          if (!username) return;
+          await ice.revoke(username);
+          await finishMeetingTurnCleanup(db, endpointId, username).then(publish);
+        },
+        catch: () => "TurnCleanupFailed" as const,
       }),
     );
   }
