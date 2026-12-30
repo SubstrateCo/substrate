@@ -104,10 +104,13 @@ async function load(ctx: RepositoryContext, id: string) {
   };
 }
 
-function scopedFields(schema: ExtensionSchema, catalog: ProjectTaskConfiguration["catalog"]) {
-  const ids = new Set(
+function scopedFieldIds(catalog: ProjectTaskConfiguration["catalog"]) {
+  return new Set(
     catalog.variants.flatMap((variant) => variant.fields.map((field) => field.fieldId)),
   );
+}
+
+function scopedFields(schema: ExtensionSchema, ids: ReadonlySet<string>) {
   return schema.fields.flatMap<ProjectTaskConfiguration["fields"][number]>(
     ({ definition: field }) => {
       if (!ids.has(field.id)) return [];
@@ -137,7 +140,7 @@ export async function readProjectTaskConfiguration(
   const row = await load(ctx, projectEntityId);
   const { catalog, schema } = row;
   const visible = scopedExtensionSchema(schema, projectEntityId);
-  const fields = scopedFields(visible, catalog);
+  const fields = scopedFields(visible, scopedFieldIds(catalog));
   const targets = fields.some((field) => field.type === "relation")
     ? (await lookupTargets(ctx, visible, projectEntityId)).filter((target) =>
         fields.some((field) => field.id === target.referenceFieldId),
@@ -260,10 +263,8 @@ async function provisionFields(
   ctx: RepositoryContext,
   id: string,
   input: PublishProjectTaskConfiguration,
-  schema: ExtensionSchema,
-  previous: ProjectTaskConfiguration["catalog"],
-  agent = false,
-  preflight = false,
+  { schema, catalog }: Awaited<ReturnType<typeof load>>,
+  mode: "human" | "agent" | "agent-preflight",
 ) {
   const owned = owner(id);
   const definitions = new Map(schema.fields.map((field) => [field.definition.id, field]));
@@ -305,11 +306,9 @@ async function provisionFields(
       throw new ValidationError("This field belongs to another project.");
   }
   const allowed = new Set(input.fields.map((field) => field.id));
-  if (scopedFields(schema, previous).some((field) => !allowed.has(field.id)))
+  const scoped = scopedFieldIds(catalog);
+  if (scopedFields(schema, scoped).some((field) => !allowed.has(field.id)))
     throw new ValidationError("Removing saved task fields is not supported.");
-  const scoped = new Set(
-    previous.variants.flatMap((variant) => variant.fields.map((field) => field.fieldId)),
-  );
   for (const variant of input.catalog.variants)
     for (const field of variant.fields) {
       const before = definitions.get(field.fieldId);
@@ -337,7 +336,7 @@ async function provisionFields(
         .map((field) => field.definition),
     ],
   };
-  await ctx.requireOrganizationAdmin({ human: !agent });
+  await ctx.requireOrganizationAdmin({ human: mode === "human" });
   const proposedFields = parseExtensionFields(provisioning.fields);
   validateExtensionRefresh(active.fields, owned, proposedFields);
   const projected: ExtensionSchema = {
@@ -351,11 +350,11 @@ async function provisionFields(
   };
   if (projected.fields.length > 50)
     throw new ValidationError("An object may have at most 50 extension fields.");
-  if (preflight) {
+  if (mode === "agent-preflight") {
     await validateLookupDefinitions(ctx, schema, owned, proposedFields);
     return projected;
   }
-  return agent
+  return mode === "agent"
     ? provisionAgentProjectTaskFields(ctx, id, provisioning)
     : provisionExtensionFields(ctx, provisioning);
 }
@@ -371,15 +370,7 @@ export async function validateAgentProjectTaskConfiguration(
   await authorizeVariantScope(ctx, scope, true, true, false);
   const row = await load(ctx, projectEntityId);
   validateProjectTaskConfiguration(input, row);
-  const schema = await provisionFields(
-    ctx,
-    projectEntityId,
-    input,
-    row.schema,
-    row.catalog,
-    true,
-    true,
-  );
+  const schema = await provisionFields(ctx, projectEntityId, input, row, "agent-preflight");
   await validateVariantCatalogPublication(ctx, scope, row.catalogRevision ?? 0, input.catalog, {
     projectEditor: true,
     schema,
@@ -391,7 +382,7 @@ export function publishProjectTaskConfiguration(
   projectEntityId: string,
   supplied: PublishProjectTaskConfiguration,
 ) {
-  return publishConfiguration(ctx, projectEntityId, supplied);
+  return publishConfiguration(ctx, projectEntityId, supplied, "human");
 }
 
 /** Internal writer. Agent configuration publication owns approval classification. */
@@ -400,20 +391,20 @@ export function publishAgentProjectTaskConfiguration(
   projectEntityId: string,
   supplied: PublishProjectTaskConfiguration,
 ) {
-  return publishConfiguration(ctx, projectEntityId, supplied, true);
+  return publishConfiguration(ctx, projectEntityId, supplied, "agent");
 }
 
 function publishConfiguration(
   ctx: RepositoryContext,
   projectEntityId: string,
   supplied: PublishProjectTaskConfiguration,
-  agent = false,
+  actorType: "human" | "agent",
 ) {
   projectEntityId = projectEntityId.toLowerCase();
   return ctx.transaction(async (tx) => {
     void tx.effects;
     const actor = await tx.requireActiveActor();
-    if (actor.type !== (agent ? "agent" : "human")) throw new AccessDeniedError();
+    if (actor.type !== actorType) throw new AccessDeniedError();
     await requireAppsEnabled(tx, requiredAppsForEntityType("task"));
     const access = await tx.authorize(projectEntityId, "manage", { type: "project" });
     await tx.claimRoot(access);
@@ -422,21 +413,14 @@ function publishConfiguration(
     const input = parsed.data;
     const row = await load(tx, projectEntityId);
     const layouts = validateProjectTaskConfiguration(input, row);
-    const schema = await provisionFields(
-      tx,
-      projectEntityId,
-      input,
-      row.schema,
-      row.catalog,
-      agent,
-    );
+    const schema = await provisionFields(tx, projectEntityId, input, row, actorType);
     if (!isDeepStrictEqual(row.catalog, input.catalog))
       await publishProjectTaskVariantCatalog(
         tx,
         projectEntityId,
         row.catalogRevision ?? 0,
         input.catalog,
-        agent,
+        actorType === "agent",
       );
     const projects = workspaceProjects(tx.scope.organizationId);
     const [updated] = await tx.db

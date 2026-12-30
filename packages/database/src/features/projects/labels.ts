@@ -49,18 +49,6 @@ export function initialTaskLabels(input: z.input<typeof newProjectLabel>[] = [])
   );
 }
 
-async function readCatalog(ctx: RepositoryContext, projectId: string) {
-  const projects = workspaceProjects(ctx.scope.organizationId);
-  const [project] = await ctx.db
-    .select({ labels: projects.taskLabels })
-    .from(projects)
-    .where(
-      and(eq(projects.organizationId, ctx.scope.organizationId), eq(projects.entityId, projectId)),
-    );
-  if (!project) throw new AccessDeniedError();
-  return project.labels;
-}
-
 export async function requireTaskLabels(
   ctx: RepositoryContext,
   projectId: string,
@@ -69,8 +57,15 @@ export async function requireTaskLabels(
   const ids = parseInput(taskLabelIds, input);
   // Catalog edits and task selections share the project write claim. Read after claiming.
   await claimProjectChange(ctx, projectId);
-  const labels = await readCatalog(ctx, projectId);
-  if (ids.some((id) => !labels.some((label) => label.id === id)))
+  const projects = workspaceProjects(ctx.scope.organizationId);
+  const [project] = await ctx.db
+    .select({ labels: projects.taskLabels })
+    .from(projects)
+    .where(
+      and(eq(projects.organizationId, ctx.scope.organizationId), eq(projects.entityId, projectId)),
+    );
+  if (!project) throw new AccessDeniedError();
+  if (ids.some((id) => !project.labels.some((label) => label.id === id)))
     throw new ValidationError(
       "Select label IDs from the destination project's taskLabels. Read the project to see its labels.",
     );
@@ -84,11 +79,8 @@ export async function changeTaskLabels(
 ) {
   const projects = workspaceProjects(ctx.scope.organizationId);
   const projectId = project.entity.entityId;
-  const changes = parseInput(taskLabelChanges, input);
-  const changedIds = [
-    ...(changes.update ?? []).map((label) => label.id),
-    ...(changes.remove ?? []),
-  ];
+  const { add, update = [], remove: removed = [] } = parseInput(taskLabelChanges, input);
+  const changedIds = [...update.map((label) => label.id), ...removed];
   if (new Set(changedIds).size !== changedIds.length)
     throw new ValidationError(
       "Change each label only once; do not update and remove the same label.",
@@ -97,19 +89,13 @@ export async function changeTaskLabels(
     throw new ValidationError(
       "The label no longer exists in this project. Read the project's taskLabels and try again.",
     );
-  const removed = changes.remove ?? [];
   const next = validateCatalog([
     ...current.flatMap((label) =>
       removed.includes(label.id)
         ? []
-        : [
-            {
-              ...label,
-              ...changes.update?.find((change) => change.id === label.id),
-            },
-          ],
+        : [{ ...label, ...update.find((change) => change.id === label.id) }],
     ),
-    ...initialTaskLabels(changes.add),
+    ...initialTaskLabels(add),
   ]);
   if (isDeepStrictEqual(next, current)) return current;
   await ctx.db

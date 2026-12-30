@@ -365,10 +365,7 @@ export async function updateTaskFields(
   const variantAction = prepared?.change ? lifecycleAction : changes[0];
   const events = await recordActivities(
     ctx,
-    [
-      ...changes,
-      ...(prepared?.change && !changes.includes("status_changed") ? ["updated" as const] : []),
-    ].map((action) => ({
+    [...changes, ...(variantAction === "updated" ? ["updated" as const] : [])].map((action) => ({
       entityId,
       action,
       objectChanges: patchesByAction.get(action),
