@@ -1,9 +1,10 @@
 import type { ContactsExport } from "@substrate/contracts/contacts/records";
 
 import type { ExportRecord } from "../../shared/export/types";
+import { paginate } from "../../shared/pagination";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
-import { Effect, Option, Stream } from "effect";
+import { Option } from "effect";
 
 export function exportContacts(scope: WorkspaceScope, input: ContactsExport) {
   return serviceResult(async () => {
@@ -41,25 +42,15 @@ export function exportContacts(scope: WorkspaceScope, input: ContactsExport) {
 
     async function* records(): AsyncGenerator<ExportRecord> {
       const seen = new Set<string>();
-      const pages = Stream.paginate<string | undefined, ExportRecord, unknown>(
-        undefined,
-        Effect.fnUntraced(function* (afterEntityId: string | undefined) {
-          const rows =
-            afterEntityId === undefined
-              ? firstPage
-              : yield* Effect.tryPromise({
-                  try: () => fetchPage(afterEntityId),
-                  catch: (error) => error,
-                });
-          if (rows.length < pageLimit) return [rows, Option.none()] as const;
-          const next = rows.at(-1)?.entityId;
-          if (!next || seen.has(next))
-            return yield* Effect.fail(new Error("Invalid contact export cursor."));
-          seen.add(next);
-          return [rows, Option.some(next)] as const;
-        }),
-      );
-      for await (const row of Stream.toAsyncIterable(pages))
+      const pages = paginate<ExportRecord>(async (afterEntityId) => {
+        const rows = afterEntityId === undefined ? firstPage : await fetchPage(afterEntityId);
+        if (rows.length < pageLimit) return [rows, Option.none()] as const;
+        const next = rows.at(-1)?.entityId;
+        if (!next || seen.has(next)) throw new Error("Invalid contact export cursor.");
+        seen.add(next);
+        return [rows, Option.some(next)] as const;
+      });
+      for await (const row of pages)
         yield Object.fromEntries(columns.map((key) => [key, row[key]]));
     }
   });

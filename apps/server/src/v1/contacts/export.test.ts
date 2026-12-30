@@ -222,7 +222,9 @@ test("a repeated company page fails before emitting duplicate records", async ()
   for (let i = 0; i < page.length; i++) ids.push((await records.next()).value?.entityId);
   expect(ids).toEqual(page.map((row) => row.entityId));
   expect(listCompanies).toHaveBeenCalledTimes(1);
-  await expect(records.next()).rejects.toThrow("cursor");
+  expect(await records.next().catch((error: Error) => error)).toMatchObject({
+    message: expect.stringContaining("cursor"),
+  });
 });
 
 test("first-page app and access errors fail inside serviceResult before HTTP 200 streaming starts", async () => {

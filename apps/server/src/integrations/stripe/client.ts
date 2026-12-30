@@ -4,6 +4,7 @@ import {
   type SubscriptionStatus,
 } from "@substrate/contracts/billing";
 
+import { paginate } from "../../shared/pagination";
 import {
   StripeSignatureError,
   StripeCheckoutPendingError,
@@ -11,7 +12,7 @@ import {
   type StripeBillingEvent,
   type StripeSeatSubscription,
 } from "./types";
-import { Effect, Option, Stream } from "effect";
+import { Option } from "effect";
 import { createHash } from "node:crypto";
 import Stripe from "stripe";
 import { z } from "zod";
@@ -156,25 +157,17 @@ export function createStripeBilling(
     request: (startingAfter?: string) => Promise<{ data: T[]; has_more: boolean }>,
   ) {
     const seen = new Set<string>();
-    return Stream.paginate<string | undefined, T, unknown>(
-      undefined,
-      Effect.fnUntraced(function* (startingAfter: string | undefined) {
-        if (startingAfter !== undefined) {
-          if (!startingAfter)
-            return yield* Effect.fail(new Error("Stripe history has no continuation cursor."));
-          if (seen.has(startingAfter))
-            return yield* Effect.fail(new Error("Stripe history repeated a cursor."));
-          seen.add(startingAfter);
-        }
-        const page = yield* Effect.tryPromise({
-          try: () => attempt(operation, () => request(startingAfter)),
-          catch: (error) => error,
-        });
-        // Validate the cursor only if the caller needs another page.
-        const next = page.has_more ? Option.some(page.data.at(-1)?.id ?? "") : Option.none();
-        return [page.data, next] as const;
-      }),
-    ).pipe(Stream.toAsyncIterable);
+    return paginate<T>(async (startingAfter) => {
+      if (startingAfter !== undefined) {
+        if (!startingAfter) throw new Error("Stripe history has no continuation cursor.");
+        if (seen.has(startingAfter)) throw new Error("Stripe history repeated a cursor.");
+        seen.add(startingAfter);
+      }
+      const page = await attempt(operation, () => request(startingAfter));
+      // Validate the cursor only if the caller needs another page.
+      const next = page.has_more ? Option.some(page.data.at(-1)?.id ?? "") : Option.none();
+      return [page.data, next] as const;
+    });
   }
   const read = (subscription: Stripe.Subscription) =>
     seatSubscription(subscription, config.seatPriceId);

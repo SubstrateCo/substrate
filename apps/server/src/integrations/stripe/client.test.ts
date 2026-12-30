@@ -370,7 +370,10 @@ test("a cyclic subscription cursor cannot clear the Checkout fence", async () =>
       has_more: true,
     } as never);
   }
-  await expect(r.stripe.checkout({ ...checkoutInput, trialEnd: null })).rejects.toThrow("cursor");
+  const request = r.stripe.checkout({ ...checkoutInput, trialEnd: null });
+  expect(await request.catch((error: Error) => error)).toMatchObject({
+    message: expect.stringContaining("cursor"),
+  });
   expect(r.created).not.toHaveBeenCalled();
 });
 
