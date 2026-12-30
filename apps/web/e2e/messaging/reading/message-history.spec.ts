@@ -37,12 +37,17 @@ test("scrolling up loads older pages on its own and keeps the reader's place", a
     workspaceId: actors.sender.organizationId,
     conversationId: channel.id,
   });
+  await viewer.page.emulateMedia({ reducedMotion: "no-preference" });
   await viewer.page.goto(`/messages?${search}`);
   const { page } = viewer;
   const log = page.getByRole("log", { name: "Messages", exact: true });
   const articles = log.getByRole("article");
   const start = log.getByText("Paged history 0.", { exact: true });
   await expect(articles.last()).toBeInViewport();
+  // Keep space for pagination without running decorative loops between requests.
+  const reserve = log.locator(':not([role="status"]) > [data-history-placeholder]');
+  await expect(reserve.locator("article")).toHaveCount(3);
+  expect(await reserve.evaluate((node) => node.getAnimations({ subtree: true }).length)).toBe(0);
   // A page may already be loading, so read the shown count and message at the moment of the scroll.
   const scrollToTop = () =>
     log.evaluate((node) => {

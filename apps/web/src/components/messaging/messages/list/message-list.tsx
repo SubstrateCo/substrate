@@ -117,7 +117,11 @@ function HistoryEdgeContent({ edge, label }: { edge: HistoryEdge; label: string 
       </div>
     );
   const rows = (
-    <div aria-hidden="true" data-history-placeholder="">
+    <div
+      aria-hidden="true"
+      data-history-placeholder=""
+      className={edge.status === "more" ? "**:animate-none!" : undefined}
+    >
       <MessageSkeletons count={3} />
     </div>
   );
