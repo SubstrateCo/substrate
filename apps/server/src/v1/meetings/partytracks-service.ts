@@ -14,7 +14,7 @@ import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import { validateMediaDescription, validatePublication } from "./sfu/publication";
 import { SfuError, withSfuError, type MeetingSfu } from "./sfu/sfu";
-import { Clock, Effect, Schedule } from "effect";
+import { Clock, Effect, Result, Schedule, Schema } from "effect";
 import type { z } from "zod";
 
 type Context = z.output<typeof meetingParticipantInput>;
@@ -45,6 +45,24 @@ function withLayerFallback<T extends z.output<typeof partytracksTracks>["tracks"
 const busyWaitMs = 5_000;
 const busyPollMs = 200;
 
+class MeetingOperationError extends Schema.TaggedError<
+  MeetingOperationError,
+  { readonly brand: unique symbol }
+>()("MeetingOperationError", { cause: Schema.Defect() }) {}
+
+function tryMeetingOperation<A>(work: () => Promise<A>) {
+  return Effect.tryPromise({
+    try: work,
+    catch: (cause) => new MeetingOperationError({ cause }),
+  });
+}
+
+async function runMeetingOperation<A>(operation: Effect.Effect<A, MeetingOperationError>) {
+  const result = await Effect.runPromise(Effect.result(operation));
+  if (Result.isFailure(result)) throw result.failure.cause;
+  return result.success;
+}
+
 function busy(
   connection: { operationId: string | null; needsAnswer: boolean },
   untilAnswered: boolean,
@@ -73,10 +91,7 @@ export function createPartytracksService({
       .then(publish);
   }
   function readConnection(scope: WorkspaceScope, context: Context, sessionId: string) {
-    return Effect.tryPromise({
-      try: () => connectionFor(scope, context, sessionId),
-      catch: (error) => error,
-    });
+    return tryMeetingOperation(() => connectionFor(scope, context, sessionId));
   }
   /**
    * Cloudflare requires one mutation at a time per session, and later mutations wait behind
@@ -105,17 +120,15 @@ export function createPartytracksService({
   ) {
     const deadline = (yield* Clock.currentTimeMillis) + busyWaitMs;
     const wait = freeConnectionFor(read, true, deadline);
-    const reserve = Effect.tryPromise({
-      try: () =>
-        scope.repositories.meetings
-          .reserve(target, "quality", undefined, "duplex", trackIds)
-          .then(publish),
-      catch: (error) => error,
-    });
+    const reserve = tryMeetingOperation(() =>
+      scope.repositories.meetings
+        .reserve(target, "quality", undefined, "duplex", trackIds)
+        .then(publish),
+    );
     yield* wait;
     return yield* Effect.retry(reserve, {
-      while: Effect.fnUntraced(function* (error: unknown) {
-        if (!(error instanceof ConflictError) || (yield* Clock.currentTimeMillis) >= deadline)
+      while: Effect.fnUntraced(function* (error: MeetingOperationError) {
+        if (!(error.cause instanceof ConflictError) || (yield* Clock.currentTimeMillis) >= deadline)
           return false;
         if (!busy(yield* read, true) || (yield* Clock.currentTimeMillis) >= deadline) return false;
         yield* wait;
@@ -155,7 +168,7 @@ export function createPartytracksService({
   ) {
     const provider = await providerFor(scope, context);
     const repository = scope.repositories.meetings;
-    const connection = await Effect.runPromise(
+    const connection = await runMeetingOperation(
       freeConnectionFor(readConnection(scope, context, sessionId), untilAnswered),
     );
     const target: Target = { ...context, connectionId: connection.id, direction: "duplex" };
@@ -452,7 +465,7 @@ export function createPartytracksService({
         const provider = await providerFor(scope, context);
         const repository = scope.repositories.meetings;
         const read = readConnection(scope, context, sessionId);
-        const connection = await Effect.runPromise(read);
+        const connection = await runMeetingOperation(read);
         const target = { ...context, connectionId: connection.id, direction: "duplex" as const };
         const tracks = await repository
           .resolveMids(
@@ -475,7 +488,7 @@ export function createPartytracksService({
         )
           throw new ValidationError("The tracks do not match these subscriptions.");
         const trackIds = tracks.map((track) => track.id);
-        const reserved = await Effect.runPromise(reserveQuality(scope, target, read, trackIds));
+        const reserved = await runMeetingOperation(reserveQuality(scope, target, read, trackIds));
         try {
           return await withSfuError(() =>
             provider.update(sessionId, input.tracks.map(withLayerFallback)),
