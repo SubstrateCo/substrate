@@ -114,6 +114,26 @@ test("interface buckets preserve fractional refill instead of fixed-window reset
   expect((await first.consume(policy, ["user"])).allowed).toBe(true);
 });
 
+test("a negative window counter cannot grant extra allowance", async () => {
+  const { first, client, prefix } = await fixture();
+  const policy: RatePolicy = { name: "auth", kind: "window", capacity: 1, windowSeconds: 60 };
+  await first.consume(policy, ["user"]);
+  const keys = await client.send("KEYS", [`${prefix}:*`]);
+  if (!Array.isArray(keys) || keys.length !== 1) throw new Error("Expected one counter.");
+  await client.send("SET", [String(keys[0]), "-1", "KEEPTTL"]);
+  await rejects(first.consume(policy, ["user"]), { code: "SERVICE_UNAVAILABLE" });
+});
+
+test("a corrupt bucket fails closed without resetting the allowance", async () => {
+  const { first, client, prefix } = await fixture();
+  const policy: RatePolicy = { name: "tools", kind: "bucket", capacity: 1, refillPerSecond: 0.01 };
+  await first.consume(policy, ["user"]);
+  const keys = await client.send("KEYS", [`${prefix}:*`]);
+  if (!Array.isArray(keys) || keys.length !== 1) throw new Error("Expected one bucket.");
+  await client.send("HSET", [String(keys[0]), "tokens", "invalid"]);
+  await rejects(first.consume(policy, ["user"]), { code: "SERVICE_UNAVAILABLE" });
+});
+
 test("a store outage rejects within the admission deadline instead of allowing work", async () => {
   const limiter = createRateLimiter({
     url: "redis://127.0.0.1:1",

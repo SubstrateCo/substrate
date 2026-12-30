@@ -78,7 +78,7 @@ test("a stalled command is closed at the deadline and never retried", async () =
         failure: { _tag: "RateLimitStoreError" },
       });
       expect(redis.closes).toBe(1);
-      response.resolve([1, 0]);
+      response.reject(new Error("NOSCRIPT No matching script."));
       yield* TestClock.adjust(30_000);
       expect(connections).toBe(1);
       expect(redis.commands).toHaveLength(1);
@@ -150,7 +150,14 @@ test("a late failure on an old connection does not close its replacement", async
   );
 });
 
-test.each([{ response: ["invalid", 0] }, { response: [1, NaN] }, { response: [1, Infinity] }])(
+test.each([
+  { response: ["invalid", 0] },
+  { response: [1, NaN] },
+  { response: [1, Infinity] },
+  { response: [1, 500] },
+  { response: [2, 0] },
+  { response: [0, -1] },
+])(
   "invalid store response %j fails closed and discards the connection",
   async ({ response }) => {
     await Effect.runPromise(

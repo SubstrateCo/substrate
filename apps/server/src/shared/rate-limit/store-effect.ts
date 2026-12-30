@@ -1,6 +1,6 @@
 import { rateLimitScript } from "./script";
 import type { RatePolicy } from "./types";
-import { Clock, Effect, Exit, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
 import { createHash } from "node:crypto";
 
 interface RateLimitClient {
@@ -15,21 +15,30 @@ export class RateLimitStoreError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("RateLimitStoreError", { cause: Schema.Defect() }) {}
 
-const decodeDecision = Schema.decodeUnknownEffect(Schema.Tuple([Schema.Finite, Schema.Finite]));
+const decodeDecision = Schema.decodeUnknownEffect(
+  Schema.Union([
+    Schema.Tuple([Schema.Literal(1), Schema.Literal(0)]),
+    Schema.Tuple([Schema.Literal(0), Schema.Int.check(Schema.isGreaterThan(0))]),
+  ]),
+);
 const rateLimitScriptSha = createHash("sha1").update(rateLimitScript).digest("hex");
+
+function storeError(cause: unknown) {
+  return new RateLimitStoreError({ cause });
+}
 
 export function createRateLimitStore(
   options: { prefix: string; timeoutMs?: number },
   createClient: () => RateLimitClient,
 ) {
-  type Connection = { client: RateLimitClient; ready: Promise<void>; closed: boolean };
+  type Connection = { client: RateLimitClient; ready: Promise<void> };
   let connection: Connection | undefined;
-  let lastWarning = -Infinity;
+  let nextWarning = -Infinity;
   function connect() {
     if (!connection) {
       const client = createClient();
       try {
-        connection = { client, ready: client.connect(), closed: false };
+        connection = { client, ready: client.connect() };
       } catch (error) {
         client.close();
         throw error;
@@ -37,12 +46,10 @@ export function createRateLimitStore(
     }
     return connection;
   }
-  function close(current = connection) {
-    if (current === connection) connection = undefined;
-    if (current && !current.closed) {
-      current.closed = true;
-      current.client.close();
-    }
+  function close() {
+    const current = connection;
+    connection = undefined;
+    current?.client.close();
   }
   const consume = Effect.fnUntraced(function* (
     policy: RatePolicy,
@@ -60,57 +67,45 @@ export function createRateLimitStore(
     const key = `${options.prefix}:${policy.name}:${digest}`;
     let acquired: Connection | undefined;
     return yield* Effect.gen(function* () {
-      const current = yield* Effect.try({
-        try: connect,
-        catch: (cause) => new RateLimitStoreError({ cause }),
-      });
+      const current = yield* Effect.try({ try: connect, catch: storeError });
       acquired = current;
-      yield* Effect.tryPromise({
-        try: () => current.ready,
-        catch: (cause) => new RateLimitStoreError({ cause }),
-      });
-      if (current.closed)
-        return yield* new RateLimitStoreError({ cause: new Error("Admission connection closed") });
+      yield* Effect.tryPromise({ try: () => current.ready, catch: storeError });
       const args = ["1", key, policy.kind, String(policy.capacity), String(interval), String(cost)];
-      const result = yield* Effect.tryPromise({
-        try: async () => {
-          try {
-            return await current.client.send("EVALSHA", [rateLimitScriptSha, ...args]);
-          } catch (error) {
-            if (!(error instanceof Error) || !error.message.includes("NOSCRIPT")) throw error;
-            return current.client.send("EVAL", [rateLimitScript, ...args]);
-          }
-        },
-        catch: (cause) => new RateLimitStoreError({ cause }),
-      });
-      const [allowed, retryMs] = yield* decodeDecision(result).pipe(
-        Effect.mapError((cause) => new RateLimitStoreError({ cause })),
+      const send = (command: string, script: string) =>
+        Effect.tryPromise({
+          try: () => {
+            if (current !== connection) throw new Error("Admission connection closed");
+            return current.client.send(command, [script, ...args]);
+          },
+          catch: storeError,
+        });
+      const result = yield* send("EVALSHA", rateLimitScriptSha).pipe(
+        Effect.catchIf(
+          ({ cause }) => cause instanceof Error && /^NOSCRIPT\b/.test(cause.message),
+          () => send("EVAL", rateLimitScript),
+        ),
       );
+      const [allowed, retryMs] = yield* decodeDecision(result).pipe(Effect.mapError(storeError));
       return { allowed: allowed === 1, retryAfterSeconds: Math.ceil(retryMs / 1000) };
     }).pipe(
       Effect.timeoutOrElse({
         duration: options.timeoutMs ?? 1_000,
-        orElse: () =>
-          Effect.fail(new RateLimitStoreError({ cause: new Error("Admission deadline exceeded") })),
+        orElse: () => Effect.fail(storeError(new Error("Admission deadline exceeded"))),
       }),
       // Interrupting a Promise does not cancel Redis I/O. Discard that connection, without retry.
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit)
-          ? Effect.void
-          : Effect.sync(() => {
-              if (acquired) close(acquired);
-            }),
+      Effect.onError(() =>
+        Effect.sync(() => {
+          if (acquired === connection) close();
+        }),
       ),
       Effect.tapError(() =>
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-          if (now - lastWarning >= 30_000) {
-            lastWarning = now;
-            console.warn("Rate-limit store unavailable", policy.name);
-          }
+        Effect.map(Clock.currentTimeMillis, (now) => {
+          if (now < nextWarning) return;
+          nextWarning = now + 30_000;
+          console.warn("Rate-limit store unavailable", policy.name);
         }),
       ),
     );
   });
-  return { consume, close: () => close() };
+  return { consume, close };
 }
