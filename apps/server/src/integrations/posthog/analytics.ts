@@ -1,5 +1,6 @@
 import type { AnalyticsEffect, AnalyticsEvent, MessageAnalyticsFact } from "@substrate/database";
 
+import { tryBackgroundWork } from "../../shared/background-work-error";
 import { createHash } from "node:crypto";
 import { Effect, Exit, FiberSet, Scope } from "effect";
 import type { PostHog } from "posthog-node";
@@ -102,7 +103,7 @@ export function createAnalytics(
         run(
           Effect.gen(function* () {
             yield* Effect.yieldNow;
-            const resolved = yield* Effect.tryPromise(() => resolveMessage(event));
+            const resolved = yield* tryBackgroundWork(() => resolveMessage(event));
             if (resolved) capture(resolved);
           }).pipe(
             Effect.catch(() =>
