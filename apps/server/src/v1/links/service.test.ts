@@ -210,6 +210,24 @@ test("section links share in-flight and cached titles, but query strings stay di
   expect(hrefs).toEqual(["https://example.com/guide", "https://example.com/guide?version=2"]);
 });
 
+test("each metadata service expires entries on its own clock", async () => {
+  let time = 0;
+  let reads = 0;
+  const options = {
+    rateLimiter: allowRateLimiter,
+    read: async () => ({ title: `Title ${++reads}` }),
+  };
+  const first = createLinkMetadataService({ ...options, now: () => time });
+  const second = createLinkMetadataService({ ...options, now: () => 0 });
+  const scope = { userId: "owner", organizationId: "workspace" };
+  const input = { href: "https://example.com/page" };
+  await first.metadata(scope, input);
+  await second.metadata(scope, input);
+  time = 60 * 60_000;
+  expect(await first.metadata(scope, input)).toEqual({ success: true, data: { title: "Title 3" } });
+  expect(await second.metadata(scope, input)).toEqual({ success: true, data: { title: "Title 2" } });
+});
+
 test("a synchronous reader failure is cached as a missing title", async () => {
   let reads = 0;
   const service = createLinkMetadataService({

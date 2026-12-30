@@ -5,13 +5,19 @@ import type { WorkspaceIdentity } from "@substrate/database";
 import { ratePolicies } from "../../shared/rate-limit/policies";
 import type { RateLimiter } from "../../shared/rate-limit/types";
 import { readPublicPageMetadata } from "./page-title";
-import { Cache, Clock, Effect, Exit, Option, Semaphore } from "effect";
+import { Cache, Clock, Context, Effect, Exit, Option, Semaphore } from "effect";
 import { createHash } from "node:crypto";
 
 const maxFetches = 32;
 const maxTitles = 1000;
 
-const makeRoom = Effect.fnUntraced(function* (cache: Cache.Cache<string, LinkMetadata>) {
+class PageRead extends Context.Service<PageRead, Promise<LinkMetadata | null>>()(
+  "server/links/PageRead",
+) {}
+
+type TitleCache = Cache.Cache<string, LinkMetadata, never, PageRead>;
+
+const makeRoom = Effect.fnUntraced(function* (cache: TitleCache) {
   if ((yield* Cache.size(cache)) <= maxTitles) return;
   // Iterating entries clears expired results and skips all pending fetches.
   const fresh = Array.from(yield* Cache.entries(cache));
@@ -27,67 +33,72 @@ export function createLinkMetadataService(options: {
 }) {
   const fetchTitles = options.fetchTitles ?? true;
   const read = options.read ?? readPublicPageMetadata;
-  const clock = Clock.Clock.defaultValue();
-  if (options.now) clock.currentTimeMillisUnsafe = options.now;
+  const clock: Clock.Clock = options.now
+    ? Object.create(Clock.Clock.defaultValue(), {
+        currentTimeMillisUnsafe: { value: options.now },
+        currentTimeMillis: { value: Effect.sync(options.now) },
+      })
+    : Clock.Clock.defaultValue();
   const permits = Semaphore.makeUnsafe(maxFetches);
-  const pending = new Map<string, string>();
-  const lookup = Effect.fnUntraced(function* (key: string): Effect.fn.Return<LinkMetadata> {
-    const result = yield* Effect.tryPromise(() => read(pending.get(key)!)).pipe(
-      Effect.catch(() => Effect.succeed(null)),
-    );
+  const lookup = Effect.fnUntraced(function* (
+    _key: string,
+  ): Effect.fn.Return<LinkMetadata, never, PageRead> {
+    const page = yield* PageRead;
+    const result = yield* Effect.promise(() => page);
     yield* makeRoom(cache);
     return result ?? { title: null };
   });
-  const cache: Cache.Cache<string, LinkMetadata> = Effect.runSync(
+  const cache: TitleCache = Effect.runSync(
     Cache.makeWith(lookup, {
+      requireServicesAt: "lookup",
       capacity: maxTitles + maxFetches,
-      timeToLive: (exit) => (Exit.isFailure(exit) ? 0 : exit.value.title ? "1 hour" : "5 minutes"),
+      timeToLive: (exit) => {
+        if (Exit.isFailure(exit)) return 0;
+        return exit.value.title ? "1 hour" : "5 minutes";
+      },
     }),
   );
   const fetch = Effect.fnUntraced(
     function* (key: string, href: string) {
-      pending.set(key, href);
-      try {
-        return yield* Cache.get(cache, key);
-      } finally {
-        pending.delete(key);
-      }
+      const page = Promise.resolve()
+        .then(() => read(href))
+        .catch(() => null);
+      return yield* Effect.provideService(Cache.get(cache, key), PageRead, page);
     },
     permits.withPermitsIfAvailable(1),
   );
-  const admitted = Effect.fnUntraced(function* (key: string, href: string) {
-    const existing = yield* Cache.getOption(cache, key);
-    if (Option.isSome(existing)) return existing;
-    return yield* fetch(key, href);
-  });
   /** One link's title, through the cache, the per-user quota and the limit on pages fetched at once. */
-  async function metadata(scope: WorkspaceIdentity, input: { href: string }) {
+  const getMetadata = Effect.fnUntraced(function* (scope: WorkspaceIdentity, input: { href: string }) {
     if (!fetchTitles) return success({ title: null });
     // Fragments are not sent to the website and cannot change its HTML title.
     const href = input.href.split("#", 1)[0]!;
     const key = createHash("sha256").update(`${scope.organizationId}\0${href}`).digest("hex");
-    const cached = Effect.runSync(
-      Effect.provideService(Cache.getSuccess(cache, key), Clock.Clock, clock),
-    );
+    const cached = yield* Cache.getSuccess(cache, key);
     if (Option.isSome(cached)) return success(cached.value);
-    if (!pending.has(key) && pending.size >= maxFetches)
-      return publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
-    try {
-      const decision = await options.rateLimiter.consume(ratePolicies.linkTitles, [scope.userId]);
-      if (!decision.allowed) {
-        const result = publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
-        result.error.retryAfterSeconds = decision.retryAfterSeconds;
-        return result;
-      }
-    } catch {
-      return success({ title: null });
+    if (!(yield* Cache.has(cache, key))) {
+      const available = yield* permits.withPermitsIfAvailable(1)(Effect.void);
+      if (Option.isNone(available))
+        return publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
     }
-    const result = await Effect.runPromise(
-      Effect.provideService(admitted(key, href), Clock.Clock, clock),
-    );
+    const decision = yield* Effect.tryPromise({
+      try: () => options.rateLimiter.consume(ratePolicies.linkTitles, [scope.userId]),
+      catch: () => null,
+    }).pipe(Effect.option);
+    if (Option.isNone(decision)) return success({ title: null });
+    if (!decision.value.allowed) {
+      const result = publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
+      result.error.retryAfterSeconds = decision.value.retryAfterSeconds;
+      return result;
+    }
+    const existing = yield* Cache.getOption(cache, key);
+    if (Option.isSome(existing)) return success(existing.value);
+    const result = yield* fetch(key, href);
     return Option.isSome(result)
       ? success(result.value)
       : publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
+  });
+  function metadata(scope: WorkspaceIdentity, input: { href: string }) {
+    return Effect.runPromise(Effect.provideService(getMetadata(scope, input), Clock.Clock, clock));
   }
   return {
     metadata,
