@@ -27,11 +27,17 @@ export interface HarnessDefinition {
   managedEnvironment?: (folder: string, prefixFile?: string) => Record<string, string>;
 }
 
-export const harnessDefinitions = {
+function defaults(harness: HarnessKind) {
+  return {
+    instructions: harnessInstructionsFiles[harness],
+    skills: harnessSkillFolders[harness],
+    prefixChannel: acpManifest[harness].prefixChannel,
+  };
+}
+
+export const harnessDefinitions: Record<HarnessKind, HarnessDefinition> = {
   opencode: {
-    instructions: harnessInstructionsFiles.opencode,
-    skills: harnessSkillFolders.opencode,
-    prefixChannel: acpManifest.opencode.prefixChannel,
+    ...defaults("opencode"),
     // opencode 2.4.1 reads neither instructions nor skills from ACP additionalDirectories. It
     // merges OPENCODE_CONFIG_CONTENT over its config files; `instructions` and `skills` take
     // absolute paths (opencode.ai/docs/instructions, opencode.ai/docs/skills).
@@ -46,29 +52,19 @@ export const harnessDefinitions = {
     }),
   },
   claude: {
-    instructions: harnessInstructionsFiles.claude,
-    skills: harnessSkillFolders.claude,
-    prefixChannel: acpManifest.claude.prefixChannel,
+    ...defaults("claude"),
     prepareInstructionsBridge: prepareClaudeBridge,
   },
-  codex: {
-    instructions: harnessInstructionsFiles.codex,
-    skills: harnessSkillFolders.codex,
-    prefixChannel: acpManifest.codex.prefixChannel,
-  },
-  antigravity: {
-    instructions: harnessInstructionsFiles.antigravity,
-    skills: harnessSkillFolders.antigravity,
-    prefixChannel: acpManifest.antigravity.prefixChannel,
-  },
-} satisfies Record<HarnessKind, HarnessDefinition>;
+  codex: defaults("codex"),
+  antigravity: defaults("antigravity"),
+};
 
 export const prepareHarnessEnvironment = Effect.fnUntraced(function* (
   harness: HarnessKind,
   folder: string,
   prefix: string,
 ) {
-  const definition: HarnessDefinition = harnessDefinitions[harness];
+  const definition = harnessDefinitions[harness];
   let prefixFile: string | undefined;
   if (definition.prefixChannel === "instructions") {
     const file = yield* managedPath(folder, prefixFilePath(prefix), false, true);
@@ -96,7 +92,7 @@ export const connectHarness = Effect.fn("harness.connect")(function* (
   log?: AcpDiagnosticLog,
 ) {
   const launch = yield* requireAgent(harness);
-  const definition: HarnessDefinition = harnessDefinitions[harness];
+  const definition = harnessDefinitions[harness];
   const launchEnvironment = yield* prepareHarnessEnvironment(
     harness,
     context.managedDirectory || context.directory,
