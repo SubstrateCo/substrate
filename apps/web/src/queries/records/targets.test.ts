@@ -159,7 +159,7 @@ test("responsibility changes refresh My work only in the affected workspace", as
   client.setQueryData(same, []);
   client.setQueryData(other, []);
   try {
-    await invalidateRecord(client, "org", "task", "task", ["detail"], "project");
+    await invalidateRecord(client, "org", "task", "task", ["detail"]);
     expect(client.getQueryState(same)?.isInvalidated).toBe(true);
     expect(client.getQueryState(other)?.isInvalidated).toBe(false);
   } finally {
@@ -173,7 +173,15 @@ test("a task detail hint refreshes that task's own read and its project, not ano
   const other = queryKeys.task("org", "other");
   for (const key of [...changed, other]) client.setQueryData(key, {});
   try {
-    await invalidateRecord(client, "org", "task", "task", ["detail"], "project");
+    await invalidateTargets(
+      client,
+      recordTargets("org", {
+        entityType: "task",
+        entityId: "task",
+        aspects: ["detail"],
+        location: "project",
+      }),
+    );
     for (const key of changed) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
     expect(client.getQueryState(other)?.isInvalidated).toBe(false);
   } finally {

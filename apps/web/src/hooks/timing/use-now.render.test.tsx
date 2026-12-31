@@ -1,9 +1,9 @@
-import { renderCounter } from "@/components/test-support";
+import "@/components/test-support";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "bun:test";
+import { afterEach, expect, setSystemTime, test, vi } from "bun:test";
 
 const { useNow } = await import("./use-now");
-const { useChangeClock } = await import("./use-change-clock");
+const { ChangeClock, useChangeClock } = await import("./use-change-clock");
 
 function visibility(value: DocumentVisibilityState) {
   Object.defineProperty(document, "visibilityState", { configurable: true, value });
@@ -32,44 +32,44 @@ afterEach(() => {
 test("hidden calendar changes schedule no timers and resume at the next event end", () => {
   vi.useFakeTimers();
   const baseline = vi.getTimerCount();
-  const { result, rerender } = renderHook((times: number[]) => useChangeClock(times), {
-    initialProps: [Date.now() + 1000],
-  });
-  const start = result.current.now;
-  rerender([start + 1000]);
+  const start = Date.now();
+  const tick = vi.fn();
+  const view = render(<ChangeClock times={[start + 1000]} onTick={tick} />);
+  tick.mockClear();
   visibility("hidden");
   advance(1000);
-  expect(result.current.now).toBe(start);
-  rerender([start + 2000, start + 4000]);
+  expect(tick).not.toHaveBeenCalled();
+  view.rerender(<ChangeClock times={[start + 2000, start + 4000]} onTick={tick} />);
   advance(2000);
-  expect(result.current.now).toBe(start);
+  expect(tick).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(baseline);
   visibility("visible");
-  expect(result.current.now).toBe(start + 3000);
+  expect(tick).toHaveBeenLastCalledWith(start + 3000);
   advance(1000);
-  expect(result.current.now).toBe(start + 4000);
+  expect(tick).toHaveBeenLastCalledWith(start + 4000);
 });
 
-test("changing calendar deadlines renders once and replaces the next wakeup", () => {
+test("changing calendar deadlines replaces the next wakeup", () => {
   vi.useFakeTimers();
   const baseline = vi.getTimerCount();
-  const renders = renderCounter();
   const start = Date.now();
-  const { result, rerender } = renderHook(
-    (times: number[]) => {
-      renders.hit("calendar");
-      return useChangeClock(times);
-    },
-    { initialProps: [start + 1000] },
-  );
-  renders.reset();
-  rerender([start + 2000]);
-  expect(renders.total()).toBe(1);
+  const tick = vi.fn();
+  const view = render(<ChangeClock times={[start + 1000]} onTick={tick} />);
+  view.rerender(<ChangeClock times={[start + 2000]} onTick={tick} />);
+  tick.mockClear();
   expect(vi.getTimerCount() - baseline).toBe(1);
   advance(1000);
-  expect(result.current.now).toBe(start);
+  expect(tick).not.toHaveBeenCalled();
   advance(1000);
-  expect(result.current.now).toBe(start + 2000);
+  expect(tick).toHaveBeenLastCalledWith(start + 2000);
+});
+
+test("the notification date clock advances at local midnight", () => {
+  vi.useFakeTimers();
+  setSystemTime(new Date(2026, 10, 23, 23, 59, 59));
+  const { result } = renderHook(() => useChangeClock());
+  advance(1000);
+  expect(new Date(result.current.now)).toEqual(new Date(2026, 10, 24));
 });
 
 test("a paused countdown catches up when it rejoins a running clock", () => {

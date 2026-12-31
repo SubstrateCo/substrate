@@ -116,11 +116,9 @@ export function useCreateExternalAgent(userId: string) {
   });
 }
 
-export function useAgentMutations(userId: string, errors?: { save?: string }) {
+export function useAgentMutations(userId: string) {
   return {
-    save: useInvalidatingMutation(saveAgent, (client) => invalidateAgents(client, userId), {
-      errorMessage: errors?.save,
-    }),
+    save: useInvalidatingMutation(saveAgent, (client) => invalidateAgents(client, userId)),
     remove: useInvalidatingMutation(deleteAgent, (client) => invalidateAgentViews(client, userId)),
   };
 }

@@ -159,8 +159,8 @@ export type RecordLink =
   | ReturnType<typeof agentLink>
   | ReturnType<typeof assistantLink>;
 
-export function tableLink(organizationId: string, tableId?: string, rowId?: string) {
-  return linkOptions({ to: "/tables", search: { workspaceId: organizationId, tableId, rowId } });
+export function tableLink(organizationId: string, tableId?: string) {
+  return linkOptions({ to: "/tables", search: { workspaceId: organizationId, tableId } });
 }
 
 export function interfaceLink(organizationId: string, interfaceId?: string) {

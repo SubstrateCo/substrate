@@ -29,9 +29,9 @@ function useClockSchedule(times: readonly number[], onTick: (now: number) => voi
   }, [key, onTick]);
 }
 
-export function useChangeClock(times: readonly number[] = []) {
+export function useChangeClock() {
   const [now, setNow] = useState(Date.now);
-  useClockSchedule(times, setNow);
+  useClockSchedule([], setNow);
   return { now };
 }
 

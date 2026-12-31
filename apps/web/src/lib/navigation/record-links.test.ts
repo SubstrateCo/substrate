@@ -96,9 +96,9 @@ test("app deep links preserve their original workspace and exact targets", () =>
     search: { workspaceId: "team", projectId: "project", taskId: "task" },
   });
   expect(taskLink("team", "task").search).toEqual({ workspaceId: "team", taskId: "task" });
-  expect(tableLink("team", "table", "row")).toEqual({
+  expect(tableLink("team", "table")).toEqual({
     to: "/tables",
-    search: { workspaceId: "team", tableId: "table", rowId: "row" },
+    search: { workspaceId: "team", tableId: "table" },
   });
   expect(interfaceLink("team", "ui")).toEqual({
     to: "/interfaces",

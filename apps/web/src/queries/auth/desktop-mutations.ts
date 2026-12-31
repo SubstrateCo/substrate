@@ -52,7 +52,7 @@ export function useElectronTransfer() {
   );
 }
 
-export function ensureElectronRedirect(timeout = 300_000) {
-  const id = authClient.ensureElectronRedirect({ timeout });
+export function ensureElectronRedirect() {
+  const id = authClient.ensureElectronRedirect({ timeout: 300_000 });
   return () => clearInterval(id);
 }

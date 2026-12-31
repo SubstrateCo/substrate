@@ -12,10 +12,9 @@ export function invalidateRecord(
   entityType: EntityType,
   entityId: string,
   aspects: RecordAspect[] = [...recordAspects],
-  location: string | null = null,
 ) {
   return invalidateTargets(
     client,
-    recordTargets(organizationId, { entityType, entityId, aspects, location }),
+    recordTargets(organizationId, { entityType, entityId, aspects, location: null }),
   );
 }

@@ -32,10 +32,8 @@ export function lookupReferences(columns: TableColumn[], visible?: ReadonlySet<s
 export function lookupDependencies(
   columns: TableColumn[],
   rows: { values: RowCells }[],
-  columnIds?: string[],
 ): LookupDependency[] {
-  const visible = columnIds && new Set(columnIds);
-  return lookupDependenciesFromReferences(lookupReferences(columns, visible), rows);
+  return lookupDependenciesFromReferences(lookupReferences(columns), rows);
 }
 
 export function lookupDependenciesFromReferences(

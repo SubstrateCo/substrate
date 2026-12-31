@@ -8,7 +8,11 @@ import { testChange, testRealtimeCache } from "../realtime/test-support";
 import { recordTargets } from "../records/targets";
 import { invalidateTargets, tableLookupTargets } from "../targets";
 import { queryAt, testQueryClient } from "../test-support";
-import { lookupDependencies } from "./dependencies";
+import {
+  lookupDependencies,
+  lookupDependenciesFromReferences,
+  lookupReferences,
+} from "./dependencies";
 import { invalidateRowWrite } from "./invalidation";
 import { tableRowsQueryOptions } from "./options";
 import { countArrayReads } from "@/test-support/array-reads";
@@ -52,7 +56,7 @@ function page(id: string, title: string | null = "Target", schema = columns) {
         values: { [lookup]: "10" },
       },
     ],
-    lookupDependencies: lookupDependencies(schema, [{ values: values(id, title) }], [lookup]),
+    lookupDependencies: lookupDependencies(schema, [{ values: values(id, title) }]),
     nextCursor: null,
     schemaVersion: 1,
   };
@@ -270,7 +274,11 @@ test("lookups sharing a source read each reference cell once, including locked t
 });
 
 test("lookup dependency tracking excludes retired lookups and lookups outside the projection", async () => {
-  expect(lookupDependencies(columns, [{ values: values(changed) }], [reference])).toEqual([]);
+  expect(
+    lookupDependenciesFromReferences(lookupReferences(columns, new Set([reference])), [
+      { values: values(changed) },
+    ]),
+  ).toEqual([]);
   expect(
     lookupDependencies(
       columns.map((column) => (column.type === "lookup" ? { ...column, retired: true } : column)),
