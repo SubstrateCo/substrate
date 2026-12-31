@@ -23,6 +23,22 @@ function bucketSlot(now: number, crowd: boolean, bucket: number): number {
   return Math.floor((now * fps) / 1000 + offset);
 }
 
+function scheduleBucket(schedule: WebSchedule): number {
+  return (schedule.size() > CROWD_SIZE ? 2 : 0) | schedule.parity;
+}
+
+function moveToPending(
+  task: FrameTask,
+  bucketIndex: number,
+  schedule: WebSchedule,
+  lastSlot: number,
+): void {
+  buckets[bucketIndex]!.delete(task);
+  taskBucket.delete(task);
+  schedule.last = lastSlot;
+  pending.add(task);
+}
+
 export function webFrameSchedule(seed: number, size: () => number): FrameTask["due"] {
   // Pace by elapsed time rather than monitor refresh rate. Spread crowds across two
   // paint slots, and skip missed slots instead of replaying them after a stall.
@@ -33,7 +49,7 @@ export function webFrameSchedule(seed: number, size: () => number): FrameTask["d
   };
   const due: FrameTask["due"] = (now, running) => {
     const crowd = running > CROWD;
-    const bucket = (size() > CROWD_SIZE ? 2 : 0) | schedule.parity;
+    const bucket = scheduleBucket(schedule);
     const slot = bucketSlot(now, crowd, bucket);
     if (slot === schedule.last) return false;
     schedule.last = slot;
@@ -76,22 +92,16 @@ function loop(now: number) {
       const schedule = webSchedules.get(task.due)!;
       let actual: number;
       try {
-        actual = (schedule.size() > CROWD_SIZE ? 2 : 0) | schedule.parity;
+        actual = scheduleBucket(schedule);
       } catch (error) {
-        bucket.delete(task);
-        taskBucket.delete(task);
-        schedule.last = prevSlot;
-        pending.add(task);
+        moveToPending(task, b, schedule, prevSlot);
         (errors ??= []).push(error);
         continue;
       }
       if (actual === b) {
         due.push(task);
       } else {
-        bucket.delete(task);
-        taskBucket.delete(task);
-        schedule.last = prevSlot;
-        pending.add(task);
+        moveToPending(task, b, schedule, prevSlot);
       }
     }
   }
@@ -104,7 +114,7 @@ function loop(now: number) {
       const schedule = webSchedules.get(task.due)!;
       let b: number;
       try {
-        b = (schedule.size() > CROWD_SIZE ? 2 : 0) | schedule.parity;
+        b = scheduleBucket(schedule);
       } catch (error) {
         pending.add(task);
         (errors ??= []).push(error);
@@ -168,12 +178,9 @@ export function syncFrameSchedule(task: FrameTask): void {
   if (current === undefined) return;
   const schedule = webSchedules.get(task.due);
   if (!schedule) return;
-  const next = (schedule.size() > CROWD_SIZE ? 2 : 0) | schedule.parity;
+  const next = scheduleBucket(schedule);
   if (next === current) return;
-  buckets[current]!.delete(task);
-  taskBucket.delete(task);
-  schedule.last = bucketLastSlot[current]!;
-  pending.add(task);
+  moveToPending(task, current, schedule, bucketLastSlot[current]!);
 }
 
 export function subscribeFrames(task: FrameTask): () => void {
