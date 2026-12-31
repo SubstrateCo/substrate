@@ -617,9 +617,15 @@ test("persistent typed native open locks exhaust the startup budget without subm
   expect(f.turns()).toHaveLength(0);
   expect(f.finished(sent.turnId)).toMatchObject({
     status: "needs_attention",
-    error: expect.stringContaining("database stayed locked"),
+    attentionReason: "failed",
   });
+  expect(f.finished(sent.turnId)?.error).toContain("database stayed locked");
   expect(f.finished(sent.turnId)?.error).not.toContain("private native diagnostic");
+  await f.advance(5 * 60_000);
+  expect(f.hostCalls("retryLater")).toHaveLength(6);
+  expect(f.hostCalls("recover")).toHaveLength(0);
+  expect(f.turns()).toHaveLength(0);
+  expect(f.status(sent.turnId)).toBe("needs_attention");
 });
 
 test("generic native SQL open errors are definitive after error conversion", async () => {

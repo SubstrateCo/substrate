@@ -1516,8 +1516,9 @@ test.each(["database is locked", "Failed to execute statement"])(
     const finish = f.finished(turnId);
     expect(finish).toMatchObject({
       status: "needs_attention",
-      error: expect.stringContaining(`Turn ${turnId}, attempt 1.`),
+      attentionReason: "failed",
     });
+    expect(finish?.error).toContain(`Turn ${turnId}, attempt 1.`);
     expect(finish?.error).toContain("Check saved changes before retrying.");
     expect(finish?.error?.includes("locked")).toBe(error.includes("locked"));
     expect((await f.runtime.turnEvents(turnId)).slice(-3)).toMatchObject([
