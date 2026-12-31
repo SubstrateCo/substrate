@@ -1,7 +1,39 @@
 import type { Palette } from "../config/resolve.ts";
 import type { EyeFrame, Frame, ParticleFrame } from "../motion/frame/frame.ts";
 import type { ParticleKind } from "../motion/pose.ts";
-import { LAYERS, PARTICLES } from "../render/paint.ts";
+
+const PARTICLE_STROKE_WIDTH = 1.6;
+
+interface ParticleStyle {
+  d: string;
+  stroked: boolean;
+  color: string;
+}
+
+const PARTICLES: Record<ParticleKind, ParticleStyle> = {
+  z: { d: "M-3 -3.2H3L-3 3.2H3", stroked: true, color: "currentColor" },
+  heart: {
+    d: "M0 3.4C-.7 2.9-4 .7-4-1.3-4-3-2.7-4-1.6-4-.7-4-.2-3.4 0-2.6.2-3.4.7-4 1.6-4 2.7-4 4-3 4-1.3 4 .7.7 2.9 0 3.4Z",
+    stroked: false,
+    color: "#ff5d8f",
+  },
+  question: {
+    d: "M-2.6-2.6C-2.6-6 2.8-6 2.8-2.6 2.8-.4 0-.6 0 1.8M0 4.8V4.9",
+    stroked: true,
+    color: "currentColor",
+  },
+  exclaim: { d: "M0-5.2V1.4M0 4.6V4.7", stroked: true, color: "currentColor" },
+  dots: {
+    d: "M-1.6 0A1.6 1.6 0 1 0 1.6 0 1.6 1.6 0 1 0-1.6 0Z",
+    stroked: false,
+    color: "currentColor",
+  },
+  sweat: {
+    d: "M0-4.2C1.6-1.6 3 .2 3 1.6A3 3 0 0 1-3 1.6C-3 .2-1.6-1.6 0-4.2Z",
+    stroked: false,
+    color: "#7cc8ff",
+  },
+};
 
 interface AvatarNodes {
   group: SVGGElement;
@@ -39,9 +71,12 @@ export function collectNodes(svg: SVGSVGElement): AvatarNodes {
 
 export class FrameWriter {
   private readonly nodes: AvatarNodes;
+  private readonly paths: SVGPathElement[];
   private previous?: Frame;
   private palette?: Palette;
   private outline?: string | null;
+  private kinds?: (ParticleKind | undefined)[];
+  private particleTransforms?: number[];
 
   constructor(nodes: AvatarNodes) {
     this.nodes = nodes;
@@ -58,14 +93,18 @@ export class FrameWriter {
     this.paths = paths;
   }
 
+  matchesAppearance(palette: Palette, outline: string | null): boolean {
+    return (
+      this.palette !== undefined &&
+      palette.body === this.palette.body &&
+      palette.eye === this.palette.eye &&
+      outline === this.outline
+    );
+  }
+
   write(frame: Frame, palette: Palette, outline: string | null): void {
     const prev = this.previous;
-    const prevPalette = this.palette;
-    const samePalette =
-      prevPalette !== undefined &&
-      palette.body === prevPalette.body &&
-      palette.eye === prevPalette.eye;
-    if (frame === prev && samePalette && outline === this.outline) return;
+    if (frame === prev && this.matchesAppearance(palette, outline)) return;
     const n = this.nodes;
     if (frame.transform !== prev?.transform) n.group.setAttribute("transform", frame.transform);
     if (frame.body !== prev?.body) n.body.setAttribute("d", frame.body);
@@ -79,7 +118,7 @@ export class FrameWriter {
       if (!node) {
         node = n.svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "path");
         node.setAttribute("data-part", "particle");
-        node.setAttribute("stroke-width", String(LAYERS.particleStrokeWidth));
+        node.setAttribute("stroke-width", String(PARTICLE_STROKE_WIDTH));
         node.setAttribute("stroke-linecap", "round");
         node.setAttribute("stroke-linejoin", "round");
         n.svg.appendChild(node);
@@ -109,10 +148,6 @@ export class FrameWriter {
     if (eye.strokeWidth !== last?.strokeWidth)
       node.setAttribute("stroke-width", String(eye.strokeWidth));
   }
-
-  private readonly paths: SVGPathElement[];
-  private kinds?: (ParticleKind | undefined)[];
-  private particleTransforms?: number[];
 
   private writeParticle(index: number, particle: ParticleFrame, last?: ParticleFrame) {
     const node = this.paths[index]!;

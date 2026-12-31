@@ -39,12 +39,8 @@ function pointOf(target: LookTarget, now?: number): { x: number; y: number } | n
   return target;
 }
 
-function focusWins(
-  svg: SVGSVGElement,
-  focus: Element,
-  signals: ReturnType<typeof pageSignals>,
-): boolean {
-  return focus.isConnected && !svg.contains(focus) && signals.focusAt > signals.pointerAt;
+export function hasLookTarget(options: LookOptions): boolean {
+  return Boolean(options.lookAt || options.followFocus || options.followPointer !== false);
 }
 
 export function readLook(
@@ -53,7 +49,7 @@ export function readLook(
   now?: number,
   out?: { x: number; y: number },
 ): { x: number; y: number } | null {
-  if (!options.lookAt && !options.followFocus && options.followPointer === false) return null;
+  if (!hasLookTarget(options)) return null;
 
   let target: { x: number; y: number } | null = null;
   let rect: DOMRect | undefined;
@@ -63,12 +59,13 @@ export function readLook(
     if (!target) return null;
   } else {
     const signals = pageSignals();
-    const focus = signals.focus;
-    if (options.followFocus && focus && focusWins(svg, focus, signals)) {
+    const focus = options.followFocus && signals.focusAt > signals.pointerAt ? signals.focus : null;
+    if (focus?.isConnected && !svg.contains(focus)) {
       target = cachedCenter(focus, now);
     } else if (options.followPointer !== false && signals.pointer) {
       rect = svg.getBoundingClientRect();
-      const radius = options.followPointer === true ? DEFAULT_POINTER_RADIUS : options.followPointer;
+      const radius =
+        options.followPointer === true ? DEFAULT_POINTER_RADIUS : options.followPointer;
       const dx = signals.pointer.x - (rect.left + rect.width / 2);
       const dy = signals.pointer.y - (rect.top + rect.height / 2);
       if (Math.hypot(dx, dy) > radius + rect.width / 2) return null;
