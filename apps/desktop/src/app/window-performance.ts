@@ -30,6 +30,8 @@ const activity = z.object({
   longTaskMs: count.optional(),
   heapKiB: count.optional(),
   imageCacheKiB: count.optional(),
+  liveImageCacheKiB: count.optional(),
+  imageCacheCount: count.optional(),
 });
 
 // A loading or stalled renderer must not block the process log.
