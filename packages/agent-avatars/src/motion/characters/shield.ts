@@ -1,8 +1,9 @@
 import { settleBlink, wakeEyes } from "../gestures/gestures.ts";
-import { bump, easeInOutCubic, shortAngle, smoothstep, TAU } from "../math.ts";
+import { bump, shortAngle, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { lazy, profile } from "./profile.ts";
+import { ambient, defineCharacter, spinThen, whenLively } from "./kit.ts";
+import { lazy, profile, scaledOutline } from "./profile.ts";
 
 /** A bell over the angular distance between two angles. */
 const near = (angle: number, center: number, width: number) =>
@@ -35,37 +36,26 @@ const ring = (p: number, decay: number) => Math.sin(p * TAU * RING_CYCLES) * Mat
 /** A firm landing in `u` from 0 to 1: one short squash, a brace that holds, then eases. */
 function plant(u: number, size = 1): PoseDelta {
   const impact = u < 0.3 ? Math.sin((u / 0.3) * Math.PI) : 0;
-  const brace = smoothstep(0, 0.1, u) * (1 - smoothstep(0.35, 1, u));
+  const hold = smoothstep(0, 0.1, u) * (1 - smoothstep(0.35, 1, u));
   return {
     squashY: -0.06 * impact * size,
     squashX: 0.04 * impact * size,
-    flex: (0.6 * brace + 0.25 * ring(u, 6)) * size,
+    flex: (0.6 * hold + 0.25 * ring(u, 6)) * size,
   };
 }
 
 /** A heavy hop: no stretch in the air, so it reads as a lifted weight. */
 const lift = (q: number, height: number) => height * 4 * q * (1 - q);
 
-export const shield: BodyCharacter = {
-  outline(base, { flex }) {
-    if (flex === 0) return base;
-    const weights = brace();
-    const f = Math.min(FLEX_CAP, Math.max(-FLEX_CAP, flex));
-    // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
-    const out = new Array<number>(base.length);
-    for (let i = 0; i < base.length; i++) {
-      out[i] = (base[i] ?? 0) * (1 + f * (weights[i] ?? 0));
-    }
-    return out;
-  },
+export const shield: BodyCharacter = defineCharacter({
+  outline: scaledOutline(brace, { cap: FLEX_CAP }),
 
   springs: {
-    squashX: { stiffness: 520, damping: 40 },
-    squashY: { stiffness: 520, damping: 40 },
-    roll: { stiffness: 160, damping: 22 },
-    x: { stiffness: 150, damping: 22 },
-    hop: { stiffness: 600, damping: 40 },
-    flex: { stiffness: 320, damping: 32 },
+    squash: [520, 40],
+    roll: [160, 22],
+    x: [150, 22],
+    hop: [600, 40],
+    flex: [320, 32],
   },
 
   motions: {
@@ -122,16 +112,12 @@ export const shield: BodyCharacter = {
       duration: 1,
       delta: (p) => ({ roll: 0.14 * Math.sin(p * TAU * 2) * (1 - p) }),
     },
-    spinBounce: {
-      duration: 1.6,
-      delta: (p) => {
-        const t = p * 1.6;
-        if (t < 0.8) {
-          return { yaw: easeInOutCubic(t / 0.8) * TAU, hop: Math.sin((t / 0.8) * Math.PI) * 5 };
-        }
-        return plant((t - 0.8) / 0.8, 0.8);
-      },
-    },
+    spinBounce: spinThen({
+      spin: 0.8,
+      after: 0.8,
+      hop: 5,
+      follow: (_s, phase) => plant(phase, 0.8),
+    }),
     // It plants itself instead of dipping and popping.
     settle: {
       duration: 0.5,
@@ -169,32 +155,31 @@ export const shield: BodyCharacter = {
       squashY: 1.015,
       squashX: 0.99,
     }),
-    focused: (shared) => ({ ...shared, flex: 0.25 }),
-    sorry: (shared) => ({ ...shared, flex: -0.5 }),
+    focused: 0.25,
+    sorry: -0.5,
     // A proud lift that holds, not a giddy bounce.
-    happy: (shared, t, _noise, ambient) => {
-      if (ambient !== "lively") return { ...shared, flex: PROUD * 0.75 };
-      return {
+    happy: whenLively(
+      (shared, t) => ({
         ...shared,
         hop: (3 + 1.2 * Math.sin((t * TAU) / 2.4)) * smoothstep(0, 0.6, t),
         squashY: 1.04,
         squashX: 0.98,
         roll: 0.03 * Math.sin((t * TAU) / 3.8),
         flex: PROUD,
-      };
-    },
-    love: (shared, t, _noise, ambient) => {
-      if (ambient !== "lively") return { ...shared, flex: PROUD * 0.6 };
-      return {
+      }),
+      PROUD * 0.75,
+    ),
+    love: whenLively(
+      (shared, t) => ({
         ...shared,
         hop: 2 + 0.6 * Math.sin(t * 1.4),
         roll: (shared.roll ?? 0) * 0.3,
         flex: PROUD * 0.6,
-      };
-    },
+      }),
+      PROUD * 0.6,
+    ),
     // The guard snaps up and holds, then eases to a ready brace.
-    surprised: (shared, t, _noise, ambient) => {
-      if (ambient !== "lively") return { ...shared, flex: 0.4 };
+    surprised: whenLively((shared, t) => {
       const rise = smoothstep(0, 0.12, t);
       return {
         ...shared,
@@ -203,20 +188,13 @@ export const shield: BodyCharacter = {
         squashX: 1 - 0.03 * rise,
         flex: rise * (0.4 + 0.5 * (1 - smoothstep(0.3, 1.2, t))),
       };
-    },
+    }, 0.4),
     // It teeters on its point in place instead of wandering.
-    dizzy: (shared, t, _noise, ambient) => {
-      if (ambient !== "lively") return shared;
-      return { ...shared, roll: 0.24 * Math.sin(t * 2.2), x: 0 };
-    },
+    dizzy: whenLively((shared, t) => ({ ...shared, roll: 0.24 * Math.sin(t * 2.2), x: 0 })),
   },
 
   ambient: {
     // A sentry scans; it does not wink.
-    waiting: {
-      every: [7, 13],
-      picks: [{ motion: "lookAround" }, { motion: "lookAround" }, { motion: "nod" }],
-      space: [{ motion: "swoop" }],
-    },
+    waiting: ambient([7, 13], ["lookAround", "lookAround", "nod"], ["swoop"]),
   },
-};
+});

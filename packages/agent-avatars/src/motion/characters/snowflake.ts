@@ -1,11 +1,10 @@
-import { PROFILE_SAMPLES } from "../../geometry/bodies.ts";
 import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
 import { easeInOutCubic, smoothstep, TAU } from "../math.ts";
+import { surprisedPulse } from "../moods.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { lazy, turned } from "./profile.ts";
-
-const outlineScratch = lazy(() => Array.from<number>({ length: PROFILE_SAMPLES }));
+import { ambient, defineCharacter, spinThen, stepAt, totalSeconds, whenLively } from "./kit.ts";
+import { turned } from "./profile.ts";
 
 /** One sixth of a turn brings every arm onto the next one. */
 const ARM_STEP = Math.PI / 3;
@@ -37,31 +36,26 @@ const DRAFTS = [
   { height: 3.5, seconds: 0.5, turn: -0.35 },
   { height: 1.2, seconds: 0.38, turn: 0.2 },
 ];
-const DRAFT_SECONDS = DRAFTS.reduce((sum, d) => sum + d.seconds, 0);
+const DRAFT_SECONDS = totalSeconds(DRAFTS);
 
 function draftAt(seconds: number): PoseDelta {
-  let t = seconds;
-  for (const { height, seconds: length, turn } of DRAFTS) {
-    if (t < length) {
-      const arc = Math.sin((t / length) * Math.PI);
-      return { hop: height * arc * arc, flex: turn * arc };
-    }
-    t -= length;
-  }
-  return {};
+  const active = stepAt(DRAFTS, seconds);
+  if (!active) return {};
+  const { height, turn } = active.step;
+  const arc = Math.sin(active.phase * Math.PI);
+  return { hop: height * arc * arc, flex: turn * arc };
 }
 
 const JUMP_RISE = 0.22;
 const JUMP_HEIGHT = 14;
-const SPIN_SHARE = 0.4;
 const SPIN_HEIGHT = 6;
 
-export const snowflake: BodyCharacter = {
+export const snowflake: BodyCharacter = defineCharacter({
   // A rigid crystal that turns its arms around a steady face. Flex turns them further.
-  outline: (base, { clock, flex }) => {
+  outline: (base, { clock, flex }, out) => {
     const turn = (clock / DRIFT_SECONDS) * ARM_STEP + flex * FLEX_TURN;
     if (turn === 0) return base;
-    return turned(base, turn, outlineScratch());
+    return turned(base, turn, out);
   },
   tempo: {
     waiting: 0.6,
@@ -81,15 +75,14 @@ export const snowflake: BodyCharacter = {
   },
   springs: {
     // Weightless: it floats down to a mood's height and does not land with a bounce.
-    hop: { stiffness: 110, damping: 21 },
+    hop: [110, 21],
     // Light: a breath sways it.
-    x: { stiffness: 70, damping: 12 },
-    roll: { stiffness: 60, damping: 9 },
+    x: [70, 12],
+    roll: [60, 9],
     // Crystal: it keeps its shape and does not wobble like jelly.
-    squashX: { stiffness: 500, damping: 40 },
-    squashY: { stiffness: 500, damping: 40 },
+    squash: [500, 40],
     // The arms ring briefly, like glass, when they turn.
-    flex: { stiffness: 140, damping: 13 },
+    flex: [140, 13],
   },
   motions: {
     // No crouch: a breath lifts it, then it falls like a leaf.
@@ -136,34 +129,37 @@ export const snowflake: BodyCharacter = {
         ...settleBlink(p),
       }),
     },
-    spinBounce: {
-      duration: 2,
-      delta: (p) => {
-        if (p < SPIN_SHARE) {
-          const q = p / SPIN_SHARE;
-          return { yaw: easeInOutCubic(q) * TAU, hop: SPIN_HEIGHT * Math.sin((q * Math.PI) / 2) };
-        }
-        return fall((p - SPIN_SHARE) / (1 - SPIN_SHARE), SPIN_HEIGHT, 3, 2);
-      },
-    },
+    spinBounce: spinThen({
+      spin: 0.8,
+      after: 1.2,
+      spinDelta: (q) => ({
+        yaw: easeInOutCubic(q) * TAU,
+        hop: SPIN_HEIGHT * Math.sin((q * Math.PI) / 2),
+      }),
+      follow: (_s, phase) => fall(phase, SPIN_HEIGHT, 3, 2),
+    }),
   },
   moods: {
     // A crystal does not squash: it floats on a draft while the arms twirl.
-    happy: (shared, t, _noise, ambient) => {
-      const hop = ambient === "lively" ? 3 + 2.5 * Math.sin((t * TAU) / 1.9) : shared.hop;
-      return { ...shared, hop, squashX: 1, squashY: 1 };
-    },
+    happy: whenLively(
+      (shared, t) => ({
+        ...shared,
+        hop: 3 + 2.5 * Math.sin((t * TAU) / 1.9),
+        squashX: 1,
+        squashY: 1,
+      }),
+      { squashX: 1, squashY: 1 },
+    ),
     // The arms flinch round as it lifts, and stay rigid.
-    surprised: (shared, t) => {
-      const jolt = t < 0.45 ? Math.sin((t / 0.45) * Math.PI) : 0;
-      return { ...shared, squashX: 1, squashY: 1, flex: 0.6 * jolt };
-    },
-    sorry: (shared) => ({ ...shared, squashX: 1, squashY: 1 }),
+    surprised: (shared, t) => ({
+      ...shared,
+      squashX: 1,
+      squashY: 1,
+      flex: 0.6 * surprisedPulse(t),
+    }),
+    sorry: { squashX: 1, squashY: 1 },
   },
   ambient: {
-    waiting: {
-      every: [6, 12],
-      picks: [{ motion: "lookAround" }, { motion: "wiggle" }, { motion: "wink" }],
-    },
+    waiting: ambient([6, 12], ["lookAround", "wiggle", "wink"]),
   },
-};
+});

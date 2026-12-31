@@ -1,8 +1,20 @@
 import { BODY_RADIUS, bodyGeometry } from "../../geometry/bodies.ts";
-import { MOTIONS, pokeRecoil, settleBlink } from "../gestures/gestures.ts";
-import { bump, clamp01, easeInOutCubic, smoothstep } from "../math.ts";
-import type { MoodPose, PoseDelta } from "../pose.ts";
+import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
+import { bump, clamp01, easeInOutCubic } from "../math.ts";
+import { HAPPY_PERIOD } from "../moods.ts";
+import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
+import {
+  ambient,
+  defineCharacter,
+  livelyPivot,
+  peekMotion,
+  pivotOnCorner,
+  scaleSquash,
+  stepAt,
+  stiffMotion,
+  totalSeconds,
+} from "./kit.ts";
 import { lazy } from "./profile.ts";
 
 const SIXTH = Math.PI / 3;
@@ -13,9 +25,8 @@ const arch = (p: number, from: number, to: number) =>
 // The rest outline is a hexagon with round corners. Its vertex radius is 1 and its flat sits
 // at `bottom`, so the corner circles sit at `center` and have radius `radius`.
 const corner = lazy(() => {
-  const bottom = bodyGeometry("hexagon").bottom;
-  const center = (1 - bottom) / (1 - Math.cos(Math.PI / 6));
-  return { center, radius: 1 - center, cy: center * Math.sin(SIXTH) };
+  const center = (1 - bodyGeometry("hexagon").bottom) / (1 - Math.cos(Math.PI / 6));
+  return { x: center / 2, y: center * Math.sin(SIXTH), radius: 1 - center };
 });
 
 /** A rigid body squashes a third as much as the shared jelly. */
@@ -29,35 +40,13 @@ const CLICK_LANDS = 0.55;
  * A hexagon cannot lean on its flat: it tips onto a bottom corner and rolls on it. `roll` turns
  * the drawing about its centre, so this moves the centre to keep that corner on the floor.
  */
-function tip(roll: number) {
-  const { center, radius, cy } = corner();
-  const side = roll >= 0 ? 1 : -1;
-  const cx = (side * center) / 2;
-  const sin = Math.sin(roll);
-  const lift = 1 - Math.cos(roll);
-  return {
-    roll,
-    x: BODY_RADIUS * (cx * lift + cy * sin + radius * roll),
-    hop: BODY_RADIUS * (cx * sin - cy * lift),
-  };
-}
+const tip = (roll: number) => pivotOnCorner(roll, corner(), BODY_RADIUS);
 
 /** The hard knock of a flat landing on the floor. */
 const clack = (strength: number): PoseDelta => ({
   squashY: -0.035 * strength,
   squashX: 0.025 * strength,
 });
-
-const stiff = (pose: Partial<MoodPose>): Partial<MoodPose> => ({
-  ...pose,
-  squashX: 1 + ((pose.squashX ?? 1) - 1) * STIFF,
-  squashY: 1 + ((pose.squashY ?? 1) - 1) * STIFF,
-});
-
-const tipped = (pose: Partial<MoodPose>): Partial<MoodPose> => {
-  const { x, hop } = tip(pose.roll ?? 0);
-  return { ...pose, x: (pose.x ?? 0) + x, hop: (pose.hop ?? 0) + hop };
-};
 
 /** A wrench turn: the face clicks round in six sixths and holds still on each flat. */
 function ratchet(p: number): PoseDelta {
@@ -89,54 +78,36 @@ const BOUNCES = [
   { height: 5, seconds: 0.28 },
   { height: 1.5, seconds: 0.16 },
 ];
-const BOUNCE_SECONDS = BOUNCES.reduce((sum, b) => sum + b.seconds, 0);
+const BOUNCE_SECONDS = totalSeconds(BOUNCES);
 
 /** Hard bounces: short, low and nearly without squash, with a small turn in the first flight. */
 function bounce(seconds: number): PoseDelta {
-  let t = seconds;
-  for (const [index, { height, seconds: length }] of BOUNCES.entries()) {
-    if (t < length) {
-      const phase = t / length;
-      const knock = (bump(phase, 0, 0.08) + bump(phase, 1, 0.08)) * (height / 14);
-      return {
-        hop: 4 * height * phase * (1 - phase),
-        roll: index === 0 ? 0.18 * Math.sin(Math.PI * phase) : 0,
-        ...clack(knock),
-      };
-    }
-    t -= length;
-  }
-  return {};
+  const active = stepAt(BOUNCES, seconds);
+  if (!active) return {};
+  const {
+    step: { height },
+    index,
+    phase,
+  } = active;
+  const knock = (bump(phase, 0, 0.08) + bump(phase, 1, 0.08)) * (height / 14);
+  return {
+    hop: 4 * height * phase * (1 - phase),
+    roll: index === 0 ? 0.18 * Math.sin(Math.PI * phase) : 0,
+    ...clack(knock),
+  };
 }
 
-export const hexagon: BodyCharacter = {
+export const hexagon: BodyCharacter = defineCharacter({
   springs: {
-    squashX: { stiffness: 600, damping: 40 },
-    squashY: { stiffness: 600, damping: 40 },
-    roll: { stiffness: 300, damping: 30 },
+    squash: [600, 40],
+    roll: [300, 30],
   },
   motions: {
     spin: { duration: 1.3, delta: ratchet },
     wiggle: { duration: 1.2, delta: rock },
     bounce: { duration: BOUNCE_SECONDS, delta: (p) => bounce(p * BOUNCE_SECONDS) },
-    jump: {
-      duration: MOTIONS.jump.duration,
-      delta: (p, params) => {
-        const shared = MOTIONS.jump.delta(p, params);
-        return {
-          ...shared,
-          squashX: (shared.squashX ?? 0) * STIFF,
-          squashY: (shared.squashY ?? 0) * STIFF,
-        };
-      },
-    },
-    peek: {
-      duration: 1.8,
-      delta: (p) => {
-        const e = smoothstep(0, 0.25, p) * (1 - smoothstep(0.75, 1, p));
-        return { ...tip(-0.4 * e), yaw: -0.5 * e, gazeX: -0.7 * e };
-      },
-    },
+    jump: stiffMotion("jump", STIFF),
+    peek: peekMotion((e) => tip(-0.4 * e)),
     poke: {
       duration: 0.8,
       delta: (p, params) => {
@@ -162,23 +133,21 @@ export const hexagon: BodyCharacter = {
       ...shared,
       roll: Math.round((shared.roll ?? 0) / RATCHET) * RATCHET,
     }),
-    happy: (shared, t, _noise, ambient) => {
-      if (ambient !== "lively") return stiff(shared);
+    happy: (shared, t, _noise, level) => {
+      const pose = scaleSquash(shared, STIFF);
+      if (level !== "lively") return pose;
       // Each hop turns a little in the air, to alternate sides, and lands flat.
-      const phase = (t % 0.95) / 0.95;
-      const side = Math.floor(t / 0.95) % 2 === 0 ? 1 : -1;
-      return stiff({ ...shared, roll: (shared.roll ?? 0) + 0.12 * side * arch(phase, 0, 0.55) });
+      const phase = (t % HAPPY_PERIOD) / HAPPY_PERIOD;
+      const side = Math.floor(t / HAPPY_PERIOD) % 2 === 0 ? 1 : -1;
+      return { ...pose, roll: (pose.roll ?? 0) + 0.12 * side * arch(phase, 0, 0.55) };
     },
-    surprised: (shared) => stiff(shared),
-    sorry: (shared) => stiff(shared),
-    confused: (shared, _t, _noise, ambient) => (ambient === "lively" ? tipped(shared) : shared),
-    dizzy: (shared, _t, _noise, ambient) => (ambient === "lively" ? tipped(shared) : shared),
+    surprised: (shared) => scaleSquash(shared, STIFF),
+    sorry: (shared) => scaleSquash(shared, STIFF),
+    confused: livelyPivot(tip),
+    dizzy: livelyPivot(tip),
   },
   ambient: {
-    happy: {
-      every: [4, 8],
-      // The corner rock travels too far for a quiet list, so only the ratchet spin is added.
-      picks: [{ motion: "spin" }, { motion: "wink" }],
-    },
+    // The corner rock travels too far for a quiet list, so only the ratchet spin is added.
+    happy: ambient([4, 8], ["spin", "wink"]),
   },
-};
+});

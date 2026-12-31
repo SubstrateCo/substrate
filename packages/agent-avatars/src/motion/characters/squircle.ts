@@ -1,8 +1,17 @@
 import { BODY_RADIUS, bodyGeometry } from "../../geometry/bodies.ts";
 import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
 import { bump, clamp01, easeInOutCubic, smoothstep01, TAU } from "../math.ts";
+import { HAPPY_PERIOD } from "../moods.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
+import {
+  defineCharacter,
+  livelyPivot,
+  peekMotion,
+  spinThen,
+  totalSeconds,
+  whenLively,
+} from "./kit.ts";
 import { lazy, radiusAt } from "./profile.ts";
 
 // A soft block. It has no outline of its own: its rest corners already reach 1.2 body radii,
@@ -66,7 +75,7 @@ const ROCKS = [
   { angle: 0.06, seconds: 0.2 },
   { angle: -0.025, seconds: 0.15 },
 ];
-const ROCK_SECONDS = ROCKS.reduce((sum, r) => sum + r.seconds, 0);
+const ROCK_SECONDS = totalSeconds(ROCKS);
 const THUD_PER_RADIAN = 0.32;
 const THUD_WIDTH = 0.045;
 
@@ -89,7 +98,7 @@ const BOUNCES = [
   { height: 5, tilt: -0.05, seconds: 0.3 },
   { height: 1.6, tilt: 0.02, seconds: 0.18 },
 ];
-const BOUNCE_SECONDS = BOUNCES.reduce((sum, b) => sum + b.seconds, 0);
+const BOUNCE_SECONDS = totalSeconds(BOUNCES);
 
 function bounceAt(seconds: number, scale = 1): PoseDelta {
   let start = 0;
@@ -131,70 +140,60 @@ function onCorner(p: number): PoseDelta {
   };
 }
 
-const motions: BodyCharacter["motions"] = {
-  wiggle: { duration: ROCK_SECONDS, delta: (p) => rockAt(p * ROCK_SECONDS, 1) },
-  bounce: { duration: BOUNCE_SECONDS, delta: (p) => bounceAt(p * BOUNCE_SECONDS) },
-  spin: { duration: SPIN_SECONDS, delta: onCorner },
-  spinBounce: {
-    // It twirls in the air turned up on a corner, then lands square and bounces heavily.
-    duration: FLIP_SECONDS + BOUNCE_SECONDS,
-    delta: (p) => {
-      const t = p * (FLIP_SECONDS + BOUNCE_SECONDS);
-      if (t >= FLIP_SECONDS) return bounceAt(t - FLIP_SECONDS, 0.6);
-      const air = Math.sin((t / FLIP_SECONDS) * Math.PI);
-      return { roll: CORNER * air, hop: 12 * air, yaw: TAU * easeInOutCubic(t / FLIP_SECONDS) };
-    },
-  },
-  peek: {
-    duration: 1.8,
-    delta: (p) => {
-      // It leans out on its corner to look round.
-      const e = smoothstep01(p / 0.25) * (1 - smoothstep01((p - 0.75) / 0.25));
-      return { ...tip(-0.3 * e), yaw: -0.5 * e, gazeX: -0.7 * e };
-    },
-  },
-  poke: {
-    duration: 0.7,
-    delta: (p, params) => {
-      const press = Math.cos(p * TAU * 1.5) * (1 - p) ** 2;
-      const rock = rockAt(p * ROCK_SECONDS, Math.max(-1, Math.min(1, params.x)) * 0.8);
-      return {
-        ...rock,
-        squashY: (rock.squashY ?? 0) - 0.1 * press,
-        squashX: (rock.squashX ?? 0) + 0.07 * press,
-        ...pokeRecoil(p, params),
-      };
-    },
-  },
-  settle: {
-    duration: 0.5,
-    delta: (p) => {
-      const t = p * 0.5;
-      return {
-        hop: t < 0.2 ? Math.sin((t / 0.2) * Math.PI) * 1.5 : 0,
-        ...thud(0.07 * bump(t, 0.22, THUD_WIDTH)),
-        ...settleBlink(p),
-      };
-    },
-  },
-};
-
-export const squircle: BodyCharacter = {
+export const squircle: BodyCharacter = defineCharacter({
   springs: {
-    roll: { stiffness: 140, damping: 20 },
-    squashX: { stiffness: 460, damping: 26 },
-    squashY: { stiffness: 460, damping: 26 },
+    roll: [140, 20],
+    squash: [460, 26],
   },
-  motions,
+  motions: {
+    wiggle: { duration: ROCK_SECONDS, delta: (p) => rockAt(p * ROCK_SECONDS, 1) },
+    bounce: { duration: BOUNCE_SECONDS, delta: (p) => bounceAt(p * BOUNCE_SECONDS) },
+    spin: { duration: SPIN_SECONDS, delta: onCorner },
+    // It twirls in the air turned up on a corner, then lands square and bounces heavily.
+    spinBounce: spinThen({
+      spin: FLIP_SECONDS,
+      after: BOUNCE_SECONDS,
+      spinDelta: (u) => {
+        const air = Math.sin(u * Math.PI);
+        return { roll: CORNER * air, hop: 12 * air, yaw: TAU * easeInOutCubic(u) };
+      },
+      follow: (s) => bounceAt(s, 0.6),
+    }),
+    // It leans out on its corner to look round.
+    peek: peekMotion((e) => tip(-0.3 * e)),
+    poke: {
+      duration: 0.7,
+      delta: (p, params) => {
+        const press = Math.cos(p * TAU * 1.5) * (1 - p) ** 2;
+        const rock = rockAt(p * ROCK_SECONDS, Math.max(-1, Math.min(1, params.x)) * 0.8);
+        return {
+          ...rock,
+          squashY: (rock.squashY ?? 0) - 0.1 * press,
+          squashX: (rock.squashX ?? 0) + 0.07 * press,
+          ...pokeRecoil(p, params),
+        };
+      },
+    },
+    settle: {
+      duration: 0.5,
+      delta: (p) => {
+        const t = p * 0.5;
+        return {
+          hop: t < 0.2 ? Math.sin((t / 0.2) * Math.PI) * 1.5 : 0,
+          ...thud(0.07 * bump(t, 0.22, THUD_WIDTH)),
+          ...settleBlink(p),
+        };
+      },
+    },
+  },
   moods: {
-    happy(shared, t, _noise, ambient) {
-      if (ambient !== "lively") return shared;
+    happy: whenLively((shared, t) => {
       // Each hop tilts in the air, to alternate sides, and lands flat.
-      const phase = (t % 0.95) / 0.95;
-      const side = Math.floor(t / 0.95) % 2 === 0 ? 1 : -1;
+      const phase = (t % HAPPY_PERIOD) / HAPPY_PERIOD;
+      const side = Math.floor(t / HAPPY_PERIOD) % 2 === 0 ? 1 : -1;
       const air = phase < 0.55 ? Math.sin((phase / 0.55) * Math.PI) : 0;
       return { ...shared, roll: side * 0.1 * air };
-    },
+    }),
     surprised(shared, t) {
       const landing = 0.08 * bump(t, 0.48, 0.07);
       return {
@@ -203,19 +202,11 @@ export const squircle: BodyCharacter = {
         squashX: (shared.squashX ?? 1) + landing * 0.7,
       };
     },
-    confused(shared, _t, _noise, ambient) {
-      // The block leans its head by balancing on one corner.
-      if (ambient !== "lively") return shared;
-      return { ...shared, ...tip(shared.roll ?? 0) };
-    },
-    dizzy(shared, t, _noise, ambient) {
-      // It teeters from corner to corner instead of swaying round its middle.
-      if (ambient !== "lively") return shared;
-      return { ...shared, ...tip(Math.sin(t * 3.2) * 0.2) };
-    },
-    asleep(shared) {
-      // A cushion sinks a little under its own weight.
-      return { ...shared, squashY: 0.96, squashX: 1.03 };
-    },
+    // The block leans its head by balancing on one corner.
+    confused: livelyPivot(tip, { replace: true }),
+    // It teeters from corner to corner instead of swaying round its middle.
+    dizzy: livelyPivot(tip, { roll: (_shared, t) => Math.sin(t * 3.2) * 0.2, replace: true }),
+    // A cushion sinks a little under its own weight.
+    asleep: { squashY: 0.96, squashX: 1.03 },
   },
-};
+});

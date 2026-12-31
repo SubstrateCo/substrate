@@ -1,8 +1,9 @@
-import { MOTIONS, pokeRecoil, type MotionSpec } from "../gestures/gestures.ts";
-import { bump, clamp01, smoothstep01, TAU } from "../math.ts";
-import type { MoodPose, PoseDelta } from "../pose.ts";
+import { pokeRecoil } from "../gestures/gestures.ts";
+import { clamp01, smoothstep01, TAU } from "../math.ts";
+import { loveBeat } from "../moods.ts";
 import type { BodyCharacter } from "./character.ts";
-import { lazy, profile } from "./profile.ts";
+import { defineCharacter, scaleSquash, stiffMotion } from "./kit.ts";
+import { lazy, outlineTarget, profile } from "./profile.ts";
 
 const TEETH = 8;
 const CORE = 0.8;
@@ -19,12 +20,10 @@ const CRANK = 0.18;
 /** Share of the shared squash a steel body keeps. */
 const RIGID = 0.3;
 
-const toothWave = lazy(() => {
-  const cos = profile((angle) => Math.cos(TEETH * (angle + Math.PI / 2)));
-  const sin = profile((angle) => Math.sin(TEETH * (angle + Math.PI / 2)));
-  const out = Array.from<number>({ length: cos.length });
-  return { cos, sin, out };
-});
+const toothWave = lazy(() => ({
+  cos: profile((angle) => Math.cos(TEETH * (angle + Math.PI / 2))),
+  sin: profile((angle) => Math.sin(TEETH * (angle + Math.PI / 2))),
+}));
 
 /** One escapement tick over u in 0..1: a slow start, one tooth of travel, a small overshoot. */
 const tick = (u: number) =>
@@ -50,92 +49,10 @@ const ratchetYaw = (p: number) => {
   return (whole + smoothstep01((steps - whole) / 0.7)) * TOOTH;
 };
 
-/** Keeps a share of a pose's squash: steel barely gives. */
-function stiff<T extends Partial<MoodPose> | PoseDelta>(pose: T, rest: number): T {
-  const out = { ...pose };
-  if (pose.squashX !== undefined) out.squashX = rest + (pose.squashX - rest) * RIGID;
-  if (pose.squashY !== undefined) out.squashY = rest + (pose.squashY - rest) * RIGID;
-  return out;
-}
-
-const stiffMotion = (spec: MotionSpec): MotionSpec => ({
-  duration: spec.duration,
-  delta: (p, params) => stiff(spec.delta(p, params), 0),
-});
-
-/** The face turns in clicks while the teeth run ahead of it. */
-const spin: MotionSpec = {
-  duration: 1.1,
-  delta: (p) => {
-    const arc = Math.sin(p * Math.PI);
-    return { yaw: ratchetYaw(p), hop: 2 * arc, flex: arc };
-  },
-};
-
-/** Two ratchet clicks down, a hold, then a smooth release. Each click advances the teeth a notch. */
-const nod: MotionSpec = {
-  duration: 0.9,
-  delta: (p) => {
-    const notches = click(p / 0.14) + click((p - 0.25) / 0.14);
-    const release = 1 - smoothstep01((p - 0.6) / 0.38);
-    const down = notches * release;
-    return { pitch: 0.14 * down, gazeY: 0.1 * down, flex: 0.45 * down };
-  },
-};
-
-/** A stiff crouch, a gravity arc, and a hard stop with one small clank. */
-const jump: MotionSpec = {
-  duration: 1,
-  delta: (p) => {
-    if (p < 0.12) {
-      const s = Math.sin(((p / 0.12) * Math.PI) / 2);
-      return { squashY: -0.05 * s, squashX: 0.035 * s };
-    }
-    if (p < 0.62) {
-      const phase = (p - 0.12) / 0.5;
-      const release = 1 - smoothstep01(phase / 0.15);
-      return {
-        hop: 15 * 4 * phase * (1 - phase),
-        squashY: -0.05 * release,
-        squashX: 0.035 * release,
-        gazeY: -0.3 * Math.sin(phase * Math.PI),
-        flex: 0.6 * Math.sin(phase * Math.PI),
-      };
-    }
-    const after = (p - 0.62) / 0.38;
-    const clank = after < 0.3 ? Math.sin((after / 0.3) * Math.PI) : 0;
-    const jolt = after < 0.2 ? Math.sin((after / 0.2) * Math.PI) : 0;
-    return { hop: 1.2 * clank, squashY: -0.04 * jolt, squashX: 0.03 * jolt, flex: -0.3 * clank };
-  },
-};
-
-/** A balance wheel: it rocks on its axle, with no give in the metal. */
-const wiggle: MotionSpec = {
-  duration: 1,
-  delta: (p) => {
-    const swing = Math.sin(p * TAU * 3) * (1 - p) ** 1.5;
-    return { roll: 0.2 * swing, flex: 0.7 * swing };
-  },
-};
-
-/** A struck gear: a small hard flinch, and the teeth ring away from the poke. */
-const poke: MotionSpec = {
-  duration: 0.7,
-  delta: (p, params) => {
-    const decay = (1 - p) ** 2;
-    const ring = Math.cos(p * TAU * 3.5) * decay;
-    return {
-      squashY: -0.05 * ring,
-      squashX: 0.035 * ring,
-      flex: -Math.sign(params.x || 1) * 0.8 * Math.sin(p * TAU * 3.5) * decay,
-      ...pokeRecoil(p, params, { yaw: 0.35, pitch: 0.3, squeeze: 0.35 }),
-    };
-  },
-};
-
-export const gear: BodyCharacter = {
-  outline(_base, { clock, flex }) {
-    const { cos, sin, out } = toothWave();
+export const gear: BodyCharacter = defineCharacter({
+  outline(base, { clock, flex }, scratch) {
+    const { cos, sin } = toothWave();
+    const out = outlineTarget(base.length, scratch);
     const phase = TEETH * (turnAt(clock) + CRANK * flex);
     const cosPhase = 1.6 * Math.cos(phase);
     const sinPhase = 1.6 * Math.sin(phase);
@@ -165,31 +82,92 @@ export const gear: BodyCharacter = {
     confused: -0.5,
   },
   motions: {
-    spin,
-    nod,
-    jump,
-    wiggle,
-    poke,
-    bounce: stiffMotion(MOTIONS.bounce),
-    settle: stiffMotion(MOTIONS.settle),
-    slump: stiffMotion(MOTIONS.slump),
+    // The face turns in clicks while the teeth run ahead of it.
+    spin: {
+      duration: 1.1,
+      delta: (p) => {
+        const arc = Math.sin(p * Math.PI);
+        return { yaw: ratchetYaw(p), hop: 2 * arc, flex: arc };
+      },
+    },
+    // Two ratchet clicks down, a hold, then a smooth release. Each click advances the teeth a notch.
+    nod: {
+      duration: 0.9,
+      delta: (p) => {
+        const notches = click(p / 0.14) + click((p - 0.25) / 0.14);
+        const release = 1 - smoothstep01((p - 0.6) / 0.38);
+        const down = notches * release;
+        return { pitch: 0.14 * down, gazeY: 0.1 * down, flex: 0.45 * down };
+      },
+    },
+    // A stiff crouch, a gravity arc, and a hard stop with one small clank.
+    jump: {
+      duration: 1,
+      delta: (p) => {
+        if (p < 0.12) {
+          const s = Math.sin(((p / 0.12) * Math.PI) / 2);
+          return { squashY: -0.05 * s, squashX: 0.035 * s };
+        }
+        if (p < 0.62) {
+          const phase = (p - 0.12) / 0.5;
+          const release = 1 - smoothstep01(phase / 0.15);
+          return {
+            hop: 15 * 4 * phase * (1 - phase),
+            squashY: -0.05 * release,
+            squashX: 0.035 * release,
+            gazeY: -0.3 * Math.sin(phase * Math.PI),
+            flex: 0.6 * Math.sin(phase * Math.PI),
+          };
+        }
+        const after = (p - 0.62) / 0.38;
+        const clank = after < 0.3 ? Math.sin((after / 0.3) * Math.PI) : 0;
+        const jolt = after < 0.2 ? Math.sin((after / 0.2) * Math.PI) : 0;
+        return {
+          hop: 1.2 * clank,
+          squashY: -0.04 * jolt,
+          squashX: 0.03 * jolt,
+          flex: -0.3 * clank,
+        };
+      },
+    },
+    // A balance wheel: it rocks on its axle, with no give in the metal.
+    wiggle: {
+      duration: 1,
+      delta: (p) => {
+        const swing = Math.sin(p * TAU * 3) * (1 - p) ** 1.5;
+        return { roll: 0.2 * swing, flex: 0.7 * swing };
+      },
+    },
+    // A struck gear: a small hard flinch, and the teeth ring away from the poke.
+    poke: {
+      duration: 0.7,
+      delta: (p, params) => {
+        const decay = (1 - p) ** 2;
+        const ring = Math.cos(p * TAU * 3.5) * decay;
+        return {
+          squashY: -0.05 * ring,
+          squashX: 0.035 * ring,
+          flex: -Math.sign(params.x || 1) * 0.8 * Math.sin(p * TAU * 3.5) * decay,
+          ...pokeRecoil(p, params, { yaw: 0.35, pitch: 0.3, squeeze: 0.35 }),
+        };
+      },
+    },
+    bounce: stiffMotion("bounce", RIGID),
+    settle: stiffMotion("settle", RIGID),
+    slump: stiffMotion("slump", RIGID),
   },
   moods: {
-    happy: (shared) => stiff(shared, 1),
-    sorry: (shared) => stiff(shared, 1),
+    happy: (shared) => scaleSquash(shared, RIGID),
+    sorry: (shared) => scaleSquash(shared, RIGID),
     // The jam kicks the teeth back before they free up.
-    surprised: (shared, t) => ({ ...stiff(shared, 1), flex: t < 0.4 ? -0.8 : 0 }),
+    surprised: (shared, t) => ({ ...scaleSquash(shared, RIGID), flex: t < 0.4 ? -0.8 : 0 }),
     // The teeth click forward on each heartbeat.
-    love: (shared, t) => {
-      const p = (t % 1.1) / 1.1;
-      return { ...shared, flex: 0.5 * (bump(p, 0.08, 0.06) + 0.6 * bump(p, 0.28, 0.06)) };
-    },
+    love: (shared, t) => ({ ...shared, flex: 0.5 * loveBeat(t) }),
   },
   springs: {
-    squashX: { stiffness: 600, damping: 40 },
-    squashY: { stiffness: 600, damping: 40 },
-    roll: { stiffness: 220, damping: 26 },
-    scale: { stiffness: 400, damping: 34 },
-    flex: { stiffness: 320, damping: 30 },
+    squash: [600, 40],
+    roll: [220, 26],
+    scale: [400, 34],
+    flex: [320, 30],
   },
-};
+});

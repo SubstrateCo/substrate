@@ -1,9 +1,10 @@
 import { BODY_RADIUS, bodyGeometry } from "../../geometry/bodies.ts";
-import { MOTIONS, type Motion, type MotionSpec } from "../gestures/gestures.ts";
 import { bump, easeInOutSine, easeOutCubic, smoothstep, TAU } from "../math.ts";
+import { drowsyDroop, loveBeat, surprisedPulse } from "../moods.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { lazy, profile } from "./profile.ts";
+import { ambient, defineCharacter, whenLively, withFlex } from "./kit.ts";
+import { lazy, outlineTarget, unitCircle } from "./profile.ts";
 
 /** How far a tip grows at flex 1 and shrinks at flex -1, in body radii. */
 const FLARE = 0.09;
@@ -21,20 +22,12 @@ const starProfile = lazy(() => {
   const peak = Math.max(...rest);
   /** 1 at the tips and 0 in the valleys, so the valleys and the face core never move. */
   const tip = rest.map((r) => ((r - valley) / (peak - valley)) ** 1.5);
-  const cos = profile((a) => Math.cos(a));
-  const sin = profile((a) => Math.sin(a));
+  const { cos, sin } = unitCircle();
   const x = rest.map((r, i) => r * (cos[i] ?? 0));
   const y = rest.map((r, i) => r * (sin[i] ?? 0));
   /** How low the star reaches below its centre at rest, standing on two legs. */
   const standing = Math.max(...y);
-  const out = Array.from<number>({ length: rest.length });
-  return { tip, cos, sin, x, y, standing, out };
-});
-
-/** A shared motion with the star's points added: `flex` must be 0 at the end. */
-const flared = (name: Motion, flex: (p: number) => number): MotionSpec => ({
-  duration: MOTIONS[name].duration,
-  delta: (p, params) => ({ ...MOTIONS[name].delta(p, params), flex: flex(p) }),
+  return { tip, cos, sin, x, y, standing };
 });
 
 /** The star shoots up and out with a lean and a streak, then drifts back to its place. */
@@ -100,10 +93,11 @@ function cartwheel(p: number): PoseDelta {
   };
 }
 
-export const star: BodyCharacter = {
+export const star: BodyCharacter = defineCharacter({
   // A twinkle runs from point to point; flex flares all five at once or tucks them in.
-  outline(base, { clock, flex }) {
-    const { cos, sin, tip, out } = starProfile();
+  outline(base, { clock, flex }, scratch) {
+    const { cos, sin, tip } = starProfile();
+    const out = outlineTarget(base.length, scratch);
     const reach = flex >= 0 ? FLARE * flex : TUCK * flex;
     const phase = TOP + (clock / TWINKLE_SECONDS) * TAU;
     const cosPhase = Math.cos(phase);
@@ -132,23 +126,22 @@ export const star: BodyCharacter = {
   },
   // Light and springy: points twang, the body lands with a little rebound.
   springs: {
-    flex: { stiffness: 260, damping: 14 },
-    hop: { stiffness: 520, damping: 26 },
-    squashX: { stiffness: 420, damping: 14 },
-    squashY: { stiffness: 420, damping: 14 },
+    flex: [260, 14],
+    hop: [520, 26],
+    squash: [420, 14],
   },
   motions: {
     // Points tuck in on the crouch and burst out at the top.
-    jump: flared("jump", (p) =>
+    jump: withFlex("jump", (p) =>
       p < 0.18
         ? -0.5 * Math.sin(((p / 0.18) * Math.PI) / 2)
         : -0.5 + 1.4 * smoothstep(0.18, 0.4, p) - 0.9 * smoothstep(0.45, 0.8, p),
     ),
     // A sparkle as the eye shuts: "ting".
-    wink: flared("wink", (p) => 0.6 * bump(p, 0.3, 0.08) * (1 - smoothstep(0.6, 0.8, p))),
-    spin: flared("spin", (p) => 0.6 * Math.sin(p * Math.PI) ** 2),
+    wink: withFlex("wink", (p) => 0.6 * bump(p, 0.3, 0.08) * (1 - smoothstep(0.6, 0.8, p))),
+    spin: withFlex("spin", (p) => 0.6 * Math.sin(p * Math.PI) ** 2),
     // A flinch: the points pull in, then twang back out.
-    poke: flared("poke", (p) => -0.8 * Math.cos(p * TAU * 1.5) * (1 - p) ** 2),
+    poke: withFlex("poke", (p) => -0.8 * Math.cos(p * TAU * 1.5) * (1 - p) ** 2),
     // A shimmer: the points throb and the body sways less than the shared wiggle.
     wiggle: {
       duration: 1,
@@ -165,28 +158,13 @@ export const star: BodyCharacter = {
   },
   moods: {
     happy: (shared) => ({ ...shared, flex: 0.35 + 0.08 * (shared.hop ?? 0) }),
-    love(shared, t, _noise, ambient) {
-      const p = (t % 1.1) / 1.1;
-      const beat = ambient === "lively" ? bump(p, 0.08, 0.06) + 0.6 * bump(p, 0.28, 0.06) : 0;
-      return { ...shared, flex: 0.2 + 0.45 * beat };
-    },
-    surprised: (shared, t) => ({
-      ...shared,
-      flex: 0.3 + 0.6 * (t < 0.45 ? Math.sin((t / 0.45) * Math.PI) : 0),
-    }),
-    sorry: (shared) => ({ ...shared, flex: -0.5 }),
-    drowsy: (shared) => ({ ...shared, flex: -0.45 * (((shared.pitch ?? 0.05) - 0.05) / 0.22) }),
-    asleep: (shared) => ({ ...shared, flex: -0.4 }),
+    love: whenLively((shared, t) => ({ ...shared, flex: 0.2 + 0.45 * loveBeat(t) }), 0.2),
+    surprised: (shared, t) => ({ ...shared, flex: 0.3 + 0.6 * surprisedPulse(t) }),
+    sorry: -0.5,
+    drowsy: (shared) => ({ ...shared, flex: -0.45 * drowsyDroop(shared) }),
+    asleep: -0.4,
   },
   ambient: {
-    happy: {
-      every: [4, 8],
-      picks: [
-        { motion: "spinBounce" },
-        { motion: "flip" },
-        { motion: "wink" },
-        { motion: "wiggle" },
-      ],
-    },
+    happy: ambient([4, 8], ["spinBounce", "flip", "wink", "wiggle"]),
   },
-};
+});

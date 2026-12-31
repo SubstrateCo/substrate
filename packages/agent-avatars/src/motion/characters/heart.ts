@@ -1,10 +1,12 @@
 import { MOODS, type AmbientLevel, type Mood } from "../../config/presets.ts";
 import { bodyGeometry } from "../../geometry/bodies.ts";
-import { MOTIONS, pokeRecoil, type MotionSpec } from "../gestures/gestures.ts";
+import { pokeRecoil } from "../gestures/gestures.ts";
 import { bump, TAU } from "../math.ts";
+import { HAPPY_PERIOD } from "../moods.ts";
 import type { MoodPose } from "../pose.ts";
 import type { BodyCharacter, MoodAdjust } from "./character.ts";
-import { lazy, profile } from "./profile.ts";
+import { defineCharacter, extendMotion, withFlex } from "./kit.ts";
+import { lazy, outlineTarget, profile } from "./profile.ts";
 
 // One beat is a lub and a softer dub. Like a real heart, the beat keeps its length and only
 // the rest between beats changes with the rate. These times match the eyes of the shared
@@ -53,7 +55,7 @@ const RHYTHMS: Record<Exclude<Mood, "surprised">, Rhythm> = {
   reading: { period: 1.4, strength: 0.3 },
   writing: { period: 1.2, strength: 0.35 },
   focused: { period: 1.2, strength: 0.3 },
-  happy: { period: 0.95, strength: 0.8 },
+  happy: { period: HAPPY_PERIOD, strength: 0.8 },
   love: { period: 1.1, strength: 1 },
   confused: { period: 1.3, strength: 0.45, skip: 3 },
   sorry: { period: 1.7, strength: 0.3, hold: -0.35 },
@@ -75,34 +77,27 @@ function beating(
   return { ...shared, flex: hold + beat, scale: (shared.scale ?? 1) + beat * BEAT_SCALE };
 }
 
-const rhythm =
-  ({ period, strength, skip, hold }: Rhythm): MoodAdjust =>
-  (shared, t, _noise, ambient) =>
-    beating(shared, ambient, heartbeat(t, period, skip) * strength, hold);
-
-// Surprise: one hard thump, a missed beat, then a quick racing beat.
-const SURPRISE_RACE_FROM = 1;
-const surprised: MoodAdjust = (shared, t, _noise, ambient) => {
-  const race = t < SURPRISE_RACE_FROM ? 0 : 0.6 * heartbeat(t - SURPRISE_RACE_FROM, 0.75);
-  return beating(shared, ambient, bump(t, 0.1, 0.07) + race);
+const moods: Partial<Record<Mood, MoodAdjust>> = {
+  // Surprise: one hard thump, a missed beat, then a quick racing beat.
+  surprised: (shared, t, _noise, ambient) => {
+    const race = t < 1 ? 0 : 0.6 * heartbeat(t - 1, 0.75);
+    return beating(shared, ambient, bump(t, 0.1, 0.07) + race);
+  },
 };
+for (const mood of MOODS) {
+  if (mood !== "surprised") {
+    const { period, strength, skip, hold } = RHYTHMS[mood];
+    moods[mood] = (shared, t, _noise, ambient) =>
+      beating(shared, ambient, heartbeat(t, period, skip) * strength, hold);
+  }
+}
 
-const moods: Partial<Record<Mood, MoodAdjust>> = { surprised };
-for (const mood of MOODS) if (mood !== "surprised") moods[mood] = rhythm(RHYTHMS[mood]);
-
-/** A shared motion with the heart's flex and roll added. */
-const extended = (name: keyof typeof MOTIONS, extra: MotionSpec["delta"]): MotionSpec => ({
-  duration: MOTIONS[name].duration,
-  delta: (p, params) => ({ ...MOTIONS[name].delta(p, params), ...extra(p, params) }),
-});
-
-export const heart: BodyCharacter = {
-  outline(base, { flex }) {
+export const heart: BodyCharacter = defineCharacter({
+  outline(base, { flex }, scratch) {
     if (flex === 0) return base;
     const coreRadius = core();
     const weights = weight();
-    // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
-    const out = new Array<number>(base.length);
+    const out = outlineTarget(base.length, scratch);
     for (let i = 0; i < base.length; i++) {
       const r = base[i] ?? 0;
       const room = flex > 0 ? SWELL * Math.max(0, CAP - r) : SQUEEZE * (r - coreRadius);
@@ -113,23 +108,22 @@ export const heart: BodyCharacter = {
   // Flex and scale spring like the eyes' size, so the body's beat stays in phase with them.
   // Roll is looser: a heart on its point teeters before it finds its balance.
   springs: {
-    flex: { stiffness: 300, damping: 20 },
-    scale: { stiffness: 300, damping: 20 },
-    roll: { stiffness: 90, damping: 9 },
+    flex: [300, 20],
+    scale: [300, 20],
+    roll: [90, 9],
   },
   moods,
   motions: {
     // Crouch squeezes the heart; it thumps as it leaves the floor and again as it lands.
-    jump: extended("jump", (p) => ({
-      flex:
+    jump: withFlex(
+      "jump",
+      (p) =>
         -0.4 * Math.sin(Math.min(1, p / 0.18) * Math.PI) +
         0.8 * bump(p, 0.24, 0.05) +
         0.6 * bump(p, 0.74, 0.05),
-    })),
+    ),
     // Each landing on the point pumps a beat.
-    bounce: extended("bounce", (p, params) => ({
-      flex: -(MOTIONS.bounce.delta(p, params).squashY ?? 0) * 8 * (1 - p),
-    })),
+    bounce: withFlex("bounce", (p, shared) => -(shared.squashY ?? 0) * 8 * (1 - p)),
     // A flutter: quick shallow beats while the heart rocks on its point.
     wiggle: {
       duration: 1,
@@ -156,15 +150,13 @@ export const heart: BodyCharacter = {
       },
     },
     // Coming to rest, the heart teeters once on its point.
-    settle: extended("settle", (p) => ({ roll: 0.04 * Math.sin(p * TAU) * (1 - p) })),
+    settle: extendMotion("settle", (_shared, p) => ({ roll: 0.04 * Math.sin(p * TAU) * (1 - p) })),
     // It deflates and tips to one side.
-    slump: extended("slump", (p) => {
+    slump: extendMotion("slump", (_shared, p) => {
       const sag = Math.sin(p * Math.PI);
       return { flex: -0.8 * sag, roll: 0.12 * sag };
     }),
     // Waking, the heart starts with one strong beat.
-    wake: extended("wake", (p) => ({
-      flex: 0.9 * bump(p, 0.15, 0.06) + 0.5 * bump(p, 0.36, 0.06),
-    })),
+    wake: withFlex("wake", (p) => 0.9 * bump(p, 0.15, 0.06) + 0.5 * bump(p, 0.36, 0.06)),
   },
-};
+});
