@@ -32,7 +32,7 @@ export interface Kick {
   velocity: number;
 }
 
-export type AmbientPick = { motion: Motion } | { kick: Kick };
+type AmbientPick = { motion: Motion } | { kick: Kick };
 
 export interface Ambient {
   every: readonly [number, number];
@@ -75,10 +75,16 @@ export function ambientDelay(
   return min + random() * (max - min);
 }
 
-const BIG_MOTIONS: readonly Motion[] = ["spin", "spinBounce", "swoop", "orbit", "flip"];
+export const BIG_MOTIONS: ReadonlySet<Motion> = new Set([
+  "spin",
+  "spinBounce",
+  "swoop",
+  "orbit",
+  "flip",
+]);
 
-export function isSubtle(pick: AmbientPick): boolean {
-  return !("motion" in pick) || !BIG_MOTIONS.includes(pick.motion);
+function isSubtle(pick: AmbientPick): boolean {
+  return !("motion" in pick) || !BIG_MOTIONS.has(pick.motion);
 }
 
 export function pickAmbient(
@@ -92,38 +98,25 @@ export function pickAmbient(
   if (!ambient || level === "off") return null;
   const primary = ambient.picks;
   const extra = world === "space" ? ambient.space : undefined;
+  const total = primary.length + (extra?.length ?? 0);
+  const at = (i: number) => (i < primary.length ? primary[i]! : extra![i - primary.length]!);
+
   if (level !== "subtle") {
-    const primaryLen = primary.length;
-    const count = primaryLen + (extra ? extra.length : 0);
-    const index = Math.floor(random() * count);
-    if (count === 0) return null;
-    return index < primaryLen ? (primary[index] ?? null) : (extra?.[index - primaryLen] ?? null);
+    const index = Math.floor(random() * total);
+    return total === 0 ? null : at(index);
   }
+
   let count = 0;
-  for (let i = 0; i < primary.length; i++) {
-    if (isSubtle(primary[i]!)) count++;
-  }
-  if (extra) {
-    for (let i = 0; i < extra.length; i++) {
-      if (isSubtle(extra[i]!)) count++;
-    }
+  for (let i = 0; i < total; i++) {
+    if (isSubtle(at(i))) count++;
   }
   let index = Math.floor(random() * count);
   if (count === 0) return null;
-  for (let i = 0; i < primary.length; i++) {
-    const pick = primary[i]!;
+  for (let i = 0; i < total; i++) {
+    const pick = at(i);
     if (isSubtle(pick)) {
       if (index === 0) return pick;
       index--;
-    }
-  }
-  if (extra) {
-    for (let i = 0; i < extra.length; i++) {
-      const pick = extra[i]!;
-      if (isSubtle(pick)) {
-        if (index === 0) return pick;
-        index--;
-      }
     }
   }
   return null;

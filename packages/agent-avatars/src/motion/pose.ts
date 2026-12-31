@@ -19,7 +19,6 @@ export const POSE_KEYS = [
   "eyeScaleR",
   "lidInner",
   "lidOuter",
-  "blush",
   /** How far the outline leaves its rest shape. 0 at rest; each body's character reads it. */
   "flex",
 ] as const;
@@ -45,12 +44,12 @@ export function poseRecord<T>(value: (key: keyof Pose) => T): Record<keyof Pose,
     eyeScaleR: value("eyeScaleR"),
     lidInner: value("lidInner"),
     lidOuter: value("lidOuter"),
-    blush: value("blush"),
     flex: value("flex"),
   };
 }
 
 export interface MoodPose extends Pose {
+  blush?: number;
   eyeKind: EyeKind;
   eyeSpin: number;
   blinks: boolean;
@@ -76,7 +75,6 @@ export const NEUTRAL_POSE: MoodPose = {
   eyeScaleR: 1,
   lidInner: 0,
   lidOuter: 0,
-  blush: 0,
   flex: 0,
   eyeKind: "open",
   eyeSpin: 0,
@@ -86,6 +84,7 @@ export const NEUTRAL_POSE: MoodPose = {
 };
 
 export interface PoseDelta extends Partial<Pose> {
+  blush?: number;
   openL?: number;
   openR?: number;
   eyeKind?: EyeKind;

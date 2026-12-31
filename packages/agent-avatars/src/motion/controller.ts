@@ -13,10 +13,11 @@ import {
   createEyeFrameCache,
   type EyeFrameCache,
   type Frame,
+  type FrameInput,
 } from "./frame/frame.ts";
 import {
   ambientDelay,
-  isSubtle,
+  BIG_MOTIONS,
   pickAmbient,
   transitionMotion,
   type Kick,
@@ -28,6 +29,7 @@ import { createNoise, type Noise } from "./noise.ts";
 import {
   NEUTRAL_POSE,
   POSE_KEYS,
+  poseRecord,
   type EyeKind,
   type MoodPose,
   type Pose,
@@ -55,34 +57,7 @@ export interface Environment {
 
 type SleepPhase = "awake" | "drowsy" | "asleep";
 
-type SimulatedPoseKey = Exclude<keyof Pose, "blush">;
-
-const SIMULATED_POSE_KEYS = POSE_KEYS.filter((key): key is SimulatedPoseKey => key !== "blush");
-
-function simulatedPoseRecord<T>(value: (key: SimulatedPoseKey) => T): Record<SimulatedPoseKey, T> {
-  return {
-    gazeX: value("gazeX"),
-    gazeY: value("gazeY"),
-    yaw: value("yaw"),
-    pitch: value("pitch"),
-    roll: value("roll"),
-    x: value("x"),
-    hop: value("hop"),
-    z: value("z"),
-    squashX: value("squashX"),
-    squashY: value("squashY"),
-    scale: value("scale"),
-    eyeOpen: value("eyeOpen"),
-    eyeScale: value("eyeScale"),
-    eyeScaleL: value("eyeScaleL"),
-    eyeScaleR: value("eyeScaleR"),
-    lidInner: value("lidInner"),
-    lidOuter: value("lidOuter"),
-    flex: value("flex"),
-  };
-}
-
-const SPRINGS: Record<SimulatedPoseKey, SpringConfig> = {
+const SPRINGS: Record<keyof Pose, SpringConfig> = {
   gazeX: { stiffness: 260, damping: 26 },
   gazeY: { stiffness: 260, damping: 26 },
   yaw: { stiffness: 120, damping: 16 },
@@ -111,10 +86,11 @@ const MORPH_DELAY_MS = 330;
 const restingPaths = new Map<AvatarBody, string>();
 const MOTION_BLEND_MS = 400;
 const MOTION_ENTRY_MS = 80;
-const MOTION_KEYS = [...SIMULATED_POSE_KEYS, "openL", "openR"] as const;
+const MOTION_KEYS = [...POSE_KEYS, "openL", "openR"] as const;
 const SPACE_DAMPED_MOODS = new Set<Mood>(["happy", "love", "surprised", "dizzy"]);
 const SPACE_KEYS = ["x", "hop", "z", "yaw", "pitch", "roll"] as const;
 const REST_DELTA: PoseDelta = {};
+const ZERO_PARAMS: MotionParams = { x: 0, y: 0 };
 const motionRest = (key: (typeof MOTION_KEYS)[number]) =>
   key === "openL" || key === "openR" ? 1 : 0;
 const angular = (key: (typeof MOTION_KEYS)[number]) =>
@@ -131,8 +107,7 @@ const motionVelocity = (key: (typeof MOTION_KEYS)[number], difference: number, e
   return Math.abs(velocity) <= limit ? velocity : 0;
 };
 
-const turnsAway = (name: Motion) =>
-  name === "lookAround" || name === "spinDizzy" || !isSubtle({ motion: name });
+const TURN_AWAY_MOTIONS = new Set<Motion>([...BIG_MOTIONS, "lookAround", "spinDizzy"]);
 
 interface ActiveMotion {
   name: Motion;
@@ -143,6 +118,16 @@ interface ActiveMotion {
   residual: PoseDelta;
   velocity: PoseDelta;
   blendMs: number;
+}
+
+function sampleMotion(motion: ActiveMotion, p: number): PoseDelta {
+  const delta = motion.spec.delta(p, motion.params);
+  if (!motion.requested && motion.name === "nod") {
+    // Ambient acknowledgements stay small; requested nods keep their authored range.
+    delta.pitch = (delta.pitch ?? 0) * 0.75;
+    delta.gazeY = (delta.gazeY ?? 0) * 0.75;
+  }
+  return delta;
 }
 
 interface Reaction {
@@ -167,7 +152,7 @@ export class AvatarController {
   private readonly attention: Attention;
   private readonly breathing: Breathing;
   private readonly breathStrength = new Spring(1, { stiffness: 30, damping: 12 });
-  private readonly springs: Record<SimulatedPoseKey, Spring>;
+  private readonly springs: Record<keyof Pose, Spring>;
   private mood: Mood;
   private moodStart: number;
   private particleKey: string | null = null;
@@ -185,7 +170,6 @@ export class AvatarController {
   private eyeSwap: EyeSwap;
   private morph: {
     from: readonly number[] | null;
-    to: AvatarBody;
     progress: Spring;
     startAt: number;
   };
@@ -203,15 +187,15 @@ export class AvatarController {
   private timeOffset = 0;
   private pausedAt: number | null = null;
   private rendered: Frame | null = null;
-  private waitingPose: Record<SimulatedPoseKey, number> | null = null;
-  private waitingPoseValid = false;
-  private waitingSlot = -1;
+  private waitingPose: Pose | null = null;
+  private waitingSlot = Number.NaN;
   private semanticDirty = false;
   private character: BodyCharacter;
   private bodyClock = 0;
   private readonly tempo: Spring;
   private drawnOutline = { clock: Number.NaN, flex: Number.NaN };
   private readonly eyeCache: EyeFrameCache = createEyeFrameCache();
+  private readonly frameInput: FrameInput;
 
   constructor(seed: number, input: ControllerInput, now: number) {
     this.seed = seed;
@@ -221,7 +205,7 @@ export class AvatarController {
     this.attention = new Attention(seededRandom(hashSeed(`${seed}:attention`)));
     this.breathing = new Breathing(seededRandom(hashSeed(`${seed}:breathing`)), now);
     this.character = CHARACTERS[input.body];
-    this.springs = simulatedPoseRecord(
+    this.springs = poseRecord(
       (key) => new Spring(NEUTRAL_POSE[key], this.character.springs?.[key] ?? SPRINGS[key]),
     );
     this.mood = input.mood;
@@ -239,7 +223,23 @@ export class AvatarController {
     this.nextAmbient = now + ambientDelay(input.mood, this.random, this.character.ambient) * 1000;
     this.eyeSwap = { current: "open", next: null, start: now, duration: 110, from: 1, value: 1 };
     const progress = new Spring(1, { stiffness: 300, damping: 35 });
-    this.morph = { from: null, to: input.body, progress, startAt: now };
+    this.morph = { from: null, progress, startAt: now };
+    this.frameInput = {
+      body: "",
+      geometry: bodyGeometry(input.body),
+      eyes: input.eyes,
+      world: input.world,
+      pose: NEUTRAL_POSE,
+      eyeKind: "open",
+      eyeVisibility: 1,
+      eyeSpin: 0,
+      openL: 1,
+      openR: 1,
+      eyeLift: 0,
+      particles: null,
+      particleAge: 0,
+      t: 0,
+    };
   }
 
   get currentMood(): Mood {
@@ -272,13 +272,12 @@ export class AvatarController {
     const behaviorChanged = input.mood !== this.input.mood || input.ambient !== this.input.ambient;
     this.semanticDirty ||= appearanceChanged || behaviorChanged;
     if (this.pausedAt !== null && input.mood !== this.input.mood) this.reaction = null;
-    if (input.body !== this.morph.to) {
+    if (input.body !== this.input.body) {
       this.morph.from = [...this.currentRadii(now / 1000)];
-      this.morph.to = input.body;
       this.morph.progress.settle(0);
       this.morph.startAt = now + MORPH_DELAY_MS;
       this.character = CHARACTERS[input.body];
-      for (const key of SIMULATED_POSE_KEYS)
+      for (const key of POSE_KEYS)
         this.springs[key].configure(this.character.springs?.[key] ?? SPRINGS[key]);
       if (this.pausedAt === null) this.playAuto("turnAround", now);
     }
@@ -289,7 +288,7 @@ export class AvatarController {
     this.input = input;
   }
 
-  play(name: Motion, wallNow: number, params: MotionParams = { x: 0, y: 0 }): void {
+  play(name: Motion, wallNow: number, params: MotionParams = ZERO_PARAMS): void {
     // Motion-disabled commands are not queued for a later resume.
     if (this.pausedAt !== null) return;
     this.playRequested(name, this.animationTime(wallNow), params);
@@ -302,14 +301,13 @@ export class AvatarController {
 
   private playAuto(name: Motion, now: number): void {
     if (this.motion?.requested) return;
-    if ((this.attention.active || this.input.world === "space") && turnsAway(name)) return;
-    this.startMotion(name, now, { x: 0, y: 0 }, false);
+    if ((this.attention.active || this.input.world === "space") && TURN_AWAY_MOTIONS.has(name))
+      return;
+    this.startMotion(name, now, ZERO_PARAMS, false);
   }
 
   private startMotion(name: Motion, now: number, params: MotionParams, requested: boolean): void {
     const spec = this.character.motions?.[name] ?? MOTIONS[name];
-    const incoming = this.motionDelta(name, spec, 0, params, requested);
-    const next = this.motionDelta(name, spec, 0.001 / spec.duration, params, requested);
     const age = this.displayedAt === null ? Infinity : Math.max(0, now - this.displayedAt);
     const fresh = MOTION_KEYS.every(
       (key) =>
@@ -318,6 +316,18 @@ export class AvatarController {
     );
     const residual: PoseDelta = {};
     const velocity: PoseDelta = {};
+    const motion: ActiveMotion = {
+      name,
+      spec,
+      start: now,
+      params,
+      requested,
+      residual,
+      velocity,
+      blendMs: fresh ? MOTION_ENTRY_MS : MOTION_BLEND_MS,
+    };
+    const incoming = sampleMotion(motion, 0);
+    const next = sampleMotion(motion, 0.001 / spec.duration);
     for (const key of MOTION_KEYS) {
       const rest = motionRest(key);
       const outgoingVelocity = age <= 50 ? (this.displayedVelocity?.[key] ?? 0) : 0;
@@ -334,32 +344,7 @@ export class AvatarController {
       // Zero-start channels retain their authored anticipation on a fresh request.
       if (fresh && Math.abs(difference) < 1e-6) velocity[key] = 0;
     }
-    this.motion = {
-      name,
-      spec,
-      start: now,
-      params,
-      requested,
-      residual,
-      velocity,
-      blendMs: fresh ? MOTION_ENTRY_MS : MOTION_BLEND_MS,
-    };
-  }
-
-  private motionDelta(
-    name: Motion,
-    spec: MotionSpec,
-    p: number,
-    params: MotionParams,
-    requested: boolean,
-  ): PoseDelta {
-    const delta = spec.delta(p, params);
-    if (!requested && name === "nod") {
-      // Ambient acknowledgements stay small; requested nods keep their authored range.
-      delta.pitch = (delta.pitch ?? 0) * 0.75;
-      delta.gazeY = (delta.gazeY ?? 0) * 0.75;
-    }
-    return delta;
+    this.motion = motion;
   }
 
   private recordMotion(delta: PoseDelta, now: number): void {
@@ -382,7 +367,7 @@ export class AvatarController {
   }
 
   private kick({ channel, velocity }: Kick): void {
-    if (channel !== "blush") this.springs[channel].velocity += velocity;
+    this.springs[channel].velocity += velocity;
   }
 
   poke(x: number, y: number, wallNow: number): void {
@@ -432,7 +417,7 @@ export class AvatarController {
   private currentRadii(t: number, flex = 0): readonly number[] {
     const { from, progress } = this.morph;
     if (from && progress.value === 0) return from;
-    const rest = bodyRadii(this.morph.to, t + this.blobOffset);
+    const rest = bodyRadii(this.input.body, t + this.blobOffset);
     const to = this.character.outline?.(rest, { clock: this.bodyClock, flex }) ?? rest;
     if (!from || progress.value === 1) return to;
     // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
@@ -455,19 +440,17 @@ export class AvatarController {
     // A moving outline is drawn again only when its clock or its flex moved.
     const drawn = this.drawnOutline;
     const outlineFlex = Math.round(flex * 500) / 500;
+    const body = this.input.body;
     // The drop's sway is multiplied by flex. Keep its clock running for the next jump.
-    const outlineClock = this.morph.to === "drop" && !outlineFlex ? 0 : this.bodyClock;
+    const outlineClock = body === "drop" && !outlineFlex ? 0 : this.bodyClock;
     const moved =
       this.character.outline !== undefined &&
       (drawn.clock !== outlineClock || drawn.flex !== outlineFlex);
-    const changing = !settled || this.morph.to === "blob" || moved;
+    const changing = !settled || body === "blob" || moved;
     if (this.cachedBody === null || changing) {
-      const body = this.morph.to;
       if (settled) this.morph.from = null;
       const resting =
-        settled &&
-        body !== "blob" &&
-        (!this.character.outline || (!outlineClock && !outlineFlex));
+        settled && body !== "blob" && (!this.character.outline || (!outlineClock && !outlineFlex));
       this.cachedBody = resting ? (restingPaths.get(body) ?? null) : null;
       if (this.cachedBody === null) {
         this.cachedBody = radialPath(this.currentRadii(t, outlineFlex), BODY_RADIUS);
@@ -518,9 +501,10 @@ export class AvatarController {
       lastActivity: env.lastActivity,
       still,
     });
-    const autoTurn = this.motion && !this.motion.requested && turnsAway(this.motion.name);
+    const autoTurn =
+      this.motion && !this.motion.requested && TURN_AWAY_MOTIONS.has(this.motion.name);
     if ((attention || this.input.world === "space") && autoTurn) {
-      this.startMotion("settle", now, { x: 0, y: 0 }, false);
+      this.startMotion("settle", now, ZERO_PARAMS, false);
     }
     if (attention) {
       const strength = this.hover ? 0.9 : 0.75;
@@ -615,7 +599,7 @@ export class AvatarController {
     this.breathStrength.advance(breathStrength, dt);
     this.bodyClock += this.tempo.advance(this.clockSpeed(), dt) * dt;
     const pose = this.targetPose(now, env, false, dt);
-    for (const key of SIMULATED_POSE_KEYS) pose[key] = this.springs[key].advance(pose[key], dt);
+    for (const key of POSE_KEYS) pose[key] = this.springs[key].advance(pose[key], dt);
     if (now >= this.morph.startAt) this.morph.progress.advance(1, dt);
     this.runAmbient(now);
     const waiting =
@@ -663,7 +647,7 @@ export class AvatarController {
     if (this.rendered && !this.semanticDirty && this.mood === previousMood) return this.rendered;
     this.moodStart = now - 600;
     const target = this.targetPose(now, env, true);
-    for (const key of SIMULATED_POSE_KEYS) this.springs[key].settle(target[key]);
+    for (const key of POSE_KEYS) this.springs[key].settle(target[key]);
     this.tempo.settle(this.clockSpeed());
     this.morph.progress.settle(1);
     this.cachedBody = null;
@@ -707,13 +691,7 @@ export class AvatarController {
       if (p >= 1) {
         this.motion = null;
       } else {
-        const delta = this.motionDelta(
-          this.motion.name,
-          spec,
-          Math.max(0, p),
-          this.motion.params,
-          this.motion.requested,
-        );
+        const delta = sampleMotion(this.motion, Math.max(0, p));
         const blend = clamp01((now - this.motion.start) / this.motion.blendMs);
         if (blend < 1) {
           // The Hermite residual preserves entry position/velocity, then decays to zero.
@@ -725,14 +703,11 @@ export class AvatarController {
               (this.motion.residual[key] ?? 0) * position +
               (this.motion.velocity[key] ?? 0) * velocity;
           }
-          delta.openL = clamp01(delta.openL ?? 1);
-          delta.openR = clamp01(delta.openR ?? 1);
-        } else {
-          if (delta.openL !== undefined) delta.openL = clamp01(delta.openL);
-          if (delta.openR !== undefined) delta.openR = clamp01(delta.openR);
         }
+        if (delta.openL !== undefined) delta.openL = clamp01(delta.openL);
+        if (delta.openR !== undefined) delta.openR = clamp01(delta.openR);
         displayed = delta;
-        for (const key of SIMULATED_POSE_KEYS) {
+        for (const key of POSE_KEYS) {
           const value = delta[key];
           if (value) pose[key] += value;
         }
@@ -758,7 +733,7 @@ export class AvatarController {
     }
 
     if (frozen) {
-      this.waitingPoseValid = false;
+      this.waitingSlot = Number.NaN;
       return frozen;
     }
 
@@ -769,12 +744,11 @@ export class AvatarController {
     if (idleSize && open && !voice) {
       const slot = Math.floor((now + this.timeOffset) / 100);
       const last = this.waitingPose;
-      const sameSlot = this.waitingPoseValid && slot === this.waitingSlot;
-      if (sameSlot && last && this.rendered?.body === body) {
+      if (slot === this.waitingSlot && last && this.rendered?.body === body) {
         const threshold = 0.1 / idleSize;
         let close = true;
-        for (let i = 0; i < SIMULATED_POSE_KEYS.length; i++) {
-          const key = SIMULATED_POSE_KEYS[i]!;
+        for (let i = 0; i < POSE_KEYS.length; i++) {
+          const key = POSE_KEYS[i]!;
           if (!(Math.abs(pose[key] - last[key]) < threshold)) {
             close = false;
             break;
@@ -784,36 +758,31 @@ export class AvatarController {
       }
       this.waitingSlot = slot;
       if (last) {
-        for (let i = 0; i < SIMULATED_POSE_KEYS.length; i++) {
-          const key = SIMULATED_POSE_KEYS[i]!;
+        for (let i = 0; i < POSE_KEYS.length; i++) {
+          const key = POSE_KEYS[i]!;
           last[key] = pose[key];
         }
       } else {
-        this.waitingPose = simulatedPoseRecord((key) => pose[key]);
+        this.waitingPose = poseRecord((key) => pose[key]);
       }
-      this.waitingPoseValid = true;
     } else {
-      this.waitingPoseValid = false;
+      this.waitingSlot = Number.NaN;
     }
-    const geometry = bodyGeometry(this.morph.to);
-    return buildFrame(
-      {
-        body,
-        geometry,
-        eyes: this.input.eyes,
-        world: this.input.world,
-        pose,
-        eyeKind: live ? this.eyeSwap.current : kind,
-        eyeVisibility: swap,
-        eyeSpin: pose.eyeSpin,
-        openL: openL * blink * swap,
-        openR: openR * blink * swap,
-        eyeLift: voice * 1.4,
-        particles: pose.particles,
-        particleAge: live ? (now - this.particleStart) / 1000 : 1,
-        t,
-      },
-      this.eyeCache,
-    );
+    const frameInput = this.frameInput;
+    frameInput.body = body;
+    frameInput.geometry = bodyGeometry(this.input.body);
+    frameInput.eyes = this.input.eyes;
+    frameInput.world = this.input.world;
+    frameInput.pose = pose;
+    frameInput.eyeKind = live ? this.eyeSwap.current : kind;
+    frameInput.eyeVisibility = swap;
+    frameInput.eyeSpin = pose.eyeSpin;
+    frameInput.openL = openL * blink * swap;
+    frameInput.openR = openR * blink * swap;
+    frameInput.eyeLift = voice * 1.4;
+    frameInput.particles = pose.particles;
+    frameInput.particleAge = live ? (now - this.particleStart) / 1000 : 1;
+    frameInput.t = t;
+    return buildFrame(frameInput, this.eyeCache);
   }
 }
