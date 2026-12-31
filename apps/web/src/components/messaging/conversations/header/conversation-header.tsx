@@ -259,6 +259,61 @@ function OrganizationList({ organizations, members, channel }: OrganizationListP
   );
 }
 
+function HeaderDmAvatar({
+  kind,
+  members,
+  viewerId,
+  actorId,
+}: {
+  kind: Conversation["kind"];
+  members: HeaderMember[];
+  viewerId?: string;
+  actorId: string;
+}) {
+  const presence = useActorPresence([actorId], "foreground");
+  return (
+    <ConversationAvatar
+      kind={kind}
+      members={members}
+      viewerId={viewerId}
+      presence={presence[actorId] ?? "unknown"}
+    />
+  );
+}
+
+function HeaderConversationIcon({
+  visibility,
+  members,
+  viewerId,
+  actorId,
+}: {
+  visibility: ConversationVisibility;
+  members: HeaderMember[];
+  viewerId?: string;
+  actorId?: string;
+}) {
+  if (visibility.kind === "channel" || members.length === 0) {
+    return (
+      <ConversationKindIcon
+        kind={visibility.kind}
+        private={visibility.private}
+        className="size-4 shrink-0"
+      />
+    );
+  }
+  if (actorId) {
+    return (
+      <HeaderDmAvatar
+        kind={visibility.kind}
+        members={members}
+        viewerId={viewerId}
+        actorId={actorId}
+      />
+    );
+  }
+  return <ConversationAvatar kind={visibility.kind} members={members} viewerId={viewerId} />;
+}
+
 export function ConversationHeader({
   title,
   channel,
@@ -279,7 +334,6 @@ export function ConversationHeader({
   const wide = useMinWidth("md");
   const dm = visibility && isDirectConversation(visibility.kind);
   const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
-  const presence = useActorPresence(actorId ? [actorId] : [], "foreground");
   return (
     <ControlTarget asChild mode="phone-icons" compactGroups>
       <PageHeader
@@ -287,21 +341,13 @@ export function ConversationHeader({
         leading={<PageMobileBackButton label="Back to conversations" />}
         title={title}
         icon={
-          visibility && visibility.kind !== "channel" && members.length > 0 ? (
-            <ConversationAvatar
-              kind={visibility.kind}
+          visibility && (
+            <HeaderConversationIcon
+              visibility={visibility}
               members={members}
               viewerId={viewerId}
-              presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
+              actorId={actorId}
             />
-          ) : (
-            visibility && (
-              <ConversationKindIcon
-                kind={visibility.kind}
-                private={visibility.private}
-                className="size-4 shrink-0"
-              />
-            )
           )
         }
         actions={

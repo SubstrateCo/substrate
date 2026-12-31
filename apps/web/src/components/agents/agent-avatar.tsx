@@ -2,6 +2,8 @@ import { AgentAvatar, BODY_EYES, decodeAvatarCode } from "@substrate/agent-avata
 import type { AmbientLevel, Mood } from "@substrate/agent-avatars/config";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
+import { memo } from "react";
+
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
@@ -9,6 +11,21 @@ import { Bot } from "lucide-react";
 
 const agentAvatarSizes = { xs: 20, sm: 24, md: 32, lg: 36, xl: 40, "2xl": 96 } as const;
 export type AgentAvatarSize = keyof typeof agentAvatarSizes;
+
+type DecodedAvatar = ReturnType<typeof decodeAvatarCode>;
+const AVATAR_DECODE_CACHE_MAX = 256;
+const decodedAvatarCache = new Map<string, DecodedAvatar>();
+
+function cachedDecodeAvatarCode(code: AgentAvatarCode): DecodedAvatar {
+  if (decodedAvatarCache.has(code)) return decodedAvatarCache.get(code) ?? null;
+  const decoded = decodeAvatarCode(code);
+  if (decodedAvatarCache.size >= AVATAR_DECODE_CACHE_MAX) {
+    const oldest = decodedAvatarCache.keys().next().value;
+    if (oldest !== undefined) decodedAvatarCache.delete(oldest);
+  }
+  decodedAvatarCache.set(code, decoded);
+  return decoded;
+}
 
 const boxVariants = cva("relative inline-block shrink-0", {
   variants: {
@@ -24,7 +41,7 @@ const boxVariants = cva("relative inline-block shrink-0", {
   defaultVariants: { size: "sm" },
 });
 
-export function AgentAvatarView({
+export const AgentAvatarView = memo(function AgentAvatarView({
   avatar,
   mood,
   size = "sm",
@@ -43,7 +60,7 @@ export function AgentAvatarView({
   label?: string;
   className?: string;
 }) {
-  const look = avatar ? decodeAvatarCode(avatar) : null;
+  const look = avatar ? cachedDecodeAvatarCode(avatar) : null;
   if (!look) {
     return (
       <span className={cn("relative inline-flex shrink-0", className)}>
@@ -77,4 +94,4 @@ export function AgentAvatarView({
       />
     </span>
   );
-}
+});

@@ -618,6 +618,24 @@ function ConversationItemContent({ conversation, viewerId, mobile }: Conversatio
   );
 }
 
+function DmConversationAvatar({
+  conversation,
+  viewerId,
+  actorId,
+  mobile,
+}: ConversationItemProps & { actorId?: string }) {
+  const presence = useActorPresence(actorId ? [actorId] : []);
+  return (
+    <ConversationAvatar
+      kind={conversation.kind}
+      members={conversation.members}
+      viewerId={viewerId}
+      presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
+      size={mobile ? "lg" : "xs"}
+    />
+  );
+}
+
 function ConversationSidebarIcon({
   conversation,
   viewerId,
@@ -625,16 +643,14 @@ function ConversationSidebarIcon({
   agent,
   mobile,
 }: ConversationItemProps & { actorId?: string; agent?: Conversation["members"][number] }) {
-  const presence = useActorPresence(actorId ? [actorId] : []);
   if (agent) return <AgentSidebarAvatar agent={agent} mobile={mobile} />;
   if (conversation.kind === "dm")
     return (
-      <ConversationAvatar
-        kind={conversation.kind}
-        members={conversation.members}
+      <DmConversationAvatar
+        conversation={conversation}
         viewerId={viewerId}
-        presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
-        size={mobile ? "lg" : "xs"}
+        actorId={actorId}
+        mobile={mobile}
       />
     );
   const partner = conversation.kind === "channel" && conversation.partner;

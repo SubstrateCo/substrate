@@ -1,6 +1,6 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 
-import { createContext, useCallback, useContext, useEffect } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo } from "react";
 
 import { queryKeys } from "@/queries/keys";
 import {
@@ -9,6 +9,14 @@ import {
   type PresencePriority,
   type PresenceSnapshot,
 } from "@/queries/presence/subscription";
+
+const EMPTY_PRESENCE: PresenceSnapshot = {};
+
+function actorIdsKey(actorIds: readonly string[]) {
+  if (actorIds.length === 0) return "";
+  if (actorIds.length === 1) return actorIds[0]!;
+  return [...new Set(actorIds)].sort().join(",");
+}
 
 export const PresenceContext = createContext<{
   organizationId: string;
@@ -21,19 +29,23 @@ export function useActorPresence(
   priority: PresencePriority = "background",
 ) {
   const context = useContext(PresenceContext);
-  const ids = [...new Set(actorIds)].sort().join(",");
-  useEffect(
-    () => context?.subscription.register(ids ? ids.split(",") : [], priority),
-    [context, ids, priority],
-  );
+  const ids = actorIdsKey(actorIds);
+  const actorIdList = useMemo(() => (ids ? ids.split(",") : []), [ids]);
+  const active = !!context && actorIdList.length > 0;
+  useEffect(() => {
+    if (!context || !actorIdList.length) return;
+    return context.subscription.register(actorIdList, priority);
+  }, [context, actorIdList, priority]);
   const select = useCallback(
-    (snapshot: PresenceSnapshot) => selectActorPresence(snapshot, ids ? ids.split(",") : []),
-    [ids],
+    (snapshot: PresenceSnapshot) => selectActorPresence(snapshot, actorIdList),
+    [actorIdList],
   );
-  const { data } = useQuery({
+  const { data } = useQuery<PresenceSnapshot>({
     queryKey: queryKeys.presenceSnapshot(context?.organizationId ?? ""),
     queryFn: skipToken,
-    select,
+    enabled: active,
+    subscribed: active,
+    select: active ? select : undefined,
   });
-  return context ? (data ?? {}) : {};
+  return active ? (data ?? EMPTY_PRESENCE) : EMPTY_PRESENCE;
 }

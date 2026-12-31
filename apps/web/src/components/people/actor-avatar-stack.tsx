@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import type { ActorIdentity } from "@/lib/actors/identity";
@@ -39,19 +39,54 @@ function Slot({
   );
 }
 
+type ActorAvatarStackProps = {
+  actors: readonly { key: string; actor: ActorIdentity }[];
+  size: keyof typeof sizes;
+  surface?: keyof typeof surfaces;
+};
+
+function actorIdentityEqual(a: ActorIdentity, b: ActorIdentity): boolean {
+  if (a === b) return true;
+  if (a.kind !== b.kind || a.name !== b.name) return false;
+  if (a.kind === "agent" && b.kind === "agent") {
+    return a.avatar === b.avatar && (a.provider ?? null) === (b.provider ?? null);
+  }
+  if (a.kind === "person" && b.kind === "person") {
+    return a.image === b.image;
+  }
+  return false;
+}
+
+function areActorAvatarStackPropsEqual(
+  prev: ActorAvatarStackProps,
+  next: ActorAvatarStackProps,
+): boolean {
+  if (
+    prev.size !== next.size ||
+    (prev.surface ?? "surface") !== (next.surface ?? "surface") ||
+    prev.actors.length !== next.actors.length
+  ) {
+    return false;
+  }
+  if (prev.actors === next.actors) return true;
+  const shownCount = prev.actors.length > 4 ? 3 : prev.actors.length;
+  for (let i = 0; i < shownCount; i++) {
+    const a = prev.actors[i]!;
+    const b = next.actors[i]!;
+    if (a.key !== b.key || !actorIdentityEqual(a.actor, b.actor)) return false;
+  }
+  return true;
+}
+
 /**
  * Overlapping avatars. By default, past four actors the last slot counts the rest.
  * Decorative: name the actors in the text beside the stack.
  */
-export function ActorAvatarStack({
+export const ActorAvatarStack = memo(function ActorAvatarStack({
   actors,
   size,
   surface = "surface",
-}: {
-  actors: readonly { key: string; actor: ActorIdentity }[];
-  size: keyof typeof sizes;
-  surface?: keyof typeof surfaces;
-}) {
+}: ActorAvatarStackProps) {
   const total = actors.length;
   const shown = actors.slice(0, total > 4 ? 3 : 4);
   const rest = total - shown.length;
@@ -77,4 +112,4 @@ export function ActorAvatarStack({
       )}
     </span>
   );
-}
+}, areActorAvatarStackPropsEqual);

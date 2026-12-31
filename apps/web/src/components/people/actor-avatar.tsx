@@ -1,6 +1,8 @@
 import type { Mood } from "@substrate/agent-avatars/config";
 import type { PresenceState } from "@substrate/contracts/presence";
 
+import { memo } from "react";
+
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -8,19 +10,47 @@ import { PersonAvatar, type PersonAvatarSize } from "@/components/people/person-
 import { actorKindLabel, type ActorIdentity } from "@/lib/actors/identity";
 import { providerLabel } from "@/lib/external-assistants/providers";
 
-export function ActorAvatar({
-  actor,
-  size = "sm",
-  mood,
-  className,
-  presence,
-}: {
+function actorIdentityEqual(
+  a: ActorIdentity | null | undefined,
+  b: ActorIdentity | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.kind !== b.kind || a.name !== b.name) return false;
+  if (a.kind === "agent" && b.kind === "agent") {
+    return a.avatar === b.avatar && (a.provider ?? null) === (b.provider ?? null);
+  }
+  if (a.kind === "person" && b.kind === "person") {
+    return a.image === b.image;
+  }
+  return false;
+}
+
+type ActorAvatarProps = {
   actor: ActorIdentity | null | undefined;
   size?: PersonAvatarSize;
   mood?: Mood;
   className?: string;
   presence?: PresenceState | "unknown";
-}) {
+};
+
+function areActorAvatarPropsEqual(prev: ActorAvatarProps, next: ActorAvatarProps): boolean {
+  return (
+    (prev.size ?? "sm") === (next.size ?? "sm") &&
+    prev.mood === next.mood &&
+    prev.className === next.className &&
+    prev.presence === next.presence &&
+    actorIdentityEqual(prev.actor, next.actor)
+  );
+}
+
+export const ActorAvatar = memo(function ActorAvatar({
+  actor,
+  size = "sm",
+  mood,
+  className,
+  presence,
+}: ActorAvatarProps) {
   if (actor?.kind === "agent")
     return <AgentAvatarView avatar={actor.avatar} size={size} mood={mood} className={className} />;
   return (
@@ -32,7 +62,7 @@ export function ActorAvatar({
       presence={presence}
     />
   );
-}
+}, areActorAvatarPropsEqual);
 
 export function ActorKindTag({
   actor,
