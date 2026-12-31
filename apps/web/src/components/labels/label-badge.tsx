@@ -5,7 +5,9 @@ import type { CSSProperties } from "react";
 import { Tag } from "@/components/feedback/badges/tag";
 import { NotSet } from "@/components/layout/record-section";
 
-type BadgeLabel = Omit<WorkspaceLabel, "color"> & { color: string };
+type BadgeLabel = Omit<WorkspaceLabel, "color"> & {
+  color: WorkspaceLabel["color"] | `var(--${string})`;
+};
 
 export function LabelBadge({ label }: { label: Pick<BadgeLabel, "name" | "color"> }) {
   const style: CSSProperties & { "--label-color": string } = { "--label-color": label.color };
