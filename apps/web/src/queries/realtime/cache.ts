@@ -119,9 +119,8 @@ function membershipChange(event: Change) {
   return { organizationId, conversationId };
 }
 
-function reactionMessage(event: Change) {
+function namedMessage(event: Change) {
   const { organizationId, conversationId, messageId } = event;
-  if (event.domain !== "messaging" || event.scope !== "reactions") return undefined;
   if (!organizationId || !conversationId || !messageId) return undefined;
   return { organizationId, conversationId, messageId };
 }
@@ -324,11 +323,7 @@ export function createRealtimeCache({
     batchMs,
     (row) => hashKey([row.organizationId, row.conversationId]),
     async (row, shouldApply) => {
-      if (
-        !canPatchUnread(queryClient, row.organizationId) ||
-        holds.holders().has(hashKey(queryKeys.messageUnread(row.organizationId)))
-      )
-        return false;
+      if (holds.holders().has(hashKey(queryKeys.messageUnread(row.organizationId)))) return false;
       return patchConversationUnread(queryClient, row, { load: loadUnread, shouldApply });
     },
   );
@@ -749,140 +744,90 @@ export function createRealtimeCache({
       return;
     }
     const epoch = trust;
-    const contextOrg = event.domain === "context" ? organizationId : null;
-    if (contextOrg && event.messageId && event.conversationId) {
-      const { selected: pages, remaining } = partitionTargets(
-        targets,
-        (target) => target.withMessage === event.messageId,
-      );
-      targets = remaining;
-      contextPatcher.patch(
-        {
-          organizationId: contextOrg,
-          conversationId: event.conversationId,
-          messageId: event.messageId,
-        },
-        {
-          shouldApply: () => trusted(epoch),
-          fallback: () => {
-            batch.add(pages, at);
-            schedule();
-          },
-        },
-      );
-    }
-    const location = newMessageLocation(event);
-    const narrow = (
-      threadId: string | undefined,
-      read?: (shouldApply: () => boolean) => Promise<boolean>,
-    ) => {
-      const { organizationId: org, conversationId } = location!;
-      const history = hashKey(queryKeys.messages(org, conversationId, threadId));
-      const { selected: taken, remaining } = partitionTargets(
-        targets,
-        (target) => hashKey(target.queryKey) === history,
-      );
-      targets = remaining;
-      void read?.(() => trusted(epoch)).then((current) => {
-        if (current || !trusted(epoch)) return;
-        batch.add(taken, at);
-        schedule();
-      });
+    const shouldApply = () => trusted(epoch);
+    const byKey = (key: QueryKey) => {
+      const hash = hashKey(key);
+      return (target: RealtimeQueryTarget) => hashKey(target.queryKey) === hash;
     };
-    if (location && canAppendNewMessages(queryClient, location))
-      narrow(location.threadId, (shouldApply) =>
+    // A declined patch stays in this batch. A failed one rejoins with the original hint's time.
+    function patch(
+      matches: (target: RealtimeQueryTarget) => boolean,
+      start: (
+        selected: RealtimeQueryTarget[],
+        fallback: () => void,
+      ) => Promise<boolean> | false | void,
+    ) {
+      const { selected, remaining } = partitionTargets(targets, matches);
+      if (!selected.length) return;
+      const fallback = () => {
+        if (!shouldApply()) return;
+        batch.add(selected, at);
+        schedule();
+      };
+      const result = start(selected, fallback);
+      if (result === false) return;
+      targets = remaining;
+      void result?.then((applied) => {
+        if (!applied) fallback();
+      });
+    }
+
+    const message = namedMessage(event);
+    if (message && event.domain === "context")
+      patch(
+        (target) => target.withMessage === message.messageId,
+        (_, fallback) => contextPatcher.patch(message, { shouldApply, fallback }),
+      );
+    const location = newMessageLocation(event);
+    if (location && canAppendNewMessages(queryClient, location)) {
+      const { organizationId, conversationId, threadId } = location;
+      patch(byKey(queryKeys.messages(organizationId, conversationId, threadId)), () =>
         appendNewMessages(queryClient, location, {
           messageId: event.messageId,
           load: loadMessages,
           shouldApply,
         }),
       );
-    const reaction = reactionMessage(event);
-    if (reaction) {
-      const { selected, remaining } = partitionTargets(targets, isReactionHistory);
-      const patch = patchMessageReactions(queryClient, reaction, selected, {
-        load: loadSummary,
-        shouldApply: () => trusted(epoch),
-      });
-      if (patch) targets = remaining;
-      void patch?.then((applied) => {
-        if (applied || !trusted(epoch)) return;
-        batch.add(selected, at);
-        schedule();
-      });
     }
+    if (message && event.domain === "messaging" && event.scope === "reactions")
+      patch(
+        isReactionHistory,
+        (pages) =>
+          patchMessageReactions(queryClient, message, pages, { load: loadSummary, shouldApply }) ??
+          false,
+      );
     const unread = unreadConversation(event);
     if (unread && canPatchUnread(queryClient, unread.organizationId)) {
-      const unreadKey = hashKey(queryKeys.messageUnread(unread.organizationId));
-      const { selected: unreadTargets, remaining } = partitionTargets(
-        targets,
-        (target) => hashKey(target.queryKey) === unreadKey,
-      );
-      if (unreadTargets.length && !holds.holders().has(unreadKey)) {
-        targets = remaining;
-        unreadPatcher.patch(unread, {
-          shouldApply: () => trusted(epoch),
-          fallback: () => {
-            batch.add(unreadTargets, at);
-            schedule();
-          },
-        });
-      }
-    }
-    const member = membershipChange(event);
-    const listKey = member && hashKey(queryKeys.conversationList(member.organizationId));
-    const list =
-      member &&
-      partitionTargets(targets, (target) => !!target.exact && hashKey(target.queryKey) === listKey);
-    if (
-      member &&
-      list?.selected.length &&
-      canPatchConversationList(queryClient, member.organizationId)
-    ) {
-      targets = list.remaining;
-      void patchListedConversation(queryClient, member, {
-        load: loadConversations,
-        shouldApply: () => trusted(epoch),
-      }).then((applied) => {
-        if (applied || !trusted(epoch)) return;
-        batch.add(list.selected, at);
-        schedule();
+      const key = queryKeys.messageUnread(unread.organizationId);
+      patch(byKey(key), (_, fallback) => {
+        if (holds.holders().has(hashKey(key))) return false;
+        unreadPatcher.patch(unread, { shouldApply, fallback });
       });
     }
-    const work = changedWork(event);
-    if (work && projects) {
-      const projectKey = hashKey(queryKeys.project(work.organizationId, work.projectId));
-      const { selected: projectTargets, remaining } = partitionTargets(
-        targets,
-        (target) => hashKey(target.queryKey) === projectKey,
+    const member = membershipChange(event);
+    if (member) {
+      const list = byKey(queryKeys.conversationList(member.organizationId));
+      patch(
+        (target) => !!target.exact && list(target),
+        () =>
+          canPatchConversationList(queryClient, member.organizationId) &&
+          patchListedConversation(queryClient, member, { load: loadConversations, shouldApply }),
       );
-      if (
-        projectTargets.length &&
-        canPatchProject(queryClient, work.organizationId, work.projectId)
-      ) {
-        targets = remaining;
-        void projects.patch(work.projectId, work.taskIds, at).then((applied) => {
-          if (applied || !trusted(epoch)) return;
-          batch.add(projectTargets, at);
-          schedule();
-        });
-      }
     }
-    const replyUpdate = location?.threadId && replyCountUpdate(queryClient, location);
-    if (replyUpdate === "none") narrow(undefined);
-    if (location && replyUpdate === "root") {
-      const root = hashKey(queryKeys.messages(location.organizationId, location.conversationId));
-      const { selected: taken, remaining } = partitionTargets(
-        targets,
-        (target) => hashKey(target.queryKey) === root,
+    const work = changedWork(event);
+    if (work && projects)
+      patch(
+        byKey(queryKeys.project(work.organizationId, work.projectId)),
+        () =>
+          canPatchProject(queryClient, work.organizationId, work.projectId) &&
+          projects.patch(work.projectId, work.taskIds, at),
       );
-      targets = remaining;
-      replyPatcher.patch(location, {
-        shouldApply: () => trusted(epoch),
-        fallback: () => {
-          batch.add(taken, at);
-          schedule();
-        },
+    if (location?.threadId) {
+      const root = byKey(queryKeys.messages(location.organizationId, location.conversationId));
+      patch(root, (_, fallback) => {
+        const update = replyCountUpdate(queryClient, location);
+        if (update === "full") return false;
+        if (update === "root") replyPatcher.patch(location, { shouldApply, fallback });
       });
     }
     batch.add(targets, at, readsRoute(policy, event));

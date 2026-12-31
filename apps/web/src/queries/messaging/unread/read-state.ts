@@ -34,20 +34,20 @@ export const unreadCountsOptions = (organizationId: string | null | undefined) =
 
 export type UnreadRows = Awaited<ReturnType<typeof unreadCounts>>;
 
-function unreadQuery(client: QueryClient, organizationId: string) {
+function settledUnreadQuery(client: QueryClient, organizationId: string) {
   const { queryHash } = client.defaultQueryOptions(unreadCountsOptions(organizationId));
-  return client.getQueryCache().get<UnreadRows>(queryHash);
+  const query = client.getQueryCache().get<UnreadRows>(queryHash);
+  if (
+    query?.state.status === "success" &&
+    query.state.fetchStatus === "idle" &&
+    !query.state.isInvalidated
+  )
+    return query;
 }
 
 /** Whether the loaded unread list is settled, so one conversation's row can be patched into it. */
 export function canPatchUnread(client: QueryClient, organizationId: string) {
-  const query = unreadQuery(client, organizationId);
-  return (
-    !!query &&
-    query.state.status === "success" &&
-    query.state.fetchStatus === "idle" &&
-    !query.state.isInvalidated
-  );
+  return !!settledUnreadQuery(client, organizationId);
 }
 
 /**
@@ -57,7 +57,7 @@ export function canPatchUnread(client: QueryClient, organizationId: string) {
 export async function patchConversationUnread(
   client: QueryClient,
   conversation: { organizationId: string; conversationId: string },
-  { load, shouldApply = () => true }: { load: typeof unreadCounts; shouldApply?: () => boolean },
+  { load, shouldApply }: { load: typeof unreadCounts; shouldApply?: () => boolean },
 ): Promise<boolean> {
   const patch = unreadPatch(client, conversation);
   if (!patch) return false;
@@ -78,7 +78,7 @@ function unreadPatch(
   client: QueryClient,
   { organizationId, conversationId }: { organizationId: string; conversationId: string },
 ) {
-  const query = unreadQuery(client, organizationId);
+  const query = settledUnreadQuery(client, organizationId);
   if (!query) return undefined;
   const patch = startRowPatch(client, query, conversationId);
   return {
@@ -175,10 +175,7 @@ export function conversationReadOptions(
     mutationKey: conversationReadKey(organizationId),
     networkMode: "always",
     mutationFn: async (data: ReadInput) => {
-      const conversation = { organizationId, conversationId: data.conversationId };
-      const patch = canPatchUnread(client, organizationId)
-        ? unreadPatch(client, conversation)
-        : undefined;
+      const patch = unreadPatch(client, { organizationId, conversationId: data.conversationId });
       let result: Awaited<ReturnType<typeof markConversationRead>>;
       try {
         result = await read({ data: { ...data, organizationId } });
