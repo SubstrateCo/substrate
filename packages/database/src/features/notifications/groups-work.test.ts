@@ -1,3 +1,5 @@
+import type { NotificationGroupKey } from "@substrate/contracts/context/notification-groups";
+
 import { RepositoryContext } from "../../core/repository-context";
 import { setupDatabase } from "../../testing/database/database";
 import { explainAnalyze, rowsVisited } from "../../testing/plans";
@@ -238,7 +240,6 @@ test("moving messages updates thread notification group keys without changing re
 
   await move({ messageIds: [moved.id], to: "top_level" });
   const split = await bobFeed.groups({ filter: "all", limit: 10 });
-  expect(split.items.map((item) => item.groupKey).sort()).toEqual(
-    [`thread:${moved.id}` as const, `thread:${target.id}` as const].sort(),
-  );
+  const expectedGroups: NotificationGroupKey[] = [`thread:${moved.id}`, `thread:${target.id}`];
+  expect(split.items.map((item) => item.groupKey).sort()).toEqual(expectedGroups.sort());
 });

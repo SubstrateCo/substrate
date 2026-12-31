@@ -11,7 +11,11 @@ import { queryKeys } from "../../keys";
 import { realtimeHealth } from "../../realtime/health";
 import { testRealtimeCache } from "../../realtime/test-support";
 import { expectInvalidates } from "../../test-support";
-import { notificationGroupsOptions, notificationUnreadOptions } from "./groups";
+import {
+  notificationGroupsOptions,
+  notificationUnreadOptions,
+  type NotificationGroup,
+} from "./groups";
 import {
   readNotificationsOptions,
   readRecordNotificationsOptions,
@@ -247,12 +251,15 @@ for (const read of [true, false]) {
       id: "01000000-0000-7000-8000-000000000001",
     });
     const group = {
-      groupKey: "thread:one" as const,
+      groupKey: "thread:one",
       newestCursor: through,
       count: 3,
       unreadCount: read ? 2 : 0,
       readAt: read ? null : "2026-11-10T11:00:00.000Z",
-    };
+    } satisfies Pick<
+      NotificationGroup,
+      "groupKey" | "newestCursor" | "count" | "unreadCount" | "readAt"
+    >;
     // The untyped key lets the feed hold only the fields the toggle reads and writes.
     const feedKey: readonly unknown[] = notificationGroupsOptions("org", "all").queryKey;
     client.setQueryData(feedKey, {

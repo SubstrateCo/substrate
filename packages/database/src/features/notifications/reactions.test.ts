@@ -1,6 +1,7 @@
 import {
   notificationGroupEventsInput,
   notificationGroupReadInput,
+  type NotificationGroupKey,
 } from "@substrate/contracts/context/notification-groups";
 import { messagingLimits, reactionInput } from "@substrate/contracts/messaging/input";
 import { realtimeKeys } from "@substrate/contracts/realtime";
@@ -115,9 +116,11 @@ test("reactions notify only the author, group per message and emoji, and never a
   const thumbs = groups.items.find((item) => item.groupKey === `reaction:${root.id}:👍`)!;
   await feed("alice").markGroupRead({ groupKey: thumbs.groupKey, through: thumbs.newestCursor });
   const unread = await feed("alice").groups({ limit: 20, filter: "unread", kinds: "reaction" });
-  expect(unread.items.map((item) => item.groupKey).sort()).toEqual(
-    [`reaction:${root.id}:🎉` as const, `reaction:${reply.id}:✅` as const].sort(),
-  );
+  const expectedGroups: NotificationGroupKey[] = [
+    `reaction:${root.id}:🎉`,
+    `reaction:${reply.id}:✅`,
+  ];
+  expect(unread.items.map((item) => item.groupKey).sort()).toEqual(expectedGroups.sort());
   const events = await feed("alice").groupEvents({ groupKey: thumbs.groupKey, limit: 20 });
   expect(events.items.map((item) => item.reactionEmoji)).toEqual(["👍", "👍"]);
 });
@@ -212,12 +215,12 @@ test("reaction notices require a reactor bound to its own workspace", async () =
   const notice = {
     organizationId: f.orgA,
     recipientActorEntityId: f.alice,
-    kind: "reaction" as const,
+    kind: "reaction",
     messageId: message.id,
     eventKey: `reaction:${message.id}:${f.outsider}`,
     reactionEmoji: "👍",
-    groupKey: `reaction:${message.id}:👍` as const,
-  };
+    groupKey: `reaction:${message.id}:👍`,
+  } satisfies typeof notifications.$inferInsert;
   expect(
     await rejection(
       f.db.insert(notifications).values({

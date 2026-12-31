@@ -33,13 +33,13 @@ test("account attention counts a large unread backlog without transferring its k
     )
     .returning({ id: messagingMessages.id, threadId: messagingMessages.threadId });
   await f.db.insert(notifications).values(
-    backlog.map((message) => ({
+    backlog.map<typeof notifications.$inferInsert>((message) => ({
       organizationId: f.orgA,
       recipientActorEntityId: f.bob,
-      kind: message.threadId ? ("reply" as const) : ("message" as const),
+      kind: message.threadId ? "reply" : "message",
       eventKey: message.id,
       messageId: message.id,
-      groupKey: `thread:${message.threadId ?? message.id}` as const,
+      groupKey: `thread:${message.threadId ?? message.id}`,
       actorOrganizationId: f.orgA,
       actorEntityId: f.alice,
     })),

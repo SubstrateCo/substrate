@@ -31,14 +31,18 @@ test("read notifications after 90 days, unread ones after 180 days and notificat
   await f.db
     .insert(entities)
     .values([live, deleted].map((entityId) => rootEntityValues(f.orgA, "project", entityId)));
-  const notification = (entityId: string, createdDays: number, readDays: number | null) => ({
+  const notification = (
+    entityId: string,
+    createdDays: number,
+    readDays: number | null,
+  ): typeof notifications.$inferInsert => ({
     id: idFrom(createdDays),
     organizationId: f.orgA,
     recipientActorEntityId: f.alice,
-    kind: "assignment" as const,
+    kind: "assignment",
     eventKey: crypto.randomUUID(),
     entityId,
-    groupKey: `entity:${entityId}` as const,
+    groupKey: `entity:${entityId}`,
     createdAt: daysAgo(createdDays),
     readAt: readDays === null ? null : daysAgo(readDays),
   });
@@ -100,13 +104,13 @@ test("read notification cleanup deletes in bounded batches and the next run cont
   const entityId = crypto.randomUUID();
   await f.db.insert(entities).values(rootEntityValues(f.orgA, "project", entityId));
   await f.db.insert(notifications).values(
-    Array.from({ length: 5 }, () => ({
+    Array.from({ length: 5 }, (): typeof notifications.$inferInsert => ({
       organizationId: f.orgA,
       recipientActorEntityId: f.alice,
-      kind: "assignment" as const,
+      kind: "assignment",
       eventKey: crypto.randomUUID(),
       entityId,
-      groupKey: `entity:${entityId}` as const,
+      groupKey: `entity:${entityId}`,
       createdAt: daysAgo(91),
       readAt: daysAgo(80),
     })),

@@ -560,13 +560,13 @@ test("feed queries stay bounded as targets grow without changing page order", as
           createdAt: new Date(1800000000000 - index * 1000),
         }),
       ),
-      ...messageIds.map((messageId, index) => ({
+      ...messageIds.map<typeof notifications.$inferInsert>((messageId, index) => ({
         organizationId: f.orgA,
         recipientActorEntityId: f.bob,
-        kind: "mention" as const,
+        kind: "mention",
         messageId,
         eventKey: `message-${index}`,
-        groupKey: `thread:${messageId}` as const,
+        groupKey: `thread:${messageId}`,
         createdAt: new Date(1800000000500 - index * 1000),
       })),
     ]);
