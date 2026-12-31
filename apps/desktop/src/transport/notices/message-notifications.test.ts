@@ -148,6 +148,32 @@ test("a read hint reads the feed only to retract an open alert", async () => {
   }
 });
 
+test.each(["refresh", "reconnect", "focused"])(
+  "read hints during a feed read retract only displayed alerts (%s)",
+  async (scenario) => {
+    jest.useFakeTimers();
+    const { state, notifications, open } = harness([]);
+    try {
+      await notifications.connect("org");
+      state.focused = scenario === "focused";
+      state.rows = [notice("new")];
+      const refresh =
+        scenario === "reconnect" ? notifications.connect("org") : notifications.reconcile();
+      expect(state.reads).toBe(2);
+      state.rows = [];
+      const hints = [1, 2].map(() => notifications.receive({ ...change, scope: "read" }));
+      await refresh;
+      jest.advanceTimersByTime(1_000);
+      await Promise.all(hints);
+      expect(open()).toHaveLength(0);
+      expect(state.reads).toBe(state.focused ? 2 : 3);
+    } finally {
+      notifications.disconnect();
+      jest.useRealTimers();
+    }
+  },
+);
+
 test("with nothing unread at disconnect, every unread notification on return was missed", async () => {
   const { state, notifications } = harness([]);
   await notifications.connect("org");

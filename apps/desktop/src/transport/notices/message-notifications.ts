@@ -30,11 +30,13 @@ export function createMessageNotifications(
   let initialized = false;
   const resume = new Map<string, { newest: string; seen: Set<string> }>();
   let feed = createAlertFeed(reconcile);
+  let pendingDisplay = Promise.resolve();
   const current = (owner: typeof feed) => feed === owner && options.sessionKey() === sessionKey;
   const resumeKey = () => `${sessionKey}\n${organizationId}`;
   function disconnect() {
     feed.close();
     feed = createAlertFeed(reconcile);
+    pendingDisplay = Promise.resolve();
     if (organizationId && initialized) {
       const key = resumeKey();
       resume.delete(key);
@@ -91,10 +93,11 @@ export function createMessageNotifications(
     sessionKey = options.sessionKey();
     const epoch = feed;
     if (!id) return;
-    await feed.refresh(async (signal) => {
+    pendingDisplay = feed.refresh(async (signal) => {
       const [rows] = await Promise.all([options.read(id, signal), refreshPreferences(epoch)]);
       if (current(epoch)) baseline(id, epoch, rows);
     });
+    return pendingDisplay;
   }
   function receive(event: RealtimeUpdate): Promise<void> {
     if (event.type === "status" && event.status === "forbidden") disconnect();
@@ -106,14 +109,20 @@ export function createMessageNotifications(
       return refreshPreferences(feed);
     if (event.type !== "change" || event.domain !== "notifications") return Promise.resolve();
     if (!organizationId || event.organizationId !== organizationId) return Promise.resolve();
-    if (event.scope === "read" && !groups.size) return Promise.resolve();
+    if (event.scope === "read" && !groups.size) {
+      // An in-flight snapshot can still open the first alert after this hint.
+      const epoch = feed;
+      return pendingDisplay.then(() => {
+        if (groups.size && current(epoch)) return epoch.schedule();
+      });
+    }
     return feed.schedule();
   }
   function reconcile(): Promise<void> {
     if (!organizationId) return Promise.resolve();
     const id = organizationId;
     const epoch = feed;
-    return feed.refresh(async (signal) => {
+    pendingDisplay = feed.refresh(async (signal) => {
       if (!current(epoch)) return;
       const rows = await options.read(id, signal);
       if (!current(epoch)) return;
@@ -166,6 +175,7 @@ export function createMessageNotifications(
       newest = latestAt;
       seen = nextSeen;
     });
+    return pendingDisplay;
   }
   return { connect, disconnect, receive, reconcile };
 }
