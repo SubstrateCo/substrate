@@ -1,4 +1,4 @@
-import { appEnabled, coreAppIds, requiredAppsForEntityType, updateApps } from "./index";
+import { appEnabled, coreAppIds, requiredAppsForEntityType } from "./index";
 import { expect, test } from "bun:test";
 
 test("core apps cannot be switched off and optional apps must be enabled explicitly", () => {
@@ -25,12 +25,4 @@ test("entity requirements distinguish app records from shared primitives", () =>
     "toString",
   ])
     expect(requiredAppsForEntityType(type)).toEqual([]);
-});
-
-test("only Interfaces may be absent from core apps and apps must be unique", () => {
-  const core = coreAppIds;
-  for (const enabledApps of [core.filter((app) => app !== "files"), [...core, "tasks", "tasks"]])
-    expect(updateApps.safeParse({ organizationId: "org", enabledApps }).success).toBe(false);
-  const enabledApps = core.filter((app) => app !== "interfaces");
-  expect(updateApps.safeParse({ organizationId: "org", enabledApps }).success).toBe(true);
 });

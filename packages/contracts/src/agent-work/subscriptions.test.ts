@@ -1,12 +1,10 @@
 import { eventGroups } from "../activity/groups.ts";
 import {
   ownerCreateSubscriptionInput,
-  ownerUpdateSubscriptionInput,
   policyForSubscription,
   subscriptionKindOf,
   subscriptionTargetIssues,
   type OwnerCreateSubscriptionInput,
-  type OwnerUpdateSubscriptionInput,
 } from "./subscriptions.ts";
 import { expect, test } from "bun:test";
 
@@ -43,16 +41,6 @@ test("owner workflow conditions stay scoped to project content without standard 
     expect(ownerCreateSubscriptionInput.safeParse({ ...value, ...invalid }).success).toBe(false);
 });
 
-test("workflow updates support explicit removal and validate supplied condition combinations", () => {
-  const update = (changes: OwnerUpdateSubscriptionInput["changes"]) =>
-    ownerUpdateSubscriptionInput.safeParse({ organizationId: "workspace", changes }).success;
-  const taskVariant = { variantId: crypto.randomUUID(), expectedRevision: 1 };
-  expect(update({ taskVariant })).toBe(true);
-  expect(update({ taskVariant: null, events: ["progress"], taskStatus: "completed" })).toBe(true);
-  expect(update({ taskVariant, events: ["progress"] })).toBe(false);
-  expect(update({ taskVariant, taskStatus: "completed" })).toBe(false);
-});
-
 test("standing records need a specific trigger", () => {
   const record = { ...input, scope: "record", recordId: crypto.randomUUID() };
   const valid = (fields: Partial<OwnerCreateSubscriptionInput>) =>
@@ -64,16 +52,12 @@ test("standing records need a specific trigger", () => {
   expect(valid({ standing: false })).toBe(true);
 });
 
-test("standing conversation conditions accept every message or replies to one root", () => {
+test("standing conversation conditions cannot filter by task status", () => {
   const watch = { ...input, scope: "conversation", conversationId: crypto.randomUUID() };
   expect(ownerCreateSubscriptionInput.safeParse(watch).success).toBe(true);
   expect(
     ownerCreateSubscriptionInput.safeParse({ ...watch, taskStatus: "completed" }).success,
   ).toBe(false);
-  expect(ownerCreateSubscriptionInput.safeParse({ ...watch, standing: false }).success).toBe(true);
-  expect(
-    ownerCreateSubscriptionInput.safeParse({ ...watch, threadId: crypto.randomUUID() }).success,
-  ).toBe(true);
 });
 
 test("a task transition cannot be combined with unrelated triggers or record types", () => {

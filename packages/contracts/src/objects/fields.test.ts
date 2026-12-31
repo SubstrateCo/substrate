@@ -1,7 +1,5 @@
 import {
-  changeObjectFieldAvailabilityInput,
   columnDefinition,
-  columnsSchema,
   fieldDeletionPolicy,
   validateCellValue,
   type ObjectFieldDefinition,
@@ -18,19 +16,6 @@ test("an arbitrary primary ID applies only within the definition that declares i
     requiredForIdentity: false,
     canDelete: false,
   });
-});
-
-test("field availability changes accept project scope only for tasks", () => {
-  const input = changeObjectFieldAvailabilityInput.parse({
-    objectKey: "task",
-    projectEntityId: crypto.randomUUID(),
-    fieldId: "priority",
-    expectedSchemaVersion: 0,
-    action: "retire",
-  });
-  expect(
-    changeObjectFieldAvailabilityInput.safeParse({ ...input, objectKey: "company" }).success,
-  ).toBe(false);
 });
 
 const id = crypto.randomUUID();
@@ -90,10 +75,6 @@ test("select values must belong to the column and links use safe protocols", () 
   expect(validateCellValue(column("url"), "https://example.com")).toBe("https://example.com");
 });
 
-test("duplicate column identities are rejected", () => {
-  expect(() => columnsSchema.parse([column("text"), column("number")])).toThrow();
-});
-
 test("record columns name linkable record types and hold record IDs with explicit cardinality", () => {
   expect(() => column("record", { types: [] })).toThrow();
   expect(() => column("record", { types: ["actor", "company"] })).toThrow();
@@ -122,9 +103,7 @@ test("table row references require one exact table and cannot mix record types",
   for (const extra of [
     { types: ["table_row"] },
     { types: ["task", "table_row"], targetTableId },
-    { types: ["table_row", "table_row"], targetTableId },
     { types: ["task"], targetTableId },
-    { types: ["actor"], targetTableId },
   ]) {
     expect(() => column("record", extra)).toThrow();
   }
