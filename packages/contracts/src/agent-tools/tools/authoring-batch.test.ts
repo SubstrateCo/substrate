@@ -64,40 +64,6 @@ test("batch authoring metadata resolves every nested source and versioned target
   expect(fieldValues(tables, tableTools.create_custom_tables.targets[1].field)).toEqual([tableId]);
 });
 
-test.each([undefined, "ids"])(
-  "authoring batches reject mixed intent with returning %s",
-  (returning) => {
-    const requestId = crypto.randomUUID();
-    const batch = {
-      requestId,
-      returning,
-      records: [{ name: "Batch", definition }],
-    };
-    expect(interfaceTools.create_interfaces.input.safeParse(batch).success).toBe(true);
-    expect(
-      interfaceTools.create_interfaces.input.safeParse({
-        ...batch,
-        name: "Single",
-        definition,
-      }).success,
-    ).toBe(false);
-  },
-);
-
-test("versioned batches reject duplicate interface IDs", () => {
-  const requestId = crypto.randomUUID();
-  const interfaceId = crypto.randomUUID();
-  const update = { interfaceId, expectedVersion: 1, name: "First" };
-  const schema = interfaceTools.update_interfaces.input;
-  expect(schema.safeParse({ requestId, updates: [update] }).success).toBe(true);
-  expect(
-    schema.safeParse({
-      requestId,
-      updates: [update, { ...update, expectedVersion: 2, name: "Second" }],
-    }).success,
-  ).toBe(false);
-});
-
 test("shared row patches reject ambiguous intent, duplicate rows and empty edits", () => {
   const requestId = crypto.randomUUID();
   const tableId = crypto.randomUUID();

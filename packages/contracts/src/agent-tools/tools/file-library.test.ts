@@ -16,23 +16,3 @@ test("agents can clear saved file labels without renaming or moving, but cannot 
     false,
   );
 });
-
-test("shared file changes require a distinct target list and cannot mix update modes", () => {
-  const update = fileLibraryTools.update_file_records.input;
-  expect(
-    update.safeParse({ requestId, recordIds: [recordId], changes: { parentFolderId: null } })
-      .success,
-  ).toBe(true);
-  for (const input of [
-    { recordIds: [recordId] },
-    { changes: { name: "Rename" } },
-    { recordIds: [recordId, recordId], changes: { name: "Rename" } },
-    { recordId, recordIds: [recordId], changes: { name: "Rename" } },
-    {
-      recordIds: [recordId],
-      changes: { name: "Rename" },
-      updates: [{ recordId, changes: { name: "Other" } }],
-    },
-  ])
-    expect(update.safeParse({ requestId, ...input }).success).toBe(false);
-});

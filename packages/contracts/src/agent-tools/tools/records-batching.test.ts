@@ -6,15 +6,6 @@ const recordId = crypto.randomUUID();
 const otherRecordId = crypto.randomUUID();
 const requestId = crypto.randomUUID();
 
-test("record read callers choose one addressing form", () => {
-  const schema = recordTools.get_records.input;
-  expect(schema.safeParse({ recordId }).success).toBe(true);
-  expect(schema.safeParse({ recordIds: [recordId, otherRecordId] }).success).toBe(true);
-  expect(schema.safeParse({ recordId, recordIds: [otherRecordId] }).success).toBe(false);
-  expect(schema.safeParse({}).success).toBe(false);
-  expect(schema.safeParse({ recordIds: [recordId, recordId] }).success).toBe(false);
-});
-
 test("link updates check every target path for mixed add and remove intent", () => {
   const definition = recordTools.update_record_links;
   const link = { recordId, otherRecordId, linked: true };

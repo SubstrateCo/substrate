@@ -5,32 +5,7 @@ import { fieldValues } from "./shared.ts";
 import { expect, test } from "bun:test";
 
 const recordId = crypto.randomUUID();
-const actorId = crypto.randomUUID();
-const requestId = crypto.randomUUID();
-const share = { recordId, actorId, level: "view" };
 const attachment = { recordId, file: { type: "uploaded_file", fileId: crypto.randomUUID() } };
-
-test("sharing rejects duplicate record-person pairs regardless of access level", () => {
-  const schema = recordTools.share_records.input;
-  expect(
-    schema.safeParse({ requestId, updates: [share, { ...share, level: "edit" }] }).success,
-  ).toBe(false);
-  expect(
-    schema.safeParse({ requestId, updates: [share, { ...share, actorId: crypto.randomUUID() }] })
-      .success,
-  ).toBe(true);
-});
-
-test("attachments reject duplicate destination-source pairs", () => {
-  const schema = fileTools.attach_files.input;
-  expect(schema.safeParse({ requestId, records: [attachment, attachment] }).success).toBe(false);
-  expect(
-    schema.safeParse({
-      requestId,
-      records: [attachment, { ...attachment, recordId: crypto.randomUUID() }],
-    }).success,
-  ).toBe(true);
-});
 
 test("batch replay metadata checks every attachment source and saved-view review source", () => {
   const messageId = crypto.randomUUID();

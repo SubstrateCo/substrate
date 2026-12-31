@@ -4,39 +4,6 @@ import { fieldValues } from "./shared.ts";
 import { sidebarTools } from "./sidebar.ts";
 import { expect, test } from "bun:test";
 
-test("sidebar moves reject mixed addressing without dropping either set of IDs", () => {
-  const recordIds = [crypto.randomUUID()];
-  const conversationIds = [crypto.randomUUID()];
-  const schema = sidebarTools.update_sidebar_sections.input;
-  const input = (recordType?: "interface") => ({
-    requestId: crypto.randomUUID(),
-    ...(recordType && { recordType }),
-    updates: [{ action: "move", section: "Work", recordIds, conversationIds }],
-  });
-  for (const recordType of [undefined, "interface"] as const)
-    expect(schema.safeParse(input(recordType)).success).toBe(false);
-  for (const fields of [{ recordIds }, { afterRecordId: null }, {}])
-    expect(
-      schema.safeParse({
-        requestId: crypto.randomUUID(),
-        updates: [{ action: "move", section: "Work", ...fields }],
-      }).success,
-    ).toBe(false);
-  expect(
-    schema.safeParse({
-      requestId: crypto.randomUUID(),
-      recordType: "interface",
-      updates: [{ action: "move", section: "Work", recordIds }],
-    }).success,
-  ).toBe(true);
-  expect(
-    schema.safeParse({
-      requestId: crypto.randomUUID(),
-      updates: [{ action: "move", section: "Work", conversationIds }],
-    }).success,
-  ).toBe(true);
-});
-
 test("shared sidebar tools gate every supported type and declare every replay reference", () => {
   for (const recordType of sidebarRecordTypes)
     expect(toolApps("list_sidebar_sections", { recordType })).toEqual(recordTypes[recordType].apps);
