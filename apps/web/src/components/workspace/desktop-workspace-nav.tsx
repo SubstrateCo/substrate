@@ -22,14 +22,14 @@ export function DesktopWorkspaceNav({
   return (
     <nav
       aria-label="Apps"
-      className="z-20 flex min-h-0 w-full shrink-0 items-center gap-2 bg-rail px-2 pt-2 pb-safe-2 text-rail-foreground md:w-14 md:flex-col md:gap-3 md:overflow-x-hidden md:overflow-y-auto md:px-0 md:py-3 [&>*]:shrink-0"
+      className="z-20 flex min-h-0 w-full shrink-0 items-center gap-2 bg-rail px-2 pt-2 pb-safe-2 text-rail-foreground md:w-10 md:flex-col md:gap-2 md:overflow-x-hidden md:overflow-y-auto md:px-0 md:py-2 [&>*]:shrink-0"
     >
       {switcher}
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
         {apps.map(({ id, ...app }) => (
           <WorkspaceAppButton key={id} {...app} {...badges[id]} />
         ))}
-        <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-2">
           {searchable && <WorkspaceSearchButton />}
           <DesktopUpdateRail />
           <WorkspaceAppButton {...notificationsApp} {...inboxBadge} />

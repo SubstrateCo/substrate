@@ -18,7 +18,7 @@ main {
 header {
   position: fixed;
   inset: 0 0 auto;
-  height: max(40px, env(titlebar-area-height, 40px));
+  height: max(32px, env(titlebar-area-height, 32px));
   display: grid;
   place-items: center;
   padding-inline: max(

@@ -1,6 +1,6 @@
 @layer components {
   [data-desktop-frame] {
-    --desktop-title-bar-height: max(40px, env(titlebar-area-height, 40px));
+    --desktop-title-bar-height: max(32px, env(titlebar-area-height, 32px));
   }
   [data-desktop-frame]:has([data-local-search]) {
     --desktop-title-bar-height: max(44px, env(titlebar-area-height, 44px));
@@ -44,5 +44,14 @@
   .desktop-title-bar
     :is(button, a, input, select, [data-workspace-search], [data-workspace-search] *) {
     -webkit-app-region: no-drag;
+  }
+}
+
+@layer utilities {
+  @media (min-width: 64rem) {
+    [data-desktop-frame] [data-page-root] {
+      padding-top: 0;
+      padding-left: 0;
+    }
   }
 }

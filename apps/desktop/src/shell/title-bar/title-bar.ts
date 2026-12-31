@@ -11,7 +11,7 @@ import {
   type BrowserWindowConstructorOptions,
 } from "electron";
 
-const height = 40;
+const height = 32;
 
 function overlayOptions() {
   const dark =
