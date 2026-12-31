@@ -14,7 +14,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { PaneState } from "@/components/feedback/states/pane-state";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { assistantLink } from "@/lib/navigation/record-links";
+import { assistantLink, type AssistantTarget } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import {
@@ -53,11 +53,9 @@ export function AssistantPage({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/agents" });
-  const targetLink = (target: Partial<AgentWorkspaceRoute>) =>
+  const targetLink = (target: AssistantTarget) =>
     assistantLink(organizationId, assistantId, target);
-  const go = (
-    target: Partial<Pick<AgentWorkspaceRoute, "view" | "settings" | "messageId" | "turnId">>,
-  ) => void navigate(targetLink(target));
+  const go = (target: AssistantTarget) => void navigate(targetLink(target));
   // The agents' own list, hooks and removal: an assistant is an agent of kind external.
   const catalog = useQuery(agentCatalogQueryOptions(userId));
   const state = resourceState(catalog);

@@ -143,12 +143,4 @@ test("external assistant navigation stays in its workspace and replaces the prev
     view: "messages",
     messageId: "reply",
   });
-  expect(
-    assistantLink("team", "assistant", { view: "subscriptions", subscriptionId: "event" }).search,
-  ).toEqual({
-    workspaceId: "team",
-    assistantId: "assistant",
-    view: "subscriptions",
-    subscriptionId: "event",
-  });
 });

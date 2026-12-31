@@ -120,17 +120,18 @@ export function agentLink(
   });
 }
 
+export type AssistantTarget = {
+  view?: AgentView;
+  settings?: AgentSettingsPage;
+  messageId?: string;
+  turnId?: string;
+};
+
 /** An external assistant's messages in the Agents app. */
 export function assistantLink(
   organizationId: string,
   assistantId: string,
-  target?: {
-    view?: AgentView;
-    settings?: AgentSettingsPage;
-    messageId?: string;
-    turnId?: string;
-    subscriptionId?: string;
-  },
+  target?: AssistantTarget,
 ) {
   return linkOptions({
     to: "/agents",
