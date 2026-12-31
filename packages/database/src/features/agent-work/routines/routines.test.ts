@@ -256,7 +256,9 @@ test("approving runs from the next occurrence after now", async () => {
   const created = await x.agentCreate({ cron: "* * * * *" });
   const later = new Date(Date.now() + 10 * 60_000);
   const approved = await x.run(async (tx) => approveRoutine(tx, await x.row(created.id), 1, later));
-  expect(approved.nextFireAt!.getTime()).toBeGreaterThan(later.getTime());
+  expect(approved.nextFireAt).toEqual(
+    new Date(Math.floor(later.getTime() / 60_000) * 60_000 + 60_000),
+  );
 });
 
 test("an expired routine never catches up, including at its exact cutoff", async () => {

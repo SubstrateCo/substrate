@@ -89,7 +89,6 @@ export interface SubscriptionChanges {
   groups?: EventGroup[];
   actions?: SubscriptionAction[];
   changedFields?: ActivityField[];
-  entityTypes?: EntityType[];
   instructions?: string;
   paused?: boolean;
   destination?: TurnPlace | null;
@@ -350,14 +349,13 @@ export async function ensureResponsibleSubscription(
   db: DatabaseExecutor,
   agent: SubscribingAgent,
   destination: TurnPlace | undefined,
-  now = new Date(),
 ) {
   const created = await insertSubscription(
     db,
     agent,
     { scope: "responsible", createdBy: "system" },
     destination,
-    now,
+    new Date(),
   );
   if (created) return created;
   const [row] = await db
@@ -410,8 +408,6 @@ export async function updateSubscription(
 ) {
   checkText(changes);
   checkFilter(changes);
-  if (changes.entityTypes !== undefined && row.scope !== "type")
-    throw new ValidationError("Only a type subscription has record types.");
   if (
     row.scope === "conversation" &&
     (changes.groups !== undefined ||
@@ -428,14 +424,9 @@ export async function updateSubscription(
     !ownerAuthorized &&
     (standing !== wasStanding ||
       (rowPolicy.ownerControlled &&
-        [
-          fields.instructions,
-          fields.actions,
-          fields.entityTypes,
-          fields.taskStatus,
-          destination,
-          threadId,
-        ].some((value) => value !== undefined)))
+        [fields.instructions, fields.actions, fields.taskStatus, destination, threadId].some(
+          (value) => value !== undefined,
+        )))
   )
     throw new ValidationError("Only the owner can change a standing instruction.");
   const values: Partial<typeof agentSubscriptions.$inferInsert> = { updatedAt: now };
@@ -461,7 +452,6 @@ export async function updateSubscription(
     throw new ValidationError(
       "Only a whole-conversation subscription can filter to root messages.",
     );
-  if (fields.entityTypes) values.entityTypes = [...new Set(fields.entityTypes)];
   let placeChanged = nextThreadId !== row.scopeThreadId;
   if (destination !== undefined) {
     if (deliversToInbox(row)) throw new ValidationError(noDestination);
@@ -492,9 +482,13 @@ export async function updateSubscription(
     values.pausedAt = null;
   }
   const instructions = fields.instructions ?? row.instructions;
-  const entityTypes = values.entityTypes ?? row.entityTypes;
   const instructionChanged = standing !== wasStanding || instructions !== row.instructions;
-  const error = subscriptionConditionError({ ...filter, scope: row.scope, standing, entityTypes });
+  const error = subscriptionConditionError({
+    ...filter,
+    scope: row.scope,
+    standing,
+    entityTypes: row.entityTypes,
+  });
   if (error) throw new ValidationError(error);
   if (standing && !instructions.trim()) throw new ValidationError("Supply a standing instruction.");
   if (fields.taskStatus || fields.actions?.length)
@@ -511,8 +505,7 @@ export async function updateSubscription(
     filter.taskStatus !== row.filter.taskStatus ||
     !sameStringSet(filter.groups, row.filter.groups) ||
     !sameStringSet(filter.changedFields, row.filter.changedFields);
-  const targetChanged = placeChanged || !sameStringSet(entityTypes, row.entityTypes);
-  const revised = instructionChanged || targetChanged || filterChanged;
+  const revised = instructionChanged || placeChanged || filterChanged;
   if (revised) {
     values.revision = row.revision + 1;
     values.mode = standing ? "standing" : "observation";

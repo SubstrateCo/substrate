@@ -43,14 +43,14 @@ function currentClaim(claimed: ClaimedWake) {
  * Claims due wakes for one attempt each: one statement. A claim moves the row 5 minutes on, so a
  * crashed attempt is tried again then, as a Web Push claim is.
  */
-export async function claimWakes(db: DatabaseExecutor, limit = 20) {
+export async function claimWakes(db: DatabaseExecutor) {
   const delivery = externalWakeDeliveries;
   const rows = await db.execute<ClaimedWake | { id: null; delay: number | null }>(sql`
     WITH candidate AS (
       SELECT ${delivery.id} AS id FROM ${delivery}
       WHERE ${delivery.dueAt} <= now()
       ORDER BY ${delivery.dueAt}
-      FOR UPDATE SKIP LOCKED LIMIT ${limit}
+      FOR UPDATE SKIP LOCKED LIMIT 20
     ), claimed AS (
       UPDATE ${delivery}
       SET attempts = ${delivery.attempts} + 1, due_at = now() + interval '5 minutes'

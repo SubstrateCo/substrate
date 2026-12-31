@@ -69,9 +69,8 @@ export function sessionVisibility(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   sessions: SessionRow[],
-  known?: ReadonlySet<string>,
 ) {
-  return sourceFacts(db, identity, sessions, [], known);
+  return sourceFacts(db, identity, sessions, []);
 }
 
 function sessionView(session: SessionRow, visible: boolean): AgentWorkSessionView {
@@ -295,14 +294,14 @@ async function turnViews(
   });
 }
 
-async function sessionsOf(db: DatabaseExecutor, ids: string[], known: SessionRow[] = []) {
-  const sessions = new Map(known.map((session) => [session.id, session]));
-  const missing = [...new Set(ids)].filter((id) => !sessions.has(id));
-  if (missing.length)
+async function sessionsOf(db: DatabaseExecutor, ids: string[]) {
+  const sessions = new Map<string, SessionRow>();
+  const uniqueIds = [...new Set(ids)];
+  if (uniqueIds.length)
     for (const row of await db
       .select()
       .from(agentSessions)
-      .where(inArray(agentSessions.id, missing)))
+      .where(inArray(agentSessions.id, uniqueIds)))
       sessions.set(row.id, row);
   return sessions;
 }
@@ -541,7 +540,15 @@ export async function agentActivity(
   const allItems = [...queued, ...turnItems];
   const visible = await sourceFacts(db, identity, [...sessions.values()], allItems);
   const sources = await turnSourceMessages(db, turnIds);
-  const subjects = await activitySubjects(db, identity, allItems, turns, sessions, visible, sources);
+  const subjects = await activitySubjects(
+    db,
+    identity,
+    allItems,
+    turns,
+    sessions,
+    visible,
+    sources,
+  );
   const visibleQueue = queued.filter(
     (item) =>
       item.source !== "thread_context" &&

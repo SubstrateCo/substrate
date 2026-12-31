@@ -17,8 +17,8 @@ import { agentSubscriptions } from "./subscriptions.schema";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
-export const unexpiredSubscription = (now = new Date()) =>
-  or(isNull(agentSubscriptions.expiresAt), gt(agentSubscriptions.expiresAt, now));
+export const unexpiredSubscription = () =>
+  or(isNull(agentSubscriptions.expiresAt), gt(agentSubscriptions.expiresAt, new Date()));
 
 const dropQueued = Effect.fn("dropQueued")(function* (
   db: DatabaseExecutor,
