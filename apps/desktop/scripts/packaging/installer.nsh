@@ -10,12 +10,12 @@
   !insertmacro ${action} "d3dcompiler_47.dll"
   !insertmacro ${action} "ffmpeg.dll"
   !insertmacro ${action} "resources\app.asar"
-  !insertmacro ${action} "resources\app.asar.unpacked\agent-daemon.mjs"
-  !insertmacro ${action} "resources\app.asar.unpacked\harness-worker-entry.mjs"
+  !insertmacro ${action} "resources\app.asar.unpacked\agent-daemon.exe"
+  !insertmacro ${action} "resources\app.asar.unpacked\harness-worker.exe"
   !insertmacro ${action} "resources\app.asar.unpacked\workspace-cache-worker.mjs"
-  !insertmacro ${action} "resources\app.asar.unpacked\node_modules\@agentclientprotocol\claude-agent-acp\dist\index.js"
-  !insertmacro ${action} "resources\app.asar.unpacked\node_modules\@agentclientprotocol\codex-acp\dist\index.js"
-  !insertmacro ${action} "resources\app.asar.unpacked\node_modules\skills\bin\cli.mjs"
+  !insertmacro ${action} "resources\app.asar.unpacked\node_modules\@agentclientprotocol\claude-agent-acp\dist\index.exe"
+  !insertmacro ${action} "resources\app.asar.unpacked\node_modules\@agentclientprotocol\codex-acp\dist\index.exe"
+  !insertmacro ${action} "resources\app.asar.unpacked\node_modules\skills\bin\cli.exe"
 !macroend
 
 !macro appendCompactPath file

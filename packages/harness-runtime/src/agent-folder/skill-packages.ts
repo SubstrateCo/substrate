@@ -18,7 +18,7 @@ import { Cause, Effect, RcMap, Scope, Semaphore } from "effect";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, lstat, readFile, readdir, rename, rm } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { installSkills, listSkills, removeSkills, resolveSource } from "skills";
@@ -272,25 +272,37 @@ const runSkillsUpdate = Effect.fn("harness.runSkillsUpdate")(function* (root: st
         ),
     ),
   );
-  // Ship the package and run its public CLI with our Node runtime; no npx or system Node.
-  const cli = fileURLToPath(import.meta.resolve("skills/bin/cli.mjs"));
+  const compiled = process.env.SUBSTRATE_AGENT_BUILD === "compiled";
+  const cli = compiled
+    ? join(
+        dirname(process.execPath),
+        "node_modules",
+        "skills",
+        "bin",
+        `cli${process.platform === "win32" ? ".exe" : ""}`,
+      )
+    : fileURLToPath(import.meta.resolve("skills/bin/cli.mjs"));
   yield* nativeCall((signal) =>
-    exec(process.execPath, [cli, "update", "--project", "--yes"], {
-      signal,
-      cwd: root,
-      timeout: updateTimeoutMs,
-      maxBuffer: updateOutputMaxBytes,
-      windowsHide: true,
-      env: {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: "1",
-        DISABLE_TELEMETRY: "1",
-        DO_NOT_TRACK: "1",
-        // Codex is a universal target (.agents/skills); override ambient agent detection.
-        AI_AGENT: "codex",
-        CI: "1",
+    exec(
+      compiled ? cli : process.execPath,
+      [...(compiled ? [] : [cli]), "update", "--project", "--yes"],
+      {
+        signal,
+        cwd: root,
+        timeout: updateTimeoutMs,
+        maxBuffer: updateOutputMaxBytes,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          ...(!compiled && { ELECTRON_RUN_AS_NODE: "1" }),
+          DISABLE_TELEMETRY: "1",
+          DO_NOT_TRACK: "1",
+          // Codex is a universal target (.agents/skills); override ambient agent detection.
+          AI_AGENT: "codex",
+          CI: "1",
+        },
       },
-    }),
+    ),
   );
 });
 

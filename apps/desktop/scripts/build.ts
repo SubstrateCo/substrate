@@ -1,4 +1,4 @@
-import { bundleDaemon, stageHarnessProductionAssets } from "@substrate/agent-daemon/build";
+import { compileDaemon, stageHarnessProductionAssets } from "@substrate/agent-daemon/build";
 
 import { resolvePublicConfig } from "../src/transport/protocols/public-config.ts";
 import { resolveReleaseRepository } from "../src/updates/release-repository.ts";
@@ -44,7 +44,7 @@ const cacheWorker = await Bun.build({
 });
 if (!cacheWorker.success)
   throw new AggregateError(cacheWorker.logs, "Desktop workspace cache worker build failed.");
-await bundleDaemon(`${desktop}/dist`);
+await compileDaemon(`${desktop}/dist`);
 const harnessDependencies = await stageHarnessProductionAssets(`${desktop}/dist`);
 const { name, version, description, author } = manifest;
 await Promise.all([

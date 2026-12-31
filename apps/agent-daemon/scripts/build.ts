@@ -1,5 +1,6 @@
 import {
-  bundleLaunchPackage,
+  compileLaunchPackage,
+  compileProgram,
   stageInstalledPackages,
   thirdPartyNotices,
 } from "./packaging/package-assets.ts";
@@ -7,7 +8,7 @@ import { cp, lstat, mkdir, realpath, rm, symlink, unlink, writeFile } from "node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// ACP adapters and the skills CLI run as their own Node processes. harness-runtime finds them by
+// ACP adapters and the skills CLI run as their own executables. harness-runtime finds them by
 // package name from the worker (acp/detect.ts, skill-packages.ts), so they ship as package folders.
 const harnessLaunchPackages = [
   "@agentclientprotocol/claude-agent-acp",
@@ -47,7 +48,7 @@ const harnessWorkerExcludedPackages = [
 ] as const;
 
 /**
- * Stage the launch packages' installed graph, then ship each as its bundled scripts. Returns
+ * Stage the launch packages' installed graph, then compile their launchers. Returns
  * their versions for the app manifest, so packaging includes exactly these folders.
  */
 export async function stageHarnessProductionAssets(outdir: string) {
@@ -65,7 +66,7 @@ export async function stageHarnessProductionAssets(outdir: string) {
     });
     const launchVersions: Record<string, string> = {};
     for (const name of harnessLaunchPackages) {
-      const version = await bundleLaunchPackage(
+      const version = await compileLaunchPackage(
         join(staged, name),
         join(outdir, "node_modules", name),
       );
@@ -92,6 +93,7 @@ export async function bundleDaemon(outdir: string, development = false) {
     minify: { whitespace: !development },
     target: "node",
     format: "esm",
+    define: { "process.env.SUBSTRATE_AGENT_BUILD": '"development"' },
     // No externals: production ships launch packages only as their bin scripts. The worker
     // finds those by path at run time, and bundles any library it imports, such as skills.
   });
@@ -103,6 +105,7 @@ export async function bundleDaemon(outdir: string, development = false) {
     minify: { whitespace: !development },
     target: "node",
     format: "esm",
+    define: { "process.env.SUBSTRATE_AGENT_BUILD": '"development"' },
   });
   if (!daemon.success) throw new AggregateError(daemon.logs, "Agent daemon bundle failed.");
   await cp(
@@ -133,9 +136,26 @@ export async function bundleDaemon(outdir: string, development = false) {
   }
 }
 
+export async function compileDaemon(outdir: string) {
+  const extension = process.platform === "win32" ? ".exe" : "";
+  await compileProgram(
+    fileURLToPath(new URL("../src/main.ts", import.meta.url)),
+    join(outdir, `agent-daemon${extension}`),
+  );
+  await compileProgram(
+    fileURLToPath(new URL("../src/harness/worker/harness-worker.ts", import.meta.url)),
+    join(outdir, `harness-worker${extension}`),
+  );
+  await cp(
+    fileURLToPath(new URL("../../../packages/client-storage/migrations/", import.meta.url)),
+    join(outdir, "client-storage-migrations"),
+    { recursive: true },
+  );
+}
+
 if (import.meta.main) {
   const outdir = fileURLToPath(new URL("../dist/", import.meta.url));
   await rm(outdir, { recursive: true, force: true });
-  await bundleDaemon(outdir);
+  await compileDaemon(outdir);
   await stageHarnessProductionAssets(outdir);
 }

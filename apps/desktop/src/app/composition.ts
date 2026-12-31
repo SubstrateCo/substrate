@@ -29,7 +29,7 @@ import {
 import { createRealtimeController } from "../transport/realtime/controller.ts";
 import { createDesktopPresenceActivity } from "../transport/realtime/presence-activity.ts";
 import { createLifecycle } from "./lifecycle.ts";
-import { powerMonitor, safeStorage } from "electron";
+import { app, powerMonitor, safeStorage } from "electron";
 
 export function composeDesktop(options: {
   backend: string;
@@ -56,8 +56,8 @@ export function composeDesktop(options: {
   const daemon = createDaemonClient({
     ...options,
     config: { backend, installationId, accountsDirectory, cacheDirectory, device },
-    entry: options.daemonEntry,
-    executable: process.execPath,
+    entry: app.isPackaged ? undefined : options.daemonEntry,
+    executable: app.isPackaged ? options.daemonEntry : process.execPath,
     cipher: safeStorageCipher(safeStorage),
   });
   let notificationOrganization: string | null = null;

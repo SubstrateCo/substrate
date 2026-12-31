@@ -22,7 +22,7 @@ import { z } from "zod";
 type Options = {
   config: DaemonConfig;
   executable: string;
-  entry: string;
+  entry?: string;
   fetchAPI(url: string, init: RequestInit): Promise<Response>;
   blocked(): boolean;
   cipher: { encrypt(value: string): string; decrypt(value: string): string };
@@ -105,10 +105,10 @@ export function createDaemonClient(options: Options) {
 
   function launch() {
     clearTimeout(retry);
-    const child = spawn(options.executable, [options.entry], {
+    const child = spawn(options.executable, options.entry ? [options.entry] : [], {
       windowsHide: true,
       stdio: ["pipe", "pipe", "inherit"],
-      env: { ...agentEnvironment(), ELECTRON_RUN_AS_NODE: "1" },
+      env: { ...agentEnvironment(), ...(options.entry && { ELECTRON_RUN_AS_NODE: "1" }) },
     });
     const exited = Promise.withResolvers<void>();
     const peer = rpc(

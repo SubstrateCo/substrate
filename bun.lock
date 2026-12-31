@@ -93,6 +93,7 @@
       "devDependencies": {
         "@substrate/agent-daemon": "workspace:*",
         "@types/bun": "catalog:tooling",
+        "@types/node": "catalog:tooling",
         "@types/ws": "^8.18.2",
         "electron": "^43.0.0",
         "electron-builder": "^26.0.12",

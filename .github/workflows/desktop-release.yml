@@ -41,7 +41,7 @@ env:
   SUBSTRATE_API_URL: https://api.substrateco.xyz
   SUBSTRATE_WEB_URL: https://app.substrateco.xyz
   S3_ENDPOINT: https://t3.storageapi.dev
-  BUN_VERSION: 1.4.4
+  BUN_VERSION: 1.5.0
   ELECTRON_CACHE: ${{ github.workspace }}/.ci-cache/electron
   ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.ci-cache/electron-builder
   SUBSTRATE_RELEASES_OWNER: ${{ github.repository_owner }}

@@ -20,11 +20,15 @@ import { createHarnessProcess, type WorkerRetention } from "./harness/worker/har
 import { nodeProcess } from "./harness/worker/node-process.ts";
 import { createMcpConnectionService } from "./mcp/connection-service.ts";
 import { DesktopSessionAuthority } from "./session/desktop-session-authority.ts";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 export function createDaemon(config: DaemonConfig, peer: ReturnType<typeof rpc>) {
+  const assetsDirectory =
+    process.env.SUBSTRATE_AGENT_BUILD === "compiled"
+      ? dirname(process.execPath)
+      : fileURLToPath(new URL("./", import.meta.url));
   let stopping = false;
   const fetchAPI = async (url: string, init: RequestInit) => {
     const result = apiResponse.parse(
@@ -47,7 +51,7 @@ export function createDaemon(config: DaemonConfig, peer: ReturnType<typeof rpc>)
   const notify = (channel: string, value: DaemonEvent) => peer.notify("event", { channel, value });
   const agentWork = createAgentWorkService({
     ...options,
-    migrationsDirectory: fileURLToPath(new URL("./client-storage-migrations/", import.meta.url)),
+    migrationsDirectory: join(assetsDirectory, "client-storage-migrations"),
     resetConnections: (): Promise<void> => mcp.reset(),
     authority,
     usagePrices: (ids) => prices.read(ids),
@@ -101,7 +105,12 @@ export function createDaemon(config: DaemonConfig, peer: ReturnType<typeof rpc>)
     createWorker: (directory, proxy, localTools, onAuthChange, onStatusChange, gateway) =>
       createHarnessProcess(
         nodeProcess,
-        fileURLToPath(new URL("./harness-worker-entry.mjs", import.meta.url)),
+        join(
+          assetsDirectory,
+          process.env.SUBSTRATE_AGENT_BUILD === "compiled"
+            ? `harness-worker${process.platform === "win32" ? ".exe" : ""}`
+            : "harness-worker-entry.mjs",
+        ),
         directory,
         (event) => agentWork.onHarnessEvent(event),
         proxy,
