@@ -14,29 +14,22 @@ const DEFAULT_POINTER_RADIUS = 240;
 let cacheNow = Number.NaN;
 let centerCache = new WeakMap<Element, { x: number; y: number }>();
 
-function center(element: Element) {
+function targetPoint(target: LookTarget, now?: number): { x: number; y: number } | null {
+  if (!(target instanceof Element) && !("current" in target)) return target;
+  const element = target instanceof Element ? target : target.current;
+  if (!element) return null;
+  if (now !== undefined) {
+    if (now !== cacheNow) {
+      cacheNow = now;
+      centerCache = new WeakMap();
+    }
+    const cached = centerCache.get(element);
+    if (cached) return cached;
+  }
   const rect = element.getBoundingClientRect();
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-}
-
-function cachedCenter(element: Element, now?: number) {
-  if (now === undefined) return center(element);
-  if (now !== cacheNow) {
-    cacheNow = now;
-    centerCache = new WeakMap();
-  }
-  let point = centerCache.get(element);
-  if (!point) {
-    point = center(element);
-    centerCache.set(element, point);
-  }
+  const point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  if (now !== undefined) centerCache.set(element, point);
   return point;
-}
-
-function pointOf(target: LookTarget, now?: number): { x: number; y: number } | null {
-  if (target instanceof Element) return cachedCenter(target, now);
-  if ("current" in target) return target.current ? cachedCenter(target.current, now) : null;
-  return target;
 }
 
 export function hasLookTarget(options: LookOptions): boolean {
@@ -52,37 +45,34 @@ export function readLook(
   if (!hasLookTarget(options)) return null;
 
   let target: { x: number; y: number } | null = null;
-  let rect: DOMRect | undefined;
+  let pointerRadius: number | undefined;
 
   if (options.lookAt) {
-    target = pointOf(options.lookAt, now);
-    if (!target) return null;
+    target = targetPoint(options.lookAt, now);
   } else {
     const signals = pageSignals();
     const focus = options.followFocus && signals.focusAt > signals.pointerAt ? signals.focus : null;
     if (focus?.isConnected && !svg.contains(focus)) {
-      target = cachedCenter(focus, now);
+      target = targetPoint(focus, now);
     } else if (options.followPointer !== false && signals.pointer) {
-      rect = svg.getBoundingClientRect();
-      const radius =
-        options.followPointer === true ? DEFAULT_POINTER_RADIUS : options.followPointer;
-      const dx = signals.pointer.x - (rect.left + rect.width / 2);
-      const dy = signals.pointer.y - (rect.top + rect.height / 2);
-      if (Math.hypot(dx, dy) > radius + rect.width / 2) return null;
       target = signals.pointer;
-    } else {
-      return null;
+      pointerRadius =
+        options.followPointer === true ? DEFAULT_POINTER_RADIUS : options.followPointer;
     }
   }
+  if (!target) return null;
 
-  rect ??= svg.getBoundingClientRect();
-  const reach = Math.max(rect.width * 2.5, 160);
-  const x = Math.tanh((target.x - (rect.left + rect.width / 2)) / reach);
-  const y = Math.tanh((target.y - (rect.top + rect.height * 0.45)) / reach);
-  if (out) {
-    out.x = x;
-    out.y = y;
-    return out;
+  const rect = svg.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  if (
+    pointerRadius !== undefined &&
+    Math.hypot(target.x - cx, target.y - (rect.top + rect.height / 2)) >
+      pointerRadius + rect.width / 2
+  ) {
+    return null;
   }
-  return { x, y };
+  const reach = Math.max(rect.width * 2.5, 160);
+  const x = Math.tanh((target.x - cx) / reach);
+  const y = Math.tanh((target.y - (rect.top + rect.height * 0.45)) / reach);
+  return out ? Object.assign(out, { x, y }) : { x, y };
 }

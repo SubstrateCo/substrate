@@ -13,58 +13,52 @@ const signals: PageSignals = {
   focus: null,
   focusAt: 0,
 };
-
 const pointerPos = { x: 0, y: 0 };
-
+const PASSIVE = { passive: true, capture: true } as const;
+const ACTIVITY_EVENTS = ["keydown", "wheel", "scroll", "touchstart", "pointerdown"] as const;
 let users = 0;
 
-function onActivity() {
+const onActivity = () => {
   signals.lastActivity = performance.now();
-}
-
-function onPointer(event: PointerEvent) {
+};
+const onPointerLeave = () => {
+  signals.pointer = null;
+};
+const onPointer = (event: PointerEvent) => {
   pointerPos.x = event.clientX;
   pointerPos.y = event.clientY;
   signals.pointer = pointerPos;
   signals.pointerAt = performance.now();
   signals.lastActivity = signals.pointerAt;
-}
-
-function onPointerLeave() {
-  signals.pointer = null;
-}
-
-function onFocus(event: FocusEvent) {
+};
+const onFocus = (event: FocusEvent) => {
   signals.focus = event.target instanceof Element ? event.target : null;
   signals.focusAt = performance.now();
+};
+
+function toggle(on: boolean) {
+  const listen = <K extends keyof WindowEventMap>(
+    type: K,
+    fn: (e: WindowEventMap[K]) => void,
+    opts?: AddEventListenerOptions,
+  ) => (on ? window.addEventListener(type, fn, opts) : window.removeEventListener(type, fn, opts));
+  listen("pointermove", onPointer, PASSIVE);
+  if (on) document.documentElement.addEventListener("pointerleave", onPointerLeave);
+  else document.documentElement.removeEventListener("pointerleave", onPointerLeave);
+  listen("focusin", onFocus, PASSIVE);
+  for (const type of ACTIVITY_EVENTS) listen(type, onActivity, PASSIVE);
 }
 
-const PASSIVE = { passive: true, capture: true } as const;
-const ACTIVITY_EVENTS = ["keydown", "wheel", "scroll", "touchstart", "pointerdown"] as const;
-
 export function acquirePageSignals(): () => void {
-  users++;
-  if (users === 1) {
+  if (++users === 1) {
     signals.lastActivity = performance.now();
-    window.addEventListener("pointermove", onPointer, PASSIVE);
-    document.documentElement.addEventListener("pointerleave", onPointerLeave);
-    window.addEventListener("focusin", onFocus, PASSIVE);
-    for (const type of ACTIVITY_EVENTS) window.addEventListener(type, onActivity, PASSIVE);
+    toggle(true);
   }
   return () => {
-    users--;
-    if (users > 0) return;
-    signals.focus = null;
-    signals.pointer = null;
-    signals.pointerAt = 0;
-    signals.focusAt = 0;
-    window.removeEventListener("pointermove", onPointer, PASSIVE);
-    document.documentElement.removeEventListener("pointerleave", onPointerLeave);
-    window.removeEventListener("focusin", onFocus, PASSIVE);
-    for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, onActivity, PASSIVE);
+    if (--users > 0) return;
+    Object.assign(signals, { focus: null, pointer: null, pointerAt: 0, focusAt: 0 });
+    toggle(false);
   };
 }
 
-export function pageSignals(): Readonly<PageSignals> {
-  return signals;
-}
+export const pageSignals = (): Readonly<PageSignals> => signals;
