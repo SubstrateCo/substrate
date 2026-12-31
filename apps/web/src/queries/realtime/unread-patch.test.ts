@@ -96,13 +96,12 @@ for (const live of [true, false])
       await f.loaded();
       const messageId = crypto.randomUUID();
       const threadId = crypto.randomUUID();
-      const hint = testChange({ domain: "messaging", scope: "read", conversationId: "b" });
       stored.push({ ...row("b", 1), firstUnreadMessageId: null, unreadReplyThreadIds: [threadId] });
       const read = new MutationObserver(
         f.client,
         conversationReadOptions(f.client, "org", live, async () => {
           await commit.promise;
-          return { read: true as const, moved: true, cleared: true, unread: null, readChangeId: hint.id };
+          return { read: true as const, moved: true, cleared: true, unread: null };
         }),
       ).mutate({ conversationId: "b", messageId, threadId });
       await advanceTimersAsync(0);
@@ -120,7 +119,7 @@ for (const live of [true, false])
       stored.pop();
       commit.resolve();
       expect((await read).patched).toBe(false);
-      if (live) await f.cache.receive(hint);
+      if (live) await f.readHint("b");
       await advanceTimersAsync(10);
       expect(f.oneReads).toEqual(live ? ["b", "b"] : ["b"]);
       expect(f.fullReads).toHaveLength(live ? 0 : 1);
@@ -425,36 +424,6 @@ test("an edited or deleted message recounts only its conversation's unread row",
   }
 });
 
-test("a different device's read can arrive before the echo of a successful local read", async () => {
-  const stored = [row("b", 2)];
-  const f = fixture(stored);
-  const local = testChange({ domain: "messaging", scope: "read", conversationId: "b" });
-  try {
-    await f.loaded();
-    stored[0] = row("b", 1);
-    await new MutationObserver(
-      f.client,
-      conversationReadOptions(f.client, "org", true, async () => ({
-        read: true as const,
-        moved: true,
-        cleared: true,
-        unread: stored[0]!,
-        readChangeId: local.id,
-      })),
-    ).mutate({ conversationId: "b", messageId: crypto.randomUUID() });
-    stored.pop();
-    await f.readHint("b");
-    await advanceTimersAsync(10);
-    expect(f.observer.getCurrentResult().data).toEqual([]);
-    await f.cache.receive(local);
-    await advanceTimersAsync(10);
-    expect(f.oneReads).toEqual(["b"]);
-    expect(f.fullReads).toEqual([]);
-  } finally {
-    f.close();
-  }
-});
-
 for (const echo of ["before", "after"] as const)
   test(`while realtime is live, a read whose echo arrives ${echo} its response reads the unread row at most once`, async () => {
     const stored = [row("a", 1), row("b", 2)];
@@ -469,20 +438,19 @@ for (const echo of ["before", "after"] as const)
     try {
       await f.loaded();
       const commit = Promise.withResolvers<void>();
-      const hint = testChange({ domain: "messaging", scope: "read", conversationId: "b" });
       const read = new MutationObserver(
         f.client,
         conversationReadOptions(f.client, "org", true, async () => {
           await commit.promise;
-          return { read: true as const, moved: true, cleared: true, unread: null, readChangeId: hint.id };
+          return { read: true as const, moved: true, cleared: true, unread: null };
         }),
       ).mutate({ conversationId: "b", messageId: crypto.randomUUID() });
       await advanceTimersAsync(0);
       stored.splice(1, 1);
-      if (echo === "before") await f.cache.receive(hint);
+      if (echo === "before") await f.readHint("b");
       commit.resolve();
       await read;
-      if (echo === "after") await f.cache.receive(hint);
+      if (echo === "after") await f.readHint("b");
       await advanceTimersAsync(10);
       // The response carries the row; an echo that arrives first reads it, a later one does not.
       expect(f.oneReads).toEqual(echo === "before" ? ["b"] : []);
