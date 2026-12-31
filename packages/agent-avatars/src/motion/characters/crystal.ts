@@ -1,7 +1,7 @@
 import { pokeRecoil, settleBlink, type MotionSpec } from "../gestures/gestures.ts";
 import { bump, clamp01, easeInOutCubic, easeInOutSine, TAU } from "../math.ts";
 import type { BodyCharacter } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 /** The top shoulder of the gem in `bodies.ts`, where the two upper facets meet the sides. */
 const SHOULDER_X = 0.65;
@@ -20,20 +20,25 @@ const RIGID = 0.25;
 const rigid = (value: number | undefined) => 1 + ((value ?? 1) - 1) * RIGID;
 
 // The samples whose ray meets one of the two upper facets, with their ray direction.
-const SPIRE = profile((angle) => {
-  const dx = Math.cos(angle);
-  const dy = Math.sin(angle);
-  return dy < 0 && -dy * SHOULDER_X > -SHOULDER_Y * Math.abs(dx) ? { dx: Math.abs(dx), dy } : null;
-});
+const spire = lazy(() =>
+  profile((angle) => {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    return dy < 0 && -dy * SHOULDER_X > -SHOULDER_Y * Math.abs(dx)
+      ? { dx: Math.abs(dx), dy }
+      : null;
+  }),
+);
 
 /** The top point moves up or down; the upper facets stay straight lines to the shoulders. */
 function outline(base: readonly number[], { flex }: { flex: number }): readonly number[] {
+  const rays = spire();
   const apex = 1 + SPIRE_GROWTH * flex;
   const ex = -SHOULDER_X;
   const ey = SHOULDER_Y + apex;
   const out = Array.from<number>({ length: base.length });
   for (let i = 0; i < base.length; i++) {
-    const ray = SPIRE[i];
+    const ray = rays[i];
     // Intersect the ray with the facet from the shoulder (0.65, -0.38) to the apex (0, -apex).
     out[i] = ray
       ? (SHOULDER_X * -ey - SHOULDER_Y * ex) / (ray.dx * -ey - ray.dy * ex)

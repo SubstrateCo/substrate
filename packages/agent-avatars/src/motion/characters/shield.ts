@@ -2,7 +2,7 @@ import { settleBlink, wakeEyes } from "../gestures/gestures.ts";
 import { bump, easeInOutCubic, shortAngle, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 /** A bell over the angular distance between two angles. */
 const near = (angle: number, center: number, width: number) =>
@@ -15,10 +15,12 @@ const near = (angle: number, center: number, width: number) =>
 const FLANK = 0.06;
 const FLANK_ANGLE = Math.PI / 9;
 const POINT = 0.05;
-const BRACE = profile(
-  (a) =>
-    FLANK * (near(a, FLANK_ANGLE, 0.55) + near(a, Math.PI - FLANK_ANGLE, 0.55)) -
-    POINT * near(a, Math.PI / 2, 0.4),
+const brace = lazy(() =>
+  profile(
+    (a) =>
+      FLANK * (near(a, FLANK_ANGLE, 0.55) + near(a, Math.PI - FLANK_ANGLE, 0.55)) -
+      POINT * near(a, Math.PI / 2, 0.4),
+  ),
 );
 /** Motions add to the mood's flex; the outline caps their sum to stay within 10% of rest. */
 const FLEX_CAP = 1.5;
@@ -46,8 +48,9 @@ const lift = (q: number, height: number) => height * 4 * q * (1 - q);
 
 export const shield: BodyCharacter = {
   outline(base, { flex }) {
+    const weights = brace();
     const f = Math.min(FLEX_CAP, Math.max(-FLEX_CAP, flex));
-    return base.map((r, i) => r * (1 + f * (BRACE[i] ?? 0)));
+    return base.map((r, i) => r * (1 + f * (weights[i] ?? 0)));
   },
 
   springs: {

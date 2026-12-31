@@ -4,7 +4,7 @@ import { MOTIONS, type Motion, type MotionSpec } from "../gestures/gestures.ts";
 import { bump, easeInOutSine, easeOutCubic, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 /** How far a tip grows at flex 1 and shrinks at flex -1, in body radii. */
 const FLARE = 0.09;
@@ -16,13 +16,18 @@ const TWINKLE_SECONDS = 2.5;
 /** The top tip, where the twinkle starts. */
 const TOP = -Math.PI / 2;
 
-const REST = bodyGeometry("star").radii;
-const VALLEY = Math.min(...REST);
-const PEAK = Math.max(...REST);
-/** 1 at the tips and 0 in the valleys, so the valleys and the face core never move. */
-const TIP = REST.map((r) => ((r - VALLEY) / (PEAK - VALLEY)) ** 1.5);
-const ANGLE = profile((angle) => angle);
-const out = Array.from<number>({ length: REST.length });
+const starProfile = lazy(() => {
+  const rest = bodyGeometry("star").radii;
+  const valley = Math.min(...rest);
+  const peak = Math.max(...rest);
+  /** 1 at the tips and 0 in the valleys, so the valleys and the face core never move. */
+  const tip = rest.map((r) => ((r - valley) / (peak - valley)) ** 1.5);
+  const angle = profile((a) => a);
+  /** How low the star reaches below its centre at rest, standing on two legs. */
+  const standing = Math.max(...rest.map((r, i) => r * Math.sin(angle[i] ?? 0)));
+  const out = Array.from<number>({ length: rest.length });
+  return { rest, tip, angle, standing, out };
+});
 
 /** A shared motion with the star's points added: `flex` must be 0 at the end. */
 const flared = (name: Motion, flex: (p: number) => number): MotionSpec => ({
@@ -53,15 +58,14 @@ function shoot(p: number): PoseDelta {
 /** The share of the cartwheel spent turning; the rest is a skip back to its place. */
 const TURNING = 0.72;
 const CARTWHEEL_TRAVEL = 12;
-/** How low the star reaches below its centre at rest, standing on two legs. */
-const STANDING = Math.max(...REST.map((r, i) => r * Math.sin(ANGLE[i] ?? 0)));
 
 /** How far the star must rise, in view units, so its lowest point stays on the floor when turned. */
 function lift(turn: number): number {
-  let lowest = STANDING;
-  for (let i = 0; i < REST.length; i++)
-    lowest = Math.max(lowest, (REST[i] ?? 0) * Math.sin((ANGLE[i] ?? 0) + turn));
-  return (lowest - STANDING) * BODY_RADIUS;
+  const { rest, angle, standing } = starProfile();
+  let lowest = standing;
+  for (let i = 0; i < rest.length; i++)
+    lowest = Math.max(lowest, (rest[i] ?? 0) * Math.sin((angle[i] ?? 0) + turn));
+  return (lowest - standing) * BODY_RADIUS;
 }
 
 /**
@@ -95,11 +99,12 @@ function cartwheel(p: number): PoseDelta {
 export const star: BodyCharacter = {
   // A twinkle runs from point to point; flex flares all five at once or tucks them in.
   outline(base, { clock, flex }) {
+    const { angle, tip, out } = starProfile();
     const reach = flex >= 0 ? FLARE * flex : TUCK * flex;
     const phase = TOP + (clock / TWINKLE_SECONDS) * TAU;
     for (let i = 0; i < base.length; i++) {
-      const spot = ((1 + Math.cos((ANGLE[i] ?? 0) - phase)) / 2) ** 4;
-      out[i] = (base[i] ?? 0) + (TIP[i] ?? 0) * (reach + TWINKLE * spot);
+      const spot = ((1 + Math.cos((angle[i] ?? 0) - phase)) / 2) ** 4;
+      out[i] = (base[i] ?? 0) + (tip[i] ?? 0) * (reach + TWINKLE * spot);
     }
     return out;
   },

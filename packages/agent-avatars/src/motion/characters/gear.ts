@@ -2,7 +2,7 @@ import { MOTIONS, pokeRecoil, type MotionSpec } from "../gestures/gestures.ts";
 import { bump, clamp01, smoothstep01, TAU } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 const TEETH = 8;
 const CORE = 0.8;
@@ -19,7 +19,7 @@ const CRANK = 0.18;
 /** Share of the shared squash a steel body keeps. */
 const RIGID = 0.3;
 
-const SAMPLE_ANGLES = profile((angle) => angle);
+const sampleAngles = lazy(() => profile((angle) => angle));
 
 /** One escapement tick over u in 0..1: a slow start, one tooth of travel, a small overshoot. */
 const tick = (u: number) =>
@@ -130,10 +130,11 @@ const poke: MotionSpec = {
 
 export const gear: BodyCharacter = {
   outline(_base, { clock, flex }) {
+    const angles = sampleAngles();
     const turn = turnAt(clock) + CRANK * flex;
-    const out = Array.from<number>({ length: SAMPLE_ANGLES.length });
-    for (let i = 0; i < SAMPLE_ANGLES.length; i++) {
-      const angle = (SAMPLE_ANGLES[i] ?? 0) - turn;
+    const out = Array.from<number>({ length: angles.length });
+    for (let i = 0; i < angles.length; i++) {
+      const angle = (angles[i] ?? 0) - turn;
       const tooth = clamp01(0.5 + 1.6 * Math.cos(TEETH * (angle + Math.PI / 2)));
       out[i] = CORE + (1 - CORE) * tooth;
     }

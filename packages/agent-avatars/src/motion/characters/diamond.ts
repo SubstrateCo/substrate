@@ -4,17 +4,17 @@ import { pokeRecoil, wakeEyes, type MotionSpec } from "../gestures/gestures.ts";
 import { clamp01, easeOutCubic, smoothstep, TAU } from "../math.ts";
 import type { MoodPose } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 /** From the centre down to the point the diamond stands on, in view units. */
-const PIVOT = BODY_RADIUS * bodyGeometry("diamond").bottom;
+const pivot = lazy(() => BODY_RADIUS * bodyGeometry("diamond").bottom);
 /** How far flex 1 pushes each point out, in body radii. */
 const SHARPEN = 0.08;
 /** At flex -1 the outline goes this far toward a round shape of radius `ROUND`. */
 const DULL = 0.55;
 const ROUND = 0.86;
 /** Weight of each sample by its nearness to one of the four points. */
-const POINTS = profile((angle) => Math.max(0, Math.cos(4 * angle)) ** 6);
+const points = lazy(() => profile((angle) => Math.max(0, Math.cos(4 * angle)) ** 6));
 /** An eighth of a turn: the square on its corner comes to rest on a flat side. */
 const FLAT = Math.PI / 4;
 /** How far fast spinning sharpens the points. */
@@ -26,11 +26,14 @@ const DROWSY_LEAN = 2.5;
  * A roll about the bottom point instead of the centre: the centre swings sideways and dips,
  * so the point stays where it stands.
  */
-const onPoint = (roll: number) => ({
-  roll,
-  x: PIVOT * Math.sin(roll),
-  hop: -PIVOT * (1 - Math.cos(roll)),
-});
+const onPoint = (roll: number) => {
+  const p = pivot();
+  return {
+    roll,
+    x: p * Math.sin(roll),
+    hop: -p * (1 - Math.cos(roll)),
+  };
+};
 
 /** A rock that dies away: `rocks` half swings, the first one `lean` radians. */
 const teeter = (p: number, lean: number, rocks: number) =>
@@ -106,10 +109,11 @@ const spinDizzy: MotionSpec = {
 export const diamond: BodyCharacter = {
   // The points sharpen when alert and dull when low.
   outline(base, { flex }) {
+    const pts = points();
     const out = Array.from<number>({ length: base.length });
     for (let i = 0; i < base.length; i++) {
       const r = base[i] ?? 0;
-      out[i] = flex >= 0 ? r + flex * SHARPEN * (POINTS[i] ?? 0) : r - flex * DULL * (ROUND - r);
+      out[i] = flex >= 0 ? r + flex * SHARPEN * (pts[i] ?? 0) : r - flex * DULL * (ROUND - r);
     }
     return out;
   },

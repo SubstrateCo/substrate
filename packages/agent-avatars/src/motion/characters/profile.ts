@@ -1,6 +1,17 @@
 import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
 import { TAU } from "../math.ts";
 
+const UNSET = Symbol("unset");
+
+/** Computes and caches a value on first access. */
+export function lazy<T>(build: () => T): () => T {
+  let value: T | typeof UNSET = UNSET;
+  return () => {
+    if (value === UNSET) value = build();
+    return value;
+  };
+}
+
 /** One value per profile sample, from the angle of the sample (0 is right, a quarter turn is down). */
 export function profile<T>(value: (angle: number, index: number) => T): T[] {
   const out = Array.from<T>({ length: PROFILE_SAMPLES });

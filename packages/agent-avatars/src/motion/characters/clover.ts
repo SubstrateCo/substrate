@@ -8,7 +8,7 @@ import {
 import { bump, clamp01, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 const QUARTER = Math.PI / 2;
 
@@ -32,11 +32,14 @@ const STEM = 33;
 // shape but the fold is 0 at the notches, so the breeze and the opening never move a notch.
 const leafIndex = (angle: number) => Math.round((angle - Math.PI / 4) / QUARTER);
 const leafOffset = (angle: number) => angle - Math.PI / 4 - leafIndex(angle) * QUARTER;
-const LEAF = profile((angle) => ((leafIndex(angle) % 4) + 4) % 4);
-const FREE = profile((angle) => 1 - GROUNDED * Math.max(0, Math.sin(angle)) ** 2);
-const TIP = profile((angle, i) => Math.cos(2 * leafOffset(angle)) ** 2 * (FREE[i] ?? 0));
-const FLANK = profile((angle, i) => Math.sin(4 * leafOffset(angle)) * (FREE[i] ?? 0));
-const SHOULDER = profile((angle, i) => Math.sin(4 * leafOffset(angle)) ** 4 * (FREE[i] ?? 0));
+const leafWeights = lazy(() => {
+  const leaf = profile((angle) => ((leafIndex(angle) % 4) + 4) % 4);
+  const free = profile((angle) => 1 - GROUNDED * Math.max(0, Math.sin(angle)) ** 2);
+  const tip = profile((angle, i) => Math.cos(2 * leafOffset(angle)) ** 2 * (free[i] ?? 0));
+  const flank = profile((angle, i) => Math.sin(4 * leafOffset(angle)) * (free[i] ?? 0));
+  const shoulder = profile((angle, i) => Math.sin(4 * leafOffset(angle)) ** 4 * (free[i] ?? 0));
+  return { leaf, free, tip, flank, shoulder };
+});
 
 /** A lean of the whole plant that turns about its base, so the leaves sway on their stem. */
 function sway(angle: number): PoseDelta {
@@ -104,6 +107,7 @@ const MOTIONS: Partial<Record<Motion, MotionSpec>> = {
 
 export const clover: BodyCharacter = {
   outline(base, { clock, flex }) {
+    const { leaf: leaves, free, tip, flank, shoulder } = leafWeights();
     const open = OPEN * Math.max(0, flex);
     const fold = Math.max(0, -flex);
     // All leaves start at rest, so a still avatar on a stopped clock shows the rest outline.
@@ -111,13 +115,13 @@ export const clover: BodyCharacter = {
     const lean = LEAF_SPEEDS.map((speed) => LEAN * Math.sin(0.8 * speed * clock));
     const out = Array.from<number>({ length: base.length });
     for (let i = 0; i < base.length; i++) {
-      const leaf = LEAF[i] ?? 0;
+      const leaf = leaves[i] ?? 0;
       out[i] =
         (base[i] ?? 0) +
-        open * (SHOULDER[i] ?? 0) -
-        fold * (FOLD * (TIP[i] ?? 0) + FOLD_NOTCH * (FREE[i] ?? 0)) +
-        (grow[leaf] ?? 0) * (TIP[i] ?? 0) +
-        (lean[leaf] ?? 0) * (FLANK[i] ?? 0);
+        open * (shoulder[i] ?? 0) -
+        fold * (FOLD * (tip[i] ?? 0) + FOLD_NOTCH * (free[i] ?? 0)) +
+        (grow[leaf] ?? 0) * (tip[i] ?? 0) +
+        (lean[leaf] ?? 0) * (flank[i] ?? 0);
     }
     return out;
   },

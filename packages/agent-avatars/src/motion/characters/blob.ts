@@ -4,7 +4,7 @@ import { pokeRecoil, settleBlink, type Motion, type MotionSpec } from "../gestur
 import { clamp, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 /** Flex 1 drops the top by twice this and widens the low sides by about this. */
 const POOL = 0.04;
@@ -15,9 +15,11 @@ const RIPPLE_LOBES = 3;
 
 // Flex above 0 pools: the top sinks and the low sides spread. Below 0 it stretches up.
 // The shape is 0 at the bottom, so the blob keeps its place on the floor.
-const POOL_WEIGHT = profile((a) => Math.cos(2 * a) + Math.sin(a));
-const RIPPLE_SIN = profile((a) => Math.sin(RIPPLE_LOBES * a));
-const RIPPLE_COS = profile((a) => Math.cos(RIPPLE_LOBES * a));
+const weights = lazy(() => ({
+  pool: profile((a) => Math.cos(2 * a) + Math.sin(a)),
+  rippleSin: profile((a) => Math.sin(RIPPLE_LOBES * a)),
+  rippleCos: profile((a) => Math.cos(RIPPLE_LOBES * a)),
+}));
 
 /** How jelly rings after one impact: it pools first, then swings past rest and decays. */
 const JIGGLE_RATE = TAU * 2.4;
@@ -133,6 +135,7 @@ const AMBIENT: Partial<Record<Mood, Ambient>> = {
 
 export const blob: BodyCharacter = {
   outline(base, { clock, flex }) {
+    const { pool: poolWeight, rippleSin, rippleCos } = weights();
     const f = clamp(flex, -1, 1);
     const pool = POOL * f;
     const ripple = RIPPLE * Math.abs(f);
@@ -140,8 +143,8 @@ export const blob: BodyCharacter = {
     const s = Math.sin(RIPPLE_SPEED * clock);
     const out = Array.from<number>({ length: base.length });
     for (let i = 0; i < base.length; i++) {
-      const wave = (RIPPLE_SIN[i] ?? 0) * c - (RIPPLE_COS[i] ?? 0) * s;
-      out[i] = (base[i] ?? 0) * (1 + pool * (POOL_WEIGHT[i] ?? 0) + ripple * wave);
+      const wave = (rippleSin[i] ?? 0) * c - (rippleCos[i] ?? 0) * s;
+      out[i] = (base[i] ?? 0) * (1 + pool * (poolWeight[i] ?? 0) + ripple * wave);
     }
     return out;
   },

@@ -246,12 +246,14 @@ function geometry(rawRadii: number[], eyeY: number): BodyGeometry {
   const raw = bounds(rawRadii);
   const scale = 1 / Math.max(raw.extentX, raw.top, raw.bottom);
   const radii = rawRadii.map((r) => r * scale);
-  const box = bounds(radii);
+  const extentX = raw.extentX * scale;
+  const top = raw.top * scale;
+  const bottom = raw.bottom * scale;
   return {
     radii,
-    extentX: box.extentX,
-    extentY: Math.max(box.top, box.bottom),
-    bottom: box.bottom,
+    extentX,
+    extentY: Math.max(top, bottom),
+    bottom,
     eyeY,
   };
 }
@@ -268,11 +270,12 @@ function blobRadii(t: number): number[] {
 }
 
 function coreFace(profile: BodyGeometry, eyeScale?: number): BodyGeometry {
+  const minRadius = Math.min(...profile.radii);
+  const faceRadius = minRadius * 0.96;
   return {
     ...profile,
-    faceScale:
-      eyeScale ?? (Math.min(...profile.radii) * 0.96) / Math.min(profile.extentX, profile.extentY),
-    faceRadius: Math.min(...profile.radii) * 0.96,
+    faceScale: eyeScale ?? faceRadius / Math.min(profile.extentX, profile.extentY),
+    faceRadius,
   };
 }
 

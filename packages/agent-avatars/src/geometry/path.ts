@@ -1,7 +1,36 @@
-import { PROFILE_SAMPLES, profileAngle } from "./bodies.ts";
+import { PROFILE_SAMPLES } from "./bodies.ts";
 
-const dx = Array.from({ length: PROFILE_SAMPLES }, (_, i) => Math.cos(profileAngle(i)));
-const dy = Array.from({ length: PROFILE_SAMPLES }, (_, i) => Math.sin(profileAngle(i)));
+// Exact cosines for 0°..90° in 5° steps (72 samples around the circle), avoiding trig calls at
+// module load and on the first path render.
+const QUARTER_COS = [
+  1, 0.9961946980917455, 0.984807753012208, 0.9659258262890683, 0.9396926207859084,
+  0.9063077870366499, 0.8660254037844387, 0.8191520442889918, 0.766044443118978,
+  0.7071067811865476, 0.6427876096865394, 0.5735764363510462, 0.5, 0.42261826174069944,
+  0.3420201433256688, 0.25881904510252096, 0.17364817766693041, 0.08715574274765814, 0,
+] as const;
+
+let cachedDirections: { dx: readonly number[]; dy: readonly number[] } | undefined;
+
+function cosAt(i: number): number {
+  if (i <= 18) return QUARTER_COS[i]!;
+  if (i <= 36) return -QUARTER_COS[36 - i]!;
+  if (i <= 54) return -QUARTER_COS[i - 36]!;
+  return QUARTER_COS[72 - i]!;
+}
+
+function sinAt(i: number): number {
+  if (i <= 18) return QUARTER_COS[18 - i]!;
+  if (i <= 36) return QUARTER_COS[i - 18]!;
+  if (i <= 54) return -QUARTER_COS[54 - i]!;
+  return -QUARTER_COS[i - 54]!;
+}
+
+function directions(): { dx: readonly number[]; dy: readonly number[] } {
+  if (cachedDirections) return cachedDirections;
+  const dx = Array.from({ length: PROFILE_SAMPLES }, (_, i) => cosAt(i));
+  const dy = Array.from({ length: PROFILE_SAMPLES }, (_, i) => sinAt(i));
+  return (cachedDirections = { dx, dy });
+}
 
 export function fmt(value: number): number {
   return Math.round(value * 100) / 100;
@@ -25,6 +54,7 @@ export function fmtText(value: number): string {
 }
 
 export function radialPath(radii: readonly number[], radius: number): string {
+  const { dx, dy } = directions();
   const count = radii.length;
   // Slide a four-point window around the closed curve instead of storing two coordinate arrays.
   const last = count - 1;

@@ -4,6 +4,7 @@ import { MOTIONS, pokeRecoil, settleBlink } from "../gestures/gestures.ts";
 import { bump, clamp01, easeInOutCubic, smoothstep } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
+import { lazy } from "./profile.ts";
 
 const SIXTH = Math.PI / 3;
 
@@ -11,10 +12,12 @@ const arch = (p: number, from: number, to: number) =>
   Math.sin(Math.PI * clamp01((p - from) / (to - from)));
 
 // The rest outline is a hexagon with round corners. Its vertex radius is 1 and its flat sits
-// at `bottom`, so the corner circles sit at `CORNER_CENTER` and have radius `CORNER`.
-const BOTTOM = bodyGeometry("hexagon").bottom;
-const CORNER_CENTER = (1 - BOTTOM) / (1 - Math.cos(Math.PI / 6));
-const CORNER = 1 - CORNER_CENTER;
+// at `bottom`, so the corner circles sit at `center` and have radius `radius`.
+const corner = lazy(() => {
+  const bottom = bodyGeometry("hexagon").bottom;
+  const center = (1 - bottom) / (1 - Math.cos(Math.PI / 6));
+  return { center, radius: 1 - center, cy: center * Math.sin(SIXTH) };
+});
 
 /** A rigid body squashes a third as much as the shared jelly. */
 const STIFF = 1 / 3;
@@ -28,14 +31,14 @@ const CLICK_LANDS = 0.55;
  * the drawing about its centre, so this moves the centre to keep that corner on the floor.
  */
 function tip(roll: number) {
+  const { center, radius, cy } = corner();
   const side = roll >= 0 ? 1 : -1;
-  const cx = (side * CORNER_CENTER) / 2;
-  const cy = CORNER_CENTER * Math.sin(SIXTH);
+  const cx = (side * center) / 2;
   const sin = Math.sin(roll);
   const lift = 1 - Math.cos(roll);
   return {
     roll,
-    x: BODY_RADIUS * (cx * lift + cy * sin + CORNER * roll),
+    x: BODY_RADIUS * (cx * lift + cy * sin + radius * roll),
     hop: BODY_RADIUS * (cx * sin - cy * lift),
   };
 }

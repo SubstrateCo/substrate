@@ -4,7 +4,7 @@ import { MOTIONS, pokeRecoil, type MotionSpec } from "../gestures/gestures.ts";
 import { bump, TAU } from "../math.ts";
 import type { MoodPose } from "../pose.ts";
 import type { BodyCharacter, MoodAdjust } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 // One beat is a lub and a softer dub. Like a real heart, the beat keeps its length and only
 // the rest between beats changes with the rate. These times match the eyes of the shared
@@ -26,12 +26,12 @@ function heartbeat(t: number, period: number, skip = 0): number {
 
 // The outline: flex above 0 fills the heart out, below 0 squeezes it toward the face core.
 // The point carries no change, so the heart stays planted on its tip.
-const CORE = bodyGeometry("heart").faceRadius ?? 0;
+const core = lazy(() => bodyGeometry("heart").faceRadius ?? 0);
 const CAP = 1.14;
 const SWELL = 0.3;
 const SQUEEZE = 0.35;
 /** 1 at the notch, 0.5 at the sides, 0 at the point. */
-const WEIGHT = profile((angle) => (1 - Math.sin(angle)) / 2);
+const weight = lazy(() => profile((angle) => (1 - Math.sin(angle)) / 2));
 
 /** How much of a beat shows as a uniform swell of the whole heart. */
 const BEAT_SCALE = 0.05;
@@ -98,11 +98,13 @@ const extended = (name: keyof typeof MOTIONS, extra: MotionSpec["delta"]): Motio
 
 export const heart: BodyCharacter = {
   outline(base, { flex }) {
+    const coreRadius = core();
+    const weights = weight();
     const out = Array.from<number>({ length: base.length });
     for (let i = 0; i < base.length; i++) {
       const r = base[i] ?? 0;
-      const room = flex > 0 ? SWELL * Math.max(0, CAP - r) : SQUEEZE * (r - CORE);
-      out[i] = r + flex * (WEIGHT[i] ?? 0) * room;
+      const room = flex > 0 ? SWELL * Math.max(0, CAP - r) : SQUEEZE * (r - coreRadius);
+      out[i] = r + flex * (weights[i] ?? 0) * room;
     }
     return out;
   },

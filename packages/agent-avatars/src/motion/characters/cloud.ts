@@ -4,7 +4,7 @@ import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
 import { clamp, shortAngle, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter, OutlineState } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 const DEG = Math.PI / 180;
 
@@ -27,28 +27,32 @@ const BUMPS = [
 const away = (a: number, b: number) => Math.abs(shortAngle(a - b));
 /** 0 on the flat base, 1 on the bumps and the sides. */
 const aloft = (angle: number) => 1 - smoothstep(0.35, 0.7, Math.sin(angle));
-const WEIGHTS = BUMPS.map(({ at, half }) =>
-  profile((angle) => {
-    const d = away(angle, at * DEG) / (half * DEG);
-    return d < 1 ? Math.cos((d * Math.PI) / 2) ** 2 * aloft(angle) : 0;
-  }),
-);
-const PUFFED = profile((_, i) =>
-  Math.min(
-    1,
-    WEIGHTS.reduce((sum, w) => sum + (w[i] ?? 0), 0),
-  ),
-);
+const bumpWeights = lazy(() => {
+  const weights = BUMPS.map(({ at, half }) =>
+    profile((angle) => {
+      const d = away(angle, at * DEG) / (half * DEG);
+      return d < 1 ? Math.cos((d * Math.PI) / 2) ** 2 * aloft(angle) : 0;
+    }),
+  );
+  const puffed = profile((_, i) =>
+    Math.min(
+      1,
+      weights.reduce((sum, w) => sum + (w[i] ?? 0), 0),
+    ),
+  );
+  return { weights, puffed };
+});
 
 /** A slow wave swells the bumps from left to right; flex puffs or flattens them all. */
 function outline(base: readonly number[], { clock, flex }: OutlineState): number[] {
+  const { weights, puffed } = bumpWeights();
   const phase = (clock / BILLOW_PERIOD) * TAU;
   const swell = BUMPS.map(({ lag }) => BILLOW * Math.sin(phase - lag));
   const puff = PUFF * clamp(flex, -1, 1);
   const out = Array.from<number>({ length: PROFILE_SAMPLES });
   for (let i = 0; i < PROFILE_SAMPLES; i++) {
-    let lift = (PUFFED[i] ?? 0) * puff;
-    for (let k = 0; k < BUMPS.length; k++) lift += (WEIGHTS[k]?.[i] ?? 0) * (swell[k] ?? 0);
+    let lift = (puffed[i] ?? 0) * puff;
+    for (let k = 0; k < BUMPS.length; k++) lift += (weights[k]?.[i] ?? 0) * (swell[k] ?? 0);
     out[i] = (base[i] ?? 0) * (1 + lift);
   }
   return out;

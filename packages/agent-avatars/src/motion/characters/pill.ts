@@ -1,7 +1,7 @@
 import { MOTIONS, pokeRecoil, type MotionSpec } from "../gestures/gestures.ts";
 import { clamp, smoothstep, TAU } from "../math.ts";
 import type { BodyCharacter } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 /**
  * Each round end is an arc whose centre sits 0.3 radius from the body centre. Tipped onto that
@@ -25,17 +25,18 @@ const endOn = (spec: MotionSpec): MotionSpec => ({
 const STRETCH = 0.07;
 const SLIM = 0.05;
 
-const ALONG = profile((angle) => Math.cos(angle));
+const along = lazy(() => profile((angle) => Math.cos(angle)));
 
 const HAPPY_ROCK = 0.22;
 const HAPPY_SECONDS = 0.95;
 
 export const pill: BodyCharacter = {
   outline(base, { flex }) {
+    const cosines = along();
     const length = clamp(flex, -1, 1);
     const out = Array.from<number>({ length: base.length });
     for (let i = 0; i < base.length; i++) {
-      const ends = (ALONG[i] ?? 0) ** 2;
+      const ends = (cosines[i] ?? 0) ** 2;
       out[i] = (base[i] ?? 0) * (1 + length * (STRETCH * ends - SLIM * (1 - ends)));
     }
     return out;

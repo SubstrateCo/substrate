@@ -8,7 +8,7 @@ import {
 import { bump, clamp, shortAngle, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 const TIP = -Math.PI / 2;
 
@@ -21,13 +21,15 @@ const TIP_LEAN = 0.04;
 
 // Per-sample weights. All fall to zero under the belly, where the eyes sit.
 const offset = (angle: number) => shortAngle(angle - TIP);
-const TIP_WEIGHT = profile((angle) => bump(offset(angle), 0, 0.45));
-const SIDE_WEIGHT = profile((angle) => Math.cos(angle) ** 2);
-// A tilted tip: one flank of the tip grows while the other shrinks.
-const LEAN_WEIGHT = profile((angle) => {
-  const x = offset(angle) / 0.5;
-  return x * Math.exp(0.5 - 0.5 * x * x);
-});
+const weights = lazy(() => ({
+  tip: profile((angle) => bump(offset(angle), 0, 0.45)),
+  side: profile((angle) => Math.cos(angle) ** 2),
+  // A tilted tip: one flank of the tip grows while the other shrinks.
+  lean: profile((angle) => {
+    const x = offset(angle) / 0.5;
+    return x * Math.exp(0.5 - 0.5 * x * x);
+  }),
+}));
 
 const sway = (clock: number) => 0.65 * Math.sin(clock * 1.3) + 0.35 * Math.sin(clock * 0.53 + 2);
 
@@ -161,6 +163,7 @@ const HAPPY_BEAT = 0.95;
 
 export const drop: BodyCharacter = {
   outline(base, { clock, flex }) {
+    const { tip: tipWeight, side: sideWeight, lean: leanWeight } = weights();
     const f = clamp(flex, -1, 1);
     // Only a stirred drop sways, so a calm one keeps its cached path.
     const lean = TIP_LEAN * Math.min(1, 2 * Math.abs(f)) * sway(clock);
@@ -168,9 +171,9 @@ export const drop: BodyCharacter = {
       (r, i) =>
         r *
         (1 +
-          TIP_STRETCH * f * (TIP_WEIGHT[i] ?? 0) -
-          SIDE_SPREAD * f * (SIDE_WEIGHT[i] ?? 0) +
-          lean * (LEAN_WEIGHT[i] ?? 0)),
+          TIP_STRETCH * f * (tipWeight[i] ?? 0) -
+          SIDE_SPREAD * f * (sideWeight[i] ?? 0) +
+          lean * (leanWeight[i] ?? 0)),
     );
   },
   tempo: {

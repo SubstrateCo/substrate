@@ -4,7 +4,7 @@ import { MOTIONS, pokeRecoil } from "../gestures/gestures.ts";
 import { bump, clamp, shortAngle, smoothstep, TAU } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { profile } from "./profile.ts";
+import { lazy, profile } from "./profile.ts";
 
 const APEX = -Math.PI / 2;
 /** How far the apex reaches out at flex 1 and sinks at flex -1, as a share of its radius. */
@@ -16,28 +16,33 @@ const FLEX_LIMIT = 1.25;
 // The rest triangle is a polygon of radius 1 with corners of radius 0.3, scaled so the apex
 // sits at 1. A base corner's centre is 0.4 out at 30 degrees below the horizontal.
 const UNIT = BODY_RADIUS / 0.7;
-const CORNER_X = 0.4 * Math.cos(Math.PI / 6) * UNIT;
-const CORNER_Y = 0.4 * Math.sin(Math.PI / 6) * UNIT;
+const corner = lazy(() => ({
+  x: 0.4 * Math.cos(Math.PI / 6) * UNIT,
+  y: 0.4 * Math.sin(Math.PI / 6) * UNIT,
+}));
 const CORNER_R = 0.3 * UNIT;
 
 /** Share of each sample that belongs to the apex. */
-const APEX_WEIGHT = profile((angle) => {
-  const off = shortAngle(angle - APEX);
-  return Math.exp(-((off / APEX_WIDTH) ** 2));
-});
+const apexWeight = lazy(() =>
+  profile((angle) => {
+    const off = shortAngle(angle - APEX);
+    return Math.exp(-((off / APEX_WIDTH) ** 2));
+  }),
+);
 
 /**
  * Roll the body onto the base corner on the side it leans to. The corner rolls on the floor
  * like a small wheel, so the body lifts and shifts instead of turning about its middle.
  */
 function tip(angle: number): PoseDelta {
+  const { x: cornerX, y: cornerY } = corner();
   const side = Math.sign(angle);
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   return {
     roll: angle,
-    x: side * CORNER_X * (1 - c) + CORNER_Y * s + CORNER_R * angle,
-    hop: side * CORNER_X * s - CORNER_Y * (1 - c),
+    x: side * cornerX * (1 - c) + cornerY * s + CORNER_R * angle,
+    hop: side * cornerX * s - cornerY * (1 - c),
   };
 }
 
@@ -72,9 +77,10 @@ function onCorner(shared: Partial<MoodPose>, ambient: AmbientLevel): Partial<Moo
 export const prism: BodyCharacter = {
   // The apex is the pointer: it rises when the prism perks up and sinks when it sags.
   outline(base, { flex }) {
+    const weights = apexWeight();
     const f = clamp(flex, -FLEX_LIMIT, FLEX_LIMIT);
     const reach = f > 0 ? f * APEX_RISE : f * APEX_SINK;
-    return base.map((r, i) => r * (1 + reach * (APEX_WEIGHT[i] ?? 0)));
+    return base.map((r, i) => r * (1 + reach * (weights[i] ?? 0)));
   },
   // Rigid: a stiff, well damped squash and a roll that does not wobble.
   springs: {

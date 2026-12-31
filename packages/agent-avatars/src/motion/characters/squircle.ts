@@ -4,7 +4,7 @@ import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
 import { bump, clamp01, easeInOutCubic, smoothstep01, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { radiusAt } from "./profile.ts";
+import { lazy, radiusAt } from "./profile.ts";
 
 // A soft block. It has no outline of its own: its rest corners already reach 1.2 body radii,
 // above the 1.15 outline limit. It moves as a heavy cushion instead: it tips onto a corner
@@ -17,7 +17,7 @@ const STEP = Math.PI / 360;
  * For each tip angle from flat to a quarter turn: how far the centre rises (`lift`) and moves
  * sideways (`slide`), in body radii, when the block rolls onto its corner without slipping.
  */
-const ROLLING = (() => {
+const rollingTable = lazy(() => {
   const radii = bodyGeometry("squircle").radii;
   const edge: { x: number; y: number; s: number }[] = [];
   for (let i = 0, s = 0; i <= 720; i++) {
@@ -39,14 +39,15 @@ const ROLLING = (() => {
       slide: contact.s - (contact.x * cos - contact.y * sin),
     };
   });
-})();
+});
 
 function rolling(angle: number) {
+  const table = rollingTable();
   const at = Math.min(Math.abs(angle), QUARTER) / STEP;
   const k = Math.min(179, Math.floor(at));
   const f = at - k;
-  const a = ROLLING[k]!;
-  const b = ROLLING[k + 1]!;
+  const a = table[k]!;
+  const b = table[k + 1]!;
   return { lift: a.lift + (b.lift - a.lift) * f, slide: a.slide + (b.slide - a.slide) * f };
 }
 
