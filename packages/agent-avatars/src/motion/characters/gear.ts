@@ -19,7 +19,12 @@ const CRANK = 0.18;
 /** Share of the shared squash a steel body keeps. */
 const RIGID = 0.3;
 
-const sampleAngles = lazy(() => profile((angle) => angle));
+const toothWave = lazy(() => {
+  const cos = profile((angle) => Math.cos(TEETH * (angle + Math.PI / 2)));
+  const sin = profile((angle) => Math.sin(TEETH * (angle + Math.PI / 2)));
+  const out = Array.from<number>({ length: cos.length });
+  return { cos, sin, out };
+});
 
 /** One escapement tick over u in 0..1: a slow start, one tooth of travel, a small overshoot. */
 const tick = (u: number) =>
@@ -130,12 +135,12 @@ const poke: MotionSpec = {
 
 export const gear: BodyCharacter = {
   outline(_base, { clock, flex }) {
-    const angles = sampleAngles();
-    const turn = turnAt(clock) + CRANK * flex;
-    const out = Array.from<number>({ length: angles.length });
-    for (let i = 0; i < angles.length; i++) {
-      const angle = (angles[i] ?? 0) - turn;
-      const tooth = clamp01(0.5 + 1.6 * Math.cos(TEETH * (angle + Math.PI / 2)));
+    const { cos, sin, out } = toothWave();
+    const phase = TEETH * (turnAt(clock) + CRANK * flex);
+    const cosPhase = 1.6 * Math.cos(phase);
+    const sinPhase = 1.6 * Math.sin(phase);
+    for (let i = 0; i < out.length; i++) {
+      const tooth = clamp01(0.5 + (cos[i] ?? 0) * cosPhase + (sin[i] ?? 0) * sinPhase);
       out[i] = CORE + (1 - CORE) * tooth;
     }
     return out;

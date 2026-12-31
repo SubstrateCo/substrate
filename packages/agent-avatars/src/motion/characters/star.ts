@@ -22,11 +22,14 @@ const starProfile = lazy(() => {
   const peak = Math.max(...rest);
   /** 1 at the tips and 0 in the valleys, so the valleys and the face core never move. */
   const tip = rest.map((r) => ((r - valley) / (peak - valley)) ** 1.5);
-  const angle = profile((a) => a);
+  const cos = profile((a) => Math.cos(a));
+  const sin = profile((a) => Math.sin(a));
+  const x = rest.map((r, i) => r * (cos[i] ?? 0));
+  const y = rest.map((r, i) => r * (sin[i] ?? 0));
   /** How low the star reaches below its centre at rest, standing on two legs. */
-  const standing = Math.max(...rest.map((r, i) => r * Math.sin(angle[i] ?? 0)));
+  const standing = Math.max(...y);
   const out = Array.from<number>({ length: rest.length });
-  return { rest, tip, angle, standing, out };
+  return { tip, cos, sin, x, y, standing, out };
 });
 
 /** A shared motion with the star's points added: `flex` must be 0 at the end. */
@@ -61,10 +64,12 @@ const CARTWHEEL_TRAVEL = 12;
 
 /** How far the star must rise, in view units, so its lowest point stays on the floor when turned. */
 function lift(turn: number): number {
-  const { rest, angle, standing } = starProfile();
+  const { x, y, standing } = starProfile();
+  const cosTurn = Math.cos(turn);
+  const sinTurn = Math.sin(turn);
   let lowest = standing;
-  for (let i = 0; i < rest.length; i++)
-    lowest = Math.max(lowest, (rest[i] ?? 0) * Math.sin((angle[i] ?? 0) + turn));
+  for (let i = 0; i < y.length; i++)
+    lowest = Math.max(lowest, (y[i] ?? 0) * cosTurn + (x[i] ?? 0) * sinTurn);
   return (lowest - standing) * BODY_RADIUS;
 }
 
@@ -99,12 +104,15 @@ function cartwheel(p: number): PoseDelta {
 export const star: BodyCharacter = {
   // A twinkle runs from point to point; flex flares all five at once or tucks them in.
   outline(base, { clock, flex }) {
-    const { angle, tip, out } = starProfile();
+    const { cos, sin, tip, out } = starProfile();
     const reach = flex >= 0 ? FLARE * flex : TUCK * flex;
     const phase = TOP + (clock / TWINKLE_SECONDS) * TAU;
+    const cosPhase = Math.cos(phase);
+    const sinPhase = Math.sin(phase);
     for (let i = 0; i < base.length; i++) {
-      const spot = ((1 + Math.cos((angle[i] ?? 0) - phase)) / 2) ** 4;
-      out[i] = (base[i] ?? 0) + (tip[i] ?? 0) * (reach + TWINKLE * spot);
+      const half = (1 + (cos[i] ?? 0) * cosPhase + (sin[i] ?? 0) * sinPhase) * 0.5;
+      const half2 = half * half;
+      out[i] = (base[i] ?? 0) + (tip[i] ?? 0) * (reach + TWINKLE * half2 * half2);
     }
     return out;
   },

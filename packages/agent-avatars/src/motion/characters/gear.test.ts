@@ -4,7 +4,7 @@ import { AvatarController } from "../controller.ts";
 import { INPUT } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { gear, TICK_SECONDS } from "./gear.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 describeCharacterContract("gear");
 
@@ -81,5 +81,19 @@ describe("gear character", () => {
     // It falls as fast as it rose and meets the floor at full speed.
     expect(fall).toBeGreaterThan(0.9 * rise);
     expect(hop(0.619)).toBeLessThan(0.5);
+  });
+
+  test("turning gear outlines evaluate tooth phase trig once per frame instead of per sample", () => {
+    outline(0.5, 0.2);
+    const sin = spyOn(Math, "sin");
+    const cos = spyOn(Math, "cos");
+    try {
+      const radii = outline(1.5, 0.5);
+      expect(offRest(radii)).toBeGreaterThan(0.05);
+      expect(sin.mock.calls.length + cos.mock.calls.length).toBeLessThanOrEqual(4);
+    } finally {
+      sin.mockRestore();
+      cos.mockRestore();
+    }
   });
 });

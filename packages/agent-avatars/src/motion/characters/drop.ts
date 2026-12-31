@@ -163,18 +163,24 @@ const HAPPY_BEAT = 0.95;
 
 export const drop: BodyCharacter = {
   outline(base, { clock, flex }) {
+    if (flex === 0) return base;
     const { tip: tipWeight, side: sideWeight, lean: leanWeight } = weights();
     const f = clamp(flex, -1, 1);
     // Only a stirred drop sways, so a calm one keeps its cached path.
     const lean = TIP_LEAN * Math.min(1, 2 * Math.abs(f)) * sway(clock);
-    return base.map(
-      (r, i) =>
-        r *
+    const tipScale = TIP_STRETCH * f;
+    const sideScale = SIDE_SPREAD * f;
+    // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
+    const out = new Array<number>(base.length);
+    for (let i = 0; i < base.length; i++) {
+      out[i] =
+        (base[i] ?? 0) *
         (1 +
-          TIP_STRETCH * f * (tipWeight[i] ?? 0) -
-          SIDE_SPREAD * f * (sideWeight[i] ?? 0) +
-          lean * (leanWeight[i] ?? 0)),
-    );
+          tipScale * (tipWeight[i] ?? 0) -
+          sideScale * (sideWeight[i] ?? 0) +
+          lean * (leanWeight[i] ?? 0));
+    }
+    return out;
   },
   tempo: {
     waiting: 0.6,

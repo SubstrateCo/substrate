@@ -77,10 +77,16 @@ function onCorner(shared: Partial<MoodPose>, ambient: AmbientLevel): Partial<Moo
 export const prism: BodyCharacter = {
   // The apex is the pointer: it rises when the prism perks up and sinks when it sags.
   outline(base, { flex }) {
+    if (flex === 0) return base;
     const weights = apexWeight();
     const f = clamp(flex, -FLEX_LIMIT, FLEX_LIMIT);
     const reach = f > 0 ? f * APEX_RISE : f * APEX_SINK;
-    return base.map((r, i) => r * (1 + reach * (weights[i] ?? 0)));
+    // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
+    const out = new Array<number>(base.length);
+    for (let i = 0; i < base.length; i++) {
+      out[i] = (base[i] ?? 0) * (1 + reach * (weights[i] ?? 0));
+    }
+    return out;
   },
   // Rigid: a stiff, well damped squash and a roll that does not wobble.
   springs: {

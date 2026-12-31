@@ -4,7 +4,7 @@ import { AvatarController, type ControllerInput } from "../controller.ts";
 import { ENV, INPUT, pathExtent } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { flower } from "./flower.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 describeCharacterContract("flower");
 
@@ -70,5 +70,19 @@ describe("flower character", () => {
     expect(Math.abs(spin.at(-1)! - pathExtent(bodies("waiting", 4608, 4608)[0]!))).toBeLessThan(
       0.3,
     );
+  });
+
+  test("moving flower outlines evaluate gust trig once per frame instead of per sample", () => {
+    outline(0.5, 0.2);
+    const sin = spyOn(Math, "sin");
+    const cos = spyOn(Math, "cos");
+    try {
+      const radii = outline(1.5, 0.5);
+      expect(petals(radii)).toBe(8);
+      expect(sin.mock.calls.length + cos.mock.calls.length).toBeLessThanOrEqual(2);
+    } finally {
+      sin.mockRestore();
+      cos.mockRestore();
+    }
   });
 });

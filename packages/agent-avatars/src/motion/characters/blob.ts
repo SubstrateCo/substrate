@@ -15,11 +15,15 @@ const RIPPLE_LOBES = 3;
 
 // Flex above 0 pools: the top sinks and the low sides spread. Below 0 it stretches up.
 // The shape is 0 at the bottom, so the blob keeps its place on the floor.
-const weights = lazy(() => ({
-  pool: profile((a) => Math.cos(2 * a) + Math.sin(a)),
-  rippleSin: profile((a) => Math.sin(RIPPLE_LOBES * a)),
-  rippleCos: profile((a) => Math.cos(RIPPLE_LOBES * a)),
-}));
+const weights = lazy(() => {
+  const pool = profile((a) => Math.cos(2 * a) + Math.sin(a));
+  return {
+    pool,
+    rippleSin: profile((a) => Math.sin(RIPPLE_LOBES * a)),
+    rippleCos: profile((a) => Math.cos(RIPPLE_LOBES * a)),
+    out: Array.from<number>({ length: pool.length }),
+  };
+});
 
 /** How jelly rings after one impact: it pools first, then swings past rest and decays. */
 const JIGGLE_RATE = TAU * 2.4;
@@ -135,13 +139,15 @@ const AMBIENT: Partial<Record<Mood, Ambient>> = {
 
 export const blob: BodyCharacter = {
   outline(base, { clock, flex }) {
-    const { pool: poolWeight, rippleSin, rippleCos } = weights();
+    if (flex === 0) return base;
+    const { pool: poolWeight, rippleSin, rippleCos, out: scratch } = weights();
     const f = clamp(flex, -1, 1);
     const pool = POOL * f;
     const ripple = RIPPLE * Math.abs(f);
     const c = Math.cos(RIPPLE_SPEED * clock);
     const s = Math.sin(RIPPLE_SPEED * clock);
-    const out = Array.from<number>({ length: base.length });
+    const out =
+      base.length === scratch.length ? scratch : Array.from<number>({ length: base.length });
     for (let i = 0; i < base.length; i++) {
       const wave = (rippleSin[i] ?? 0) * c - (rippleCos[i] ?? 0) * s;
       out[i] = (base[i] ?? 0) * (1 + pool * (poolWeight[i] ?? 0) + ripple * wave);

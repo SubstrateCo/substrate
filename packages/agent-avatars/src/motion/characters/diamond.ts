@@ -109,8 +109,10 @@ const spinDizzy: MotionSpec = {
 export const diamond: BodyCharacter = {
   // The points sharpen when alert and dull when low.
   outline(base, { flex }) {
+    if (flex === 0) return base;
     const pts = points();
-    const out = Array.from<number>({ length: base.length });
+    // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
+    const out = new Array<number>(base.length);
     for (let i = 0; i < base.length; i++) {
       const r = base[i] ?? 0;
       out[i] = flex >= 0 ? r + flex * SHARPEN * (pts[i] ?? 0) : r - flex * DULL * (ROUND - r);

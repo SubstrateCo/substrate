@@ -98,9 +98,11 @@ const extended = (name: keyof typeof MOTIONS, extra: MotionSpec["delta"]): Motio
 
 export const heart: BodyCharacter = {
   outline(base, { flex }) {
+    if (flex === 0) return base;
     const coreRadius = core();
     const weights = weight();
-    const out = Array.from<number>({ length: base.length });
+    // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
+    const out = new Array<number>(base.length);
     for (let i = 0; i < base.length; i++) {
       const r = base[i] ?? 0;
       const room = flex > 0 ? SWELL * Math.max(0, CAP - r) : SQUEEZE * (r - coreRadius);

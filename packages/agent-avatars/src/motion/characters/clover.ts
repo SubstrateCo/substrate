@@ -38,7 +38,10 @@ const leafWeights = lazy(() => {
   const tip = profile((angle, i) => Math.cos(2 * leafOffset(angle)) ** 2 * (free[i] ?? 0));
   const flank = profile((angle, i) => Math.sin(4 * leafOffset(angle)) * (free[i] ?? 0));
   const shoulder = profile((angle, i) => Math.sin(4 * leafOffset(angle)) ** 4 * (free[i] ?? 0));
-  return { leaf, free, tip, flank, shoulder };
+  const grow = Array.from<number>({ length: LEAF_SPEEDS.length });
+  const lean = Array.from<number>({ length: LEAF_SPEEDS.length });
+  const out = Array.from<number>({ length: leaf.length });
+  return { leaf, free, tip, flank, shoulder, grow, lean, out };
 });
 
 /** A lean of the whole plant that turns about its base, so the leaves sway on their stem. */
@@ -107,13 +110,18 @@ const MOTIONS: Partial<Record<Motion, MotionSpec>> = {
 
 export const clover: BodyCharacter = {
   outline(base, { clock, flex }) {
-    const { leaf: leaves, free, tip, flank, shoulder } = leafWeights();
+    if (clock === 0 && flex === 0) return base;
+    const { leaf: leaves, free, tip, flank, shoulder, grow, lean, out: scratch } = leafWeights();
     const open = OPEN * Math.max(0, flex);
     const fold = Math.max(0, -flex);
     // All leaves start at rest, so a still avatar on a stopped clock shows the rest outline.
-    const grow = LEAF_SPEEDS.map((speed) => GROW * Math.sin(speed * clock));
-    const lean = LEAF_SPEEDS.map((speed) => LEAN * Math.sin(0.8 * speed * clock));
-    const out = Array.from<number>({ length: base.length });
+    for (let k = 0; k < LEAF_SPEEDS.length; k++) {
+      const speed = LEAF_SPEEDS[k]!;
+      grow[k] = clock === 0 ? 0 : GROW * Math.sin(speed * clock);
+      lean[k] = clock === 0 ? 0 : LEAN * Math.sin(0.8 * speed * clock);
+    }
+    const out =
+      base.length === scratch.length ? scratch : Array.from<number>({ length: base.length });
     for (let i = 0; i < base.length; i++) {
       const leaf = leaves[i] ?? 0;
       out[i] =

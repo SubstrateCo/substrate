@@ -2,7 +2,7 @@ import { bodyRadii } from "../../geometry/bodies.ts";
 import { Spring } from "../spring.ts";
 import { blob } from "./blob.ts";
 import { describeCharacterContract } from "./contract.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 describeCharacterContract("blob");
 
@@ -65,6 +65,29 @@ describe("blob character", () => {
       expect(highest).toBeGreaterThan(1.2);
       expect(lowestAfterPeak).toBeLessThan(0.98);
       expect(Math.abs(spring.value - 1)).toBeLessThan(0.02);
+    }
+  });
+
+  test("moving blob outlines reuse precomputed wave tables and short-circuit when calm", () => {
+    const outline = blob.outline!;
+    const warm = bodyRadii("blob", 0.5);
+    outline(warm, { clock: 0.5, flex: 0.4 });
+    const sin = spyOn(Math, "sin");
+    const cos = spyOn(Math, "cos");
+    try {
+      const calmBase = bodyRadii("blob", 1.5);
+      expect(outline(calmBase, { clock: 1.5, flex: 0 })).toBe(calmBase);
+      expect(sin.mock.calls.length + cos.mock.calls.length).toBeLessThanOrEqual(6);
+
+      sin.mockClear();
+      cos.mockClear();
+      const activeBase = bodyRadii("blob", 2.5);
+      const flexed = outline(activeBase, { clock: 2.5, flex: 0.5 });
+      expect(flexed).not.toBe(activeBase);
+      expect(sin.mock.calls.length + cos.mock.calls.length).toBeLessThanOrEqual(8);
+    } finally {
+      sin.mockRestore();
+      cos.mockRestore();
     }
   });
 });

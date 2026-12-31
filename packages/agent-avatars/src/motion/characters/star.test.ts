@@ -5,7 +5,7 @@ import { INPUT } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { turned } from "./profile.ts";
 import { star } from "./star.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 describeCharacterContract("star");
 
@@ -93,5 +93,26 @@ describe("star character", () => {
     const [awakeEarly, awakeLate] = bodyAt("thinking");
     expect(asleepLate).toBe(asleepEarly!);
     expect(awakeLate).not.toBe(awakeEarly!);
+  });
+
+  test("twinkle outlines and cartwheel lift evaluate trig once per frame instead of per sample", () => {
+    outline(0.5, 0.2);
+    star.motions!.flip!.delta(0.25, { x: 0, y: 0 });
+    const sin = spyOn(Math, "sin");
+    const cos = spyOn(Math, "cos");
+    try {
+      const radii = outline(1.5, 0.5);
+      expect(radii[TIPS[0]!]!).toBeGreaterThan(REST[TIPS[0]!]!);
+      expect(sin.mock.calls.length + cos.mock.calls.length).toBeLessThanOrEqual(2);
+
+      sin.mockClear();
+      cos.mockClear();
+      const flip = star.motions!.flip!.delta(0.25, { x: 0, y: 0 });
+      expect(flip.hop!).toBeGreaterThan(0);
+      expect(sin.mock.calls.length + cos.mock.calls.length).toBeLessThanOrEqual(5);
+    } finally {
+      sin.mockRestore();
+      cos.mockRestore();
+    }
   });
 });

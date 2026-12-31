@@ -4,9 +4,9 @@ import { PROFILE_SAMPLES } from "./bodies.ts";
 // module load and on the first path render.
 const QUARTER_COS = [
   1, 0.9961946980917455, 0.984807753012208, 0.9659258262890683, 0.9396926207859084,
-  0.9063077870366499, 0.8660254037844387, 0.8191520442889918, 0.766044443118978,
-  0.7071067811865476, 0.6427876096865394, 0.5735764363510462, 0.5, 0.42261826174069944,
-  0.3420201433256688, 0.25881904510252096, 0.17364817766693041, 0.08715574274765814, 0,
+  0.9063077870366499, 0.8660254037844387, 0.8191520442889918, 0.766044443118978, 0.7071067811865476,
+  0.6427876096865394, 0.5735764363510462, 0.5, 0.42261826174069944, 0.3420201433256688,
+  0.25881904510252096, 0.17364817766693041, 0.08715574274765814, 0,
 ] as const;
 
 let cachedDirections: { dx: readonly number[]; dy: readonly number[] } | undefined;
@@ -32,18 +32,19 @@ function directions(): { dx: readonly number[]; dy: readonly number[] } {
   return (cachedDirections = { dx, dy });
 }
 
-export function fmt(value: number): number {
-  return Math.round(value * 100) / 100;
+const CACHE_LIMIT = 5000;
+let cachedText: string[] | undefined;
+let cachedParts: string[] | undefined;
+
+function pathParts(): string[] {
+  if (cachedParts) return cachedParts;
+  // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written by radialPath; avoid a separate fill pass.
+  cachedParts = new Array<string>(PROFILE_SAMPLES + 2);
+  cachedParts[PROFILE_SAMPLES + 1] = "Z";
+  return cachedParts;
 }
 
-/**
- * The text of `fmt(value)`, built from its whole hundredths: converting a fractional number
- * to text is slow, and paths convert many. The result is the same string; outside the range
- * below it falls back to the number's own text.
- */
-export function fmtText(value: number): string {
-  const hundredths = Math.round(value * 100);
-  if (!(hundredths > -1e7 && hundredths < 1e7)) return `${hundredths / 100}`;
+function formatHundredths(hundredths: number): string {
   const size = Math.abs(hundredths);
   const whole = Math.trunc(size / 100);
   const part = size - whole * 100;
@@ -51,6 +52,25 @@ export function fmtText(value: number): string {
   if (part === 0) return `${sign}${whole}`;
   if (part % 10 === 0) return `${sign}${whole}.${part / 10}`;
   return `${sign}${whole}.${part < 10 ? "0" : ""}${part}`;
+}
+
+export function fmt(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * The text of `fmt(value)`, built from its whole hundredths: converting a fractional number
+ * to text is slow, and paths convert many. Common avatar coordinates are cached lazily;
+ * outside the fast range it falls back to the number's own text.
+ */
+export function fmtText(value: number): string {
+  const hundredths = Math.round(value * 100);
+  if (hundredths >= -CACHE_LIMIT && hundredths <= CACHE_LIMIT) {
+    cachedText ??= Array.from({ length: CACHE_LIMIT * 2 + 1 }, () => "");
+    return (cachedText[hundredths + CACHE_LIMIT] ||= formatHundredths(hundredths));
+  }
+  if (!(hundredths > -1e7 && hundredths < 1e7)) return `${hundredths / 100}`;
+  return formatHundredths(hundredths);
 }
 
 export function radialPath(radii: readonly number[], radius: number): string {
@@ -66,8 +86,11 @@ export function radialPath(radii: readonly number[], radius: number): string {
   let y = 0;
   let nextX = count > 1 ? second * dx[1]! : first;
   let nextY = count > 1 ? second * dy[1]! : 0;
-  // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
-  const parts = new Array<string>(count + 2);
+  const parts =
+    count === PROFILE_SAMPLES
+      ? pathParts()
+      : // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
+        new Array<string>(count + 2);
   parts[0] = `M${fmtText(x)} 0`;
   for (let i = 0; i < count; i++) {
     const j = (i + 2) % count;

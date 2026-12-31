@@ -25,19 +25,27 @@ const endOn = (spec: MotionSpec): MotionSpec => ({
 const STRETCH = 0.07;
 const SLIM = 0.05;
 
-const along = lazy(() => profile((angle) => Math.cos(angle)));
+const stretchFactor = lazy(() => {
+  const factor = profile((angle) => {
+    const ends = Math.cos(angle) ** 2;
+    return STRETCH * ends - SLIM * (1 - ends);
+  });
+  const out = Array.from<number>({ length: factor.length });
+  return { factor, out };
+});
 
 const HAPPY_ROCK = 0.22;
 const HAPPY_SECONDS = 0.95;
 
 export const pill: BodyCharacter = {
   outline(base, { flex }) {
-    const cosines = along();
+    if (flex === 0) return base;
+    const { factor, out: scratch } = stretchFactor();
     const length = clamp(flex, -1, 1);
-    const out = Array.from<number>({ length: base.length });
+    const out =
+      base.length === scratch.length ? scratch : Array.from<number>({ length: base.length });
     for (let i = 0; i < base.length; i++) {
-      const ends = (cosines[i] ?? 0) ** 2;
-      out[i] = (base[i] ?? 0) * (1 + length * (STRETCH * ends - SLIM * (1 - ends)));
+      out[i] = (base[i] ?? 0) * (1 + length * (factor[i] ?? 0));
     }
     return out;
   },

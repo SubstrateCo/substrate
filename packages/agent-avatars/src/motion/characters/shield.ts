@@ -48,9 +48,15 @@ const lift = (q: number, height: number) => height * 4 * q * (1 - q);
 
 export const shield: BodyCharacter = {
   outline(base, { flex }) {
+    if (flex === 0) return base;
     const weights = brace();
     const f = Math.min(FLEX_CAP, Math.max(-FLEX_CAP, flex));
-    return base.map((r, i) => r * (1 + f * (weights[i] ?? 0)));
+    // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
+    const out = new Array<number>(base.length);
+    for (let i = 0; i < base.length; i++) {
+      out[i] = (base[i] ?? 0) * (1 + f * (weights[i] ?? 0));
+    }
+    return out;
   },
 
   springs: {

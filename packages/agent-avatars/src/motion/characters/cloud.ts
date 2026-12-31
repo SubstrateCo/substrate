@@ -40,19 +40,21 @@ const bumpWeights = lazy(() => {
       weights.reduce((sum, w) => sum + (w[i] ?? 0), 0),
     ),
   );
-  return { weights, puffed };
+  const out = Array.from<number>({ length: PROFILE_SAMPLES });
+  return { w0: weights[0]!, w1: weights[1]!, w2: weights[2]!, puffed, out };
 });
 
 /** A slow wave swells the bumps from left to right; flex puffs or flattens them all. */
-function outline(base: readonly number[], { clock, flex }: OutlineState): number[] {
-  const { weights, puffed } = bumpWeights();
+function outline(base: readonly number[], { clock, flex }: OutlineState): readonly number[] {
+  const { w0, w1, w2, puffed, out } = bumpWeights();
   const phase = (clock / BILLOW_PERIOD) * TAU;
-  const swell = BUMPS.map(({ lag }) => BILLOW * Math.sin(phase - lag));
+  const s0 = BILLOW * Math.sin(phase - BUMPS[0].lag);
+  const s1 = BILLOW * Math.sin(phase - BUMPS[1].lag);
+  const s2 = BILLOW * Math.sin(phase - BUMPS[2].lag);
   const puff = PUFF * clamp(flex, -1, 1);
-  const out = Array.from<number>({ length: PROFILE_SAMPLES });
   for (let i = 0; i < PROFILE_SAMPLES; i++) {
-    let lift = (puffed[i] ?? 0) * puff;
-    for (let k = 0; k < BUMPS.length; k++) lift += (weights[k]?.[i] ?? 0) * (swell[k] ?? 0);
+    const lift =
+      (puffed[i] ?? 0) * puff + (w0[i] ?? 0) * s0 + (w1[i] ?? 0) * s1 + (w2[i] ?? 0) * s2;
     out[i] = (base[i] ?? 0) * (1 + lift);
   }
   return out;

@@ -1,8 +1,11 @@
+import { PROFILE_SAMPLES } from "../../geometry/bodies.ts";
 import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
 import { easeInOutCubic, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-import { turned } from "./profile.ts";
+import { lazy, turned } from "./profile.ts";
+
+const outlineScratch = lazy(() => Array.from<number>({ length: PROFILE_SAMPLES }));
 
 /** One sixth of a turn brings every arm onto the next one. */
 const ARM_STEP = Math.PI / 3;
@@ -55,8 +58,11 @@ const SPIN_HEIGHT = 6;
 
 export const snowflake: BodyCharacter = {
   // A rigid crystal that turns its arms around a steady face. Flex turns them further.
-  outline: (base, { clock, flex }) =>
-    turned(base, (clock / DRIFT_SECONDS) * ARM_STEP + flex * FLEX_TURN),
+  outline: (base, { clock, flex }) => {
+    const turn = (clock / DRIFT_SECONDS) * ARM_STEP + flex * FLEX_TURN;
+    if (turn === 0) return base;
+    return turned(base, turn, outlineScratch());
+  },
   tempo: {
     waiting: 0.6,
     listening: 0.6,

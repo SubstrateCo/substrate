@@ -32,11 +32,13 @@ const spire = lazy(() =>
 
 /** The top point moves up or down; the upper facets stay straight lines to the shoulders. */
 function outline(base: readonly number[], { flex }: { flex: number }): readonly number[] {
+  if (flex === 0) return base;
   const rays = spire();
   const apex = 1 + SPIRE_GROWTH * flex;
   const ex = -SHOULDER_X;
   const ey = SHOULDER_Y + apex;
-  const out = Array.from<number>({ length: base.length });
+  // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
+  const out = new Array<number>(base.length);
   for (let i = 0; i < base.length; i++) {
     const ray = rays[i];
     // Intersect the ray with the facet from the shoulder (0.65, -0.38) to the apex (0, -apex).

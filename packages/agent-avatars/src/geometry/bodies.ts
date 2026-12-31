@@ -258,15 +258,53 @@ function geometry(rawRadii: number[], eyeY: number): BodyGeometry {
   };
 }
 
+interface BlobWave {
+  readonly sin2: readonly number[];
+  readonly cos2: readonly number[];
+  readonly sin3: readonly number[];
+  readonly cos3: readonly number[];
+  readonly sin5: readonly number[];
+  readonly cos5: readonly number[];
+}
+
+let cachedBlobWave: BlobWave | undefined;
+
+function blobWave(): BlobWave {
+  if (cachedBlobWave) return cachedBlobWave;
+  const sin2 = ANGLES.map((a) => Math.sin(2 * a));
+  const cos2 = ANGLES.map((a) => Math.cos(2 * a));
+  const sin3 = ANGLES.map((a) => Math.sin(3 * a));
+  const cos3 = ANGLES.map((a) => Math.cos(3 * a));
+  const sin5 = ANGLES.map((a) => Math.sin(5 * a));
+  const cos5 = ANGLES.map((a) => Math.cos(5 * a));
+  return (cachedBlobWave = { sin2, cos2, sin3, cos3, sin5, cos5 });
+}
+
 function blobRadii(t: number): number[] {
-  return ANGLES.map(
-    (a) =>
+  const { sin2, cos2, sin3, cos3, sin5, cos5 } = blobWave();
+  const p3 = 0.8 * t + 1;
+  const p5 = 2 - 1.1 * t;
+  const p2 = 0.6 * t + 4;
+  const c3 = 0.05 * Math.cos(p3);
+  const s3 = 0.05 * Math.sin(p3);
+  const c5 = 0.035 * Math.cos(p5);
+  const s5 = 0.035 * Math.sin(p5);
+  const c2 = 0.03 * Math.cos(p2);
+  const s2 = 0.03 * Math.sin(p2);
+  // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
+  const out = new Array<number>(PROFILE_SAMPLES);
+  for (let i = 0; i < PROFILE_SAMPLES; i++) {
+    out[i] =
       (1 +
-        0.05 * Math.sin(3 * a + 0.8 * t + 1) +
-        0.035 * Math.sin(5 * a - 1.1 * t + 2) +
-        0.03 * Math.sin(2 * a + 0.6 * t + 4)) /
-      1.1,
-  );
+        sin3[i]! * c3 +
+        cos3[i]! * s3 +
+        sin5[i]! * c5 +
+        cos5[i]! * s5 +
+        sin2[i]! * c2 +
+        cos2[i]! * s2) /
+      1.1;
+  }
+  return out;
 }
 
 function coreFace(profile: BodyGeometry, eyeScale?: number): BodyGeometry {
