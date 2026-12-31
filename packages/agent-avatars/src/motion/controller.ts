@@ -182,6 +182,7 @@ export class AvatarController {
   private lastFrame: number | null = null;
   private cachedBody: string | null = null;
   private morphRadii: number[] | null = null;
+  private readonly outlineScratch: number[] = [];
   private readonly blobOffset: number;
   private timeOffset = 0;
   private pausedAt: number | null = null;
@@ -417,7 +418,8 @@ export class AvatarController {
     const { from, progress } = this.morph;
     if (from && progress.value === 0) return from;
     const rest = bodyRadii(this.input.body, t + this.blobOffset);
-    const to = this.character.outline?.(rest, { clock: this.bodyClock, flex }) ?? rest;
+    const to =
+      this.character.outline?.(rest, { clock: this.bodyClock, flex }, this.outlineScratch) ?? rest;
     if (!from || progress.value === 1) return to;
     // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
     const out = (this.morphRadii ??= new Array<number>(PROFILE_SAMPLES));

@@ -1,7 +1,26 @@
 import type { AmbientLevel, Mood } from "../config/presets.ts";
-import { bump, TAU } from "./math.ts";
+import { bump, clamp01, TAU } from "./math.ts";
 import type { Noise } from "./noise.ts";
 import type { MoodPose } from "./pose.ts";
+
+/** Cycle period of the lively `happy` hop, in seconds. */
+export const HAPPY_PERIOD = 0.95;
+
+/** Double-pulse heartbeat shared by the `love` mood and body responses (period 1.1 s). */
+export function loveBeat(t: number): number {
+  const p = (t % 1.1) / 1.1;
+  return bump(p, 0.08, 0.06) + 0.6 * bump(p, 0.28, 0.06);
+}
+
+/** Initial startle pulse shared by the `surprised` mood (0.45 s half-sine). */
+export function surprisedPulse(t: number): number {
+  return t < 0.45 ? Math.sin((t / 0.45) * Math.PI) : 0;
+}
+
+/** Extracts the 0..1 head-droop progress from a shared `drowsy` mood pose. */
+export function drowsyDroop(shared: Partial<MoodPose>): number {
+  return clamp01(((shared.pitch ?? 0.05) - 0.05) / 0.22);
+}
 
 const deadzone = (value: number, zone: number) => (Math.abs(value) < zone ? 0 : value);
 const sway = (t: number, period: number, sharpness = 3) =>
@@ -117,7 +136,7 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
     let land: number;
     let roll: number;
     if (ambient === "lively") {
-      const phase = (t % 0.95) / 0.95;
+      const phase = (t % HAPPY_PERIOD) / HAPPY_PERIOD;
       hop = phase < 0.55 ? Math.sin((phase / 0.55) * Math.PI) * 6 : 0;
       land = phase >= 0.55 && phase < 0.75 ? Math.sin(((phase - 0.55) / 0.2) * Math.PI) : 0;
       roll = Math.sin((t * TAU) / 1.9) * 0.08;
@@ -143,8 +162,7 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
     let roll: number;
     let hop: number;
     if (ambient === "lively") {
-      const p = (t % 1.1) / 1.1;
-      const beat = bump(p, 0.08, 0.06) + 0.6 * bump(p, 0.28, 0.06);
+      const beat = loveBeat(t);
       eyeScale = 1.1 + beat * 0.2;
       roll = Math.sin(t * 1.6) * 0.1;
       hop = 2 + Math.sin(t * 2.2) * 1.5;
@@ -166,7 +184,7 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
     };
   },
   surprised(t) {
-    const jump = t < 0.45 ? Math.sin((t / 0.45) * Math.PI) : 0;
+    const jump = surprisedPulse(t);
     return {
       hop: jump * 9,
       squashY: 1 + jump * 0.1,

@@ -32,9 +32,10 @@ export type MoodAdjust = (
 export interface BodyCharacter {
   /**
    * The outline at a moment, as one radius per profile sample. `base` is the rest outline.
+   * When `out` is provided, the implementation may write into it and return it.
    * Without it the outline never moves.
    */
-  outline?: (base: readonly number[], state: OutlineState) => readonly number[];
+  outline?: (base: readonly number[], state: OutlineState, out?: number[]) => readonly number[];
   /**
    * How fast the body's clock runs in a mood: 1 where a mood is not named. Without it the clock
    * never runs, which suits an outline that reads only `flex`. The clock also stays stopped

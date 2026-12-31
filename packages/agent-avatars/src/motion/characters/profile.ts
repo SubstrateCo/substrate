@@ -1,5 +1,6 @@
 import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
-import { TAU } from "../math.ts";
+import { clamp, TAU } from "../math.ts";
+import type { BodyCharacter } from "./character.ts";
 
 const UNSET = Symbol("unset");
 
@@ -19,6 +20,58 @@ export function profile<T>(value: (angle: number, index: number) => T): T[] {
   return out;
 }
 
+/** Returns `out` resized to `length` when provided, or allocates a fresh array of `length`. */
+export function outlineTarget(length: number, out?: number[]): number[] {
+  if (out) {
+    if (out.length !== length) out.length = length;
+    return out;
+  }
+  // oxlint-disable-next-line unicorn/no-new-array -- Callers fill every slot; avoid a separate fill pass.
+  return new Array<number>(length);
+}
+
+/** Unit circle cos/sin at each profile angle, computed lazily on first use. */
+export const unitCircle = lazy(() => ({
+  cos: profile(Math.cos),
+  sin: profile(Math.sin),
+}));
+
+export interface ScaledOutlineOptions {
+  /** Symmetric clamp limit applied to `flex` before scaling. */
+  cap: number;
+  /** Multiplier for positive `flex` (defaults to 1 when `negative` is set). */
+  positive?: number;
+  /** Multiplier for negative `flex` (defaults to 1 when `positive` is set). */
+  negative?: number;
+  /** Custom mapping from clamped `flex` to the weight multiplier. */
+  scale?: (flex: number) => number;
+}
+
+/** Scales each radius by `1 + reach * weight[i]`, returning `base` unchanged when `flex` is 0. */
+export function scaledOutline(
+  weights: () => readonly number[],
+  { cap, positive, negative, scale }: ScaledOutlineOptions,
+): NonNullable<BodyCharacter["outline"]> {
+  return (base, { flex }, scratch) => {
+    if (flex === 0) return base;
+    const w = weights();
+    const clamped = clamp(flex, -cap, cap);
+    let reach: number;
+    if (scale) {
+      reach = scale(clamped);
+    } else if (positive !== undefined || negative !== undefined) {
+      reach = clamped > 0 ? clamped * (positive ?? 1) : clamped * (negative ?? 1);
+    } else {
+      reach = clamped;
+    }
+    const out = outlineTarget(base.length, scratch);
+    for (let i = 0; i < base.length; i++) {
+      out[i] = (base[i] ?? 0) * (1 + reach * (w[i] ?? 0));
+    }
+    return out;
+  };
+}
+
 /** The radius of a profile at any angle, on a smooth curve through its samples. */
 export function radiusAt(radii: readonly number[], angle: number): number {
   const count = radii.length;
@@ -32,11 +85,10 @@ export function radiusAt(radii: readonly number[], angle: number): number {
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
 
-/** The profile turned clockwise by `angle`. Writes into `out` when its length matches. */
+/** The profile turned clockwise by `angle`. Writes into `out` when provided. */
 export function turned(radii: readonly number[], angle: number, out?: number[]): number[] {
   const count = radii.length;
-  // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
-  const target = out && out.length === PROFILE_SAMPLES ? out : new Array<number>(PROFILE_SAMPLES);
+  const target = outlineTarget(PROFILE_SAMPLES, out);
   if (count !== PROFILE_SAMPLES) {
     for (let i = 0; i < PROFILE_SAMPLES; i++) {
       target[i] = radiusAt(radii, profileAngle(i) - angle);
