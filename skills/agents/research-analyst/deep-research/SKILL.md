@@ -32,7 +32,7 @@ Default to six searches and twelve page reads across the whole report unless the
 For an inline answer or a routine summary, use `reply` directly. For a full report, use Substrate Files unless the owner requests another format:
 
 1. Write UTF-8 Markdown under `reports/` inside your current working folder. Create the directory if needed. Use a dated filename such as `2026-12-27-battery-storage.md`. Resolve the file's absolute path from the actual working folder.
-2. Call `upload_file` with a fresh UUID `requestId`, the absolute `path` and `contentType: "text/markdown"`. The upload is temporary.
+2. Call `upload_file` with a fresh UUID `requestId` and `files: [{ path, contentType: "text/markdown" }]`, using the absolute path. Use the returned `files[0].file` locator. The upload is temporary.
 3. Call `create_files` with a new UUID `requestId`, the returned `file` locator unchanged and the filename alone as `name`. Default to My files (`parentFolderId: null`). For a requested folder, resolve its ID with `list_file_records`. Save to a shared folder or overwrite an existing report only at the owner's request.
 4. After a successful save, use `reply` with the key finding and `@[file:<recordId>]`, substituting `records[0].recordId`. Never send a local path as a link.
 

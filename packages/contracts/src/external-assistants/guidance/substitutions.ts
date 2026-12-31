@@ -45,7 +45,7 @@ const backgroundTurns: readonly ExternalSubstitution[] = [
 const localFiles: readonly ExternalSubstitution[] = [
   {
     source: "substrate-files",
-    find: "Upload a generated local file with upload_file, then create_files to keep it in Files. An upload alone is temporary.\n",
+    find: "Upload generated local files with upload_file using requestId and files: [{ path, contentType }] (1–20 files, up to 5 MiB each), then pass the ordered files[].file locators to create_files to keep them in Files. An upload alone is temporary.\n",
     replace:
       "Upload a file you made with create_upload and complete_upload, then create_files to keep it in Files. An upload alone is temporary.\n",
   },
@@ -73,9 +73,9 @@ const localFiles: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-search",
-    find: "a generated file, create it inside your working folder, call `upload_file` with `requestId`, the file's full `path` and `contentType`, then pass",
+    find: "a generated file, create it inside your working folder, call `upload_file` with `requestId` and `files: [{ path, contentType }]`, then pass its returned `files[0].file` locator",
     replace:
-      "a file you made, call `create_upload` with `requestId`, `fileName`, `contentType` and `byteSize`, send PUT to `uploadUrl` with its `headers` and the bytes, call `complete_upload`, then pass",
+      "a file you made, call `create_upload` with `requestId`, `fileName`, `contentType` and `byteSize`, send PUT to `uploadUrl` with its `headers` and the bytes, call `complete_upload`, then pass its `file` locator",
   },
   {
     source: "substrate-messaging",
@@ -84,7 +84,7 @@ const localFiles: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-messaging",
-    find: "For a generated file, first call `upload_file` with `requestId`, the file's full `path` and `contentType`. Never send a local path as if your owner could open it.",
+    find: "For generated files, first call `upload_file` with `requestId` and `files: [{ path, contentType }]`, using full paths. Use the returned `files[].file` locators in input order. Never send a local path as if your owner could open it.",
     replace:
       "For a file you made, first upload it: `create_upload`, a PUT of the bytes to `uploadUrl`, then `complete_upload`.",
   },

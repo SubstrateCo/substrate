@@ -3,6 +3,9 @@ import { z } from "zod";
 
 /** In-memory operations (pictures, previews and agent transfers). */
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+export const MAX_AGENT_UPLOAD_FILES = 20;
+export const MAX_AGENT_UPLOAD_BODY_BYTES =
+  MAX_AGENT_UPLOAD_FILES * 4 * Math.ceil(MAX_FILE_BYTES / 3) + 16 * 1024;
 export const MAX_UPLOAD_BYTES = 1024 ** 3;
 export function uploadLimit(state: BillingState) {
   switch (state) {

@@ -21,7 +21,7 @@ export const filesGuide: AppGuide = {
 
 Use list_file_records to browse saved files and folders. list_files searches message and record attachments instead.
 Use labelIds from list_labels to find files with any selected label. On create_files or update_file_records, labelIds replaces active labels on saved files only. Use update_record_labels to add or remove specific labels.
-Upload a generated local file with upload_file, then create_files to keep it in Files. An upload alone is temporary.
+Upload generated local files with upload_file using requestId and files: [{ path, contentType }] (1–20 files, up to 5 MiB each), then pass the ordered files[].file locators to create_files to keep them in Files. An upload alone is temporary.
 To update a saved file, such as a report you write again each week, call create_files with overwrite true and the same name and parentFolderId. The file keeps its ID, links and access, and takes the new content; the old content is gone. The name matches without case. If nothing has that name there, the call saves a new file. Without overwrite, a save always makes another file, so a repeated report would pile up copies. Use overwrite only when your owner wants the file replaced; to keep both versions, save under a new name.
 Use parentFolderId to choose a folder. Folders have one parent and cannot contain themselves.
 Use update_file_records to rename or move. Omitted fields stay unchanged. Editors can move files and folders within the same top-level folder (matching accessEntityId). Any destination folder needs edit access.

@@ -485,25 +485,27 @@ export async function runScenario(
               { organizationId, userId, userAgentId: request.agentId, installationId },
               request.turn,
             );
-            const bytes = Buffer.from(input.data, "base64");
             if (scenario.uploadFailure)
               return {
                 success: false,
                 error: { code: "UPLOAD_FAILED", message: scenario.uploadFailure },
               };
-            const id = crypto.randomUUID();
-            const objectKey = `eval-upload/${id}`;
-            seeded.files.set(objectKey, bytes);
             content = {
               ...reader,
-              upload: {
-                id,
-                objectKey,
-                filename: input.filename,
-                contentType: input.contentType,
-                size: bytes.length,
-                sha256: createHash("sha256").update(bytes).digest("hex"),
-              },
+              upload: input.files.map((file) => {
+                const bytes = Buffer.from(file.data, "base64");
+                const id = crypto.randomUUID();
+                const objectKey = `eval-upload/${id}`;
+                seeded.files.set(objectKey, bytes);
+                return {
+                  id,
+                  objectKey,
+                  filename: file.filename,
+                  contentType: file.contentType,
+                  size: bytes.length,
+                  sha256: createHash("sha256").update(bytes).digest("hex"),
+                };
+              }),
             };
           }
           const { result } = await executeUserAgentTool(

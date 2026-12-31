@@ -58,7 +58,7 @@ import {
   type AgentCall,
   type AgentCaller,
 } from "./turn";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { z } from "zod";
 
@@ -328,19 +328,22 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
   }
   if (tool === "upload_file") {
     const uploaded = mcpTools.upload_file.output.parse(result);
-    const [file] = yield* step(() =>
+    const files = yield* step(() =>
       tx
         .select({ id: storedFiles.id })
         .from(storedFiles)
         .where(
           and(
-            eq(storedFiles.id, uploaded.file.fileId),
+            inArray(
+              storedFiles.id,
+              uploaded.files.map((file) => file.file.fileId),
+            ),
             eq(storedFiles.organizationId, identity.organizationId),
             eq(storedFiles.uploadedByActorEntityId, actorEntityId),
           ),
         ),
     );
-    if (!file) return yield* failWork(new AccessDeniedError());
+    if (files.length !== uploaded.files.length) return yield* failWork(new AccessDeniedError());
   }
   if (tool === "reply") {
     // SAFETY: `result` was parsed with the reply tool's output schema.

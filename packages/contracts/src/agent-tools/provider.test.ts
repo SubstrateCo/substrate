@@ -458,28 +458,83 @@ test("downloads and images leave the JSON path", async () => {
   });
 });
 
-test("upload_file reads a local path without exposing bytes in the model schema", async () => {
+test("upload_file reads local paths in order without exposing bytes in the model schema", async () => {
   const file = { type: "uploaded_file", fileId: crypto.randomUUID() };
   const uploaded = { file, filename: "report.txt", contentType: "text/plain", size: 6 };
-  const { tools, workspace } = provider({ success: true, data: uploaded });
-  const input = { requestId: crypto.randomUUID(), path: "report.txt", contentType: "text/plain" };
-  expect(tools.describe("upload_file")?.input.safeParse({ ...input, data: "secret" }).success).toBe(
-    false,
-  );
+  const second = {
+    ...uploaded,
+    file: { type: "uploaded_file", fileId: crypto.randomUUID() },
+    filename: "notes.txt",
+    size: 5,
+  };
+  const { tools, workspace } = provider({ success: true, data: { files: [uploaded, second] } });
+  const input = {
+    requestId: crypto.randomUUID(),
+    files: [
+      { path: "report.txt", contentType: "text/plain" },
+      { path: "notes.txt", contentType: "text/plain" },
+    ],
+  };
+  expect(
+    tools.describe("upload_file")?.input.safeParse({
+      ...input,
+      files: [{ ...input.files[0]!, data: "secret" }],
+    }).success,
+  ).toBe(false);
   expect(
     await tools.call({
       ...scope,
       tool: "upload_file",
       input,
-      readFile: async () => ({ filename: "report.txt", bytes: new TextEncoder().encode("report") }),
+      readFile: async (path) => ({
+        filename: path,
+        bytes: new TextEncoder().encode(path === "report.txt" ? "report" : "notes"),
+      }),
     }),
-  ).toEqual({ success: true, data: uploaded });
-  expect(workspace[0]?.input).toEqual({
-    requestId: input.requestId,
-    filename: "report.txt",
-    contentType: "text/plain",
-    data: Buffer.from("report").toString("base64"),
+  ).toEqual({ success: true, data: { files: [uploaded, second] } });
+  expect(workspace).toMatchObject([
+    {
+      input: {
+        requestId: input.requestId,
+        files: [
+          {
+            filename: "report.txt",
+            contentType: "text/plain",
+            data: Buffer.from("report").toString("base64"),
+          },
+          {
+            filename: "notes.txt",
+            contentType: "text/plain",
+            data: Buffer.from("notes").toString("base64"),
+          },
+        ],
+      },
+    },
+  ]);
+});
+
+test("a refused file prevents the entire batch from reaching the workspace", async () => {
+  const { tools, workspace } = provider();
+  const result = await tools.call({
+    ...scope,
+    tool: "upload_file",
+    input: {
+      requestId: crypto.randomUUID(),
+      files: [
+        { path: "report.txt", contentType: "text/plain" },
+        { path: "missing.txt", contentType: "text/plain" },
+      ],
+    },
+    readFile: async (path) => {
+      if (path === "missing.txt") throw new FileReadError("not-found", ["C:/work/project"]);
+      return { filename: path, bytes: new TextEncoder().encode("report") };
+    },
   });
+  expect(result).toMatchObject({
+    success: false,
+    error: { code: "FILE_NOT_FOUND", message: expect.stringContaining("missing.txt") },
+  });
+  expect(workspace).toEqual([]);
 });
 
 test("a refused upload names the cause, the path and the folders to upload from", async () => {
@@ -489,7 +544,10 @@ test("a refused upload names the cause, the path and the folders to upload from"
     tools.call({
       ...scope,
       tool: "upload_file",
-      input: { requestId: crypto.randomUUID(), path: "out/clip.mp4", contentType: "video/mp4" },
+      input: {
+        requestId: crypto.randomUUID(),
+        files: [{ path: "out/clip.mp4", contentType: "video/mp4" }],
+      },
       readFile: async () => {
         throw new FileReadError(reason, folders);
       },
@@ -523,7 +581,10 @@ test("a refused upload names the cause, the path and the folders to upload from"
 
 test("an upload that fails for another reason is not reported as bad input", async () => {
   const { tools } = provider();
-  const input = { requestId: crypto.randomUUID(), path: "report.txt", contentType: "text/plain" };
+  const input = {
+    requestId: crypto.randomUUID(),
+    files: [{ path: "report.txt", contentType: "text/plain" }],
+  };
   await rejects(
     tools.call({
       ...scope,

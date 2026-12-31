@@ -70,9 +70,13 @@ test("a denied upload performs zero authorization, storage preparation or databa
       tool: "upload_file",
       input: {
         requestId: crypto.randomUUID(),
-        filename: "report.txt",
-        contentType: "text/plain",
-        data: Buffer.from("report").toString("base64"),
+        files: [
+          {
+            filename: "report.txt",
+            contentType: "text/plain",
+            data: Buffer.from("report").toString("base64"),
+          },
+        ],
       },
     }),
   ).toMatchObject({ success: false, error: { code: "RATE_LIMITED" } });

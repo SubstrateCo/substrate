@@ -82,9 +82,13 @@ async function fixture() {
 
 const uploadInput = () => ({
   requestId: crypto.randomUUID(),
-  filename: "report.txt",
-  contentType: "text/plain",
-  data: Buffer.from("report").toString("base64"),
+  files: [
+    {
+      filename: "report.txt",
+      contentType: "text/plain",
+      data: Buffer.from("report").toString("base64"),
+    },
+  ],
 });
 
 function data(result: Awaited<ReturnType<McpService["callAgentTool"]>>) {
@@ -124,7 +128,7 @@ test("an agent uploads once, publishes exact bytes, and can reuse the result on 
       await call("reply", {
         requestId: crypto.randomUUID(),
         body: "",
-        attachments: [uploaded.file],
+        attachments: [uploaded.files[0]!.file],
       }),
     ),
   );
@@ -175,7 +179,7 @@ test("an unpublished upload can go directly to a record and not to another agent
     await other.call("reply", {
       requestId: crypto.randomUUID(),
       body: "Not mine",
-      attachments: [uploaded.file],
+      attachments: [uploaded.files[0]!.file],
     }),
   ).toMatchObject({ success: false });
   const project = mcpTools.create_projects.output.parse(
@@ -194,7 +198,11 @@ test("an unpublished upload can go directly to a record and not to another agent
       }),
     ),
   ).records[0]!.detail;
-  const input = { requestId: crypto.randomUUID(), recordId: task.id, file: uploaded.file };
+  const input = {
+    requestId: crypto.randomUUID(),
+    recordId: task.id,
+    file: uploaded.files[0]!.file,
+  };
   const attached = mcpTools.attach_files.output.parse(
     data(await owner.call("attach_files", input)),
   );
@@ -218,7 +226,12 @@ test("invalid uploads fail before storage while background turns can upload and 
   expect(
     await call("upload_file", uploadInput(), { ...current, attempt: current.attempt + 1 }),
   ).toMatchObject({ success: false });
-  expect(await call("upload_file", { ...uploadInput(), data: "Zh==" })).toMatchObject({
+  expect(
+    await call("upload_file", {
+      ...uploadInput(),
+      files: [{ ...uploadInput().files[0]!, data: "Zh==" }],
+    }),
+  ).toMatchObject({
     success: false,
   });
   expect(storage.objects.size).toBe(0);
@@ -234,7 +247,7 @@ test("invalid uploads fail before storage while background turns can upload and 
         requestId: crypto.randomUUID(),
         body: "Report",
         to,
-        attachments: [uploaded.file],
+        attachments: [uploaded.files[0]!.file],
       },
       background,
     ),
@@ -291,7 +304,12 @@ test("an upload that filled storage replays without another object or charge", a
   await fillStorage(quota - Buffer.from("report").length);
   const first = data(await call("upload_file", input));
   expect(data(await call("upload_file", input))).toEqual(first);
-  expect(await call("upload_file", { ...input, filename: "different.txt" })).toMatchObject({
+  expect(
+    await call("upload_file", {
+      ...input,
+      files: [{ ...input.files[0]!, filename: "different.txt" }],
+    }),
+  ).toMatchObject({
     success: false,
     error: { code: "CONFLICT" },
   });
@@ -338,15 +356,133 @@ test("an agent upload that loses the race for the last bytes stores no file", as
 test("the full 5 MiB limit is accepted and excess bytes are refused", async () => {
   const { call } = await fixture();
   const bytes = Buffer.alloc(5 * 1024 * 1024, 42);
-  const input = { ...uploadInput(), data: bytes.toString("base64") };
+  const input = {
+    ...uploadInput(),
+    files: [{ ...uploadInput().files[0]!, data: bytes.toString("base64") }],
+  };
   const uploaded = mcpTools.upload_file.output.parse(data(await call("upload_file", input)));
-  expect(uploaded.size).toBe(bytes.length);
+  expect(uploaded.files[0]!.size).toBe(bytes.length);
   expect(
     await call("upload_file", {
       ...input,
       requestId: crypto.randomUUID(),
-      data: Buffer.concat([bytes, Buffer.from([42])]).toString("base64"),
+      files: [
+        { ...input.files[0]!, data: Buffer.concat([bytes, Buffer.from([42])]).toString("base64") },
+      ],
     }),
   ).toMatchObject({ success: false });
   expect(await f.db.select().from(storedFiles)).toHaveLength(1);
+});
+
+test("a file batch returns ordered locators and replays without storing or charging twice", async () => {
+  const { call, storage } = await fixture();
+  const input = {
+    ...uploadInput(),
+    files: ["first.txt", "second.txt", "third.txt", "fourth.txt", "fifth.txt"].map((filename) => ({
+      filename,
+      contentType: "text/plain",
+      data: Buffer.from(filename).toString("base64"),
+    })),
+  };
+  const uploaded = mcpTools.upload_file.output.parse(data(await call("upload_file", input)));
+  expect(uploaded.files.map((file) => file.filename)).toEqual(
+    input.files.map((file) => file.filename),
+  );
+  expect(data(await call("upload_file", input))).toEqual(uploaded);
+  expect(storage.objects.size).toBe(5);
+  expect(await storageUsed()).toBe(
+    input.files.reduce((sum, file) => sum + file.filename.length, 0),
+  );
+  const reply = mcpTools.reply.output.parse(
+    data(
+      await call("reply", {
+        requestId: crypto.randomUUID(),
+        body: "",
+        attachments: uploaded.files.map((file) => file.file),
+      }),
+    ),
+  );
+  for (const attachment of reply.attachments) {
+    const read = mcpTools.read_file.output.parse(
+      data(await call("read_file", { file: attachment.file })),
+    );
+    expect(read.content).toMatchObject({ kind: "text", text: attachment.filename });
+  }
+});
+
+test("a bad later file rejects the batch before any object or metadata is stored", async () => {
+  const { call, storage } = await fixture();
+  expect(
+    await call("upload_file", {
+      ...uploadInput(),
+      files: [
+        uploadInput().files[0]!,
+        { ...uploadInput().files[0]!, filename: "invalid.txt", data: "Zh==" },
+      ],
+    }),
+  ).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
+  expect(storage.objects.size).toBe(0);
+  expect(await f.db.select().from(storedFiles)).toEqual([]);
+  expect(await storageUsed()).toBe(0);
+});
+
+test("an upload accepts twenty files and refuses twenty-one before storage", async () => {
+  const { call, storage } = await fixture();
+  const files = Array.from({ length: 20 }, (_, index) => ({
+    ...uploadInput().files[0]!,
+    filename: `report-${index}.txt`,
+  }));
+  const uploaded = mcpTools.upload_file.output.parse(
+    data(
+      await call("upload_file", {
+        requestId: crypto.randomUUID(),
+        files,
+      }),
+    ),
+  );
+  expect(uploaded.files.map((file) => file.filename)).toEqual(files.map((file) => file.filename));
+  expect(
+    await call("upload_file", {
+      requestId: crypto.randomUUID(),
+      files: [...files, { ...files[0]!, filename: "excess.txt" }],
+    }),
+  ).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
+  expect(storage.objects.size).toBe(20);
+  expect(await f.db.select().from(storedFiles)).toHaveLength(20);
+  expect(await storageUsed()).toBe(20 * Buffer.byteLength("report"));
+});
+
+test("a batch checks the combined storage quota before storing any object", async () => {
+  const { call, storage } = await fixture();
+  await fillStorage(quota - 10);
+  expect(
+    await call("upload_file", {
+      ...uploadInput(),
+      files: [uploadInput().files[0]!, { ...uploadInput().files[0]!, filename: "second.txt" }],
+    }),
+  ).toMatchObject({ success: false, error: { code: "STORAGE_QUOTA_EXCEEDED" } });
+  expect(storage.objects.size).toBe(0);
+  expect(await f.db.select().from(storedFiles)).toEqual([]);
+  expect(await storageUsed()).toBe(quota - 10);
+});
+
+test("a batch that loses the quota race rolls back all metadata and its charge", async () => {
+  const { call, storage } = await fixture();
+  await fillStorage(quota - 12);
+  const put = storage.putImmutable.bind(storage);
+  storage.putImmutable = async (...args) => {
+    await put(...args);
+    await fillStorage(quota - 11);
+  };
+  expect(
+    await call("upload_file", {
+      ...uploadInput(),
+      files: [uploadInput().files[0]!, { ...uploadInput().files[0]!, filename: "second.txt" }],
+    }),
+  ).toMatchObject({ success: false, error: { code: "STORAGE_QUOTA_EXCEEDED" } });
+  expect(await f.db.select().from(storedFiles)).toEqual([]);
+  expect(await storageUsed()).toBe(quota - 11);
+  expect(
+    (await f.db.select().from(storageCandidates)).map((candidate) => candidate.objectKey).sort(),
+  ).toEqual([...storage.objects.keys()].sort());
 });

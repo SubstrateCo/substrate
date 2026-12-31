@@ -5,7 +5,7 @@ import {
   fileSource,
   uploadedFileLocator,
 } from "../../files/attachments.ts";
-import { MAX_FILE_BYTES, createUploadInput } from "../../files/input.ts";
+import { MAX_AGENT_UPLOAD_FILES, MAX_FILE_BYTES, createUploadInput } from "../../files/input.ts";
 import { attachmentTypes } from "../../records/registry.ts";
 import { recordBatch } from "./record-batch.ts";
 import { id, page, pageInput, requestId, timestamp } from "./shared.ts";
@@ -32,22 +32,24 @@ const fileRefs = z
   .array(fileRef)
   .describe("Attached files. Open one with read_file, or save it with download_file.");
 export const fileRefsOmittedByOlderServers = fileRefs.default([]);
+const uploadFilePath = z.strictObject({
+  path: z
+    .string()
+    .min(1)
+    .max(4096)
+    .describe(
+      "The full path of one regular file inside your working folder or your own agent folder. Symlinks and folders are refused.",
+    ),
+  contentType: createUploadInput.shape.contentType,
+});
 export const uploadFilePathInput = z
   .object({
     requestId,
-    path: z
-      .string()
-      .min(1)
-      .max(4096)
-      .describe(
-        "The full path of one regular file, such as the absolute path a command printed. The file must be inside your working folder or your own agent folder. Symlinks and other folders are refused.",
-      ),
-    contentType: createUploadInput.shape.contentType,
+    files: z.array(uploadFilePath).min(1).max(MAX_AGENT_UPLOAD_FILES),
   })
   .strict();
 const uploadFileBytesInput = z
   .object({
-    requestId,
     filename: createUploadInput.shape.filename,
     contentType: createUploadInput.shape.contentType,
     data: z
@@ -57,6 +59,7 @@ const uploadFileBytesInput = z
       .regex(/^[A-Za-z0-9+/]*={0,2}$/),
   })
   .strict();
+export const uploadedFileRef = fileRef.omit({ file: true }).extend({ file: uploadedFileLocator });
 
 const imageContent = z.object({
   kind: z.literal("image"),
@@ -142,13 +145,16 @@ export const fileTools = {
     }),
   },
   upload_file: {
-    title: "Upload file",
+    title: "Upload files",
     description:
-      "Upload a generated file (up to 5 MiB). Always give its full path; the file must be inside your working folder or your own agent folder. If it is elsewhere, copy it there first. It stays private to this agent until you publish it with reply attachments or attach_files. Pass the returned file locator unchanged. Uploading does not send a message.",
+      "Upload 1–20 generated files in one call, up to 5 MiB each. Send files with each file's full path and contentType; files must be inside your working folder or your own agent folder. If elsewhere, copy them there first. Returns files in input order. Any failure saves none of the files. They stay private to this agent until published with reply attachments or attach_files. Pass each returned file locator unchanged. Uploading does not send a message.",
     readOnly: false,
     idempotent: true,
-    input: uploadFileBytesInput,
-    output: fileRef.omit({ file: true }).extend({ file: uploadedFileLocator }),
+    input: z.strictObject({
+      requestId,
+      files: z.array(uploadFileBytesInput).min(1).max(MAX_AGENT_UPLOAD_FILES),
+    }),
+    output: z.object({ files: z.array(uploadedFileRef) }),
   },
   list_files: {
     title: "List files",

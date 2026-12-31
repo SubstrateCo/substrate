@@ -342,29 +342,37 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       if (tool === "upload_file") {
         const upload = uploadFilePathInput.parse(input);
         if (!readFile) throw new Error("Local file reading is unavailable.");
-        let file: Awaited<ReturnType<typeof readFile>>;
-        try {
-          file = await readFile(upload.path, MAX_FILE_BYTES);
-        } catch (error) {
-          // Any other failure is not the agent's to correct: it becomes an unavailable operation.
-          if (!(error instanceof FileReadError)) throw error;
-          return { success: false, error: uploadRefusal(upload.path, error) };
+        const files = [];
+        for (const item of upload.files) {
+          let file: Awaited<ReturnType<typeof readFile>>;
+          try {
+            file = await readFile(item.path, MAX_FILE_BYTES);
+          } catch (error) {
+            // Any other failure is not the agent's to correct: it becomes an unavailable operation.
+            if (!(error instanceof FileReadError)) throw error;
+            return { success: false, error: uploadRefusal(item.path, error) };
+          }
+          const bytes = mcpTools.upload_file.input.safeParse({
+            requestId: upload.requestId,
+            files: [
+              {
+                filename: file.filename,
+                contentType: item.contentType,
+                data: Buffer.from(file.bytes).toString("base64"),
+              },
+            ],
+          });
+          if (!bytes.success)
+            return {
+              success: false,
+              error: {
+                code: "FILE_NAME_REJECTED",
+                message: `The file name "${file.filename}" cannot be stored. Use a name of at most 255 characters without control characters, then upload it again.`,
+              },
+            };
+          files.push(bytes.data.files[0]!);
         }
-        const bytes = mcpTools.upload_file.input.safeParse({
-          requestId: upload.requestId,
-          filename: file.filename,
-          contentType: upload.contentType,
-          data: Buffer.from(file.bytes).toString("base64"),
-        });
-        if (!bytes.success)
-          return {
-            success: false,
-            error: {
-              code: "FILE_NAME_REJECTED",
-              message: `The file name "${file.filename}" cannot be stored. Use a name of at most 255 characters without control characters, then upload it again.`,
-            },
-          };
-        input = bytes.data;
+        input = { requestId: upload.requestId, files };
       }
       if (isLocalTool(tool)) {
         if (!handlers.local) throw new Error("Local tools unavailable");

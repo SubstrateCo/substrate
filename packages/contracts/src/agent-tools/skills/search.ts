@@ -61,7 +61,7 @@ export const searchSkill: HarnessSkill = {
 - Each file has a \`file\` locator. Pass it unchanged to \`read_file\` or \`download_file\`. A file ID alone opens nothing: each read checks access to the message or task.
 - \`read_file\` shows images and returns text in parts. For other types it returns \`unavailable\` with the reason. Report an unavailable file to your owner; do not say you saw it.
 - \`download_file\` saves the original under \`.substrate/files/\` in your working folder.
-- To deliver a generated file, create it inside your working folder, call \`upload_file\` with \`requestId\`, the file's full \`path\` and \`contentType\`, then pass its \`file\` locator in \`reply.attachments\` or to \`attach_files\`. Uploading alone publishes nothing. The limit is 5 MiB per file and 10 files per destination.
+- To deliver a generated file, create it inside your working folder, call \`upload_file\` with \`requestId\` and \`files: [{ path, contentType }]\`, then pass its returned \`files[0].file\` locator in \`reply.attachments\` or to \`attach_files\`. Uploading alone publishes nothing. The limit is 5 MiB per file and 10 files per destination.
 - You can also reuse a readable attachment's locator with \`reply.attachments\` or \`attach_files\`. This shares the bytes with every destination reader, not just people who can open the source. Do it only when your owner asked for that sharing, in either work mode. Use returned destination locators for later reads.
 
 ## Access

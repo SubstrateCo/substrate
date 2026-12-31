@@ -14,17 +14,23 @@ test("MCP uploads larger than the ordinary JSON limit can be published and downl
   const bytes = Buffer.alloc(5 * 1024 * 1024, 42);
   const uploadInput = {
     requestId: crypto.randomUUID(),
-    filename: "report.bin",
-    contentType: "application/octet-stream",
-    data: bytes.toString("base64"),
+    files: ["report.bin", "second.bin"].map((filename) => ({
+      filename,
+      contentType: "application/octet-stream",
+      data: bytes.toString("base64"),
+    })),
   };
   const uploaded = mcpTools.upload_file.output.parse(
     await result(await call("upload_file", uploadInput)),
   );
-  const replyInput = { requestId: crypto.randomUUID(), body: "", attachments: [uploaded.file] };
+  const replyInput = {
+    requestId: crypto.randomUUID(),
+    body: "",
+    attachments: uploaded.files.map((file) => file.file),
+  };
   const reply = mcpTools.reply.output.parse(await result(await call("reply", replyInput)));
   expect(await result(await call("reply", replyInput))).toEqual(reply);
-  expect(reply.attachments.map((file) => file.filename)).toEqual(["report.bin"]);
+  expect(reply.attachments.map((file) => file.filename)).toEqual(["report.bin", "second.bin"]);
   const downloaded = mcpTools.download_file.output.parse(
     await result(
       await call("download_file", {

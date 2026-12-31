@@ -40,7 +40,7 @@ export interface FileContentReader {
     size: number;
     objectKey: string;
     sha256: string;
-  };
+  }[];
   /** A decoded and re-encoded WebP preview. Never the untrusted source bytes. */
   preview(objectKey: string): Promise<Uint8Array | null>;
   bytes(objectKey: string): Promise<Uint8Array | null>;
@@ -175,22 +175,37 @@ export function mcpFileTools(
     },
 
     async upload(input: McpInput<"upload_file">): Promise<McpOutput<"upload_file">> {
-      const file = reader.upload;
-      if (!file) throw new ValidationError("File upload is not available in this call.");
-      if (file.filename !== input.filename || file.contentType !== input.contentType)
+      const files = reader.upload;
+      if (!files) throw new ValidationError("File upload is not available in this call.");
+      if (
+        files.length !== input.files.length ||
+        files.some(
+          (file, index) =>
+            file.filename !== input.files[index]!.filename ||
+            file.contentType !== input.files[index]!.contentType,
+        )
+      )
         throw new AccessDeniedError();
-      await db.insert(storedFiles).values({
-        ...file,
-        organizationId: scope.organizationId,
-        uploadedByActorEntityId: scope.actorEntityId,
-        purpose: "file",
-      });
-      await chargeStorage(db, scope.organizationId, file.size);
+      await db.insert(storedFiles).values(
+        files.map((file) => ({
+          ...file,
+          organizationId: scope.organizationId,
+          uploadedByActorEntityId: scope.actorEntityId,
+          purpose: "file" as const,
+        })),
+      );
+      await chargeStorage(
+        db,
+        scope.organizationId,
+        files.reduce((sum, file) => sum + file.size, 0),
+      );
       return {
-        file: { type: "uploaded_file", fileId: file.id },
-        filename: file.filename,
-        contentType: file.contentType,
-        size: file.size,
+        files: files.map((file) => ({
+          file: { type: "uploaded_file" as const, fileId: file.id },
+          filename: file.filename,
+          contentType: file.contentType,
+          size: file.size,
+        })),
       };
     },
 

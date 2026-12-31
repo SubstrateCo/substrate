@@ -1,4 +1,5 @@
 import { appEnabled, type AppId } from "../../apps/index.ts";
+import { MAX_AGENT_UPLOAD_FILES } from "../../files/input.ts";
 import { recordTypes, variantObjectKeys } from "../../records/registry.ts";
 import { turnContextSchema } from "../turn-context.ts";
 import { agentWorkTools } from "./agent-work.ts";
@@ -90,6 +91,7 @@ const byId = { field: "recordIds", limit: maxRecordBatch } as const;
 const smallCreates = { field: "records", limit: 20 } as const;
 const smallUpdates = { field: "updates", limit: 50 } as const;
 export const toolBatches: BatchCapabilities = {
+  upload_file: { field: "files", limit: MAX_AGENT_UPLOAD_FILES },
   create_labels: creates,
   update_labels: updates,
   update_record_labels: updates,

@@ -1,4 +1,4 @@
-import { fileTools } from "../agent-tools/tools/files.ts";
+import { uploadedFileRef } from "../agent-tools/tools/files.ts";
 import { id, requestId, timestamp, type ToolDefinition } from "../agent-tools/tools/shared.ts";
 import { fileSource } from "../files/attachments.ts";
 import { MAX_FILE_BYTES, createUploadInput } from "../files/input.ts";
@@ -42,7 +42,7 @@ export const externalFileTools = {
     readOnly: false,
     idempotent: true,
     input: z.strictObject({ requestId, uploadId: id.describe("The uploadId from create_upload.") }),
-    output: fileTools.upload_file.output,
+    output: uploadedFileRef,
   },
   get_file_url: {
     title: "Get file URL",

@@ -123,6 +123,47 @@ const videoCleanup = new WeakMap<
 
 export const fileScenarios: Scenario[] = [
   {
+    id: "file-upload-batch",
+    area: "files",
+    apps: ["files"],
+    budget: 4,
+    steps: [
+      {
+        type: "message",
+        text: "Make five text files named first.txt, second.txt, third.txt, fourth.txt and fifth.txt. Each should contain its own filename. Upload them together and save all five to my Files.",
+      },
+    ],
+    async check(world, record) {
+      const saved = await savedFiles(world);
+      const names = ["first.txt", "second.txt", "third.txt", "fourth.txt", "fifth.txt"];
+      const uploads = calls(record, "upload_file");
+      return [
+        check(
+          "uploads all five files in one call",
+          uploads.length === 1 &&
+            mcpTools.upload_file.input.safeParse(uploads[0]?.input).data?.files.length === 5,
+        ),
+        check(
+          "saves all requested files",
+          saved.length === 5 && names.every((name) => saved.some((file) => file.name === name)),
+        ),
+        check(
+          "preserves each file's bytes",
+          (
+            await Promise.all(
+              names.map(
+                async (name) =>
+                  (
+                    await savedText(world, saved.find((file) => file.name === name)?.fileId)
+                  ).trim() === name,
+              ),
+            )
+          ).every(Boolean),
+        ),
+      ];
+    },
+  },
+  {
     id: "mention-saved-file-and-folder",
     area: "files",
     apps: ["files", "messages"],

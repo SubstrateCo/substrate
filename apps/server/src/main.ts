@@ -1,3 +1,4 @@
+import { MAX_AGENT_UPLOAD_BODY_BYTES } from "@substrate/contracts/files/input";
 import type { RealtimeHintTarget } from "@substrate/contracts/realtime";
 import { createRepositories, managedMcp } from "@substrate/database";
 import {
@@ -304,6 +305,7 @@ const program = runServer(
         Effect.sync(() =>
           Bun.serve({
             port: environment.port,
+            maxRequestBodySize: MAX_AGENT_UPLOAD_BODY_BYTES,
             websocket: realtimeRoutes.websocket,
             fetch(request, server) {
               if (new URL(request.url).pathname === "/api/v1/mcp-gateway/call")
