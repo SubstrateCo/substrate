@@ -65,11 +65,11 @@ function rocked(pose: Partial<MoodPose>, ambient: AmbientLevel, roll = pose.roll
 }
 
 /** The shell keeps a fraction of the shared squash. */
-function firm(pose: Partial<MoodPose>, keep = 0.4): Partial<MoodPose> {
+function firm(pose: Partial<MoodPose>): Partial<MoodPose> {
   return {
     ...pose,
-    squashX: 1 + ((pose.squashX ?? 1) - 1) * keep,
-    squashY: 1 + ((pose.squashY ?? 1) - 1) * keep,
+    squashX: 1 + ((pose.squashX ?? 1) - 1) * 0.4,
+    squashY: 1 + ((pose.squashY ?? 1) - 1) * 0.4,
   };
 }
 

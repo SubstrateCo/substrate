@@ -22,18 +22,6 @@ describe("generateAvatar", () => {
     expect(configs.some((c) => c.color.startsWith("#"))).toBe(true);
     expect(configs.some((c) => !c.color.startsWith("#"))).toBe(true);
   });
-
-  test("only picks from the allowed options", () => {
-    for (const seed of seeds.slice(0, 50)) {
-      const config = generateAvatar(seed, {
-        bodies: ["blob"],
-        colors: ["teal"],
-        eyes: ["dot"],
-        customColorShare: 0,
-      });
-      expect([config.body, config.color, config.eyes]).toEqual(["blob", "teal", "dot"]);
-    }
-  });
 });
 
 describe("agentAvatarLook", () => {

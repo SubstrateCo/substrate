@@ -8,7 +8,6 @@ import {
   AVAILABLE_BODIES,
   type AvatarBody,
   type BodyColorName,
-  type EyeStyle,
 } from "./presets.ts";
 import { resolvePalette, type AvatarConfig } from "./resolve.ts";
 
@@ -38,9 +37,6 @@ export function seededRandom(seed: number): () => number {
 }
 
 export interface GenerateOptions {
-  bodies?: readonly AvatarBody[];
-  colors?: readonly BodyColorName[];
-  eyes?: readonly EyeStyle[];
   /** Share of avatars that get an invented colour instead of a preset, from 0 to 1. */
   customColorShare?: number;
 }
@@ -67,13 +63,12 @@ function readableEyeColor(random: () => number, config: AvatarConfig): string {
  */
 export function generateAvatar(seed: string | number, options: GenerateOptions = {}) {
   const random = seededRandom(hashSeed(seed));
-  const colors = options.colors ?? BODY_COLOR_NAMES;
-  const body = pick(random, options.bodies ?? AVAILABLE_BODIES);
+  const body = pick(random, AVAILABLE_BODIES);
   const config: AvatarConfig = {
     body,
-    color: pick(random, colors),
+    color: pick(random, BODY_COLOR_NAMES),
     fill: "solid",
-    eyes: options.eyes ? pick(random, options.eyes) : BODY_EYES[body],
+    eyes: BODY_EYES[body],
     eyeColor: "white",
   };
   if (random() < (options.customColorShare ?? 0.3)) {
