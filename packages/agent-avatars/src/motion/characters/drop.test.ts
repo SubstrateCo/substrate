@@ -1,9 +1,11 @@
 import { bodyRadii } from "../../geometry/bodies.ts";
+import { AvatarController } from "../controller.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
+import { ENV, INPUT } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { drop } from "./drop.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 describeCharacterContract("drop");
 
@@ -13,6 +15,23 @@ const SIDE = 0;
 const BOTTOM = 18;
 
 describe("drop character", () => {
+  test("a listening drop reuses its outline until a jump stirs it", () => {
+    const avatar = new AvatarController(7, { ...INPUT, body: "drop", ambient: "subtle" }, 0);
+    const rest = avatar.still(0, ENV);
+    const outline = spyOn(drop, "outline");
+    try {
+      const paths = new Set<string>();
+      for (let i = 0; i <= 300; i++) paths.add(avatar.frame((i * 1000) / 30, ENV).body);
+      expect(paths).toEqual(new Set([rest.body]));
+      expect(outline).not.toHaveBeenCalled();
+      avatar.play("jump", 10_000);
+      for (let i = 1; i <= 30; i++) paths.add(avatar.frame(10_000 + (i * 1000) / 30, ENV).body);
+      expect(paths.size).toBeGreaterThan(5);
+    } finally {
+      outline.mockRestore();
+    }
+  });
+
   test("flex stretches or splats the tip and sides while the belly that holds the face stays put", () => {
     const outline = drop.outline!;
     const long = outline(base, { clock: 0, flex: 1 });

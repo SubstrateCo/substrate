@@ -417,9 +417,11 @@ export class AvatarController {
     // A moving outline is drawn again only when its clock or its flex moved.
     const drawn = this.drawnOutline;
     const outlineFlex = Math.round(flex * 500) / 500;
+    // The drop's sway is multiplied by flex. Keep its clock running for the next jump.
+    const outlineClock = this.morph.to === "drop" && !outlineFlex ? 0 : this.bodyClock;
     const moved =
       CHARACTERS[this.morph.to].outline !== undefined &&
-      (drawn.clock !== this.bodyClock || drawn.flex !== outlineFlex);
+      (drawn.clock !== outlineClock || drawn.flex !== outlineFlex);
     const changing = !settled || this.morph.to === "blob" || moved;
     if (this.cachedBody === null || changing) {
       const body = this.morph.to;
@@ -427,13 +429,13 @@ export class AvatarController {
       const resting =
         settled &&
         body !== "blob" &&
-        (!this.character.outline || (!this.bodyClock && !outlineFlex));
+        (!this.character.outline || (!outlineClock && !outlineFlex));
       this.cachedBody = resting ? (restingPaths.get(body) ?? null) : null;
       if (this.cachedBody === null) {
         this.cachedBody = radialPath(this.currentRadii(t, outlineFlex), BODY_RADIUS);
         if (resting) restingPaths.set(body, this.cachedBody);
       }
-      drawn.clock = this.bodyClock;
+      drawn.clock = outlineClock;
       drawn.flex = outlineFlex;
     }
     return this.cachedBody;
