@@ -1,6 +1,7 @@
 export const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+export type HexColor = `#${string}`;
 
-export function hslToHex(hue: number, saturation: number, lightness: number): string {
+export function hslToHex(hue: number, saturation: number, lightness: number): HexColor {
   const a = saturation * Math.min(lightness, 1 - lightness);
   const ch = (n: number) => {
     const k = (n + hue / 30) % 12;
