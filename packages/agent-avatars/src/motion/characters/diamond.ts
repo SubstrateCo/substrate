@@ -1,5 +1,4 @@
-import { bodyGeometry } from "../../geometry/bodies.ts";
-import { BODY_RADIUS } from "../frame/frame.ts";
+import { BODY_RADIUS, bodyGeometry } from "../../geometry/bodies.ts";
 import { pokeRecoil, wakeEyes, type MotionSpec } from "../gestures/gestures.ts";
 import { clamp01, easeOutCubic, smoothstep, TAU } from "../math.ts";
 import type { MoodPose } from "../pose.ts";

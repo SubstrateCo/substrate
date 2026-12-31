@@ -28,7 +28,7 @@ import {
   type Palette,
 } from "../config/resolve.ts";
 import { AvatarController, type ControllerInput, type Environment } from "../motion/controller.ts";
-import { VIEW_BOX } from "../motion/frame/frame.ts";
+import { VIEW_BOX } from "../motion/frame.ts";
 import { acquirePageSignals, pageSignals } from "../runtime/page-signals.ts";
 import {
   subscribeFrames,

@@ -1,6 +1,7 @@
 import type { Gesture } from "../../config/presets.ts";
+import { BODY_RADIUS } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
-import { BODY_RADIUS, type Frame } from "../frame/frame.ts";
+import type { Frame } from "../frame.ts";
 import { MOTIONS } from "../gestures/gestures.ts";
 import { ENV, INPUT, frameMatrix } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";

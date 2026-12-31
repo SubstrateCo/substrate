@@ -1,7 +1,7 @@
 import type { Mood } from "../../config/presets.ts";
-import { bodyRadii, profileAngle } from "../../geometry/bodies.ts";
+import { BODY_RADIUS, bodyRadii, profileAngle } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
-import { BODY_RADIUS, type Frame } from "../frame/frame.ts";
+import type { Frame } from "../frame.ts";
 import type { Motion } from "../gestures/gestures.ts";
 import { ENV, INPUT, frameMatrix } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";

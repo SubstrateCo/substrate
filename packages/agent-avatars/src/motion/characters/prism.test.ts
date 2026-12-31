@@ -1,7 +1,6 @@
 import type { Mood } from "../../config/presets.ts";
-import { bodyGeometry, profileAngle } from "../../geometry/bodies.ts";
+import { BODY_RADIUS, bodyGeometry, profileAngle } from "../../geometry/bodies.ts";
 import { AvatarController } from "../controller.ts";
-import { BODY_RADIUS } from "../frame/frame.ts";
 import type { PoseDelta } from "../pose.ts";
 import { pathExtent } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";

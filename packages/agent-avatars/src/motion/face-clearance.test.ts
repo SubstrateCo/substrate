@@ -1,7 +1,6 @@
 import { AVAILABLE_GESTURES, EYE_STYLES, MOODS, WORLDS } from "../config/presets.ts";
-import { bodyGeometry } from "../geometry/bodies.ts";
+import { BODY_RADIUS, bodyGeometry } from "../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
-import { BODY_RADIUS } from "./frame/frame.ts";
 import { expect, test } from "bun:test";
 
 test.each([

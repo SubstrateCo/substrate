@@ -1,4 +1,4 @@
-import { BODY_RADIUS } from "../frame/frame.ts";
+import { BODY_RADIUS } from "../../geometry/bodies.ts";
 import { MOTIONS } from "../gestures/gestures.ts";
 import { easeInOutSine, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";

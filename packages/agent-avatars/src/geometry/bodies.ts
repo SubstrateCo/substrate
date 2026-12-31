@@ -1,6 +1,7 @@
 import type { AvatarBody } from "../config/presets.ts";
 
 export const PROFILE_SAMPLES = 72;
+export const BODY_RADIUS = 33;
 
 const TAU = Math.PI * 2;
 const ANGLES = Array.from({ length: PROFILE_SAMPLES }, (_, i) => (i / PROFILE_SAMPLES) * TAU);

@@ -1,5 +1,5 @@
 import type { AmbientLevel } from "../../config/presets.ts";
-import { BODY_RADIUS } from "../frame/frame.ts";
+import { BODY_RADIUS } from "../../geometry/bodies.ts";
 import { MOTIONS, pokeRecoil } from "../gestures/gestures.ts";
 import { bump, clamp, shortAngle, smoothstep, TAU } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";

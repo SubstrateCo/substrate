@@ -1,8 +1,8 @@
 import { AVAILABLE_BODIES, EYE_STYLES, WORLDS } from "../config/presets.ts";
-import { bodyGeometry } from "../geometry/bodies.ts";
+import { BODY_RADIUS, bodyGeometry } from "../geometry/bodies.ts";
 import { radialPath, fmt } from "../geometry/path.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
-import { BODY_RADIUS, buildFrame, type FrameInput } from "./frame/frame.ts";
+import { buildFrame, type FrameInput } from "./frame.ts";
 import { NEUTRAL_POSE } from "./pose.ts";
 import { ENV, INPUT, eyeStyleFrames, frameMatrix, Violations } from "./test-support.ts";
 import { expect, spyOn, test } from "bun:test";

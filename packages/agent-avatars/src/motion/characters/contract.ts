@@ -5,9 +5,9 @@ import {
   type AmbientLevel,
   type AvatarBody,
 } from "../../config/presets.ts";
-import { bodyGeometry, bodyRadii } from "../../geometry/bodies.ts";
+import { BODY_RADIUS, bodyGeometry, bodyRadii } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
-import { BODY_RADIUS, type Frame } from "../frame/frame.ts";
+import type { Frame } from "../frame.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
 import { POSE_KEYS, type Pose, type PoseDelta } from "../pose.ts";

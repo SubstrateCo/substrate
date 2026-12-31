@@ -1,6 +1,6 @@
 import { AVAILABLE_BODIES, EYE_STYLES, WORLDS } from "../config/presets.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
-import type { Frame } from "./frame/frame.ts";
+import type { Frame } from "./frame.ts";
 import { ENV, INPUT, eyeBounds, frameMatrix } from "./test-support.ts";
 import { describe, expect, test } from "bun:test";
 

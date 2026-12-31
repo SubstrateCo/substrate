@@ -1,6 +1,5 @@
-import { bodyGeometry, bodyRadii, profileAngle } from "../../geometry/bodies.ts";
+import { BODY_RADIUS, bodyGeometry, bodyRadii, profileAngle } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
-import { BODY_RADIUS } from "../frame/frame.ts";
 import { ENV, INPUT } from "../test-support.ts";
 import { clover } from "./clover.ts";
 import { describeCharacterContract } from "./contract.ts";

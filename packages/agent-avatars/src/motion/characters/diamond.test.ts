@@ -1,6 +1,6 @@
 import { bodyRadii } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
-import type { Frame } from "../frame/frame.ts";
+import type { Frame } from "../frame.ts";
 import { TAU } from "../math.ts";
 import { ENV, INPUT, frameMatrix } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";

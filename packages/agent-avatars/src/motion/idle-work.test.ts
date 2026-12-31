@@ -1,8 +1,8 @@
 import * as eyes from "../geometry/eyes.ts";
 import * as paths from "../geometry/path.ts";
 import { AvatarController } from "./controller.ts";
-import * as frames from "./frame/frame.ts";
-import type { Frame } from "./frame/frame.ts";
+import * as frames from "./frame.ts";
+import type { Frame } from "./frame.ts";
 import { Spring } from "./spring.ts";
 import { ENV, INPUT, eyeBounds, frameMatrix } from "./test-support.ts";
 import { expect, spyOn, test } from "bun:test";

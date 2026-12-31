@@ -1,5 +1,5 @@
-import type { EyeStyle, World } from "../../config/presets.ts";
-import type { BodyGeometry } from "../../geometry/bodies.ts";
+import type { EyeStyle, World } from "../config/presets.ts";
+import { BODY_RADIUS, type BodyGeometry } from "../geometry/bodies.ts";
 import {
   arcEyePath,
   chevronEyePath,
@@ -7,13 +7,12 @@ import {
   heartPath,
   openEyePath,
   spiralPath,
-} from "../../geometry/eyes.ts";
-import { fmt } from "../../geometry/path.ts";
-import { clamp, smoothstep } from "../math.ts";
-import type { EyeKind, ParticleKind, Pose } from "../pose.ts";
+} from "../geometry/eyes.ts";
+import { fmt } from "../geometry/path.ts";
+import { clamp, smoothstep } from "./math.ts";
+import type { EyeKind, ParticleKind, Pose } from "./pose.ts";
 
 export const VIEW_BOX = "-50 -50 100 100";
-export const BODY_RADIUS = 33;
 const CENTER_Y = 1;
 const transformValue = (value: number) => Math.round(value * 10000) / 10000;
 

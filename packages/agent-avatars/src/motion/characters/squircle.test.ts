@@ -1,5 +1,4 @@
-import { bodyGeometry } from "../../geometry/bodies.ts";
-import { BODY_RADIUS } from "../frame/frame.ts";
+import { BODY_RADIUS, bodyGeometry } from "../../geometry/bodies.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
 import type { PoseDelta } from "../pose.ts";

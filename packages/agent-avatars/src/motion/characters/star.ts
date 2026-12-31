@@ -1,5 +1,4 @@
-import { bodyGeometry } from "../../geometry/bodies.ts";
-import { BODY_RADIUS } from "../frame/frame.ts";
+import { BODY_RADIUS, bodyGeometry } from "../../geometry/bodies.ts";
 import { MOTIONS, type Motion, type MotionSpec } from "../gestures/gestures.ts";
 import { bump, easeInOutSine, easeOutCubic, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";

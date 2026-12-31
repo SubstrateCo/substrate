@@ -1,5 +1,4 @@
-import { bodyRadii, profileAngle } from "../../geometry/bodies.ts";
-import { BODY_RADIUS } from "../frame/frame.ts";
+import { BODY_RADIUS, bodyRadii, profileAngle } from "../../geometry/bodies.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
 import { describeCharacterContract } from "./contract.ts";

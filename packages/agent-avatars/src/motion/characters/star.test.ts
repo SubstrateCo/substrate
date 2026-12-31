@@ -1,6 +1,11 @@
-import { bodyGeometry, bodyRadii, PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
+import {
+  BODY_RADIUS,
+  bodyGeometry,
+  bodyRadii,
+  PROFILE_SAMPLES,
+  profileAngle,
+} from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
-import { BODY_RADIUS } from "../frame/frame.ts";
 import { INPUT } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { turned } from "./profile.ts";

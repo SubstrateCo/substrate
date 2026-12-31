@@ -1,6 +1,6 @@
 import { hashSeed, seededRandom } from "../config/generate.ts";
 import type { AmbientLevel, AvatarBody, EyeStyle, Mood, World } from "../config/presets.ts";
-import { PROFILE_SAMPLES, bodyGeometry, bodyRadii } from "../geometry/bodies.ts";
+import { BODY_RADIUS, PROFILE_SAMPLES, bodyGeometry, bodyRadii } from "../geometry/bodies.ts";
 import { radialPath } from "../geometry/path.ts";
 import { Attention } from "./behaviors/attention.ts";
 import { Blinking } from "./behaviors/blinking.ts";
@@ -8,13 +8,12 @@ import { Breathing } from "./behaviors/breathing.ts";
 import type { BodyCharacter } from "./characters/character.ts";
 import { CHARACTERS } from "./characters/registry.ts";
 import {
-  BODY_RADIUS,
   buildFrame,
   createEyeFrameCache,
   type EyeFrameCache,
   type Frame,
   type FrameInput,
-} from "./frame/frame.ts";
+} from "./frame.ts";
 import {
   ambientDelay,
   BIG_MOTIONS,
