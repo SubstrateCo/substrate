@@ -38,10 +38,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-export function approvedParticipant(
-  db: DatabaseExecutor,
-  conversation: typeof messagingConversations = messagingConversations,
-) {
+export function approvedParticipant(db: DatabaseExecutor) {
   const ownerParticipant = alias(messagingParticipants, "sharing_owner_participant");
   const participantAgent = alias(actors, "sharing_participant_agent");
   const ownerActor = alias(actors, "sharing_owner_actor");
@@ -97,13 +94,13 @@ export function approvedParticipant(
       ),
   );
   return or(
-    eq(messagingParticipants.organizationId, conversation.organizationId),
+    eq(messagingParticipants.organizationId, messagingConversations.organizationId),
     and(
       or(
         and(isNotNull(messagingParticipants.consentedAt), consentingHuman),
         and(eq(messagingParticipants.actorType, "agent"), consentingOwner),
       ),
-      sharedWithOrganization(conversation, messagingParticipants),
+      sharedWithOrganization(messagingConversations, messagingParticipants),
     ),
   );
 }
@@ -174,13 +171,10 @@ function openPublicChannel(
 
 /**
  * The participant row is live and approved, so the conversation is visible in the participant's
- * workspace. `conversation` is the participant's conversation row, or its alias.
+ * workspace.
  */
-export function liveApprovedParticipant(
-  db: DatabaseExecutor,
-  conversation: typeof messagingConversations = messagingConversations,
-) {
-  return and(isNull(messagingParticipants.leftAt), approvedParticipant(db, conversation));
+export function liveApprovedParticipant(db: DatabaseExecutor) {
+  return and(isNull(messagingParticipants.leftAt), approvedParticipant(db));
 }
 
 /**
@@ -322,13 +316,12 @@ export function visibleConversations(
 export function visibleParticipantConversation(
   db: DatabaseExecutor,
   scope: { userId: string | SQLWrapper; organizationId: string | SQLWrapper },
-  conversation: typeof messagingConversations = messagingConversations,
 ) {
   return and(
-    liveApprovedParticipant(db, conversation),
+    liveApprovedParticipant(db),
     eq(messagingParticipants.organizationId, scope.organizationId),
-    isNull(conversation.subjectEntityId),
-    agentDmAccess(conversation, scope),
+    isNull(messagingConversations.subjectEntityId),
+    agentDmAccess(messagingConversations, scope),
   );
 }
 
@@ -505,16 +498,12 @@ export function visibleConversationIds(
 
 /**
  * An active person who can see the outer `messaging_conversations` row, in the viewer's
- * organization or a live, approved conversation participant. `entity` is the actor's entity row.
+ * organization or a live, approved conversation participant.
  */
-export function mentionablePerson(
-  db: DatabaseExecutor,
-  organizationId: string,
-  { actor = actors, entity = entities }: { actor?: typeof actors; entity?: typeof entities } = {},
-) {
+export function mentionablePerson(db: DatabaseExecutor, organizationId: string) {
   return and(
     or(
-      eq(actor.organizationId, organizationId),
+      eq(actors.organizationId, organizationId),
       exists(
         db
           .select({ id: messagingParticipants.actorEntityId })
@@ -522,36 +511,30 @@ export function mentionablePerson(
           .where(
             and(
               eq(messagingParticipants.conversationId, messagingConversations.id),
-              eq(messagingParticipants.actorEntityId, actor.entityId),
+              eq(messagingParticipants.actorEntityId, actors.entityId),
               liveApprovedParticipant(db),
             ),
           ),
       ),
     ),
-    isNotNull(actor.userId),
-    activeActorCondition(actor),
-    isNull(entity.deletedAt),
-    visibleConversations(db, { userId: actor.userId, organizationId: actor.organizationId }),
+    isNotNull(actors.userId),
+    activeActorCondition(actors),
+    isNull(entities.deletedAt),
+    visibleConversations(db, { userId: actors.userId, organizationId: actors.organizationId }),
   );
 }
 
 /**
  * A live, active agent member of the conversation. Agent rows never grant access; callers add
- * the owner when only the owner may address the agent. `actor` is the participant's actor.
+ * the owner when only the owner may address the agent.
  * `conversationId` is an ID or an outer conversation column.
  */
-export function liveAgentMember(
-  conversationId: string | SQLWrapper,
-  {
-    participant = messagingParticipants,
-    actor = actors,
-  }: { participant?: typeof messagingParticipants; actor?: typeof actors } = {},
-) {
+export function liveAgentMember(conversationId: string | SQLWrapper) {
   return and(
-    eq(participant.conversationId, conversationId),
-    eq(participant.actorType, "agent"),
-    isNull(participant.leftAt),
-    activeActorCondition(actor),
+    eq(messagingParticipants.conversationId, conversationId),
+    eq(messagingParticipants.actorType, "agent"),
+    isNull(messagingParticipants.leftAt),
+    activeActorCondition(actors),
   );
 }
 

@@ -41,17 +41,6 @@ export interface MessageMove {
 
 const changed = "These messages changed. Read them again and retry.";
 
-/** Each message's thread root, or null at the top level. The caller authorizes. */
-export async function messagePlaces(db: DatabaseExecutor, messageIds: string[]) {
-  const rows = messageIds.length
-    ? await db
-        .select({ id: messagingMessages.id, threadId: messagingMessages.threadId })
-        .from(messagingMessages)
-        .where(inArray(messagingMessages.id, messageIds))
-    : [];
-  return Object.fromEntries(rows.map((row) => [row.id, row.threadId]));
-}
-
 /** Task discussions and agent-work anchors must keep their root identity. */
 async function requireMovableRoots(db: DatabaseExecutor, conversationId: string, ids: string[]) {
   if (!ids.length) return;

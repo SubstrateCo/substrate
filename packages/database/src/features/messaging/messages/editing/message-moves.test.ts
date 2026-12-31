@@ -26,7 +26,7 @@ import { messagingMessages, messagingParticipants } from "../../schema";
 import { createMessagingService } from "../../service";
 import { createSharingService } from "../../sharing/service";
 import { messagingThreadFollowers } from "../../threads/following.schema";
-import { messagePlaces, moveMessages } from "./message-moves";
+import { moveMessages } from "./message-moves";
 import { expect, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 
@@ -46,7 +46,13 @@ async function moveFixture() {
   return { ...fixture, proposeCall: fixture.propose, propose, approve, move, channel };
 }
 
-const places = (ids: string[]) => messagePlaces(f.db, ids);
+async function places(ids: string[]) {
+  const rows = await f.db
+    .select({ id: messagingMessages.id, threadId: messagingMessages.threadId })
+    .from(messagingMessages)
+    .where(inArray(messagingMessages.id, ids));
+  return Object.fromEntries(rows.map((row) => [row.id, row.threadId]));
+}
 
 test.each(["edit", "delete"])(
   "a transfer invalidates a pending %s in the original channel",

@@ -709,7 +709,6 @@ export async function contextSearch(
         ? [{ id: row.id, body: bodies.get(row.id)!, conversationId: row.conversationId! }]
         : [],
     ),
-    undefined,
     signal,
   );
   signal?.throwIfAborted();

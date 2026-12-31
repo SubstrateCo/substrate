@@ -15,7 +15,6 @@ import { and, eq, isNull, ne, sql } from "drizzle-orm";
 export function conversationDisplayName(
   db: DatabaseExecutor,
   viewer: { userId: string; excludeActorId?: string },
-  conversation: typeof messagingConversations = messagingConversations,
 ) {
   const memberName = joinedActorName();
   const others = joinActorAccount(
@@ -30,14 +29,14 @@ export function conversationDisplayName(
       .$dynamic(),
   ).where(
     and(
-      eq(messagingParticipants.conversationId, conversation.id),
+      eq(messagingParticipants.conversationId, messagingConversations.id),
       isNull(messagingParticipants.leftAt),
-      approvedParticipant(db, conversation),
+      approvedParticipant(db),
       sql`${actors.userId} is distinct from ${viewer.userId}`,
       viewer.excludeActorId ? ne(actors.entityId, viewer.excludeActorId) : undefined,
     ),
   );
   return sql<string>`coalesce((select ${entities.title} from ${entities}
-    where ${entities.entityId} = ${conversation.subjectEntityId} and ${entities.organizationId} = ${conversation.organizationId}),
-    ${conversationName(conversation)}, ${others}, 'Direct conversation')`;
+    where ${entities.entityId} = ${messagingConversations.subjectEntityId} and ${entities.organizationId} = ${messagingConversations.organizationId}),
+    ${conversationName(messagingConversations)}, ${others}, 'Direct conversation')`;
 }

@@ -27,7 +27,6 @@ import { contextRecordLinks } from "./records/links";
 import { related, type RelatedOptions } from "./records/related";
 import { messageEntityReferences } from "./schema";
 import { contextSearch } from "./search";
-import type { SourceMessage } from "./source";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -39,7 +38,7 @@ interface ReferenceTarget {
 async function referenceEndpoints(
   ctx: RepositoryContext,
   scope: SessionIdentity,
-  source: SourceMessage,
+  source: { messageId: string },
   target: ReferenceTarget,
   level: ReadWriteLevel,
 ) {
@@ -48,8 +47,6 @@ async function referenceEndpoints(
     ? await ctx.requireAccess(conversation.subjectEntityId, "comment")
     : undefined;
   if (message.deletedAt && level === "edit") throw new AccessDeniedError();
-  if (source.conversationId && message.conversationId !== source.conversationId)
-    throw new AccessDeniedError();
   if (conversation.organizationId !== scope.organizationId) throw new AccessDeniedError();
   const work = await requireContextTarget(ctx, target.id, level);
   if (target.type && work.entityType !== target.type) throw new AccessDeniedError();
@@ -81,7 +78,7 @@ async function recordReferenceChange(
 export async function attachReference(
   ctx: RepositoryContext,
   scope: SessionIdentity,
-  source: SourceMessage,
+  source: { messageId: string },
   target: ReferenceTarget,
 ) {
   const endpoints = await referenceEndpoints(ctx, scope, source, target, "edit");
@@ -106,7 +103,7 @@ export async function attachReference(
 export async function detachReference(
   ctx: RepositoryContext,
   scope: SessionIdentity,
-  source: SourceMessage,
+  source: { messageId: string },
   target: ReferenceTarget,
 ) {
   const { db } = ctx;

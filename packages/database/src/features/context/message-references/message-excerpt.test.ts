@@ -16,5 +16,6 @@ test("excerpts drop light Markdown, join lines, and stay within the length", () 
   expect(
     excerptText("# Plan\n- **Ship** `it`\n> [docs](https://x.test)", new Map<string, string>()),
   ).toBe("Plan Ship it docs");
-  expect(excerptText("word ".repeat(10), new Map<string, string>(), 12)).toBe("word word…");
+  const prefix = "word ".repeat(31).trimEnd();
+  expect(excerptText(`${prefix} longer`, new Map<string, string>())).toBe(`${prefix}…`);
 });

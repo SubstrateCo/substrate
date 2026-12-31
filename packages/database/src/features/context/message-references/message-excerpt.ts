@@ -34,7 +34,8 @@ function unavailable(text: string) {
  * One line of plain text for a list row. References become the given labels or a neutral word,
  * and light Markdown is dropped. `labels` keys are `kind:id` in lower case.
  */
-export function excerptText(body: string, labels: ReadonlyMap<string, string>, length = 160) {
+export function excerptText(body: string, labels: ReadonlyMap<string, string>) {
+  const length = 160;
   const text = body
     .replace(referenceTokenPattern, (_, kind: string, id: string) => {
       const key = `${kind.toLowerCase()}:${id.toLowerCase()}`;
@@ -62,7 +63,6 @@ export async function messageExcerpts(
   db: DatabaseExecutor,
   scope: SessionIdentity,
   messages: { id: string; body: string; conversationId: string }[],
-  length?: number,
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted();
@@ -97,9 +97,6 @@ export async function messageExcerpts(
         byMessage.get(messageId)!.set(`agent:${agent.id}`, `@${agent.name}`);
   signal?.throwIfAborted();
   return new Map(
-    messages.map((message) => [
-      message.id,
-      excerptText(message.body, byMessage.get(message.id)!, length),
-    ]),
+    messages.map((message) => [message.id, excerptText(message.body, byMessage.get(message.id)!)]),
   );
 }
