@@ -1,12 +1,33 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { useCallback, useState, type ComponentProps, type ReactNode } from "react";
+
+import type { HeaderAgentActivity } from "./header-activity";
 import { renderCounter } from "@/components/test-support";
 import { item, source, turn } from "@/lib/agent-work/test-support";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
-import { act, render } from "@testing-library/react";
-import { expect, mock, test } from "bun:test";
+import { act, fireEvent, render } from "@testing-library/react";
+import { expect, mock, setSystemTime, test, vi } from "bun:test";
 
+const router = await import("@tanstack/react-router");
+await mock.module("@tanstack/react-router", () => ({
+  ...router,
+  Link: ({ children, "aria-label": label }: { children: ReactNode; "aria-label"?: string }) => (
+    <a href="/messages" aria-label={label}>
+      {children}
+    </a>
+  ),
+}));
+const actorAvatarModule = { ...(await import("@/components/people/actor-avatar")) };
+const summaryAvatars = renderCounter();
+await mock.module("@/components/people/actor-avatar", () => ({
+  ...actorAvatarModule,
+  ActorAvatar: (props: ComponentProps<typeof actorAvatarModule.ActorAvatar>) => {
+    summaryAvatars.hit(props.actor?.name ?? "unknown");
+    return <actorAvatarModule.ActorAvatar {...props} />;
+  },
+}));
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org", userId: "viewer" }),
 }));
@@ -15,6 +36,7 @@ const { useAgentWorkRenderer } = await import("./agent-work-context");
 const { AgentWorkSlot } = await import("./agent-work-slot");
 const { AgentWorkStatus, AgentWorkBadge } = await import("./agent-work-slot");
 const { WorkspaceActivityContext } = await import("../workspace-activity-context");
+const { HeaderActivity } = await import("./header-activity");
 
 const conversation: Conversation = {
   id: "conversation",
@@ -216,3 +238,94 @@ test.each([
     client.clear();
   },
 );
+
+test("queued presence updates its label at availableAt without republishing activity every second", async () => {
+  vi.useFakeTimers();
+  setSystemTime(new Date("2026-12-31T12:00:00.000Z"));
+  const client = new QueryClient({
+    defaultOptions: { queries: { enabled: false, staleTime: Infinity } },
+  });
+  const publishSpy = mock();
+  const headerRenders = renderCounter();
+  client.setQueryData(queryKeys.agentWorkConversation("viewer", "org", conversation.id), {
+    sessions: [],
+    turns: [],
+    items: [],
+    requests: [],
+    executionLimits: [],
+    presence: [
+      {
+        agent: { actorId: "shared-agent", name: "Coder", avatar: null },
+        status: "queued",
+        availableAt: "2026-12-31T12:00:05.000Z",
+        threadId: "thread",
+        anchorMessageId: "anchor",
+      },
+    ],
+  });
+
+  function Harness() {
+    const [published, setPublished] = useState<readonly HeaderAgentActivity[]>([]);
+    const publish = useCallback((next: React.SetStateAction<readonly HeaderAgentActivity[]>) => {
+      publishSpy(next);
+      setPublished(next);
+    }, []);
+    headerRenders.hit("header");
+    return (
+      <WorkspaceActivityContext value={publish}>
+        <ConversationAgentWork conversation={conversation} onTranscript={() => {}}>
+          <HeaderActivity agents={published} />
+        </ConversationAgentWork>
+      </WorkspaceActivityContext>
+    );
+  }
+
+  const view = render(
+    <QueryClientProvider client={client}>
+      <Harness />
+    </QueryClientProvider>,
+  );
+  try {
+    expect(publishSpy).toHaveBeenCalledTimes(1);
+    publishSpy.mockClear();
+    headerRenders.reset();
+    summaryAvatars.reset();
+
+    for (let second = 0; second < 3; second++) {
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+    }
+    expect(publishSpy).toHaveBeenCalledTimes(0);
+    expect(headerRenders.total()).toBe(0);
+    expect(summaryAvatars.total()).toBe(0);
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "1 queued" }));
+    });
+    expect(view.getByText("Gathering updates")).toBeTruthy();
+    summaryAvatars.reset();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(view.getByText("Gathering updates")).toBeTruthy();
+    expect(publishSpy).toHaveBeenCalledTimes(0);
+    expect(headerRenders.total()).toBe(0);
+    expect(summaryAvatars.total()).toBe(0);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(view.queryByText("Gathering updates")).toBeNull();
+    expect(view.getAllByText("Queued").length).toBeGreaterThanOrEqual(2);
+    expect(publishSpy).toHaveBeenCalledTimes(0);
+    expect(headerRenders.total()).toBe(0);
+    expect(summaryAvatars.total()).toBe(0);
+  } finally {
+    view.unmount();
+    client.clear();
+    vi.useRealTimers();
+    setSystemTime();
+  }
+});

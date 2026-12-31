@@ -1,14 +1,19 @@
+import type { ComponentProps } from "react";
+
 import type { Message } from "@/api/messaging/requests";
+import type { AgentWorkRenderer } from "@/components/agent-work/conversation/agent-work-context";
 import { ReplyTarget } from "@/components/messaging/threads/reply-target";
 import { appProviders } from "@/components/test-support";
 import { Button } from "@/components/ui/button";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 
+const avatarMoods = new Map<string, string | undefined>();
 afterEach(() => {
   cleanup();
   touch = false;
   settle.mockClear();
+  avatarMoods.clear();
 });
 
 const settle = mock();
@@ -37,11 +42,13 @@ await mock.module("./message-interactions", () => ({
   MessageRepliesLink: () => <Button>Replies</Button>,
   MessageActionSheet: () => <Button>Touch actions</Button>,
 }));
-await mock.module("@/components/agent-work/conversation/agent-work-slot", () => ({
-  AgentWorkMood: ({ children }: { children: (mood: null) => React.ReactNode }) => children(null),
-  AgentWorkBadge: () => null,
-  AgentWorkStatus: () => null,
-  AgentWorkSlot: () => null,
+const actorAvatarModule = { ...(await import("@/components/people/actor-avatar")) };
+await mock.module("@/components/people/actor-avatar", () => ({
+  ...actorAvatarModule,
+  ActorAvatar: (props: ComponentProps<typeof actorAvatarModule.ActorAvatar>) => {
+    if (props.actor?.name) avatarMoods.set(props.actor.name, props.mood);
+    return <actorAvatarModule.ActorAvatar {...props} />;
+  },
 }));
 await mock.module("@/components/messaging/people/person-card", () => ({
   PersonCardTarget: ({ children }: { children: React.ReactNode }) => children,
@@ -51,6 +58,10 @@ await mock.module("@/components/references/referenced-message-body", () => ({
 }));
 
 const Providers = await appProviders({ scope: { organizationId: "org", userId: "user" } });
+const { AgentWorkContext } =
+  await import("@/components/agent-work/conversation/agent-work-context");
+const { createAgentWorkStore } =
+  await import("@/components/agent-work/conversation/agent-work-store");
 const { MessageItem } = await import("./message-item");
 const message: Message = {
   id: "message",
@@ -210,3 +221,72 @@ test.each([false, true])(
     expect(view.queryAllByRole("button")).toHaveLength(0);
   },
 );
+
+test("human messages skip agent mood and badge subscriptions while agent messages react to updates", () => {
+  const makeRenderer = (
+    mood: "working" | null,
+    badge: "working" | null,
+    statusText?: string,
+  ): AgentWorkRenderer => {
+    const renderer: AgentWorkRenderer = {
+      forMessages: () => renderer,
+      work: () => null,
+      status: () => (statusText ? <span>{statusText}</span> : null),
+      pendingKey: "",
+      view: () => ({ mood, badge, status: statusText ? [statusText] : [], work: [] }),
+    };
+    return renderer;
+  };
+  const store = createAgentWorkStore(makeRenderer(null, null));
+  const subscribe = spyOn(store, "subscribe");
+
+  const humanView = render(
+    <Providers>
+      <AgentWorkContext.Provider value={store}>
+        <MessageItem message={message} context={context} threadRoot />
+      </AgentWorkContext.Provider>
+    </Providers>,
+  );
+  // Thread roots omit AgentWorkSlot; human rows mount no mood, badge, or status slots.
+  expect(subscribe).toHaveBeenCalledTimes(0);
+
+  humanView.rerender(
+    <Providers>
+      <AgentWorkContext.Provider value={store}>
+        <MessageItem message={message} context={context} />
+      </AgentWorkContext.Provider>
+    </Providers>,
+  );
+  // Non-root human rows subscribe only to AgentWorkSlot, never mood or badge.
+  expect(subscribe).toHaveBeenCalledTimes(1);
+  humanView.unmount();
+
+  subscribe.mockClear();
+  const agentMessage: Message = {
+    ...message,
+    id: "agent-message",
+    authorName: "Coder",
+    authorActorEntityId: "coder",
+    authorType: "agent",
+  };
+  const agentView = render(
+    <Providers>
+      <AgentWorkContext.Provider value={store}>
+        <MessageItem message={agentMessage} context={context} threadRoot />
+      </AgentWorkContext.Provider>
+    </Providers>,
+  );
+  try {
+    expect(subscribe).toHaveBeenCalledTimes(3);
+    expect(agentView.queryByRole("img", { name: "Agent is working" })).toBeNull();
+    expect(avatarMoods.get("Coder")).toBeUndefined();
+
+    act(() => store.set(makeRenderer("working", "working", "Working now")));
+    expect(agentView.getByRole("img", { name: "Agent is working" })).toBeTruthy();
+    expect(agentView.getByText("Working now")).toBeTruthy();
+    expect(avatarMoods.get("Coder")).toBe("working");
+  } finally {
+    agentView.unmount();
+    subscribe.mockRestore();
+  }
+});

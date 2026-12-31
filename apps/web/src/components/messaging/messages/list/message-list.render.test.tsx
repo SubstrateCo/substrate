@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+
 import type { Message } from "@/api/messaging/requests";
 import type { MessageContextState } from "@/components/references/use-message-references";
 import { appProviders, renderCounter } from "@/components/test-support";
@@ -9,7 +11,16 @@ const { useQuickReactions, setQuickReactions } =
   await import("../../composer/emoji/quick-reactions");
 
 const rows = renderCounter();
+const runAvatars = renderCounter();
 const contexts = new Map<string, MessageContextState>();
+const avatarStackModule = { ...(await import("@/components/people/actor-avatar-stack")) };
+await mock.module("@/components/people/actor-avatar-stack", () => ({
+  ...avatarStackModule,
+  ActorAvatarStack: (props: ComponentProps<typeof avatarStackModule.ActorAvatarStack>) => {
+    runAvatars.hit(props.actors[0]?.key ?? "empty");
+    return <avatarStackModule.ActorAvatarStack {...props} />;
+  },
+}));
 // Each list row renders one MessageItem per render; the stand-in counts them by message.
 await mock.module("../item/message-item", () => ({
   MessageItem: ({
@@ -476,6 +487,38 @@ test("a linked settled message stays reachable while adjacent settled messages r
     expect(view.getByText(target.body)).toBeTruthy();
     expect(view.queryByText(first.body)).toBeNull();
     expect(view.queryByText(last.body)).toBeNull();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("collapsed message runs skip re-rendering on scroll changes and tail appends until opened", async () => {
+  const settledAt = "2026-12-07T12:00:00Z";
+  const settled1 = { ...message(1), settledAt };
+  const settled2 = { ...message(2), settledAt };
+  const live1 = message(3);
+  const live2 = message(4);
+  runAvatars.reset();
+  const view = render(<List messages={[settled1, settled2, live1]} />);
+  try {
+    await waitFor(() => expect(contexts.get(live1.id)?.data?.messageId).toBe(live1.id));
+    expect(runAvatars.total()).toBeGreaterThan(0);
+    runAvatars.reset();
+
+    const log = view.getByRole("log");
+    Object.defineProperties(log, {
+      clientHeight: { value: 200 },
+      scrollHeight: { value: 1000 },
+      scrollTop: { value: 100, writable: true },
+    });
+    fireEvent.scroll(log);
+    act(() => view.rerender(<List messages={[settled1, settled2, live1, live2]} />));
+    await waitFor(() => expect(contexts.get(live2.id)?.data?.messageId).toBe(live2.id));
+    expect(runAvatars.total()).toBe(0);
+
+    fireEvent.click(view.getByRole("button", { name: "Show 2 settled threads" }));
+    expect(view.getByText(settled1.body)).toBeTruthy();
+    expect(view.getByText(settled2.body)).toBeTruthy();
   } finally {
     view.unmount();
   }

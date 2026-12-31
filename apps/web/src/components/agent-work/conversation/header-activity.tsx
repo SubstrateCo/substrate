@@ -26,7 +26,7 @@ export type HeaderAgentActivity = {
   runs?: readonly WorkspaceActivityRun[];
   row?: ReactNode;
   queued?: boolean;
-  queueLabel?: string;
+  queueLabel?: ReactNode;
 };
 
 function agentRow(agent: HeaderAgentActivity) {

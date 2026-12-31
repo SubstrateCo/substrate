@@ -2,7 +2,7 @@ import type { AgentAvatarCode, AgentRunSettings } from "@substrate/contracts/age
 
 import { useQuery } from "@tanstack/react-query";
 
-import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
+import { createContext, memo, useContext, type ComponentProps, type ReactNode } from "react";
 
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";
@@ -23,7 +23,7 @@ import { Item, ItemContent } from "@/components/ui/item";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity } from "@/lib/actors/identity";
-import type { WorkStatus, WorkTone } from "@/lib/agent-work/status";
+import type { WorkTone } from "@/lib/agent-work/status";
 import { listPhase } from "@/lib/resource-state";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { cn } from "cn";
@@ -69,7 +69,7 @@ export function WorkIndicator({
   );
 }
 
-const statusTones: Record<WorkStatus["tone"], { tone: TagTone; icon?: LucideIcon }> = {
+const statusTones: Record<WorkTone, { tone: TagTone; icon?: LucideIcon }> = {
   working: { tone: "working" },
   done: { tone: "success", icon: Check },
   failed: { tone: "destructive", icon: CircleAlert },
@@ -78,7 +78,9 @@ const statusTones: Record<WorkStatus["tone"], { tone: TagTone; icon?: LucideIcon
   muted: { tone: "default", icon: Minus },
 };
 
-export function WorkStatusTag({ status }: { status: WorkStatus }) {
+export type WorkStatusDisplay = { tone: WorkTone; label: ReactNode };
+
+export function WorkStatusTag({ status }: { status: WorkStatusDisplay }) {
   const { tone, icon: Icon } = statusTones[status.tone];
   return (
     <Tag
@@ -91,7 +93,7 @@ export function WorkStatusTag({ status }: { status: WorkStatus }) {
   );
 }
 
-export function AttentionAgentAvatar({
+export const AttentionAgentAvatar = memo(function AttentionAgentAvatar({
   avatar,
   name,
 }: {
@@ -105,7 +107,7 @@ export function AttentionAgentAvatar({
       </span>
     </ActionTooltip>
   );
-}
+});
 
 export function TechnicalDetails({ children }: { children: string }) {
   return (

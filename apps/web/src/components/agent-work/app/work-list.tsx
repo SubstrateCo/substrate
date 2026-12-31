@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { WorkStatusTag } from "../work-ui";
+import { WorkStatusTag, type WorkStatusDisplay } from "../work-ui";
 import { isAccessFailure } from "@/api/access-failure";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
@@ -13,7 +13,6 @@ import { Timestamp } from "@/components/time/timestamp";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
-import type { WorkStatus } from "@/lib/agent-work/status";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { listPhase } from "@/lib/resource-state";
 import { ArrowUpRight, type LucideIcon } from "lucide-react";
@@ -21,7 +20,7 @@ import { ArrowUpRight, type LucideIcon } from "lucide-react";
 export type WorkListRow = {
   id: string;
   subject: string;
-  status: WorkStatus;
+  status: WorkStatusDisplay;
   context: string;
   byline?: { name: string; tag: ReactNode };
   createdAt: string;

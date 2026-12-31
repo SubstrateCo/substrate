@@ -333,22 +333,27 @@ function MessageContent({
 
 function rowAuthor(message: Message, author: ActorIdentity, grouped: boolean) {
   if (grouped && !message.meeting) return { continued: `${author.name}, continued` };
+  const agent = message.authorType === "agent";
   return {
     avatar: (
       <span className="relative mt-0.5 h-fit shrink-0">
-        <AgentWorkMood messageId={message.id}>
-          {(mood) => <ActorAvatar actor={author} size="lg" mood={mood ?? undefined} />}
-        </AgentWorkMood>
-        <AgentWorkBadge messageId={message.id} />
+        {agent ? (
+          <>
+            <AgentWorkMood messageId={message.id}>
+              {(mood) => <ActorAvatar actor={author} size="lg" mood={mood ?? undefined} />}
+            </AgentWorkMood>
+            <AgentWorkBadge messageId={message.id} />
+          </>
+        ) : (
+          <ActorAvatar actor={author} size="lg" />
+        )}
       </span>
     ),
     byline: (
       <MessageByline
         message={message}
         author={author}
-        status={
-          message.authorType === "agent" ? <AgentWorkStatus messageId={message.id} /> : undefined
-        }
+        status={agent ? <AgentWorkStatus messageId={message.id} /> : undefined}
       />
     ),
   };

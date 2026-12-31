@@ -1,6 +1,7 @@
 import {
   Fragment,
   memo,
+  useCallback,
   useEffectEvent,
   useLayoutEffect,
   useMemo,
@@ -340,19 +341,25 @@ export function MessageList({
   });
   const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set());
   const groupedRows = useMemo(() => messageRows(messages), [messages]);
-  const selected = (id: string) => id === linkedMessageId || id === activeThreadId;
-  const pinned = (message: Message) =>
-    message.hasLiveReplies || selected(message.id) || message.id === firstUnreadMessageId;
-  const settled = (message: Message) => !!message.settledAt && !selected(message.id);
+  const timeline = useMemo(() => {
+    const selected = (id: string) => id === linkedMessageId || id === activeThreadId;
+    const pinned = (message: Message) =>
+      message.hasLiveReplies || selected(message.id) || message.id === firstUnreadMessageId;
+    const settled = (message: Message) => !!message.settledAt && !selected(message.id);
+    return timelineRows(groupedRows, pinned, settled);
+  }, [groupedRows, linkedMessageId, activeThreadId, firstUnreadMessageId]);
   const rowStates = useMessageRows(messages, conversationId, positionReady && !olderPage);
 
-  const toggleRun = (id: string, open: boolean) =>
-    setOpenRuns((current) => {
-      const next = new Set(current);
-      if (open) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+  const toggleRun = useCallback(
+    (id: string, open: boolean) =>
+      setOpenRuns((current) => {
+        const next = new Set(current);
+        if (open) next.add(id);
+        else next.delete(id);
+        return next;
+      }),
+    [],
+  );
 
   const item = ({ message, grouped }: { message: Message; grouped: boolean }) => {
     const state = rowStates.get(message.id)!;
@@ -394,7 +401,7 @@ export function MessageList({
           <div ref={content}>
             {header}
             {history && <HistoryEdgeContent edge={history.older} label={`older ${itemsLabel}`} />}
-            {timelineRows(groupedRows, pinned, settled).map((entry, index) => {
+            {timeline.map((entry, index) => {
               const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
               const dayLabel =
                 entry.newDay &&
@@ -415,7 +422,7 @@ export function MessageList({
                       run={entry}
                       unreadReplies={unreadReplies}
                       open={openRuns.has(entry.id)}
-                      onOpenChange={(open) => toggleRun(entry.id, open)}
+                      onToggle={toggleRun}
                     >
                       {entry.rows.map(item)}
                     </MessageRun>

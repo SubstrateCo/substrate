@@ -1,4 +1,4 @@
-import { liveTurnStatuses } from "@substrate/contracts/agent-work";
+import type { AgentWorkTurnView } from "@substrate/contracts/agent-work";
 
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 
@@ -32,6 +32,7 @@ import {
   type RoutineDateRange,
 } from "@/lib/agent-work/routines/date-range";
 import { groupRoutines, needsApproval, routineEnded } from "@/lib/agent-work/routines/groups";
+import { turnLabel } from "@/lib/agent-work/status";
 import type { WorkGroup } from "@/lib/agent-work/work-console";
 import type { ResourceState } from "@/lib/resource-state";
 import {
@@ -50,6 +51,10 @@ const groupDefs: { group: WorkGroup; label: string; icon: WorkListGroup["icon"] 
 ];
 
 type OverviewAgents = ComponentProps<typeof UpcomingRoutines>["agents"];
+
+function LiveTurnLabel({ turn }: { turn: AgentWorkTurnView }) {
+  return turnLabel(turn, useNow(true));
+}
 
 function ManageRoutinesControl({
   agents,
@@ -134,12 +139,6 @@ export function RoutinesOverview({
   const current = first.filter(({ entry }) => entry.group !== "History");
   const history = past.filter(({ entry }) => entry.group === "History");
   const entries = [...current, ...history];
-  const second = useNow(
-    entries.some(
-      ({ entry }) => entry.kind === "turn" && liveTurnStatuses.includes(entry.turn.status),
-    ),
-  );
-  const now = Math.max(minute, second);
   const needle = search.trim().toLowerCase();
   const visible = entries.filter(({ agentId: id, entry }) => {
     const agent = agentsById.get(id);
@@ -156,9 +155,18 @@ export function RoutinesOverview({
       if (entry.group !== group) return [];
       const agent = agentsById.get(id);
       const request = requests.find((item) => item.turnId === entry.id && isOpenRequest(item));
+      const row = workEntryRow(entry, organizationId, minute, request);
+      const liveTurn =
+        entry.kind === "turn" &&
+        !request &&
+        (entry.turn.status === "running" || entry.turn.status === "waiting") &&
+        !entry.turn.finishedAt;
       return [
         {
-          ...workEntryRow(entry, organizationId, now, request),
+          ...row,
+          status: liveTurn
+            ? { tone: row.status.tone, label: <LiveTurnLabel turn={entry.turn} /> }
+            : row.status,
           context: agent?.name ?? "Agent",
           selected: false,
           media: (
@@ -178,9 +186,11 @@ export function RoutinesOverview({
     catalog.status === "loading" ||
     (agents.length > 0 &&
       (activity.isPending || needsYou.isPending || schedules.some((query) => query.isPending)));
-  const upcoming = groupRoutines(routines, { now, filter: "active" }).flatMap((g) => g.routines);
+  const upcoming = groupRoutines(routines, { now: minute, filter: "active" }).flatMap(
+    (g) => g.routines,
+  );
   const pending = routines.filter(
-    (routine) => !routineEnded(routine, now) && needsApproval(routine),
+    (routine) => !routineEnded(routine, minute) && needsApproval(routine),
   );
   const canNext = !!page?.some(({ activity }) => !!activity.nextCursor);
   const pagination: PagerProps | undefined =

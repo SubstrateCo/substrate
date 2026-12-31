@@ -3,7 +3,7 @@ import type { AgentPresenceView } from "@substrate/contracts/agent-work";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useContext, useEffect, useMemo, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { AgentHeaderStatus } from "../agent-header-status";
 import { QuotaLimit } from "../quota/quota-usage";
@@ -19,7 +19,7 @@ import {
 import { ExecutionLimit } from "./execution-limit";
 import type { HeaderAgentActivity } from "./header-activity";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/timing/use-now";
+import { startVisibleClock } from "@/hooks/timing/clock";
 import {
   assistantRequestPlacements,
   itemPlacements,
@@ -73,6 +73,16 @@ function narrowable(
 
 const presenceIcons = { thread: MessagesSquare, channel: Hash, conversation: MessageCircle };
 
+function QueuedPresenceLabel({ availableAt }: { availableAt: string }) {
+  const target = Date.parse(availableAt);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!Number.isFinite(target)) return;
+    return startVisibleClock((current) => (current < target ? target : null), setNow);
+  }, [target]);
+  return presenceStatus({ status: "queued", availableAt }, now).label;
+}
+
 /** Publishes only the read-only presence that the current conversation permits. */
 function WorkspacePresence({
   presence,
@@ -86,16 +96,21 @@ function WorkspacePresence({
   const members =
     useConversationMembers(organizationId, conversation, !!presence?.length) ??
     conversation.members;
-  const now = useNow((presence ?? []).some((entry) => entry.status === "queued"));
   const agents = useMemo(
     () =>
       (presence ?? []).map((entry): HeaderAgentActivity => {
-        const status = presenceStatus(entry, now);
+        const status = presenceStatus(entry, 0);
         const location = workspacePresenceLocation(organizationId, conversation, entry);
         const Icon = presenceIcons[location.icon];
         const member = members.find((m) => m.actorId === entry.agent.actorId);
         const owner = members.find((m) => m.type === "human" && m.userId === member?.ownerUserId);
         const queued = entry.status === "queued";
+        const label: ReactNode =
+          queued && entry.availableAt ? (
+            <QueuedPresenceLabel key={entry.availableAt} availableAt={entry.availableAt} />
+          ) : (
+            status.label
+          );
         return {
           id: entry.agent.actorId,
           name: entry.agent.name,
@@ -105,13 +120,13 @@ function WorkspacePresence({
             : undefined,
           mood: status.mood,
           queued,
-          queueLabel: queued ? status.label : undefined,
-          status: status.label,
+          queueLabel: queued ? label : undefined,
+          status: label,
           runs: [
             {
               id: `${conversation.id}:${entry.threadId ?? "main"}:${queued ? "queued" : "active"}`,
               label: location.label,
-              status: entry.status !== "running" ? status.label : undefined,
+              status: entry.status !== "running" ? label : undefined,
               location: (
                 <Link
                   {...location.link}
@@ -131,7 +146,7 @@ function WorkspacePresence({
           ],
         };
       }),
-    [presence, conversation, members, organizationId, now],
+    [presence, conversation, members, organizationId],
   );
   useEffect(() => {
     publish?.(agents);
