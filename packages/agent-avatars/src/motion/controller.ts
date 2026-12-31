@@ -165,6 +165,8 @@ export class AvatarController {
   private timeOffset = 0;
   private pausedAt: number | null = null;
   private rendered: Frame | null = null;
+  private waitingPose: Pose | null = null;
+  private waitingSlot = -1;
   private semanticDirty = false;
   private character: BodyCharacter;
   private bodyClock = 0;
@@ -543,7 +545,7 @@ export class AvatarController {
     return syllables * words;
   }
 
-  frame(wallNow: number, env: Environment): Frame {
+  frame(wallNow: number, env: Environment, size?: number): Frame {
     let frozen: Frame | null = null;
     if (this.pausedAt !== null) {
       frozen = this.rendered;
@@ -570,7 +572,12 @@ export class AvatarController {
     for (const key of POSE_KEYS) pose[key] = this.springs[key].advance(pose[key], dt);
     if (now >= this.morph.startAt) this.morph.progress.advance(1, dt);
     this.runAmbient(now);
-    const frame = this.compose(now, pose, true);
+    const waiting =
+      this.mood === "waiting" && this.input.ambient !== "lively" && this.input.world === "floor";
+    const active = this.motion || this.attention.active || this.semanticDirty;
+    const small = size !== undefined && size > 0 && size <= 56;
+    const idleSize = small && waiting && !active ? size : undefined;
+    const frame = this.compose(now, pose, true, frozen ? undefined : idleSize);
     this.rendered = frozen ?? frame;
     this.semanticDirty = false;
     return this.rendered;
@@ -636,7 +643,7 @@ export class AvatarController {
     return this.rendered;
   }
 
-  private compose(now: number, pose: MoodPose, live: boolean): Frame {
+  private compose(now: number, pose: MoodPose, live: boolean, idleSize?: number): Frame {
     const t = now / 1000;
     let openL = 1;
     let openR = 1;
@@ -690,9 +697,26 @@ export class AvatarController {
       this.particleStart = now;
     }
 
+    const body = this.bodyPath(t, pose.flex);
+    // Keep advancing the simulation. Batch tiny idle movements on the same wall-clock
+    // boundaries across faces, even when their animation clocks started at different times.
+    const open = blink === 1 && swap === 1 && kind === "open";
+    if (idleSize && open && !voice) {
+      const slot = Math.floor((now + this.timeOffset) / 100);
+      const last = this.waitingPose;
+      if (last && slot === this.waitingSlot && this.rendered?.body === body) {
+        const threshold = 0.1 / idleSize;
+        if (POSE_KEYS.every((key) => Math.abs(pose[key] - last[key]) < threshold))
+          return this.rendered;
+      }
+      this.waitingSlot = slot;
+      this.waitingPose = pose;
+    } else {
+      this.waitingPose = null;
+    }
     const geometry = bodyGeometry(this.morph.to);
     return buildFrame({
-      body: this.bodyPath(t, pose.flex),
+      body,
       geometry,
       eyes: this.input.eyes,
       world: this.input.world,

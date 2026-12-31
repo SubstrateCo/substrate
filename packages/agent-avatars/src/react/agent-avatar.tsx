@@ -102,8 +102,8 @@ function createRuntime(svg: SVGSVGElement, options: () => LiveOptions) {
     },
     write: (time) => {
       if (releaseSignals) env.lastActivity = pageSignals().lastActivity;
-      const { palette, outline } = options();
-      writer.write(controller.frame(time, env), palette, outline);
+      const { palette, outline, size } = options();
+      writer.write(controller.frame(time, env, size), palette, outline);
     },
   };
 
