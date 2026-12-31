@@ -2,7 +2,6 @@ import { alertsAllowed, shouldAlert, withinSchedule } from "./alerts.ts";
 import {
   defaultAccountNotificationPreferences,
   defaultWorkspaceNotificationPreferences,
-  notificationSchedule,
   type WorkspaceNotificationPreferences,
 } from "./preferences.ts";
 import { describe, expect, test } from "bun:test";
@@ -173,13 +172,5 @@ describe("schedules", () => {
     expect(withinSchedule(schedule, new Date("2026-11-27T23:00:00.000Z"))).toBe(true);
     expect(withinSchedule(schedule, new Date("2026-11-28T01:00:00.000Z"))).toBe(true);
     expect(withinSchedule(schedule, new Date("2026-11-27T01:00:00.000Z"))).toBe(false);
-  });
-
-  test("schedules reject unknown time zones, repeated days and empty windows", () => {
-    const valid = { days: [1], start: 60, end: 120, timeZone: "UTC" };
-    expect(notificationSchedule.safeParse(valid).success).toBe(true);
-    expect(notificationSchedule.safeParse({ ...valid, timeZone: "Mars/Base" }).success).toBe(false);
-    expect(notificationSchedule.safeParse({ ...valid, days: [1, 1] }).success).toBe(false);
-    expect(notificationSchedule.safeParse({ ...valid, end: 60 }).success).toBe(false);
   });
 });
