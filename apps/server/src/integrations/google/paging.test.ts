@@ -5,17 +5,15 @@ import { Effect, Stream } from "effect";
 
 type Page = GooglePage & { items: string[] };
 
-function pages(fixtures: Page[], options?: { maxPages?: number }) {
+function pages(fixtures: Page[]) {
   const tokens: (string | undefined)[] = [];
-  const stream = googlePages(
-    (pageToken) =>
-      Effect.sync(() => {
-        tokens.push(pageToken);
-        const page = fixtures.shift();
-        if (!page) throw new Error("No more fixture pages.");
-        return page;
-      }),
-    options,
+  const stream = googlePages((pageToken) =>
+    Effect.sync(() => {
+      tokens.push(pageToken);
+      const page = fixtures.shift();
+      if (!page) throw new Error("No more fixture pages.");
+      return page;
+    }),
   );
   return { stream, tokens };
 }
@@ -33,15 +31,19 @@ test("pages follow nextPageToken and end with the last page's sync token", async
 });
 
 test("a terminal page at the limit succeeds without requesting another page", async () => {
-  const { stream, tokens } = pages([{ items: ["a"] }], { maxPages: 1 });
-  expect(await Effect.runPromise(Stream.runCollect(stream))).toEqual([{ items: ["a"] }]);
-  expect(tokens).toEqual([undefined]);
+  const { stream, tokens } = pages(
+    Array.from({ length: 200 }, (_, index) => ({
+      items: [],
+      nextPageToken: index < 199 ? `p${index}` : undefined,
+    })),
+  );
+  expect(await Effect.runPromise(Stream.runCollect(stream))).toHaveLength(200);
+  expect(tokens).toHaveLength(200);
 });
 
 test("a list that never ends stops at the page limit", async () => {
   const { stream, tokens } = pages(
-    Array.from({ length: 5 }, (_, index) => ({ items: [], nextPageToken: `p${index}` })),
-    { maxPages: 3 },
+    Array.from({ length: 201 }, (_, index) => ({ items: [], nextPageToken: `p${index}` })),
   );
   let error: unknown;
   try {
@@ -51,5 +53,5 @@ test("a list that never ends stops at the page limit", async () => {
   }
   expect(error).toBeInstanceOf(GoogleUnavailable);
   expect(error).toMatchObject({ errorCode: "provider_paging" });
-  expect(tokens).toHaveLength(3);
+  expect(tokens).toHaveLength(200);
 });

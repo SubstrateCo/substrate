@@ -15,8 +15,7 @@ export function discoverManagedTools(
   connection: ManagedConnectionTarget,
   headers: Record<string, string>,
 ): Promise<RemoteTool[]> {
-  if (excelOAuthTenant(connection))
-    return discoverExcelTools({ endpoint: connection.endpoint, headers });
+  if (excelOAuthTenant(connection)) return discoverExcelTools({ endpoint: connection.endpoint });
   if (selectedGoogleWorkspaceServices(connection))
     return discoverGoogleWorkspaceTools({ connection, headers });
   return discoverTools({ endpoint: connection.endpoint, headers });

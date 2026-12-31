@@ -8,7 +8,7 @@ import {
 import { readBoundedText } from "../../shared/bounded-stream";
 import { ManagedMcpTransportError, safeFetch } from "./egress";
 import { assertSchemaUnchanged, type RemoteTool } from "./tool-policy";
-import type { callTool, discoverTools } from "./transport";
+import type { callTool } from "./transport";
 import { z } from "zod";
 
 const MAX_RESULT_BYTES = 256 * 1024;
@@ -19,15 +19,13 @@ export type ExcelRangeResult = {
   values: (string | number | boolean | null)[][];
 };
 
-function validateConnection(connection: Parameters<typeof discoverTools>[0]) {
+function validateConnection(connection: { endpoint: string }) {
   if (connection.endpoint !== EXCEL_GRAPH_ENDPOINT) {
     throw new ManagedMcpTransportError("excel_endpoint");
   }
 }
 
-export function discoverExcelTools(
-  connection: Parameters<typeof discoverTools>[0],
-): Promise<RemoteTool[]> {
+export function discoverExcelTools(connection: { endpoint: string }): Promise<RemoteTool[]> {
   validateConnection(connection);
   // SAFETY: This fixed object schema emits only string/object keywords supported by the SDK schema type.
   const inputSchema = z.toJSONSchema(excelReadRangeArguments) as RemoteTool["inputSchema"];

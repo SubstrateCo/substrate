@@ -25,15 +25,8 @@ export function createAuthPublisher(db: Database, publish: CommittedPublisher) {
     return publishRefresh(profileRefreshHints(db, user.id));
   }
 
-  function publishMembershipChange(
-    input: {
-      organization: { id: string };
-      user: { id: string };
-    },
-    hints: RealtimeHint[] = [],
-  ) {
+  function publishMembershipChange(input: { organization: { id: string }; user: { id: string } }) {
     return publishRefresh([
-      ...hints,
       { audience: realtimeKeys.organization(input.organization.id), domain: "access" },
       { audience: realtimeKeys.user(input.user.id), domain: "access" },
     ]);

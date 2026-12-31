@@ -11,13 +11,11 @@ interface PageState {
   count: number;
 }
 
-const defaultMaxPages = 200;
+const maxPages = 200;
 
 export function googlePages<Page extends GooglePage, Error, Requirements>(
   fetchPage: (pageToken: string | undefined) => Effect.Effect<Page, Error, Requirements>,
-  options: { maxPages?: number } = {},
 ): Stream.Stream<Page, Error | GoogleUnavailable, Requirements> {
-  const maxPages = options.maxPages ?? defaultMaxPages;
   const initial: PageState = {
     pageToken: undefined,
     count: 0,

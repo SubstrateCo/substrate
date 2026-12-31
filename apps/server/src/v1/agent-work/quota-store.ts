@@ -68,7 +68,7 @@ class QuotaStoreError extends Schema.TaggedError<
 
 const quotaError = (cause: unknown) => new QuotaStoreError({ cause });
 
-export function createQuotaStore(options: { url?: string; prefix?: string } = {}) {
+export function createQuotaStore(options: { prefix?: string } = {}) {
   const lifetime = Scope.makeUnsafe();
   const prefix = options.prefix ?? `${environment.realtimeChannel}:agent-quota`;
   const key = (scope: QuotaScope) =>
@@ -77,7 +77,7 @@ export function createQuotaStore(options: { url?: string; prefix?: string } = {}
     const client = yield* Effect.acquireRelease(
       Effect.try({
         try: () =>
-          new RedisClient(options.url ?? environment.valkeyURL, {
+          new RedisClient(environment.valkeyURL, {
             enableOfflineQueue: false,
             autoReconnect: true,
             connectionTimeout: 1_000,

@@ -33,8 +33,6 @@ export type SecurityEvent = {
   status?: number;
   durationMs?: number;
   route?: string;
-  method?: string;
-  clientIp?: string | null;
   policy?: string;
   provider?: string;
   emailVerified?: boolean;
@@ -119,8 +117,8 @@ export function securityEvent(input: SecurityEvent): void {
       level: levels[input.outcome],
       outcome: text(input.outcome, 16),
       requestId: text(context?.requestId),
-      method: text(input.method ?? context?.method, 32),
-      clientIp: nullableText(input.clientIp !== undefined ? input.clientIp : context?.clientIp),
+      method: text(context?.method, 32),
+      clientIp: nullableText(context?.clientIp),
       userId: text(input.userId ?? context?.userId),
       organizationId: nullableText(
         input.organizationId !== undefined ? input.organizationId : context?.organizationId,

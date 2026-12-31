@@ -35,11 +35,11 @@ export const presencePublication = z.union([
 ]);
 export type PresencePublication = z.infer<typeof presencePublication>;
 
-export function createPresenceStore(options: { url?: string; topic?: string } = {}) {
+export function createPresenceStore(options: { topic?: string } = {}) {
   const topic = options.topic ?? `${environment.realtimeChannel}:presence`;
   const prefix = `${topic}:`;
   const due = `${prefix}due`;
-  const client = new RedisClient(options.url ?? environment.valkeyURL, {
+  const client = new RedisClient(environment.valkeyURL, {
     enableOfflineQueue: false,
     autoReconnect: true,
     connectionTimeout: 1_000,

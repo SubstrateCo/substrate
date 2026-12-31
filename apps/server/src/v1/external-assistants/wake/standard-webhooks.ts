@@ -24,10 +24,10 @@ export function signingKey(secret: string): Buffer | null {
  * The Standard Webhooks headers of one request. Each attempt is signed again with a new
  * timestamp, so a retry passes the receiver's freshness window; `id` stays the same.
  */
-export function standardWebhookHeaders(secret: string, id: string, body: string, now = Date.now()) {
+export function standardWebhookHeaders(secret: string, id: string, body: string) {
   const key = signingKey(secret);
   if (!key) throw new TypeError("The subscription secret is not a Standard Webhooks secret.");
-  const timestamp = String(Math.floor(now / 1000));
+  const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = createHmac("sha256", key).update(`${id}.${timestamp}.`).update(body).digest();
   return {
     "webhook-id": id,

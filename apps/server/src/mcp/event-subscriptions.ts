@@ -63,10 +63,8 @@ export function createEventSubscriptions(deps: {
   post: PostWake;
   /** Whether every address of the URL's host is public. Tests replace the DNS answer. */
   isPublic?: (url: string) => Promise<boolean>;
-  now?: () => number;
 }) {
   const isPublic = deps.isPublic ?? (async (url: string) => !!(await resolvePublicUrl(url)));
-  const now = deps.now ?? Date.now;
   return {
     async subscribe(
       assistant: ExternalAssistantIdentity,
@@ -102,7 +100,7 @@ export function createEventSubscriptions(deps: {
             message: "The callback did not answer the verification challenge.",
           };
       }
-      const expiresAt = new Date(now() + grantedTtlMs(input.ttlMs));
+      const expiresAt = new Date(Date.now() + grantedTtlMs(input.ttlMs));
       const result = await deps.publish(
         await subscribeEvents(deps.db, {
           slot,

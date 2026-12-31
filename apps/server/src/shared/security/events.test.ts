@@ -9,7 +9,7 @@ import { expect, spyOn, test } from "bun:test";
 test("security events only serialize bounded allowed fields", () => {
   const lines: string[] = [];
   withSecurityContext(
-    { requestId: "server-id", method: "POST" },
+    { requestId: "server-id", method: "POST", clientIp: "203.0.113.1" },
     () => {
       const input = {
         event: "auth.operation" as const,
@@ -17,6 +17,8 @@ test("security events only serialize bounded allowed fields", () => {
         reason: `invalid\n\u0000${"x".repeat(400)}`,
         provider: "github",
         emailVerified: false,
+        method: "DELETE",
+        clientIp: "spoofed",
         body: "body-secret",
         email: "private@example.com",
         token: "token-secret",
@@ -33,6 +35,7 @@ test("security events only serialize bounded allowed fields", () => {
     level: "warn",
     requestId: "server-id",
     method: "POST",
+    clientIp: "203.0.113.1",
     provider: "github",
     emailVerified: false,
   });
