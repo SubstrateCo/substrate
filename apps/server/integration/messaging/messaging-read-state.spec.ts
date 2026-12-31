@@ -1,4 +1,6 @@
+import { apiProtocol } from "@substrate/contracts/compatibility";
 import type { threadFollowInput } from "@substrate/contracts/messaging/input";
+import type { RealtimeMessage } from "@substrate/contracts/realtime";
 
 import { concurrently, result } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
@@ -8,6 +10,7 @@ import type { z } from "zod";
 
 test("conversation read positions are persistent, monotonic, and scoped to the reader's access", async ({
   actors,
+  apiURL,
   workspace,
   request,
 }) => {
@@ -53,13 +56,45 @@ test("conversation read positions are persistent, monotonic, and scoped to the r
       unreadReplyThreadIds: [],
     },
   ]);
-  for (const messageId of [last, first]) {
+  const read = async (messageId: string) => {
     const response = await member.request.post("/api/v1/messaging/read", {
       headers: { origin: appOrigin },
       data: { organizationId, conversationId, messageId },
     });
-    expect(response.ok()).toBe(true);
+    return result<{ moved: boolean; readChangeId?: string }>(response);
+  };
+  const { cookies } = await member.request.storageState();
+  const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
+  const url = new URL("/api/v1/realtime", apiURL);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("apiProtocol", String(apiProtocol));
+  url.searchParams.set("organizationId", organizationId);
+  // @ts-expect-error Playwright runs in Node, whose WebSocket accepts headers beyond the DOM API.
+  const socket = new WebSocket(url.href, { headers: { origin: appOrigin, cookie } });
+  const events: RealtimeMessage[] = [];
+  socket.onmessage = ({ data }) => events.push(JSON.parse(data));
+  try {
+    await expect.poll(() => events.some((event) => event.type === "ready")).toBe(true);
+    const { moved, readChangeId } = await read(last);
+    expect(moved).toBe(true);
+    expect(readChangeId).toBeDefined();
+    await expect
+      .poll(() => events)
+      .toContainEqual(
+        expect.objectContaining({
+          type: "change",
+          domain: "messaging",
+          scope: "read",
+          conversationId,
+          id: readChangeId,
+        }),
+      );
+  } finally {
+    socket.close();
   }
+  const stale = await read(first);
+  expect(stale.moved).toBe(false);
+  expect(stale).not.toHaveProperty("readChangeId");
   expect(await counts()).toEqual([]);
   const next = await send("new unread");
   expect(await counts()).toEqual([

@@ -20,16 +20,21 @@ export function createReadRoutes(ep: Endpoints) {
       "/read",
       ...ep.workspace("json", conversationReadInput, async (s, input) => {
         const { messaging } = s.repositories;
-        const result = await ep.publish(
-          await messaging.markRead(input.conversationId, input.messageId, {
-            threadId: input.threadId,
-            viewing: input.viewing,
-            renewal: input.renewal,
-          }),
-        );
+        const committed = await messaging.markRead(input.conversationId, input.messageId, {
+          threadId: input.threadId,
+          viewing: input.viewing,
+          renewal: input.renewal,
+        });
+        const result = await ep.publish(committed);
         if (!result.moved) return result;
+        const readChangeId = committed.outbox?.changes.find(
+          (change) =>
+            change.domain === "messaging" &&
+            change.scope === "read" &&
+            change.conversationId === input.conversationId,
+        )?.id;
         const unread = (await messaging.unreadCounts(input.conversationId)).at(0) ?? null;
-        return { ...result, unread };
+        return { ...result, unread, ...(readChangeId && { readChangeId }) };
       }),
     )
     .get(
