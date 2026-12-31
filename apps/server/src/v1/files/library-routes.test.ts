@@ -13,7 +13,7 @@ const input = {
   recordId: "22222222-2222-4222-8222-222222222222",
 };
 
-test("file updates without any changes are rejected before calling the service", async () => {
+test("file updates reject empty changes and paths before writing to the library", async () => {
   const scope = scopeFixture();
   const update = mock(async () => {
     throw new Error("Repository was called.");
@@ -26,19 +26,19 @@ test("file updates without any changes are rejected before calling the service",
       }),
     },
   });
-  const response = await createLibraryRoutes(
-    createTestServices().library,
-    createTestEndpoints(scopes),
-  ).request("/update", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  expect(response.status).toBe(400);
-  expect(await response.json()).toMatchObject({
-    success: false,
-    error: { code: "INVALID_INPUT" },
-  });
+  const routes = createLibraryRoutes(createTestServices().library, createTestEndpoints(scopes));
+  for (const body of [input, { ...input, name: "../notes" }]) {
+    const response = await routes.request("/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      success: false,
+      error: { code: "INVALID_INPUT" },
+    });
+  }
   expect(update).not.toHaveBeenCalled();
 });
 
