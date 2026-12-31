@@ -24,7 +24,7 @@ import {
   type VariantChange,
 } from "../../core/objects/events";
 import { member } from "../../core/organizations/schema";
-import { entityCursor, type RepositoryContext } from "../../core/repository-context";
+import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { responsibleColumns } from "../agent-work/admission/record-events";
 import { hasTaskWork } from "../agent-work/admission/task-scope";
@@ -40,7 +40,7 @@ import { workChangeHints, workHint } from "../realtime/routing";
 import { activityActorView, joinActivityActorPerson } from "./actor-views";
 import { filterExtensionHistory } from "./extension-history";
 import { entityActivity } from "./schema";
-import { and, asc, desc, eq, exists, gte, isNull, lt, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, desc, eq, exists, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 /** A record the caller has already checked, so the writer need not read its access again. */
@@ -257,8 +257,6 @@ export type StoredActivity = Activity & {
 };
 
 export type ActivityListOptions = ActivityPageOptions & {
-  /** Oldest first, after this event ID, instead of newest first. */
-  after?: string;
   since?: Date;
   until?: Date;
   /** The person whose conversations decide which message events show. */
@@ -276,23 +274,13 @@ const childRecord = alias(entities, "activity_child_record");
 export async function listActivity(
   ctx: RepositoryContext,
   entityId: string,
-  {
-    after,
-    since,
-    until,
-    userId = ctx.scope.userId,
-    changes = false,
-    ...page
-  }: ActivityListOptions = {},
+  { since, until, userId = ctx.scope.userId, changes = false, ...page }: ActivityListOptions = {},
 ): Promise<{ items: StoredActivity[]; nextCursor: ActivityPage["nextCursor"] }> {
   const parsed = activityPageOptions.safeParse(page);
   if (!parsed.success) throw new ValidationError("Invalid activity cursor or limit.");
-  if (entityCursor(after) && parsed.data.before) throw new ValidationError("Invalid cursor.");
   const { entity } = await ctx.requireAccess(entityId, "view");
   const { before, limit = 50 } = parsed.data;
   const { organizationId } = ctx.scope;
-  const order = (event: { id: SQLWrapper; createdAt: SQLWrapper }) =>
-    after !== undefined ? [asc(event.id)] : [desc(event.createdAt), desc(event.id)];
   const events = ctx.db
     .select({
       id: entityActivity.id,
@@ -356,10 +344,9 @@ export async function listActivity(
         before
           ? sql`(${entityActivity.createdAt}, ${entityActivity.id}) < (${before.createdAt}::timestamptz, ${before.id}::uuid)`
           : undefined,
-        after ? sql`${entityActivity.id} > ${after}::uuid` : undefined,
       ),
     )
-    .orderBy(...order(entityActivity))
+    .orderBy(desc(entityActivity.createdAt), desc(entityActivity.id))
     .limit(limit + 1)
     .as("activity_page");
   const query = ctx.db
@@ -405,7 +392,7 @@ export async function listActivity(
       ),
     )
     .leftJoin(messagingConversations, eq(messagingConversations.id, events.conversationId))
-    .orderBy(...order(events));
+    .orderBy(desc(events.createdAt), desc(events.id));
   const visible = rows.slice(0, limit);
   const last = visible.at(-1);
   const result = {
@@ -437,7 +424,7 @@ export async function listActivity(
       return item;
     }),
     nextCursor:
-      after === undefined && rows.length > limit && last
+      rows.length > limit && last
         ? { createdAt: last.event.cursorCreatedAt, id: last.event.id }
         : null,
   };

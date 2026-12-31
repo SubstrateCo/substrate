@@ -161,8 +161,8 @@ export function pagination(
   return {
     offset,
     take: input.limit + 1,
-    page<T>(rows: T[], hasMore = rows.length > input.limit) {
-      return { items: rows.slice(0, input.limit), nextCursor: next(hasMore) };
+    page<T>(rows: T[]) {
+      return { items: rows.slice(0, input.limit), nextCursor: next(rows.length > input.limit) };
     },
   };
 }

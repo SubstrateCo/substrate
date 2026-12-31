@@ -660,7 +660,7 @@ export function projectRepository(context: RepositoryContext) {
       return taskDestinations(context);
     },
     list(archived: RecordArchiveState = "active") {
-      return queryProjects(context, {}, archived);
+      return queryProjects(context, archived);
     },
     update(entityId: string, input: { name?: string; description?: string }) {
       return context.transaction(async (ctx) => {

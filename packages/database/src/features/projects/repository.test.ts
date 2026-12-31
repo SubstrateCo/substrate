@@ -13,7 +13,6 @@ import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { recordFixtures } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
-import { queryProjects } from "./queries";
 import { workspaceProjects } from "./schema";
 import { expect, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
@@ -282,13 +281,10 @@ test("concurrent project owners cannot remove each other and leave no owner", as
   ).toEqual([expect.objectContaining({ level: "owner" })]);
 });
 
-test("project lists page readable projects by name", async () => {
+test("project lists order readable projects by name", async () => {
   const bob = f.forActor(f.bob);
   const beta = await bob.projects.create({ name: "Beta" });
   const alpha = await bob.projects.create({ name: "Alpha" });
   await f.forActor(f.alice).projects.create({ name: "Alice only" });
-  const context = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob });
   expect(await bob.projects.list()).toEqual([alpha, beta]);
-  expect(await queryProjects(context, { offset: 1, limit: 1 })).toEqual([beta]);
-  expect(await queryProjects(context, { offset: 2, limit: 1 })).toEqual([]);
 });

@@ -32,14 +32,11 @@ export function tableStorage(organizationId: string, tableId: string) {
     cell(column: TableColumn) {
       return sql`${table}.${sql.identifier(fieldColumnName(column.id))}`;
     },
-    values(columns: readonly TableColumn[], columnIds?: readonly string[]): SQL<RowValues> {
-      const selected = columnIds ? new Set(columnIds) : undefined;
-      const pairs = scalarColumns(columns)
-        .filter(({ field }) => !selected || selected.has(field.id))
-        .map(({ field, name }) => {
-          const cell = sql`${table}.${name}`;
-          return sql`${field.id}::text, ${workspaceJsonValue(field.type, cell)}`;
-        });
+    values(columns: readonly TableColumn[]): SQL<RowValues> {
+      const pairs = scalarColumns(columns).map(({ field, name }) => {
+        const cell = sql`${table}.${name}`;
+        return sql`${field.id}::text, ${workspaceJsonValue(field.type, cell)}`;
+      });
       return sql<RowValues>`jsonb_strip_nulls(jsonb_build_object(${sql.join(pairs, sql`, `)}))`;
     },
   };

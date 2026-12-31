@@ -9,7 +9,7 @@ import {
 export function recordContactActivity(
   ctx: RepositoryContext,
   entity: CheckedEntity,
-  change: Omit<NativeActivityInput, "entityId">,
+  change: Omit<NativeActivityInput, "entityId" | "variantChange" | "objectOnly">,
 ) {
   return recordActivities(ctx, [{ ...change, entityId: entity.entityId }], [entity], () => [
     "detail",

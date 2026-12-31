@@ -31,10 +31,9 @@ export function taskDestinations(ctx: RepositoryContext) {
 
 export async function queryProjects(
   ctx: RepositoryContext,
-  page: { offset?: number; limit?: number } = {},
   archived: RecordArchiveState = "active",
 ) {
-  const rows = await projectRows(ctx, projectProjection(ctx.scope.organizationId), page, archived);
+  const rows = await projectRows(ctx, projectProjection(ctx.scope.organizationId), {}, archived);
   return rows.map((row) => ({
     ...row.project,
     ...(archived !== "active" && { level: row.level ?? undefined }),
