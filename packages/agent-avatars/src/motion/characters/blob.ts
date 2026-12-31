@@ -1,32 +1,18 @@
 import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
-import { clamp, smoothstep, TAU } from "../math.ts";
-import { drowsyDroop } from "../moods.ts";
+import { clamp, ring, smoothstep, TAU, window, wobble } from "../math.ts";
+import { drowsyDroop, happyCycle } from "../moods.ts";
 import type { PoseDelta } from "../pose.ts";
-import { ambient, defineCharacter, totalSeconds } from "./kit.ts";
+import { ambient, bounceSeries, defineCharacter, motion, totalSeconds } from "./kit.ts";
 import { lazy, outlineTarget, profile } from "./profile.ts";
 
-/** Flex 1 drops the top by twice this and widens the low sides by about this. */
-const POOL = 0.04;
-/** A quiver that runs round the edge while the jelly is out of shape. */
-const RIPPLE = 0.015;
-const RIPPLE_SPEED = 5;
-const RIPPLE_LOBES = 3;
-
-// Flex above 0 pools: the top sinks and the low sides spread. Below 0 it stretches up.
-// The shape is 0 at the bottom, so the blob keeps its place on the floor.
+// Pool weight is 0 at the bottom so the blob keeps its place on the floor; ripple tables stay cached for the trig budget.
 const weights = lazy(() => ({
   pool: profile((a) => Math.cos(2 * a) + Math.sin(a)),
-  rippleSin: profile((a) => Math.sin(RIPPLE_LOBES * a)),
-  rippleCos: profile((a) => Math.cos(RIPPLE_LOBES * a)),
+  rippleSin: profile((a) => Math.sin(3 * a)),
+  rippleCos: profile((a) => Math.cos(3 * a)),
 }));
 
-/** How jelly rings after one impact: it pools first, then swings past rest and decays. */
-const JIGGLE_RATE = TAU * 2.4;
-const JIGGLE_DECAY = 3.5;
-const jiggle = (seconds: number) =>
-  seconds <= 0 ? 0 : Math.sin(JIGGLE_RATE * seconds) * Math.exp(-JIGGLE_DECAY * seconds);
-
-/** The body squashes with its pool, so the outline and the scale tell one story. */
+const jiggle = (seconds: number) => ring(seconds, 2.4, 3.5);
 const sag = (flex: number): PoseDelta => ({ flex, squashY: -0.18 * flex, squashX: 0.13 * flex });
 
 const BOUNCES = [
@@ -35,20 +21,22 @@ const BOUNCES = [
   { height: 2, seconds: 0.24 },
 ];
 const BOUNCE_SECONDS = totalSeconds(BOUNCES, 0.6);
-
-const JUMP_SAG = 0.3;
-const JUMP_AIR = 0.55;
-const JUMP_SECONDS = 1.6;
+const bounceAt = bounceSeries(BOUNCES, {
+  air: ({ height }, { air }) => ({ flex: -0.3 * (height / 12) * air }),
+  land: ({ height }, after) => 0.9 * (height / 12) * jiggle(after),
+  finish: (impact, pose, seconds) =>
+    sag(((pose.flex ?? 0) + impact) * (1 - smoothstep(0.85, 1, seconds / BOUNCE_SECONDS))),
+});
 
 export const blob = defineCharacter({
   outline(base, { clock, flex }, out) {
     if (flex === 0) return base;
     const { pool: poolWeight, rippleSin, rippleCos } = weights();
     const f = clamp(flex, -1, 1);
-    const pool = POOL * f;
-    const ripple = RIPPLE * Math.abs(f);
-    const c = Math.cos(RIPPLE_SPEED * clock);
-    const s = Math.sin(RIPPLE_SPEED * clock);
+    const pool = 0.04 * f;
+    const ripple = 0.015 * Math.abs(f);
+    const c = Math.cos(5 * clock);
+    const s = Math.sin(5 * clock);
     const target = outlineTarget(base.length, out);
     for (let i = 0; i < base.length; i++) {
       const wave = (rippleSin[i] ?? 0) * c - (rippleCos[i] ?? 0) * s;
@@ -66,85 +54,42 @@ export const blob = defineCharacter({
     scale: [120, 9],
   },
   motions: {
-    jump: {
-      duration: JUMP_SECONDS,
-      delta(p) {
-        const t = p * JUMP_SECONDS;
-        if (t < JUMP_SAG) return sag(0.75 * Math.sin(((t / JUMP_SAG) * Math.PI) / 2));
-        if (t < JUMP_SAG + JUMP_AIR) {
-          const phase = (t - JUMP_SAG) / JUMP_AIR;
-          const air = Math.sin(phase * Math.PI);
-          const release = smoothstep(0, 0.25, phase);
-          const arrive = smoothstep(0.7, 1, phase);
-          // It leaves the floor stretched thin and rounds up again before it lands.
-          const flex = 0.75 * (1 - release) - 0.6 * (release - arrive);
-          return { ...sag(flex), hop: 14 * air, gazeY: -0.3 * air };
-        }
-        const landed = t - JUMP_SAG - JUMP_AIR;
-        return sag(1.1 * jiggle(landed) * (1 - smoothstep(0.8, 1, p)));
-      },
-    },
-    bounce: {
-      duration: BOUNCE_SECONDS,
-      delta(p) {
-        const t = p * BOUNCE_SECONDS;
-        let start = 0;
-        let hop = 0;
-        let flex = 0;
-        for (const { height, seconds } of BOUNCES) {
-          const share = height / 12;
-          const phase = (t - start) / seconds;
-          if (phase >= 0 && phase < 1) {
-            const air = 4 * phase * (1 - phase);
-            hop = height * air;
-            flex -= 0.3 * share * air;
-          }
-          flex += 0.9 * share * jiggle(t - start - seconds);
-          start += seconds;
-        }
-        return { ...sag(flex * (1 - smoothstep(0.85, 1, p))), hop };
-      },
-    },
-    wiggle: {
-      duration: 1.2,
-      delta: (p) => {
-        const fade = 1 - p;
-        // The jelly sloshes: shape swings fast, the lean follows slowly behind it.
-        return {
-          ...sag(0.6 * Math.sin(p * TAU * 4) * fade),
-          roll: 0.12 * Math.sin(p * TAU * 2.5 - 0.6) * fade,
-        };
-      },
-    },
-    poke: {
-      duration: 0.9,
-      delta: (p, params) => ({
-        ...sag(1.2 * jiggle(p * 0.9 + 0.04) * (1 - smoothstep(0.8, 1, p))),
-        ...pokeRecoil(p, params, { squeeze: 0.35 }),
-      }),
-    },
-    settle: {
-      duration: 0.7,
-      delta: (p) => {
-        const plop = 0.5 * jiggle(p * 0.7) * (1 - smoothstep(0.75, 1, p));
-        return { ...sag(plop), ...settleBlink(p, 0.25, 0.09) };
-      },
-    },
-    slump: {
-      duration: 1.2,
-      delta: (p) => {
-        // It melts down slowly and drains back up more slowly. Sorry pools on top of it.
-        const melt = smoothstep(0, 0.35, p) * (1 - smoothstep(0.45, 1, p));
-        return { ...sag(0.55 * melt), roll: 0.06 * melt };
-      },
-    },
+    jump: motion(1.6, (p) => {
+      const t = p * 1.6;
+      if (t < 0.3) return sag(0.75 * Math.sin(((t / 0.3) * Math.PI) / 2));
+      if (t < 0.85) {
+        const phase = (t - 0.3) / 0.55;
+        const air = Math.sin(phase * Math.PI);
+        const release = smoothstep(0, 0.25, phase);
+        const arrive = smoothstep(0.7, 1, phase);
+        const flex = 0.75 * (1 - release) - 0.6 * (release - arrive);
+        return { ...sag(flex), hop: 14 * air, gazeY: -0.3 * air };
+      }
+      return sag(1.1 * jiggle(t - 0.85) * (1 - smoothstep(0.8, 1, p)));
+    }),
+    bounce: motion(BOUNCE_SECONDS, (p) => bounceAt(p * BOUNCE_SECONDS)),
+    wiggle: motion(1.2, (p) => ({
+      ...sag(0.6 * wobble(p, 4)),
+      roll: 0.12 * Math.sin(p * TAU * 2.5 - 0.6) * (1 - p),
+    })),
+    poke: motion(0.9, (p, params) => ({
+      ...sag(1.2 * jiggle(p * 0.9 + 0.04) * (1 - smoothstep(0.8, 1, p))),
+      ...pokeRecoil(p, params, { squeeze: 0.35 }),
+    })),
+    settle: motion(0.7, (p) => ({
+      ...sag(0.5 * jiggle(p * 0.7) * (1 - smoothstep(0.75, 1, p))),
+      ...settleBlink(p, 0.25, 0.09),
+    })),
+    slump: motion(1.2, (p) => {
+      const melt = window(p, 0, 0.35, 0.45, 1);
+      return { ...sag(0.55 * melt), roll: 0.06 * melt };
+    }),
   },
   moods: {
-    happy(shared) {
-      // Read the shared hop back out, so the jelly stretches in the air and pools on landing.
-      const hop = shared.hop ?? 0;
-      const land = (1 + hop * 0.006 - (shared.squashY ?? 1)) / 0.08;
-      return { ...shared, flex: 0.7 * land - 0.05 * hop };
+    happy(shared, t, _noise, level) {
+      if (level !== "lively") return { ...shared, flex: -0.05 * (shared.hop ?? 0) };
+      const { air, land } = happyCycle(t);
+      return { ...shared, flex: 0.7 * land - 0.3 * air };
     },
     surprised: (shared) => ({ ...shared, flex: -0.07 * (shared.hop ?? 0) }),
     sorry: 0.45,
