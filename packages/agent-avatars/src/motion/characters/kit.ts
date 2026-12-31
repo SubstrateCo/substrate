@@ -188,11 +188,11 @@ export interface SpinThenOptions {
   /** Custom spin segment delta for normalized phase `u` in `0..1`. */
   spinDelta?: (u: number) => PoseDelta;
   /** Follow-up segment receiving elapsed seconds `s` (0..after) and normalized phase `s / after`. */
-  then: (seconds: number, phase: number) => PoseDelta;
+  follow: (seconds: number, phase: number) => PoseDelta;
 }
 
-/** Plays a spin segment for `spin` seconds, then runs `then` for `after` seconds. */
-export function spinThen({ spin, after, hop = 3, spinDelta, then }: SpinThenOptions): MotionSpec {
+/** Plays a spin segment for `spin` seconds, then runs `follow` for `after` seconds. */
+export function spinThen({ spin, after, hop = 3, spinDelta, follow }: SpinThenOptions): MotionSpec {
   const duration = spin + after;
   return {
     duration,
@@ -205,7 +205,7 @@ export function spinThen({ spin, after, hop = 3, spinDelta, then }: SpinThenOpti
           : { yaw: easeInOutCubic(u) * TAU, hop: Math.sin(u * Math.PI) * hop };
       }
       const s = t - spin;
-      return then(s, s / after);
+      return follow(s, s / after);
     },
   };
 }
