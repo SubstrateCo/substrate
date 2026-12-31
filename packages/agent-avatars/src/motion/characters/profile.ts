@@ -36,33 +36,27 @@ export const unitCircle = lazy(() => ({
   sin: profile(Math.sin),
 }));
 
-export interface ScaledOutlineOptions {
+interface ScaledOutlineOptions {
   /** Symmetric clamp limit applied to `flex` before scaling. */
   cap: number;
   /** Multiplier for positive `flex` (defaults to 1 when `negative` is set). */
   positive?: number;
   /** Multiplier for negative `flex` (defaults to 1 when `positive` is set). */
   negative?: number;
-  /** Custom mapping from clamped `flex` to the weight multiplier. */
-  scale?: (flex: number) => number;
 }
 
 /** Scales each radius by `1 + reach * weight[i]`, returning `base` unchanged when `flex` is 0. */
 export function scaledOutline(
   weights: () => readonly number[],
-  { cap, positive, negative, scale }: ScaledOutlineOptions,
+  { cap, positive, negative }: ScaledOutlineOptions,
 ): NonNullable<BodyCharacter["outline"]> {
   return (base, { flex }, scratch) => {
     if (flex === 0) return base;
     const w = weights();
     const clamped = clamp(flex, -cap, cap);
-    let reach: number;
-    if (scale) {
-      reach = scale(clamped);
-    } else if (positive !== undefined || negative !== undefined) {
+    let reach = clamped;
+    if (positive !== undefined || negative !== undefined) {
       reach = clamped > 0 ? clamped * (positive ?? 1) : clamped * (negative ?? 1);
-    } else {
-      reach = clamped;
     }
     const out = outlineTarget(base.length, scratch);
     for (let i = 0; i < base.length; i++) {

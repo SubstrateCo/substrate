@@ -2,7 +2,7 @@ import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
 import { clamp, smoothstep, TAU } from "../math.ts";
 import { drowsyDroop } from "../moods.ts";
 import type { PoseDelta } from "../pose.ts";
-import { ambient, defineCharacter, parabola, totalSeconds } from "./kit.ts";
+import { ambient, defineCharacter, totalSeconds } from "./kit.ts";
 import { lazy, outlineTarget, profile } from "./profile.ts";
 
 /** Flex 1 drops the top by twice this and widens the low sides by about this. */
@@ -95,7 +95,7 @@ export const blob = defineCharacter({
           const share = height / 12;
           const phase = (t - start) / seconds;
           if (phase >= 0 && phase < 1) {
-            const air = parabola(phase);
+            const air = 4 * phase * (1 - phase);
             hop = height * air;
             flex -= 0.3 * share * air;
           }

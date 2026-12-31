@@ -8,18 +8,18 @@ import { POSE_KEYS, type MoodPose, type Pose, type PoseDelta } from "../pose.ts"
 import type { SpringConfig } from "../spring.ts";
 import type { BodyCharacter, MoodAdjust } from "./character.ts";
 
-export type SpringEntry = readonly [stiffness: number, damping: number] | SpringConfig;
+type SpringEntry = readonly [stiffness: number, damping: number];
 
-export type CharacterSprings = Partial<Record<keyof Pose, SpringEntry>> & {
+type CharacterSprings = Partial<Record<keyof Pose, SpringEntry>> & {
   /** Sets `squashX` and `squashY` to the same spring. */
   squash?: SpringEntry;
   /** Sets `roll` and `x` to the same spring so a floor pivot stays in sync. */
   rollX?: SpringEntry;
 };
 
-export type MoodSpec = number | Partial<MoodPose> | MoodAdjust;
+type MoodSpec = number | Partial<MoodPose> | MoodAdjust;
 
-export interface CharacterSpec {
+interface CharacterSpec {
   outline?: BodyCharacter["outline"];
   tempo?: BodyCharacter["tempo"];
   motions?: BodyCharacter["motions"];
@@ -29,7 +29,7 @@ export interface CharacterSpec {
 }
 
 function toSpringConfig(entry: SpringEntry): SpringConfig {
-  return "stiffness" in entry ? entry : { stiffness: entry[0], damping: entry[1] };
+  return { stiffness: entry[0], damping: entry[1] };
 }
 
 function compileSprings(spec: CharacterSprings): Partial<Record<keyof Pose, SpringConfig>> {
@@ -80,13 +80,11 @@ export function defineCharacter(spec: CharacterSpec): BodyCharacter {
   return character;
 }
 
-export type AmbientItem = Motion | Kick | { motion: Motion } | { kick: Kick };
+type AmbientItem = Motion | Kick;
 
 function toAmbientPick(item: AmbientItem): { motion: Motion } | { kick: Kick } {
-  // oxlint-disable-next-line deslop/no-runtime-typeof -- Ambient shorthand compiles motion names while passing Kick/AmbientPick objects through.
-  if (typeof item === "string") return { motion: item };
-  if ("channel" in item) return { kick: item };
-  return item;
+  // oxlint-disable-next-line deslop/no-runtime-typeof -- Ambient shorthand compiles motion names while wrapping Kick objects.
+  return typeof item === "string" ? { motion: item } : { kick: item };
 }
 
 /** Builds an `Ambient` schedule; motion strings compile to `{ motion }` and `Kick` objects to `{ kick }`. */
@@ -132,17 +130,12 @@ export function scaleSquash<T extends Partial<MoodPose> | PoseDelta>(
   return out;
 }
 
-function resolveMotion(base: Motion | MotionSpec): MotionSpec {
-  // oxlint-disable-next-line deslop/no-runtime-typeof -- Combinators accept either a shared motion name or an authored MotionSpec.
-  return typeof base === "string" ? MOTIONS[base] : base;
-}
-
-/** Wraps a shared motion (by name or spec) and merges extra delta channels on top. */
+/** Wraps a shared motion and merges extra delta channels on top. */
 export function extendMotion(
-  base: Motion | MotionSpec,
+  base: Motion,
   extra: (shared: PoseDelta, p: number, params: MotionParams) => PoseDelta,
 ): MotionSpec {
-  const spec = resolveMotion(base);
+  const spec = MOTIONS[base];
   return {
     duration: spec.duration,
     delta: (p, params) => {
@@ -152,17 +145,17 @@ export function extendMotion(
   };
 }
 
-/** Wraps a shared motion (by name or spec) and sets its `flex` channel. */
+/** Wraps a shared motion and sets its `flex` channel. */
 export function withFlex(
-  base: Motion | MotionSpec,
+  base: Motion,
   flex: (p: number, shared: PoseDelta, params: MotionParams) => number,
 ): MotionSpec {
   return extendMotion(base, (shared, p, params) => ({ flex: flex(p, shared, params) }));
 }
 
-/** Wraps a shared motion (by name or spec) and scales its squash deltas by `factor`. */
-export function stiffMotion(base: Motion | MotionSpec, factor: number): MotionSpec {
-  const spec = resolveMotion(base);
+/** Wraps a shared motion and scales its squash deltas by `factor`. */
+export function stiffMotion(base: Motion, factor: number): MotionSpec {
+  const spec = MOTIONS[base];
   return {
     duration: spec.duration,
     delta: (p, params) => scaleSquash(spec.delta(p, params), factor, 0),
@@ -170,9 +163,9 @@ export function stiffMotion(base: Motion | MotionSpec, factor: number): MotionSp
 }
 
 /** Standard 1.8 s peek envelope (`yaw: -0.5 * e`, `gazeX: -0.7 * e`) plus body-specific lean/travel. */
-export function peekMotion(body: (e: number) => PoseDelta, duration = 1.8): MotionSpec {
+export function peekMotion(body: (e: number) => PoseDelta): MotionSpec {
   return {
-    duration,
+    duration: 1.8,
     delta: (p) => {
       const e = smoothstep(0, 0.25, p) * (1 - smoothstep(0.75, 1, p));
       return { yaw: -0.5 * e, gazeX: -0.7 * e, ...body(e) };
@@ -180,7 +173,7 @@ export function peekMotion(body: (e: number) => PoseDelta, duration = 1.8): Moti
   };
 }
 
-export interface SpinThenOptions {
+interface SpinThenOptions {
   spin: number;
   after: number;
   /** Spin hop height in view units (default 3) when `spinDelta` is omitted. */
@@ -210,18 +203,18 @@ export function spinThen({ spin, after, hop = 3, spinDelta, follow }: SpinThenOp
   };
 }
 
-export interface FloorRoll {
+interface FloorRoll {
   roll: number;
   x: number;
 }
 
-export interface FloorPivot extends FloorRoll {
+interface FloorPivot extends FloorRoll {
   hop: number;
 }
 
-/** Turns a round body by `roll` and moves it the same arc along the floor (`x = radius * roll`). */
-export function rollOnFloor(roll: number, radius = BODY_RADIUS): FloorRoll {
-  return { roll, x: radius * roll };
+/** Turns a round body by `roll` and moves it the same arc along the floor (`x = BODY_RADIUS * roll`). */
+export function rollOnFloor(roll: number): FloorRoll {
+  return { roll, x: BODY_RADIUS * roll };
 }
 
 /** Rotates about a point `radius` below the centre so that bottom point stays planted on the floor. */
@@ -233,7 +226,7 @@ export function pivotOnPoint(roll: number, radius = BODY_RADIUS): FloorPivot {
   };
 }
 
-export interface CornerArc {
+interface CornerArc {
   /** Horizontal distance from body centre to the corner circle's centre (positive). */
   x: number;
   /** Vertical distance from body centre down to the corner circle's centre. */
@@ -260,7 +253,7 @@ export function pivotOnCorner(roll: number, corner: CornerArc, scale = 1): Floor
   };
 }
 
-export interface LivelyPivotOptions {
+interface LivelyPivotOptions {
   /** Override the roll angle passed to `pivot` (defaults to `shared.roll ?? 0`). */
   roll?: (shared: Partial<MoodPose>, t: number, noise: Noise) => number;
   /** Replace `shared.x` / `shared.hop` instead of adding to them. */
@@ -288,10 +281,7 @@ export function livelyPivot(
   };
 }
 
-/** Unit parabola peaking at 1 when `phase = 0.5` and 0 at `0` and `1`. */
-export const parabola = (phase: number): number => 4 * phase * (1 - phase);
-
-export interface TimedStep {
+interface TimedStep {
   readonly seconds: number;
 }
 
@@ -302,13 +292,11 @@ export function totalSeconds(steps: readonly TimedStep[], tail = 0): number {
   return sum + tail;
 }
 
-export interface ActiveStep<T extends TimedStep> {
+interface ActiveStep<T extends TimedStep> {
   readonly step: T;
   readonly index: number;
   /** Normalized progress through `step` in `[0, 1)`. */
   readonly phase: number;
-  /** Seconds elapsed since the start of `step`. */
-  readonly elapsed: number;
 }
 
 /** Finds the step active at `seconds`, or `null` before 0 or after the last step. */
@@ -321,7 +309,7 @@ export function stepAt<T extends TimedStep>(
   for (let index = 0; index < steps.length; index++) {
     const step = steps[index]!;
     if (t < step.seconds) {
-      return { step, index, phase: t / step.seconds, elapsed: t };
+      return { step, index, phase: t / step.seconds };
     }
     t -= step.seconds;
   }
