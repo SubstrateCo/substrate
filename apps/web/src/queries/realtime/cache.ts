@@ -162,12 +162,12 @@ const echoWindowMs = 30_000;
 function claimRecentEcho(
   client: QueryClient,
   echoed: WeakSet<Mutation>,
-  filter: { mutationKey: QueryKey; exact?: boolean },
+  mutationKey: QueryKey,
   matches: (mutation: Mutation) => boolean = () => true,
 ): Mutation | undefined {
   const mutation = client
     .getMutationCache()
-    .findAll(filter)
+    .findAll({ mutationKey })
     .find(
       (candidate) =>
         !echoed.has(candidate) &&
@@ -192,9 +192,11 @@ function ownMessageChange(client: QueryClient, echoed: WeakSet<Mutation>, event:
   // Settlements from another device carry no mutation identity. Always refresh them.
   if (event.domain !== "messaging" || scope !== "edits") return false;
   if (!organizationId || !conversationId || !messageId) return false;
-  const mutation = claimRecentEcho(client, echoed, {
-    mutationKey: messageChangeKey(organizationId, conversationId, scope, messageId),
-  });
+  const mutation = claimRecentEcho(
+    client,
+    echoed,
+    messageChangeKey(organizationId, conversationId, scope, messageId),
+  );
   return mutation?.state.status === "success";
 }
 
@@ -213,7 +215,7 @@ function ownReaction(client: QueryClient, echoed: WeakSet<Mutation>, event: Chan
   const mutation = claimRecentEcho(
     client,
     echoed,
-    { mutationKey: reactionChangeKey(organizationId, conversationId, messageId) },
+    reactionChangeKey(organizationId, conversationId, messageId),
     (candidate) =>
       candidate.state.variables === emoji &&
       (candidate.state.status === "pending" ||
@@ -223,28 +225,19 @@ function ownReaction(client: QueryClient, echoed: WeakSet<Mutation>, event: Chan
   return mutation?.state.status === "success";
 }
 
-/**
- * Whether a read hint is the echo of this client's first read of a pane that already wrote the
- * conversation's unread row from its response. Each read takes at most one echo, the first read
- * hint of its conversation within `echoWindowMs`; an echo that arrives before the read succeeded
- * reads the row as usual.
- */
-function ownRead(client: QueryClient, echoed: WeakSet<Mutation>, event: Change) {
-  const { organizationId, conversationId } = event;
-  if (event.domain !== "messaging" || event.scope !== "read") return false;
-  if (!organizationId || !conversationId) return false;
-  const mutation = claimRecentEcho(
-    client,
-    echoed,
-    { mutationKey: conversationReadKey(organizationId), exact: true },
-    (candidate) =>
-      // SAFETY: only `conversationReadOptions` uses this key; its variables name the conversation.
-      (candidate.state.variables as { conversationId?: string } | undefined)?.conversationId ===
-      conversationId,
-  );
-  // SAFETY: a successful `conversationReadOptions` mutation resolves to its read result.
-  const result = mutation?.state.data as { patched?: boolean } | undefined;
-  return mutation?.state.status === "success" && result?.patched === true;
+/** Another device can advance the same conversation before our own read hint arrives. */
+function ownRead(client: QueryClient, event: Change) {
+  if (event.domain !== "messaging" || event.scope !== "read" || !event.organizationId) return false;
+  return !!client.getMutationCache().find({
+    mutationKey: conversationReadKey(event.organizationId),
+    exact: true,
+    status: "success",
+    predicate: ({ state }) => {
+      // SAFETY: only conversationReadOptions writes results under this key.
+      const result = state.data as { patched: boolean; readChangeId?: string };
+      return result.patched && result.readChangeId === event.id;
+    },
+  });
 }
 
 export function createRealtimeCache({
@@ -727,9 +720,7 @@ export function createRealtimeCache({
     }
     const refreshed = [
       ...refreshedBySender(queryClient, event),
-      ...(ownRead(queryClient, echoed, event)
-        ? [queryKeys.messageUnread(event.organizationId ?? "")]
-        : []),
+      ...(ownRead(queryClient, event) ? [queryKeys.messageUnread(event.organizationId ?? "")] : []),
     ];
     const own =
       ownMessageChange(queryClient, echoed, event) || ownReaction(queryClient, echoed, event);
