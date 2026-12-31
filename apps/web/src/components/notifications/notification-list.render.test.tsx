@@ -16,7 +16,6 @@ import { queryKeys } from "@/queries/keys";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, spyOn, test } from "bun:test";
 
-let live = false;
 const attention = { count: 3, organizations: [{ organizationId: "org", count: 1 }] };
 const notice = {
   id: "notice",
@@ -86,7 +85,7 @@ await mock.module("sonner", () => ({ toast: { success, error: mock() } }));
 await mock.module("@/components/workspace/apps/organization-apps-context", () => ({
   useOrganizationApps: () => apps,
 }));
-await mock.module("@/queries/realtime/health", () => ({ useRealtimeLive: () => live }));
+await mock.module("@/queries/realtime/health", () => ({ useRealtimeLive: () => false }));
 await mock.module("@/queries/pagination/first-page", () => ({ useFirstPageOnLeave: () => {} }));
 await mock.module("@/queries/agent-work/needs-you", () => ({ useNeedsYouAgents: () => agents }));
 await mock.module("@/queries/agent-work/server", () => ({
@@ -379,74 +378,67 @@ test("opening another update reads it quietly and preserves Undo for the pending
 });
 
 for (const section of ["Focus", "Updates"] as const)
-  for (const realtime of [false, true])
-    test(`opening a source reads quietly; triage and undo keep the original cursor (${section}, live: ${realtime})`, async () => {
-      live = realtime;
-      const { client, view } = setup();
-      const invalidates = spyOn(client, "invalidateQueries");
-      const through = section === "Focus" ? "new-focus-cursor" : "updates-cursor";
-      try {
-        fireEvent.mouseDown(view.getByRole("tab", { name: "Updates" }), {
+  test(`opening a source reads quietly; triage and undo keep the original cursor (${section})`, async () => {
+    const { client, view } = setup();
+    const through = section === "Focus" ? "new-focus-cursor" : "updates-cursor";
+    try {
+      fireEvent.mouseDown(view.getByRole("tab", { name: "Updates" }), {
+        button: 0,
+        ctrlKey: false,
+      });
+      if (section === "Focus") {
+        fireEvent.mouseDown(view.getByRole("tab", { name: /^Focus/ }), {
           button: 0,
           ctrlKey: false,
         });
-        if (section === "Focus") {
-          fireEvent.mouseDown(view.getByRole("tab", { name: /^Focus/ }), {
-            button: 0,
-            ctrlKey: false,
-          });
-          act(() => {
-            client.setQueryData(focusQuery.queryKey, {
-              ...focus,
-              updates: [{ ...notice, newestCursor: through, unreadCount: 2 }],
-            });
-          });
-          await view.findByText("2 unread");
-          fireEvent.click(view.getByRole("button", { name: "Unread update" }));
-          expect(mutate).not.toHaveBeenCalled();
-          expect(success).not.toHaveBeenCalled();
-        }
-        fireEvent.click(view.getByRole("button", { name: "Open source" }));
-        expect(mutate.mock.calls[0]?.[0]).toEqual({
-          groupKey: "thread:root",
-          through,
-          read: true,
-        });
-        expect(success).not.toHaveBeenCalled();
-        fireEvent.click(view.getByRole("button", { name: "Read update" }));
-        expect(mutate.mock.calls[1]?.[0]).toEqual({
-          groupKey: "thread:root",
-          through,
-          read: true,
-        });
-        expect(success).toHaveBeenCalledTimes(1);
-        expect(success.mock.calls[0]![1]!.action.label).toBe("Undo");
         act(() => {
-          focusResponse = {
+          client.setQueryData(focusQuery.queryKey, {
             ...focus,
-            updates: [{ ...notice, newestCursor: "later-arrival" }],
-          };
-          client.setQueryData(focusQuery.queryKey, focusResponse);
-          client.setQueryData(updatesQuery.queryKey, {
-            pages: [{ ...updates, items: [{ ...notice, newestCursor: "later-update" }] }],
-            pageParams: [null],
+            updates: [{ ...notice, newestCursor: through, unreadCount: 2 }],
           });
         });
-        act(() => success.mock.calls[0]![1]!.action.onClick());
-        expect(mutate.mock.calls.at(-1)?.[0]).toEqual({
-          groupKey: "thread:root",
-          through,
-          read: false,
-        });
-        expect(invalidates.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
-          realtime ? [] : Array(3).fill(queryKeys.attention("viewer")),
-        );
-      } finally {
-        invalidates.mockRestore();
-        view.unmount();
-        client.clear();
+        await view.findByText("2 unread");
+        fireEvent.click(view.getByRole("button", { name: "Unread update" }));
+        expect(mutate).not.toHaveBeenCalled();
+        expect(success).not.toHaveBeenCalled();
       }
-    });
+      fireEvent.click(view.getByRole("button", { name: "Open source" }));
+      expect(mutate.mock.calls[0]?.[0]).toEqual({
+        groupKey: "thread:root",
+        through,
+        read: true,
+      });
+      expect(success).not.toHaveBeenCalled();
+      fireEvent.click(view.getByRole("button", { name: "Read update" }));
+      expect(mutate.mock.calls[1]?.[0]).toEqual({
+        groupKey: "thread:root",
+        through,
+        read: true,
+      });
+      expect(success).toHaveBeenCalledTimes(1);
+      expect(success.mock.calls[0]![1]!.action.label).toBe("Undo");
+      act(() => {
+        focusResponse = {
+          ...focus,
+          updates: [{ ...notice, newestCursor: "later-arrival" }],
+        };
+        client.setQueryData(focusQuery.queryKey, focusResponse);
+        client.setQueryData(updatesQuery.queryKey, {
+          pages: [{ ...updates, items: [{ ...notice, newestCursor: "later-update" }] }],
+          pageParams: [null],
+        });
+      });
+      act(() => success.mock.calls[0]![1]!.action.onClick());
+      expect(mutate.mock.calls.at(-1)?.[0]).toEqual({
+        groupKey: "thread:root",
+        through,
+        read: false,
+      });
+    } finally {
+      view.unmount();
+      client.clear();
+    }
+  });
 
 for (const query of [focusQuery, needsYouQuery])
   test(`a denied ${query.queryKey[0]} refresh reports failure despite retained cache data`, async () => {

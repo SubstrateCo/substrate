@@ -39,6 +39,7 @@ export function readNotificationsOptions(
   client: QueryClient,
   organizationId: string,
   api = notificationApi,
+  userId?: string,
 ) {
   return mutationOptions({
     meta: { errorMessage: "Couldn’t mark updates as read." },
@@ -47,7 +48,7 @@ export function readNotificationsOptions(
         ? api.markGroupRead({ data: { organizationId, ...target } })
         : api.markAllRead({ data: { organizationId } }),
     onMutate: (target) => applyOptimisticRead(client, organizationId, target),
-    onSuccess: (_result, target) => refreshAfterRead(client, organizationId, target),
+    onSuccess: (_result, target) => refreshAfterRead(client, organizationId, userId, target),
     onError: (_error, _target, rollback) => {
       rollback?.();
       return invalidateTargets(client, domainTargets("notifications", organizationId));
@@ -63,6 +64,7 @@ export function readNotificationsOptions(
 function refreshAfterRead(
   client: QueryClient,
   organizationId: string,
+  userId: string | undefined,
   target: GroupRead,
   read = true,
 ) {
@@ -70,15 +72,21 @@ function refreshAfterRead(
   // Bulk reads and thread group reads can also advance message read positions.
   return invalidateTargets(client, [
     ...domainTargets("notifications", organizationId),
+    ...(userId
+      ? [
+          { queryKey: queryKeys.attention(userId), exact: true },
+          { queryKey: queryKeys.attentionFocus(userId, organizationId), exact: true },
+        ]
+      : []),
     ...(read && (!target || target.groupKey.startsWith("thread:"))
       ? [{ queryKey: queryKeys.messageUnread(organizationId) }]
       : []),
   ]);
 }
 
-export function useReadNotifications(organizationId: string) {
+export function useReadNotifications(organizationId: string, userId?: string) {
   const client = useQueryClient();
-  return useMutation(readNotificationsOptions(client, organizationId));
+  return useMutation(readNotificationsOptions(client, organizationId, notificationApi, userId));
 }
 
 export function readRecordNotificationsOptions(client: QueryClient) {
@@ -110,7 +118,11 @@ type ReadToggle = NonNullable<GroupRead> & { read: boolean };
  * The read toggle flips the group at once and restores it if the write fails. A successful
  * toggle refreshes nothing while realtime is live: its hint reads the notifications.
  */
-export function setNotificationReadOptions(client: QueryClient, organizationId: string) {
+export function setNotificationReadOptions(
+  client: QueryClient,
+  organizationId: string,
+  userId?: string,
+) {
   return mutationOptions({
     mutationFn: (target: ReadToggle) => markGroupRead({ data: { organizationId, ...target } }),
     onMutate: (target) => applyOptimisticRead(client, organizationId, target, target.read),
@@ -118,10 +130,10 @@ export function setNotificationReadOptions(client: QueryClient, organizationId: 
     onSettled: (_result, error, target) =>
       error
         ? invalidateTargets(client, domainTargets("notifications", organizationId))
-        : refreshAfterRead(client, organizationId, target, target.read),
+        : refreshAfterRead(client, organizationId, userId, target, target.read),
   });
 }
 
-export function useSetNotificationRead(organizationId: string) {
-  return useMutation(setNotificationReadOptions(useQueryClient(), organizationId));
+export function useSetNotificationRead(organizationId: string, userId?: string) {
+  return useMutation(setNotificationReadOptions(useQueryClient(), organizationId, userId));
 }

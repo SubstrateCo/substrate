@@ -242,10 +242,9 @@ function selectedFocusItem(
 }
 
 function useNotificationRead(
+  userId: string,
   organizationId: string,
   groups: readonly NotificationGroup[],
-  live: boolean,
-  refreshFocus: () => Promise<void>,
 ) {
   const apps = useOrganizationApps();
   const activeGroups = new Map<NotificationGroupKey, NotificationGroup>();
@@ -253,10 +252,9 @@ function useNotificationRead(
     if (!activeGroups.has(item.groupKey) && showsNotification(item, apps.enabled))
       activeGroups.set(item.groupKey, item);
   }
-  const change = useSetNotificationRead(organizationId);
-  const opened = useSetNotificationRead(organizationId);
+  const change = useSetNotificationRead(organizationId, userId);
+  const opened = useSetNotificationRead(organizationId, userId);
   const pending = change.isPending || opened.isPending;
-  const refreshAfterRead = () => (live ? undefined : refreshFocus());
   const mark = (id: NotificationGroupKey, read: boolean, quiet = false) => {
     const group = activeGroups.get(id);
     if (!group || read === (group.unreadCount === 0)) return;
@@ -267,7 +265,6 @@ function useNotificationRead(
     const mutation = quiet ? opened : change;
     mutation.mutate(target, {
       onSuccess: () => {
-        void refreshAfterRead();
         if (quiet) return;
         toast.success(read ? "Marked as read" : "Marked as unread", {
           action: {
@@ -276,7 +273,6 @@ function useNotificationRead(
               change.mutate(
                 { ...target, read: !read },
                 {
-                  onSuccess: () => void refreshAfterRead(),
                   onError: (error) =>
                     toast.error(actionErrorMessage(error, "Couldn’t undo. Try again.")),
                 },
@@ -383,15 +379,10 @@ export function NotificationList({
   const today = formatDateOnly(new Date(useChangeClock().now));
   const { canComplete, queue, updates } = useFocusQueue(userId, organizationId, live);
   const focused = selectedFocusItem(queue, section === "focus" ? selectedId : undefined);
-  const readAll = useReadNotifications(organizationId);
+  const readAll = useReadNotifications(organizationId, userId);
   const refreshFocus = () => client.invalidateQueries({ queryKey: queryKeys.attention(userId) });
   const groups = section === "updates" ? feed.groups : updates;
-  const { items, pending, open, mark } = useNotificationRead(
-    organizationId,
-    groups,
-    live,
-    refreshFocus,
-  );
+  const { items, pending, open, mark } = useNotificationRead(userId, organizationId, groups);
   const back = () => setSelectedId(undefined);
   let list: ReactNode;
   if (loading) {

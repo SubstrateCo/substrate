@@ -211,23 +211,73 @@ test("a failed bulk read restores the unread indicator from the server", async (
   }
 });
 
-test("a bulk notification read refreshes that organization's notifications and message badges", () =>
+test("a bulk read refreshes workspace badges and only the viewer's summary and workspace Focus", () =>
   expectInvalidates(
     (client) =>
       new MutationObserver(
         client,
-        readNotificationsOptions(client, "org", {
-          markGroupRead: async () => null,
-          markAllRead: async () => null,
-        }),
+        readNotificationsOptions(
+          client,
+          "org",
+          {
+            markGroupRead: async () => null,
+            markAllRead: async () => null,
+          },
+          "viewer",
+        ),
       ).mutate(null),
     [
       queryKeys.notificationUnread("org"),
       queryKeys.notifications("org"),
       queryKeys.messageUnread("org"),
+      queryKeys.attention("viewer"),
+      queryKeys.attentionFocus("viewer", "org"),
     ],
-    [queryKeys.messageUnread("other"), queryKeys.notificationUnread("other")],
+    [
+      queryKeys.messageUnread("other"),
+      queryKeys.notificationUnread("other"),
+      queryKeys.attentionFocus("viewer", "other"),
+      queryKeys.attention("other"),
+      queryKeys.attentionFocus("other", "org"),
+    ],
   ));
+
+for (const liveAtSettlement of [false, true]) {
+  test(`a read after Inbox unmount uses settlement health (live: ${liveAtSettlement})`, async () => {
+    const client = new QueryClient();
+    const connection = realtimeHealth.open("org");
+    const connect = () => connection.update({ socket: "connected", health: "fresh" });
+    if (!liveAtSettlement) connect();
+    const summary = queryKeys.attention("viewer");
+    const focus = queryKeys.attentionFocus("viewer", "org");
+    client.setQueryData(summary, { count: 1 });
+    client.setQueryData(focus, { updates: ["unread"] });
+    const started = Promise.withResolvers<void>();
+    const response = Promise.withResolvers<null>();
+    const mutation = new MutationObserver(client, {
+      ...setNotificationReadOptions(client, "org", "viewer"),
+      mutationFn: () => {
+        started.resolve();
+        return response.promise;
+      },
+    });
+    const unmount = mutation.subscribe(() => {});
+    try {
+      const write = mutation.mutate({ groupKey: "thread:last", through: "cursor", read: true });
+      await started.promise;
+      unmount();
+      if (liveAtSettlement) connect();
+      else connection.close();
+      response.resolve(null);
+      await write;
+      expect(client.getQueryState(summary)?.isInvalidated).toBe(!liveAtSettlement);
+      expect(client.getQueryState(focus)?.isInvalidated).toBe(!liveAtSettlement);
+    } finally {
+      connection.close();
+      client.clear();
+    }
+  });
+}
 
 for (const kind of ["read", "set"] as const) {
   test(`while realtime is live, a notification ${kind === "read" ? "read" : "read toggle"} leaves the refresh to its echo, so each loaded page is read once`, async () => {
