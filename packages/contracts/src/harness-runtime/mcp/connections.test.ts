@@ -32,6 +32,14 @@ test("remote connections and harness servers reject case-insensitive duplicate p
 });
 
 test("remote connections reject repeated secret headers and plain-secret collisions", () => {
+  expect(
+    mcpConnectionSchema.safeParse({
+      ...remote,
+      transport: "http",
+      headers: { "X-Test": "one" },
+      secretHeaders: ["Authorization"],
+    }).success,
+  ).toBe(true);
   for (const settings of [
     { headers: { "X-Test": "one" }, secretHeaders: ["x-test"] },
     { secretHeaders: ["Authorization", "authorization"] },
@@ -54,7 +62,7 @@ test("stdio environment names remain case-sensitive across plain and secret sett
     environment: { TEST: "one", test: "two" },
     secretEnvironment: ["Test"],
   };
-  expect(mcpConnectionSchema.parse(stdio).transport).toBe("stdio");
+  expect(mcpConnectionSchema.safeParse(stdio).success).toBe(true);
   const duplicate = mcpConnectionSchema.safeParse({ ...stdio, secretEnvironment: ["TEST"] });
   expect(duplicate.success).toBe(false);
   if (!duplicate.success)

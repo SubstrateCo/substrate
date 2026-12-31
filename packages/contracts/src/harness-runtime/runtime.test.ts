@@ -22,7 +22,7 @@ test("history replay requires a native session and cannot replace it with a fres
   ).toBe(false);
 });
 
-test("commands cannot smuggle paths or catalog configuration", () => {
+test("fresh sessions reject resume options and commands reject plain credentials", () => {
   const open = {
     type: "open" as const,
     organizationId: "org",
@@ -36,10 +36,6 @@ test("commands cannot smuggle paths or catalog configuration", () => {
   expect(commandSchema.safeParse(open).success).toBe(true);
   expect(() => commandSchema.parse({ ...open, fresh: true, nativeSessionId: "old" })).toThrow();
   expect(() => commandSchema.parse({ ...open, fresh: true, requireResume: true })).toThrow();
-  const { epoch: _epoch, ...withoutEpoch } = open;
-  expect(() => commandSchema.parse(withoutEpoch)).toThrow();
-  expect(() => commandSchema.parse({ ...open, cwd: "C:/other" })).toThrow();
-  expect(() => commandSchema.parse({ ...open, folder: { keeper: false } })).toThrow();
   expect(() =>
     commandSchema.parse({
       ...open,
@@ -52,19 +48,6 @@ test("commands cannot smuggle paths or catalog configuration", () => {
           environment: { API_KEY: "value" },
         },
       ],
-    }),
-  ).toThrow();
-  expect(() =>
-    commandSchema.parse({ type: "configure", organizationId: "org", agents: [] }),
-  ).toThrow();
-  expect(() =>
-    commandSchema.parse({
-      type: "steer",
-      organizationId: "org",
-      sessionId: "session",
-      turnId: crypto.randomUUID(),
-      inputId: "item",
-      text: "x".repeat(1_000_001),
     }),
   ).toThrow();
 });

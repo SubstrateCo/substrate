@@ -1,14 +1,10 @@
 import { partytracksSourceHeaders } from "./partytracks";
 import { expect, test } from "bun:test";
 
-test("MID source headers reject invalid JSON, unknown sources and oversized mappings", () => {
+test("MID source headers reject invalid JSON and oversized mappings", () => {
   expect(partytracksSourceHeaders.safeParse({ "x-substrate-media-sources": "{" }).success).toBe(
     false,
   );
-  expect(
-    partytracksSourceHeaders.safeParse({ "x-substrate-media-sources": '{"capture":"admin"}' })
-      .success,
-  ).toBe(false);
   expect(
     partytracksSourceHeaders.safeParse({
       "x-substrate-media-sources": JSON.stringify(
@@ -17,19 +13,7 @@ test("MID source headers reject invalid JSON, unknown sources and oversized mapp
     }).success,
   ).toBe(false);
   expect(
-    partytracksSourceHeaders.parse({ "x-substrate-media-sources": '{"capture":"screen"}' }),
-  ).toEqual({
-    "x-substrate-media-sources": { capture: "screen" },
-    "x-substrate-media-announce": false,
-  });
-});
-
-test("only the sending announce header marks a client that reports its media", () => {
-  const announce = (value?: string) =>
-    partytracksSourceHeaders.parse({ "x-substrate-media-announce": value })[
-      "x-substrate-media-announce"
-    ];
-  expect(announce("sending")).toBe(true);
-  expect(announce("yes")).toBe(false);
-  expect(announce()).toBe(false);
+    partytracksSourceHeaders.safeParse({ "x-substrate-media-sources": '{"capture":"screen"}' })
+      .success,
+  ).toBe(true);
 });

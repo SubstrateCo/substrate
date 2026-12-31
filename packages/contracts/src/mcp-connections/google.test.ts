@@ -40,6 +40,15 @@ test("rejects provider substitution, write scopes, unselected tools, and missing
   const valid = connection();
   for (const change of [
     { endpoint: "https://attacker.example/mcp" },
+    {
+      endpoint: "https://custom.example/mcp",
+      oauth: {
+        clientId: "client",
+        authorizationUrl: "https://custom.example/auth",
+        tokenUrl: "https://custom.example/token",
+        scopes: ["read"],
+      },
+    },
     { secret: undefined },
     { oauth: { ...valid.oauth!, tokenUrl: "https://attacker.example/token" } },
     {
@@ -58,21 +67,6 @@ test("rejects provider substitution, write scopes, unselected tools, and missing
       tools: ["gmail.get_message", "sheets.get_values"],
     }).success,
   ).toBe(true);
-});
-
-test("new arbitrary OAuth registrations are rejected", () => {
-  expect(
-    createManagedConnection.safeParse({
-      ...connection(),
-      endpoint: "https://custom.example/mcp",
-      oauth: {
-        clientId: "client",
-        authorizationUrl: "https://custom.example/auth",
-        tokenUrl: "https://custom.example/token",
-        scopes: ["read"],
-      },
-    }).success,
-  ).toBe(false);
 });
 
 test("Google OAuth cannot bypass the account flow through an individual product", () => {

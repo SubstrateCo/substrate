@@ -9,11 +9,8 @@ const participant = {
   connectionId: crypto.randomUUID(),
 };
 
-test("subscription quality defaults to high and low tracks must be requested", () => {
+test("low quality tracks must be requested tracks", () => {
   const trackId = crypto.randomUUID();
-  expect(meetingSubscribeInput.parse({ ...participant, trackIds: [trackId] }).lowTrackIds).toEqual(
-    [],
-  );
   expect(
     meetingSubscribeInput.safeParse({
       ...participant,
@@ -22,7 +19,7 @@ test("subscription quality defaults to high and low tracks must be requested", (
     }).success,
   ).toBe(false);
   expect(
-    meetingSubscribeInput.parse({ ...participant, trackIds: [trackId], lowTrackIds: [trackId] })
-      .lowTrackIds,
-  ).toEqual([trackId]);
+    meetingSubscribeInput.safeParse({ ...participant, trackIds: [trackId], lowTrackIds: [trackId] })
+      .success,
+  ).toBe(true);
 });

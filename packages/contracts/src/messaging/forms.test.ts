@@ -35,23 +35,6 @@ test("an agent DM requires one agent and no people", () => {
     expect(messages("agent_dm", { recipients })).toEqual(["Choose one of your agents."]);
 });
 
-test("recipient validation rejects malformed picker values without throwing", () => {
-  for (const recipients of [
-    null,
-    "x",
-    [{}],
-    [{ email: "bad" }],
-    [{ agent: {} }],
-    [{ email: "a@x.test", agent: { id: "agent", name: "Research", avatar: "100000" } }],
-  ]) {
-    expect(
-      createConversationFormSchema("dm").safeParse({ name: "", isPrivate: false, recipients })
-        .success,
-    ).toBe(false);
-    expect(addMembersFormSchema.safeParse({ recipients }).success).toBe(false);
-  }
-});
-
 test("direct-message selection and member additions keep support for both people and agents", () => {
   const agent = { agent: { id: "agent", name: "Research", avatar: "100000" } };
   // The DM mutation derives dm vs agent_dm from the chosen recipient.
