@@ -69,5 +69,15 @@ test("interface authoring validates definitions before writing and passes normal
       })
     ).status,
   ).toBe(400);
+  type Tree = { type: "Row"; children: Tree[] };
+  let deep: Tree = { type: "Row", children: [] };
+  for (let i = 0; i < 25; i++) deep = { type: "Row", children: [deep] };
+  const leaf: Tree = { type: "Row", children: [] };
+  const wide: Tree = {
+    type: "Row",
+    children: Array.from({ length: 1000 }, () => ({ type: "Row", children: [leaf, leaf] })),
+  };
+  for (const root of [deep, wide])
+    expect((await request({ ...input, definition: { root } })).status).toBe(400);
   expect(inputs).toHaveLength(1);
 });
