@@ -24,6 +24,7 @@ function folder(
     name,
     path,
     entityType: "file_folder",
+    hasChildFolders: entityId !== "notes",
     parentFolderId: path.at(-1)?.entityId ?? null,
     accessEntityId: entityId,
     level: "edit",
@@ -127,6 +128,20 @@ test("direct folder navigation reveals its ancestors without fetching the select
     expect(view.getByRole("button", { name: "Collapse Projects" })).toBeDefined();
     expect(view.getByRole("button", { name: "Collapse Research" })).toBeDefined();
     expect(requested).toEqual([null, "projects", "research"]);
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
+
+test("leaf folders stay navigable without an expand control or empty branch", async () => {
+  const { view, client } = fixture("/files?workspaceId=org&view=shared&folderId=notes");
+  try {
+    await view.findByRole("link", { name: "Notes" });
+    expect(view.queryByRole("button", { name: "Expand Notes" })).toBeNull();
+    expect(view.queryByRole("button", { name: "Collapse Notes" })).toBeNull();
+    expect(view.queryByText("No folders")).toBeNull();
+    expect(requested).not.toContain("notes");
   } finally {
     view.unmount();
     client.clear();

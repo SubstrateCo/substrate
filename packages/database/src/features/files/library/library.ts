@@ -37,7 +37,13 @@ import { resolveAgentAttachments } from "../agent-attachments";
 import { fileObject } from "../objects";
 import { publishFiles } from "../publication";
 import { readFileContent } from "./content";
-import { folderHasChildren, folderPath, folderSubtreeIds, requireFolder } from "./folder-tree";
+import {
+  folderHasChildren,
+  folderPath,
+  folderSubtreeIds,
+  hasChildFolders,
+  requireFolder,
+} from "./folder-tree";
 import { fileFolders, libraryFiles } from "./library.schema";
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -61,6 +67,7 @@ export function libraryRepository(ctx: RepositoryContext) {
     ]);
     const fields = {
       ...detail,
+      hasChildFolders: folder ? hasChildFolders(ctx, sql`${recordId}::uuid`) : sql<boolean>`false`,
       labels: folder ? sql<null>`NULL` : appliedLabels(org, libraryFiles.entityId),
       path: folderPath(
         ctx,
@@ -82,6 +89,7 @@ export function libraryRepository(ctx: RepositoryContext) {
       entityType: folder ? "file_folder" : "file",
       name: entity.title,
       parentFolderId: row.parentFolderId,
+      hasChildFolders: row.hasChildFolders,
       path: row.path,
       accessEntityId: entity.accessEntityId,
       level,
@@ -209,6 +217,7 @@ export function libraryRepository(ctx: RepositoryContext) {
         entityType: entities.entityType,
         ...objectProjection(fileObject(org, "file"), ["name", "contentType", "size"]),
         parentFolderId: parentId,
+        hasChildFolders: hasChildFolders(ctx, sql`${entities.entityId}`),
         path: folderPath(ctx, parentId),
         labels: appliedLabels(org, entities.entityId),
         accessEntityId: entities.accessEntityId,

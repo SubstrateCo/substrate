@@ -83,6 +83,19 @@ test("library operations consume normalized input once and preserve root filteri
   }
 });
 
+test("folder expansion metadata counts subfolders, not files, and updates after deletion", async () => {
+  const root = await folder("Projects");
+  await savedFile(root.entityId);
+  expect((await repo().get(root.entityId)).hasChildFolders).toBe(false);
+  const child = await folder("Research", root.entityId);
+  const page = await repo().list(listLibrary.parse({ parentFolderId: null, kind: "folder" }));
+  expect(page.items.find((item) => item.entityId === root.entityId)?.hasChildFolders).toBe(true);
+  expect((await repo().get(child.entityId)).hasChildFolders).toBe(false);
+  await repo().delete(child.entityId);
+  const updated = await repo().list(listLibrary.parse({ parentFolderId: null, kind: "folder" }));
+  expect(updated.items.find((item) => item.entityId === root.entityId)?.hasChildFolders).toBe(false);
+});
+
 test("nested folders inherit root access and retry once", async () => {
   const root = await folder("Meetings");
   const input = createFolder.parse({

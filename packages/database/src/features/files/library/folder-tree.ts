@@ -45,6 +45,16 @@ export async function requireFolder(ctx: RepositoryContext, parentFolderId: stri
   return ctx.authorize(parentFolderId, "edit", { type: "file_folder", structural: true });
 }
 
+export function hasChildFolders(ctx: RepositoryContext, parentId: SQL) {
+  const child = alias(fileFolders, "child_folder");
+  return sql<boolean>`EXISTS (
+    SELECT 1 FROM ${fileFolders} child_folder
+    WHERE ${child.organizationId} = ${ctx.scope.organizationId}
+      AND ${child.parentFolderEntityId} = ${parentId}
+      AND ${ctx.readable(child.entityId, "view", "file_folder")}
+  )`;
+}
+
 /** The caller claims the folder's access container before checking for any direct child. */
 export async function folderHasChildren(ctx: RepositoryContext, folderId: string) {
   const org = ctx.scope.organizationId;

@@ -97,6 +97,7 @@ export const libraryRecord = z.object({
   entityType: z.enum(libraryRecordTypes),
   name: z.string(),
   parentFolderId: z.uuid().nullable(),
+  hasChildFolders: z.boolean().optional(),
   path: z.array(z.object({ entityId: z.uuid(), name: z.string() })).optional(),
   accessEntityId: z.uuid(),
   level: z.enum(permissionLevels),

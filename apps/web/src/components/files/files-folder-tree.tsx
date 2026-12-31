@@ -90,20 +90,23 @@ function FolderChildren({
     <>
       <ul className="space-y-0.5">
         {items.map((item) => {
-          const open = expanded.has(item.entityId);
+          const expandable = !!item.hasChildFolders;
+          const open = expandable && expanded.has(item.entityId);
           const Icon = open ? FolderOpen : Folder;
           return (
             <li key={item.entityId}>
               <div className="flex min-w-0 items-center gap-0.5">
-                <IconAction
-                  label={`${open ? "Collapse" : "Expand"} ${item.name}`}
-                  size="icon-xs"
-                  touchTarget="small"
-                  aria-expanded={open}
-                  onClick={() => onToggle(item.entityId)}
-                >
-                  {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-                </IconAction>
+                {expandable && (
+                  <IconAction
+                    label={`${open ? "Collapse" : "Expand"} ${item.name}`}
+                    size="icon-xs"
+                    touchTarget="small"
+                    aria-expanded={open}
+                    onClick={() => onToggle(item.entityId)}
+                  >
+                    {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+                  </IconAction>
+                )}
                 <div className="grid min-w-0 flex-1">
                   <Button variant="sidebar" touchTarget="medium" asChild>
                     <Link
