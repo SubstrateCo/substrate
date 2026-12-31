@@ -106,11 +106,7 @@ export type ClauseSummary = {
 
 const maxSummaryIcons = 3;
 
-export function summarizeClause(
-  field: FilterField,
-  clause: FilterClause,
-  now: Date | number = Date.now(),
-): ClauseSummary {
+export function summarizeClause(field: FilterField, clause: FilterClause): ClauseSummary {
   if (field.kind === "number" || field.kind === "text") {
     const text = clause.values.join(" and ");
     return { text, labels: [...clause.values], icons: [] };
@@ -118,7 +114,7 @@ export function summarizeClause(
   if (field.kind === "date") {
     const day = clause.values[0];
     const date = day ? parseDateOnly(day) : undefined;
-    const text = date ? formatShortDate(date, now) : "Unknown date";
+    const text = date ? formatShortDate(date) : "Unknown date";
     return { text, labels: [text], icons: [] };
   }
   const chosen = selectedOptions(field.options, clause.values);

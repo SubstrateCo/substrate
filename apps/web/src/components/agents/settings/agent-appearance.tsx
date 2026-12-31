@@ -115,7 +115,7 @@ export function AvatarPicker({
   onChange: (avatar: AgentAvatarCode) => void;
 }) {
   const look = decodeAvatarCode(avatar);
-  const choose = (choice: AvatarChoices) => {
+  const choose = (choice: Omit<AvatarChoices, "fill">) => {
     const next = withAvatarChoices(avatar, choice);
     if (next && next !== avatar) onChange(next);
   };

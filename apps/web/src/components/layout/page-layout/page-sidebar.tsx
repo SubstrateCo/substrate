@@ -102,12 +102,10 @@ export function PageSidebarHeader({
   );
 }
 
-export function PageSidebarGroupTitle({
-  as: Title = "h2",
-  ...props
-}: Omit<ComponentProps<"h2">, "className" | "style"> & { as?: "h2" | "h3" | "p" }) {
+export function PageSidebarGroupTitle(props: Omit<ComponentProps<"h2">, "className" | "style">) {
   return (
-    <Title
+    // oxlint-disable-next-line design/no-native-element -- Shared sidebar heading owns its row layout; Heading does not accept layout classes.
+    <h2
       {...props}
       data-slot="page-sidebar-group-title"
       className="flex h-7 min-w-0 items-center gap-2 truncate px-2 text-xs font-medium text-muted-foreground"

@@ -12,13 +12,11 @@ export function ResponsiveAction({
   label,
   icon,
   variant = "outline",
-  size = "sm",
   ...props
 }: Omit<ComponentProps<typeof Button>, "children" | "variant" | "size"> & {
   label: string;
   icon: ReactNode;
   variant?: ComponentProps<typeof Button>["variant"];
-  size?: ComponentProps<typeof Button>["size"];
 }) {
   const expanded = useMinWidth("md");
   if (!expanded) {
@@ -29,7 +27,7 @@ export function ResponsiveAction({
     );
   }
   return (
-    <Button variant={variant} size={size} {...props}>
+    <Button variant={variant} size="sm" {...props}>
       {icon}
       {label}
     </Button>

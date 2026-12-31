@@ -116,7 +116,8 @@ export function TaskListToolbar({
     onChange: (value: FilterValue<"type" | "state">) => void;
   };
 }) {
-  const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
+  const set = (patch: Partial<Pick<TaskFilters, "query" | "sort">>) =>
+    onChange({ ...filters, ...patch });
   const mobile = !useMinWidth("md");
   const [searchOpen, setSearchOpen] = useState(false);
   return (

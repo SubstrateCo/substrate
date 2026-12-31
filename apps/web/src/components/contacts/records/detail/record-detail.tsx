@@ -35,13 +35,11 @@ type DetailProps = ReturnType<typeof useRecordDetail>["detail"] & {
   capabilities: ContactRecordCapabilities;
   properties?: ReactNode;
   children?: ReactNode;
-  discussionActions?: ReactNode;
   editor: EditorRecord;
 };
 
 export function RecordDetail({
   children,
-  discussionActions,
   followUps,
   editor,
   dialog,
@@ -132,7 +130,7 @@ export function RecordDetail({
         {followUps.enabled && <FollowUps entityId={entityId} />}
         <RecordAttachments entityType={entityType} entityId={entityId} canEdit={canEdit} />
         <RecordDiscussion entityId={entityId} archived={archived} />
-        <WorkDiscussions entityId={entityId} sourceType={entityType} actions={discussionActions} />
+        <WorkDiscussions entityId={entityId} sourceType={entityType} />
         <RelatedPanel
           entityId={entityId}
           show="links"

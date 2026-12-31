@@ -27,7 +27,6 @@ export function RelatedPanel({
   structureTitle = "Related records",
   canEdit = false,
   excludeRelations,
-  excludeStructureTypes,
   excludeLinkIds,
   structureCreate,
   renderStructureDescription,
@@ -37,7 +36,6 @@ export function RelatedPanel({
   structureTitle?: string;
   canEdit?: boolean;
   excludeRelations?: readonly string[];
-  excludeStructureTypes?: readonly string[];
   excludeLinkIds?: readonly string[];
   structureCreate?: PanelCreate | false;
   renderStructureDescription?: (record: RecordRelation) => ReactNode;
@@ -51,7 +49,6 @@ export function RelatedPanel({
           group="structure"
           title={structureTitle}
           create={structureCreate}
-          exclude={(record) => Boolean(excludeStructureTypes?.includes(record.entityType))}
           renderDescription={renderStructureDescription}
         />
       )}
@@ -87,7 +84,7 @@ function RelatedGroup({
   group: RelatedRecordGroup;
   title: string;
   canEdit?: boolean;
-  exclude: (record: RecordRelation) => boolean;
+  exclude?: (record: RecordRelation) => boolean;
   create?: PanelCreate | false;
   renderDescription?: (record: RecordRelation) => ReactNode;
 }) {
@@ -98,7 +95,7 @@ function RelatedGroup({
   useFirstPageOnLeave(options.queryKey);
   const state = resourceState(query);
   const records = (state.data?.pages.flatMap((page) => page.items) ?? []).filter(
-    (record) => !exclude(record),
+    (record) => !exclude?.(record),
   );
   const mutation = useRecordLinkMutation(organizationId, entityId);
   const title = records.some((record) => record.fieldId) ? "Related records" : groupTitle;

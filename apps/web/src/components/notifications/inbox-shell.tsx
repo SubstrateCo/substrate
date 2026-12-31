@@ -10,7 +10,7 @@ import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 
 type FrameProps = {
   loading: boolean;
@@ -62,22 +62,16 @@ export function InboxSectionFrame({
 export function InboxGroups<T>({
   label,
   groups,
-  counted,
   children,
 }: {
   label: string;
   groups: { label: string; items: T[] }[];
-  counted?: boolean;
   children: (item: T) => ReactNode;
 }) {
   return (
     <section aria-label={label} className="grid min-w-0 gap-6" onKeyDown={navigateInboxRows}>
       {groups.map((group) => (
-        <RecordSection
-          key={group.label}
-          title={group.label}
-          count={counted ? group.items.length : undefined}
-        >
+        <RecordSection key={group.label} title={group.label}>
           <ul aria-label={group.label} className="grid min-w-0 gap-px">
             {group.items.map(children)}
           </ul>
@@ -91,18 +85,15 @@ export function InboxLinkButton({
   link,
   label,
   variant = "outline",
-  arrow = "up-right",
 }: {
   link: LinkProps;
   label: string;
   variant?: "outline" | "ghost";
-  arrow?: "up-right" | "right";
 }) {
-  const Arrow = arrow === "right" ? ArrowRight : ArrowUpRight;
   return (
     <Button variant={variant} size="sm" asChild>
       <Link {...link}>
-        {label} <Arrow aria-hidden="true" />
+        {label} <ArrowUpRight aria-hidden="true" />
       </Link>
     </Button>
   );

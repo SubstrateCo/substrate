@@ -7,7 +7,6 @@ type Option<T extends string> = { value: T; label: string; icon?: ReactNode };
 
 export function SelectField<T extends string>({
   label,
-  hideLabel = false,
   value,
   onChange,
   options,
@@ -16,8 +15,6 @@ export function SelectField<T extends string>({
   onBlur,
 }: {
   label: string;
-  /** Keeps the label for assistive tech only, when a row title beside the control shows it. */
-  hideLabel?: boolean;
   value: T;
   onChange: (value: T) => void;
   options: Option<NoInfer<T>>[];
@@ -29,7 +26,6 @@ export function SelectField<T extends string>({
     <div className="min-w-0">
       <LabeledField
         label={label}
-        hideLabel={hideLabel}
         invalid={errors.length > 0}
         errors={errors}
         renderControl={({ id, invalid, describedBy }) => (

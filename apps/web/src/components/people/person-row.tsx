@@ -1,4 +1,3 @@
-import type { Mood } from "@substrate/agent-avatars/config";
 import type { PresenceState } from "@substrate/contracts/presence";
 
 import type { ReactNode } from "react";
@@ -28,8 +27,6 @@ export function PersonRow({
   remove,
   disabled = false,
   status,
-  mood,
-  actions,
 }: {
   actor: ActorIdentity;
   meta?: ReactNode;
@@ -38,8 +35,6 @@ export function PersonRow({
   remove?: { label: string; icon?: ReactNode; onRemove: () => void };
   disabled?: boolean;
   status?: ReactNode;
-  mood?: Mood;
-  actions?: ReactNode;
 }) {
   const { name } = actor;
   const hasLevel = level !== undefined;
@@ -47,7 +42,7 @@ export function PersonRow({
     <Item asChild size="xs" wrap="never">
       <li className="group/row min-w-0">
         <ItemMedia>
-          <ActorAvatar actor={actor} presence={presence} mood={mood} />
+          <ActorAvatar actor={actor} presence={presence} />
         </ItemMedia>
         <ItemContent>
           <div className="flex min-w-0">
@@ -64,9 +59,8 @@ export function PersonRow({
           )}
           {status && <div className="flex min-w-0 items-center">{status}</div>}
         </ItemContent>
-        {(hasLevel || remove || actions) && (
+        {(hasLevel || remove) && (
           <ItemActions>
-            {actions}
             {hasLevel && <div className="w-30 shrink-0">{level}</div>}
             {remove ? (
               <RowActions label={`Actions for ${name}`}>

@@ -47,17 +47,13 @@ export function ActorAvatarStack({
   actors,
   size,
   surface = "surface",
-  limit,
-  total: actorCount,
 }: {
   actors: readonly { key: string; actor: ActorIdentity }[];
   size: keyof typeof sizes;
   surface?: keyof typeof surfaces;
-  limit?: number;
-  total?: number;
 }) {
-  const total = actorCount ?? actors.length;
-  const shown = actors.slice(0, limit ?? (total > 4 ? 3 : 4));
+  const total = actors.length;
+  const shown = actors.slice(0, total > 4 ? 3 : 4);
   const rest = total - shown.length;
   const overlapping = shown.length + (rest > 0 ? 1 : 0) > 1;
   return (

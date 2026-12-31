@@ -5,25 +5,18 @@ import { cn } from "cn";
 export function DueDate({
   value,
   empty = "No due date",
-  className,
 }: {
   value: string | null;
   empty?: string;
-  className?: string;
 }) {
   const due = value ? formatDueDate(value) : undefined;
-  if (!value || !due)
-    return <span className={cn("text-muted-foreground", className)}>{empty}</span>;
+  if (!value || !due) return <span className="text-muted-foreground">{empty}</span>;
   const overdue = due.state === "overdue";
   return (
     <ActionTooltip label={overdue ? `Overdue · ${due.full}` : `Due ${due.full}`}>
       <time
         dateTime={value}
-        className={cn(
-          "whitespace-nowrap tabular-nums",
-          overdue && "font-medium text-destructive",
-          className,
-        )}
+        className={cn("whitespace-nowrap tabular-nums", overdue && "font-medium text-destructive")}
       >
         {due.label}
         {overdue && <span className="sr-only">, overdue</span>}

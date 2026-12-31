@@ -118,7 +118,6 @@ export function RuntimeField(props: {
 function RuntimeChoice(props: {
   value: HarnessKind | undefined;
   readiness: Record<HarnessKind, HarnessReadiness>;
-  disabled?: boolean;
   onValueChange: (harness: HarnessKind) => void;
 }) {
   const id = useId();
@@ -126,7 +125,6 @@ function RuntimeChoice(props: {
     <RadioGroup
       aria-label="Runtime"
       value={props.value ?? ""}
-      disabled={props.disabled}
       onValueChange={(next) => {
         const option = harnessOptions.find((candidate) => candidate.value === next);
         if (option) props.onValueChange(option.value);

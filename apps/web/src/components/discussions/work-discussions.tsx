@@ -113,16 +113,11 @@ function useDiscussions({
 
 export function WorkDiscussions({
   label = "Related discussions",
-  emptyTitle = "No linked discussions",
   variant = "inspector",
-  actions,
   ...source
 }: DiscussionSource & {
   label?: string;
-  emptyTitle?: string;
   variant?: ListVariant;
-  /** The section's header action while it lists discussions. */
-  actions?: ReactNode;
 }) {
   const { phase, onRetry, contextOf } = useDiscussions(source);
   const page = variant === "page";
@@ -144,7 +139,7 @@ export function WorkDiscussions({
             description="Messages linked to this record appear here when you can read them."
           />
         ) : (
-          <ContentNotice variant="inline" title={emptyTitle} />
+          <ContentNotice variant="inline" title="No linked discussions" />
         )
       }
     >
@@ -176,7 +171,6 @@ export function WorkDiscussions({
       aria-label={label}
       title={label}
       count={"items" in phase ? phase.items.length : undefined}
-      actions={!waiting && actions}
     >
       {waiting ? body : <div className="grid gap-2">{body}</div>}
     </PanelSection>

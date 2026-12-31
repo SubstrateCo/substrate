@@ -10,7 +10,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Check, ChevronDown } from "lucide-react";
@@ -26,19 +25,11 @@ export type MobileSectionItem = {
 export function MobileSectionNav({
   label,
   current,
-  icon,
   items,
-  actions,
-  menuFooter,
 }: {
   label: string;
   current: string;
-  /** Shown before the current section's name, such as the selected project's icon. */
-  icon?: ReactNode;
   items: readonly MobileSectionItem[];
-  actions?: ReactNode;
-  /** Menu items after the sections, such as "New project". */
-  menuFooter?: ReactNode;
 }) {
   const layout = useContext(PageLayoutContext);
   const { search } = useContext(MobileWorkspaceControls);
@@ -49,7 +40,6 @@ export function MobileSectionNav({
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="selection" aria-label={`${label}: ${current}`}>
               <span className="flex min-w-0 flex-1 items-center gap-2">
-                {icon}
                 <span className="truncate">{current}</span>
               </span>
               <ChevronDown aria-hidden="true" />
@@ -65,17 +55,10 @@ export function MobileSectionNav({
                 </Link>
               </DropdownMenuItem>
             ))}
-            {menuFooter && (
-              <>
-                {items.length > 0 && <DropdownMenuSeparator />}
-                {menuFooter}
-              </>
-            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
       {search}
-      {actions}
       <div
         ref={layout?.setMobileActions}
         data-slot="mobile-section-actions"

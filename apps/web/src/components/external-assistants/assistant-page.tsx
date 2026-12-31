@@ -55,7 +55,9 @@ export function AssistantPage({
   const navigate = useNavigate({ from: "/agents" });
   const targetLink = (target: Partial<AgentWorkspaceRoute>) =>
     assistantLink(organizationId, assistantId, target);
-  const go = (target: Partial<AgentWorkspaceRoute>) => void navigate(targetLink(target));
+  const go = (
+    target: Partial<Pick<AgentWorkspaceRoute, "view" | "settings" | "messageId" | "turnId">>,
+  ) => void navigate(targetLink(target));
   // The agents' own list, hooks and removal: an assistant is an agent of kind external.
   const catalog = useQuery(agentCatalogQueryOptions(userId));
   const state = resourceState(catalog);

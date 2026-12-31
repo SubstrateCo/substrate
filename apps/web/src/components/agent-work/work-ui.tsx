@@ -192,16 +192,14 @@ export function EditDeleteActions({
   onEdit,
   onDelete,
   alwaysVisible,
-  inline = false,
 }: {
   name: string;
   onEdit: () => void;
   onDelete?: () => void;
   alwaysVisible?: boolean;
-  inline?: boolean;
 }) {
-  const buttons = (
-    <>
+  return (
+    <RowActions label={`Actions for ${name}`} alwaysVisible={alwaysVisible}>
       <RowAction label={`Edit ${name}`} onClick={onEdit}>
         <Pencil aria-hidden="true" />
       </RowAction>
@@ -210,17 +208,6 @@ export function EditDeleteActions({
           <Trash2 aria-hidden="true" />
         </RowAction>
       )}
-    </>
-  );
-  if (inline)
-    return (
-      <div role="group" aria-label={`Actions for ${name}`} className="flex shrink-0 gap-0.5">
-        {buttons}
-      </div>
-    );
-  return (
-    <RowActions label={`Actions for ${name}`} alwaysVisible={alwaysVisible}>
-      {buttons}
     </RowActions>
   );
 }

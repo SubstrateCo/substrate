@@ -9,15 +9,10 @@ import { SettingsFooter } from "@/components/layout/settings/settings-footer";
  * saving, and renders the save/discard footer whenever changes, pending work, or errors exist.
  */
 export function SettingsFormCard({
-  title,
-  description,
   label,
   dirty,
   pending,
   error,
-  canEdit = true,
-  divided = true,
-  formId,
   guardName,
   guardDescription,
   shouldBlock,
@@ -25,16 +20,10 @@ export function SettingsFormCard({
   onDiscard,
   children,
 }: {
-  title?: string;
-  description?: ReactNode;
   label: string;
   dirty: boolean;
   pending: boolean;
   error?: ReactNode;
-  canEdit?: boolean;
-  divided?: boolean;
-  /** When set, renders a detached `<form id>` so nested controls/dialogs stay outside the form. */
-  formId?: string;
   guardName: string;
   guardDescription: string;
   shouldBlock: NonNullable<ComponentProps<typeof UnsavedChangesGuard>["shouldBlock"]>;
@@ -42,21 +31,8 @@ export function SettingsFormCard({
   onDiscard: () => void;
   children: ReactNode;
 }) {
-  const footer = canEdit && (dirty || pending || error) && (
-    <SettingsFooter
-      dirty={dirty}
-      pending={pending}
-      error={error}
-      form={formId}
-      onDiscard={onDiscard}
-    />
-  );
-  const content = (
-    <SettingsCard title={title} description={description} label={label} footer={footer}>
-      <fieldset disabled={pending} className={divided ? "min-w-0 divide-y" : "grid min-w-0 gap-4"}>
-        {children}
-      </fieldset>
-    </SettingsCard>
+  const footer = (dirty || pending || error) && (
+    <SettingsFooter dirty={dirty} pending={pending} error={error} onDiscard={onDiscard} />
   );
   const handleSubmit: NonNullable<ComponentProps<"form">["onSubmit"]> = (event) => {
     event.preventDefault();
@@ -70,16 +46,13 @@ export function SettingsFormCard({
         description={guardDescription}
         shouldBlock={shouldBlock}
       />
-      {formId ? (
-        <div className="min-w-0">
-          <form id={formId} noValidate aria-label={label} onSubmit={handleSubmit} />
-          {content}
-        </div>
-      ) : (
-        <form noValidate aria-label={label} onSubmit={handleSubmit}>
-          {content}
-        </form>
-      )}
+      <form noValidate aria-label={label} onSubmit={handleSubmit}>
+        <SettingsCard label={label} footer={footer}>
+          <fieldset disabled={pending} className="min-w-0 divide-y">
+            {children}
+          </fieldset>
+        </SettingsCard>
+      </form>
     </>
   );
 }

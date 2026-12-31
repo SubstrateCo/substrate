@@ -37,14 +37,12 @@ export function Subscriptions({
   name,
   selectedId,
   homeDevice = null,
-  title = "Listening for changes",
   kind = "harness",
 }: {
   agentId: string;
   name: string;
   selectedId?: string;
   homeDevice?: { name: string; current: boolean } | null;
-  title?: string;
   kind?: AgentKind;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
@@ -97,7 +95,7 @@ export function Subscriptions({
       }
     >
       <SettingsSection
-        title={title}
+        title="Listening for changes"
         actions={
           selectedId ? (
             <Button asChild size="sm" variant="ghost">
