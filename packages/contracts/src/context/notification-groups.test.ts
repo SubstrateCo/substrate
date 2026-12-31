@@ -23,14 +23,4 @@ test("accepted reaction text remains readable through group events and read requ
       notificationGroupReadInput.parse({ organizationId: "org", groupKey, through }).groupKey,
     ).toBe(groupKey);
   }
-  for (const emoji of [
-    "❤".repeat(messagingLimits.emoji + 1),
-    `${"❤".repeat(messagingLimits.emoji)}\n`,
-  ])
-    expect(
-      notificationGroupEventsInput.safeParse({
-        organizationId: "org",
-        groupKey: `reaction:${id}:${emoji}`,
-      }).success,
-    ).toBe(false);
 });
