@@ -54,22 +54,18 @@ describe("resolvePalette", () => {
   });
 
   test("a solid fill uses one colour for the whole body", () => {
-    const palette = resolvePalette({ ...DEFAULT_CONFIG, color: "ocean", fill: "solid" });
+    const palette = resolvePalette(resolveConfig({ color: "ocean", fill: "solid" }));
     expect(palette.body).toBe("#2f6fe4");
   });
 
   test("stored gradient looks now use the same flat palette as solid looks", () => {
-    expect(resolvePalette({ ...DEFAULT_CONFIG, fill: "gradient" })).toEqual(
-      resolvePalette({ ...DEFAULT_CONFIG, fill: "solid" }),
+    expect(resolvePalette(resolveConfig({ fill: "gradient" }))).toEqual(
+      resolvePalette(resolveConfig({ fill: "solid" })),
     );
   });
 
   test("custom colors stay flat", () => {
-    const palette = resolvePalette({
-      ...DEFAULT_CONFIG,
-      color: "#ff8800",
-      fill: "gradient",
-    });
+    const palette = resolvePalette(resolveConfig({ color: "#ff8800", fill: "gradient" }));
     expect(palette.body).toBe("#ff8800");
   });
 });

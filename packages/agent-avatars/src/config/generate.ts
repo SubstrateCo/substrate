@@ -1,14 +1,10 @@
-import { contrastLuminance, hslToHex, luminance } from "../color/color.ts";
 import { encodeAvatarCode } from "./code.ts";
+import { hslToHex } from "./color.ts";
 import {
+  AVAILABLE_BODIES,
   BODY_COLOR_NAMES,
   BODY_EYES,
-  EYE_COLOR_NAMES,
-  EYE_LUMINANCE,
-  AVAILABLE_BODIES,
-  MIN_EYE_CONTRAST,
-  READABLE_EYE_COLORS,
-  isBodyColorName,
+  readableEyesForColor,
   type AvatarBody,
   type BodyColorName,
 } from "./presets.ts";
@@ -50,36 +46,25 @@ function pick<T>(random: () => number, list: readonly T[]): T {
   return item;
 }
 
-function readableEyeColor(random: () => number, color: string): string {
-  if (isBodyColorName(color)) {
-    return pick(random, READABLE_EYE_COLORS[color]);
-  }
-  const surfaceLuminance = luminance(color);
-  const readable = EYE_COLOR_NAMES.filter(
-    (name) => contrastLuminance(EYE_LUMINANCE[name], surfaceLuminance) >= MIN_EYE_CONTRAST,
-  );
-  return pick(random, readable);
-}
-
 /**
  * A look picked from a seed, such as an agent id or name. The same seed always gives the same
  * avatar, and the eyes always stay readable on the body.
  */
-export function generateAvatar(seed: string | number, options: GenerateOptions = {}) {
+export function generateAvatar(seed: string | number, options: GenerateOptions = {}): AvatarConfig {
   const random = seededRandom(hashSeed(seed));
   const body = pick(random, AVAILABLE_BODIES);
-  const config: AvatarConfig = {
+  const presetColor = pick(random, BODY_COLOR_NAMES);
+  const color =
+    random() < (options.customColorShare ?? 0.3)
+      ? hslToHex(random() * 360, 0.72, 0.6)
+      : presetColor;
+  return {
     body,
-    color: pick(random, BODY_COLOR_NAMES),
+    color,
     fill: "solid",
     eyes: BODY_EYES[body],
-    eyeColor: "white",
+    eyeColor: pick(random, readableEyesForColor(color)),
   };
-  if (random() < (options.customColorShare ?? 0.3)) {
-    config.color = hslToHex(random() * 360, 0.72, 0.6);
-  }
-  config.eyeColor = readableEyeColor(random, config.color);
-  return config;
 }
 
 /** Choices a person can make for an agent's look. Unset choices keep the generated look. */
@@ -95,16 +80,18 @@ export interface AgentLookChoices {
 export function agentAvatarLook(seed: string, choices: AgentLookChoices = {}): AvatarConfig {
   const generated = generateAvatar(seed, { customColorShare: 0 });
   const body = choices.body ?? generated.body;
-  const config: AvatarConfig = {
-    ...generated,
+  const color = choices.color ?? generated.color;
+  const eyeColor =
+    color !== generated.color || body !== generated.body
+      ? pick(seededRandom(hashSeed(`${seed}:eyes`)), readableEyesForColor(color))
+      : generated.eyeColor;
+  return {
     body,
+    color,
+    fill: generated.fill,
     eyes: BODY_EYES[body],
-    color: choices.color ?? generated.color,
+    eyeColor,
   };
-  if (config.color !== generated.color || config.body !== generated.body) {
-    config.eyeColor = readableEyeColor(seededRandom(hashSeed(`${seed}:eyes`)), config.color);
-  }
-  return config;
 }
 
 /** Use the agent ID for its initial look or a fresh seed to shuffle it. */

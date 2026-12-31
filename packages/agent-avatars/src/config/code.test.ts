@@ -1,4 +1,4 @@
-import { contrast } from "../color/color.ts";
+import { contrast } from "./color.ts";
 import {
   decodeAvatarCode,
   encodeAvatarCode,

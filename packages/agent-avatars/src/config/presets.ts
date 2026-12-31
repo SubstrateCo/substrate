@@ -1,4 +1,4 @@
-import { contrastLuminance, luminance } from "../color/color.ts";
+import { contrastLuminance, luminance } from "./color.ts";
 
 export const BODY_SLOTS = [
   "circle",
@@ -153,48 +153,23 @@ export function isEyeColorName(value: string): value is EyeColorName {
   return EYE_COLOR_NAME_SET.has(value);
 }
 
-export const MIN_EYE_CONTRAST = 3;
+const MIN_EYE_CONTRAST = 3;
+let eyeLuminances: readonly number[] | undefined;
+const readableByBody: Partial<Record<BodyColorName, readonly EyeColorName[]>> = {};
 
-export const BODY_LUMINANCE: Record<BodyColorName, number> = {
-  slate: luminance(BODY_COLORS.slate),
-  ink: luminance(BODY_COLORS.ink),
-  ocean: luminance(BODY_COLORS.ocean),
-  teal: luminance(BODY_COLORS.teal),
-  moss: luminance(BODY_COLORS.moss),
-  lemon: luminance(BODY_COLORS.lemon),
-  sunset: luminance(BODY_COLORS.sunset),
-  rose: luminance(BODY_COLORS.rose),
-  plum: luminance(BODY_COLORS.plum),
-  clay: luminance(BODY_COLORS.clay),
-  cloud: luminance(BODY_COLORS.cloud),
-};
-
-export const EYE_LUMINANCE: Record<EyeColorName, number> = {
-  white: luminance(EYE_COLORS.white),
-  cream: luminance(EYE_COLORS.cream),
-  mint: luminance(EYE_COLORS.mint),
-  sky: luminance(EYE_COLORS.sky),
-  amber: luminance(EYE_COLORS.amber),
-  ink: luminance(EYE_COLORS.ink),
-};
-
-function readableEyesForBody(bodyColor: BodyColorName): readonly EyeColorName[] {
-  const surface = BODY_LUMINANCE[bodyColor];
+function readableEyesForLuminance(surface: number): readonly EyeColorName[] {
+  eyeLuminances ??= EYE_COLOR_NAMES.map((name) => luminance(EYE_COLORS[name]));
+  const luminances = eyeLuminances;
   return EYE_COLOR_NAMES.filter(
-    (eyeColor) => contrastLuminance(EYE_LUMINANCE[eyeColor], surface) >= MIN_EYE_CONTRAST,
+    (_, index) => contrastLuminance(luminances[index] ?? 0, surface) >= MIN_EYE_CONTRAST,
   );
 }
 
-export const READABLE_EYE_COLORS: Record<BodyColorName, readonly EyeColorName[]> = {
-  slate: readableEyesForBody("slate"),
-  ink: readableEyesForBody("ink"),
-  ocean: readableEyesForBody("ocean"),
-  teal: readableEyesForBody("teal"),
-  moss: readableEyesForBody("moss"),
-  lemon: readableEyesForBody("lemon"),
-  sunset: readableEyesForBody("sunset"),
-  rose: readableEyesForBody("rose"),
-  plum: readableEyesForBody("plum"),
-  clay: readableEyesForBody("clay"),
-  cloud: readableEyesForBody("cloud"),
-};
+export function readableEyesForColor(color: string): readonly EyeColorName[] {
+  if (!isBodyColorName(color)) return readableEyesForLuminance(luminance(color));
+  const cached = readableByBody[color];
+  if (cached !== undefined) return cached;
+  const readable = readableEyesForLuminance(luminance(BODY_COLORS[color]));
+  readableByBody[color] = readable;
+  return readable;
+}

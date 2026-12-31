@@ -1,4 +1,4 @@
-import { contrast } from "../color/color.ts";
+import { contrast } from "./color.ts";
 import { agentAvatarLook, generateAvatar } from "./generate.ts";
 import { AVAILABLE_BODIES, BODY_COLOR_NAMES, BODY_EYES } from "./presets.ts";
 import { resolvePalette } from "./resolve.ts";

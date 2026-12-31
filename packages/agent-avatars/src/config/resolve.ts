@@ -1,4 +1,4 @@
-import { HEX_COLOR } from "../color/color.ts";
+import { HEX_COLOR } from "./color.ts";
 import {
   AVAILABLE_BODIES,
   BODY_COLORS,
@@ -43,27 +43,23 @@ function isHexColor(value: string): boolean {
   return typeof value === "string" && HEX_COLOR.test(value);
 }
 
-function resolveColor(value: string | undefined): string {
-  return value !== undefined && (isBodyColorName(value) || isHexColor(value))
-    ? value
-    : DEFAULT_CONFIG.color;
-}
-
-function resolveEyeColor(value: string | undefined): string {
-  return value !== undefined && (isEyeColorName(value) || isHexColor(value))
-    ? value
-    : DEFAULT_CONFIG.eyeColor;
+function resolveColor(
+  value: string | undefined,
+  isPreset: (candidate: string) => boolean,
+  fallback: string,
+): string {
+  return value !== undefined && (isPreset(value) || isHexColor(value)) ? value : fallback;
 }
 
 /** Fills in defaults and drops invalid values. */
 export function resolveConfig(input: Partial<AvatarConfig>): AvatarConfig {
   return {
     body: input.body !== undefined && BODY_SET.has(input.body) ? input.body : DEFAULT_CONFIG.body,
-    color: resolveColor(input.color),
+    color: resolveColor(input.color, isBodyColorName, DEFAULT_CONFIG.color),
     fill: input.fill !== undefined && FILL_SET.has(input.fill) ? input.fill : DEFAULT_CONFIG.fill,
     eyes:
       input.eyes !== undefined && EYE_STYLE_SET.has(input.eyes) ? input.eyes : DEFAULT_CONFIG.eyes,
-    eyeColor: resolveEyeColor(input.eyeColor),
+    eyeColor: resolveColor(input.eyeColor, isEyeColorName, DEFAULT_CONFIG.eyeColor),
   };
 }
 
@@ -72,7 +68,7 @@ export interface Palette {
   eye: string;
 }
 
-export function resolvePalette(config: AvatarConfig): Palette {
+export function resolvePalette(config: Pick<AvatarConfig, "color" | "eyeColor">): Palette {
   const body = isBodyColorName(config.color) ? BODY_COLORS[config.color] : config.color;
   const eye = isEyeColorName(config.eyeColor) ? EYE_COLORS[config.eyeColor] : config.eyeColor;
   return { body, eye };

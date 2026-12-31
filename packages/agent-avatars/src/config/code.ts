@@ -1,17 +1,13 @@
-import { contrastLuminance } from "../color/color.ts";
 import {
   BODY_SLOTS,
   BODY_COLOR_NAMES,
   BODY_EYES,
-  BODY_LUMINANCE,
   EYE_COLOR_NAMES,
-  EYE_LUMINANCE,
   EYE_STYLES,
   FILLS,
-  MIN_EYE_CONTRAST,
-  READABLE_EYE_COLORS,
   isBodyColorName,
   isEyeColorName,
+  readableEyesForColor,
   type AvatarBody,
   type BodyColorName,
   type EyeColorName,
@@ -89,7 +85,7 @@ export interface AvatarChoices {
 export function readableEyeColors(code: string): EyeColorName[] {
   const current = decodeAvatarCode(code);
   if (!current || !isBodyColorName(current.color)) return [];
-  return [...READABLE_EYE_COLORS[current.color]];
+  return [...readableEyesForColor(current.color)];
 }
 
 /**
@@ -104,12 +100,9 @@ export function withAvatarChoices(code: string, choices: AvatarChoices): string 
   const color = choices.color ?? current.color;
   let eyeColor = choices.eyeColor ?? current.eyeColor;
   if (isBodyColorName(color)) {
-    const surface = BODY_LUMINANCE[color];
-    if (
-      !isEyeColorName(eyeColor) ||
-      contrastLuminance(EYE_LUMINANCE[eyeColor], surface) < MIN_EYE_CONTRAST
-    ) {
-      eyeColor = READABLE_EYE_COLORS[color][0] ?? "ink";
+    const readable = readableEyesForColor(color);
+    if (!isEyeColorName(eyeColor) || !readable.includes(eyeColor)) {
+      eyeColor = readable[0] ?? "ink";
     }
   }
   return encodeAvatarCode({
