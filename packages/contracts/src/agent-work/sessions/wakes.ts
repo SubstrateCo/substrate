@@ -21,30 +21,19 @@ export const agentSessionKinds = [
 ] as const;
 export type AgentSessionKind = (typeof agentSessionKinds)[number];
 
-export type DmSessionKey = `dm:${string}`;
-export type ThreadSessionKey = `thread:${string}`;
-export type TaskSessionKey = `task:${string}`;
-export type RoutineSessionKey = `routine:${string}`;
-export type SubscriptionSessionKey = `subscription:${string}`;
-export type MemorySessionKey = `memory:${string}`;
-export type AgentSessionKey =
-  | DmSessionKey
-  | ThreadSessionKey
-  | TaskSessionKey
-  | RoutineSessionKey
-  | SubscriptionSessionKey
-  | MemorySessionKey;
+export type AgentSessionKey<Kind extends AgentSessionKind = AgentSessionKind> = `${Kind}:${string}`;
 
 /** Message sessions use the thread root. Unthreaded DM work uses the conversation. */
 export const sessionKeys = {
-  dm: (rootMessageOrConversationId: string): DmSessionKey => `dm:${rootMessageOrConversationId}`,
-  thread: (rootMessageId: string): ThreadSessionKey => `thread:${rootMessageId}`,
-  task: (taskId: string): TaskSessionKey => `task:${taskId}`,
-  routine: (routineId: string, revision?: number): RoutineSessionKey =>
+  dm: (rootMessageOrConversationId: string): AgentSessionKey<"dm"> =>
+    `dm:${rootMessageOrConversationId}`,
+  thread: (rootMessageId: string): AgentSessionKey<"thread"> => `thread:${rootMessageId}`,
+  task: (taskId: string): AgentSessionKey<"task"> => `task:${taskId}`,
+  routine: (routineId: string, revision?: number): AgentSessionKey<"routine"> =>
     `routine:${routineId}${revision === undefined ? "" : `:${revision}`}`,
-  subscription: (subscriptionId: string): SubscriptionSessionKey =>
+  subscription: (subscriptionId: string): AgentSessionKey<"subscription"> =>
     `subscription:${subscriptionId}`,
-  memory: (userAgentId: string): MemorySessionKey => `memory:${userAgentId}`,
+  memory: (userAgentId: string): AgentSessionKey<"memory"> => `memory:${userAgentId}`,
 } satisfies Record<AgentSessionKind, (id: string) => AgentSessionKey>;
 
 const sessionKeyPattern = /^(dm|thread|routine|subscription|memory|task):(.+)$/;
@@ -70,60 +59,53 @@ export const sessionKey = z
   .pipe(z.templateLiteral([z.enum(agentSessionKinds), ":", z.string()]))
   .refine((key) => parseSessionKey(key) !== null, "Invalid session key");
 
-export type MainFolderKey = `main:${string}`;
-export type AgentFolderKey = MainFolderKey | MemorySessionKey;
+type AgentFolderKind = "main" | "memory";
+export type AgentFolderKey<Kind extends AgentFolderKind = AgentFolderKind> = `${Kind}:${string}`;
 
 /** The shared working folder; execution limits are per session and per agent. */
 export const folderKeys = {
-  main: (userAgentId: string): MainFolderKey => `main:${userAgentId}`,
+  main: (userAgentId: string): AgentFolderKey<"main"> => `main:${userAgentId}`,
   memory: sessionKeys.memory,
 };
 
 export const folderKey = z.templateLiteral([z.enum(["main", "memory"]), ":", z.string()]);
 
-export type MessageWakeDedupeKey = `msg:${string}`;
-export type AnswerWakeDedupeKey = `answer:${string}`;
-export type ApprovalWakeDedupeKey = `approval:${string}`;
-export type ThreadContextWakeDedupeKey = `thread-context:${string}:${string}`;
-export type RoutineWakeDedupeKey = `${RoutineSessionKey}:${number}:${string}`;
-export type RecoveryWakeDedupeKey = `recovery:${string}:${number}`;
-export type EpochWakeDedupeKey = `epoch:${string}:${number}`;
-export type ReflectWakeDedupeKey = `reflect:${string}`;
-export type RecordEventWakeDedupeKey = `record:${string}:${string}`;
-export type SelfWakeDedupeKey = `wake:${string}`;
-export type SubscriptionEventWakeDedupeKey = `${SubscriptionSessionKey}:${string}`;
-export type SubscriptionReviewWakeDedupeKey = `subscription-review:${string}:${string}`;
+type EventWakeDomain = "msg" | "answer" | "approval" | "wake" | "reflect";
+type AttemptWakeDomain = "recovery" | "epoch";
+type ContextWakeDomain = "thread-context" | "record" | "subscription-review";
+export type EventWakeDedupeKey<Domain extends EventWakeDomain = EventWakeDomain> =
+  `${Domain}:${string}`;
+export type AttemptWakeDedupeKey<Domain extends AttemptWakeDomain = AttemptWakeDomain> =
+  `${Domain}:${string}:${number}`;
+export type ContextWakeDedupeKey<Domain extends ContextWakeDomain = ContextWakeDomain> =
+  `${Domain}:${string}:${string}`;
+export type RoutineWakeDedupeKey = `${AgentSessionKey<"routine">}:${number}:${string}`;
+export type SubscriptionEventWakeDedupeKey = `${AgentSessionKey<"subscription">}:${string}`;
 export type WakeDedupeKey =
-  | MessageWakeDedupeKey
-  | AnswerWakeDedupeKey
-  | ApprovalWakeDedupeKey
-  | ThreadContextWakeDedupeKey
+  | EventWakeDedupeKey
+  | AttemptWakeDedupeKey
+  | ContextWakeDedupeKey
   | RoutineWakeDedupeKey
-  | RecoveryWakeDedupeKey
-  | EpochWakeDedupeKey
-  | ReflectWakeDedupeKey
-  | RecordEventWakeDedupeKey
-  | SelfWakeDedupeKey
-  | SubscriptionEventWakeDedupeKey
-  | SubscriptionReviewWakeDedupeKey;
+  | SubscriptionEventWakeDedupeKey;
 
 /** Unique per agent, so a repeated event never creates a second work item. */
 export const wakeDedupeKeys = {
-  message: (messageId: string): MessageWakeDedupeKey => `msg:${messageId}`,
-  answer: (requestId: string): AnswerWakeDedupeKey => `answer:${requestId}`,
-  approval: (requestId: string): ApprovalWakeDedupeKey => `approval:${requestId}`,
+  message: (messageId: string): EventWakeDedupeKey<"msg"> => `msg:${messageId}`,
+  answer: (requestId: string): EventWakeDedupeKey<"answer"> => `answer:${requestId}`,
+  approval: (requestId: string): EventWakeDedupeKey<"approval"> => `approval:${requestId}`,
   /** Passive thread messages for one live turn, keyed by the first message of the batch. */
-  threadContext: (turnId: string, messageId: string): ThreadContextWakeDedupeKey =>
+  threadContext: (turnId: string, messageId: string): ContextWakeDedupeKey<"thread-context"> =>
     `thread-context:${turnId}:${messageId}`,
   routine: (routineId: string, revision: number, scheduledAt: string): RoutineWakeDedupeKey =>
     `${sessionKeys.routine(routineId)}:${revision}:${scheduledAt}`,
-  recovery: (turnId: string, attempt: number): RecoveryWakeDedupeKey =>
+  recovery: (turnId: string, attempt: number): AttemptWakeDedupeKey<"recovery"> =>
     `recovery:${turnId}:${attempt}`,
-  epoch: (sessionId: string, epoch: number): EpochWakeDedupeKey => `epoch:${sessionId}:${epoch}`,
-  reflect: (through: string): ReflectWakeDedupeKey => `reflect:${through}`,
-  recordEvent: (entityId: string, activityId: string): RecordEventWakeDedupeKey =>
+  epoch: (sessionId: string, epoch: number): AttemptWakeDedupeKey<"epoch"> =>
+    `epoch:${sessionId}:${epoch}`,
+  reflect: (through: string): EventWakeDedupeKey<"reflect"> => `reflect:${through}`,
+  recordEvent: (entityId: string, activityId: string): ContextWakeDedupeKey<"record"> =>
     `record:${entityId}:${activityId}`,
-  selfWake: (requestId: string): SelfWakeDedupeKey => `wake:${requestId}`,
+  selfWake: (requestId: string): EventWakeDedupeKey<"wake"> => `wake:${requestId}`,
   /** One item per batch of matched events, keyed by the batch's first activity or message. */
   subscriptionEvent: (
     subscriptionId: string,
@@ -133,7 +115,7 @@ export const wakeDedupeKeys = {
   subscriptionReview: (
     conversationId: string,
     period: string,
-  ): SubscriptionReviewWakeDedupeKey => `subscription-review:${conversationId}:${period}`,
+  ): ContextWakeDedupeKey<"subscription-review"> => `subscription-review:${conversationId}:${period}`,
 };
 
 /**
