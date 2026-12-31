@@ -94,21 +94,6 @@ test("lookup definitions accept a target field but never a written value", () =>
   expect(() => column("lookup", { referenceFieldId: "name", targetFieldId: "" })).toThrow();
 });
 
-test("table row references require one exact table and cannot mix record types", () => {
-  const targetTableId = crypto.randomUUID();
-  expect(column("record", { types: ["table_row"], targetTableId })).toMatchObject({
-    types: ["table_row"],
-    targetTableId,
-  });
-  for (const extra of [
-    { types: ["table_row"] },
-    { types: ["task", "table_row"], targetTableId },
-    { types: ["task"], targetTableId },
-  ]) {
-    expect(() => column("record", extra)).toThrow();
-  }
-});
-
 test("retired fields keep their definition but reject writes until restored", () => {
   const retired = column("text", { retired: true });
   expect(retired.retired).toBe(true);

@@ -1,80 +1,75 @@
 import { eventGroups } from "../activity/groups.ts";
 import {
-  ownerCreateSubscriptionInput,
   policyForSubscription,
+  subscriptionConditionError,
   subscriptionKindOf,
   subscriptionTargetIssues,
-  type OwnerCreateSubscriptionInput,
+  taskVariantConditionError,
 } from "./subscriptions.ts";
 import { expect, test } from "bun:test";
 
-const input = {
-  organizationId: "workspace",
-  userAgentId: crypto.randomUUID(),
-  instructions: "Summarize the update.",
-  standing: true,
-};
-
 test("owner workflow conditions stay scoped to project content without standard status filters", () => {
   const value = {
-    ...input,
-    scope: "container",
-    recordId: crypto.randomUUID(),
-    standing: false,
-    events: ["content"],
+    scope: "container" as const,
+    groups: ["content"] as const,
     taskStatus: null,
-    taskVariant: {
-      variantId: crypto.randomUUID(),
-      expectedRevision: 3,
-      fromStateId: crypto.randomUUID(),
-      toStateId: crypto.randomUUID(),
-    },
   };
-  expect(ownerCreateSubscriptionInput.safeParse(value).success).toBe(true);
-  for (const invalid of [
-    { scope: "record" },
-    { events: ["progress"] },
-    { events: ["content", "progress"] },
-    { taskStatus: "completed" },
-    { changedFields: ["title"] },
-  ])
-    expect(ownerCreateSubscriptionInput.safeParse({ ...value, ...invalid }).success).toBe(false);
+  expect(taskVariantConditionError(value)).toBeUndefined();
+  expect(taskVariantConditionError({ ...value, scope: "record" })).toBe(
+    "Choose a project container for a task workflow condition.",
+  );
+  for (const groups of [["progress"], ["content", "progress"]] as const)
+    expect(taskVariantConditionError({ ...value, groups })).toBe(
+      "Choose only content events without field filters for a task workflow condition.",
+    );
+  expect(taskVariantConditionError({ ...value, taskStatus: "completed" })).toBe(
+    "Clear the standard task status condition before choosing a task workflow condition.",
+  );
+  expect(taskVariantConditionError({ ...value, changedFields: ["title"] })).toBe(
+    "Choose only content events without field filters for a task workflow condition.",
+  );
 });
 
 test("standing records need a specific trigger", () => {
-  const record = { ...input, scope: "record", recordId: crypto.randomUUID() };
-  const valid = (fields: Partial<OwnerCreateSubscriptionInput>) =>
-    ownerCreateSubscriptionInput.safeParse({ ...record, ...fields }).success;
-  expect(valid({})).toBe(false);
-  expect(valid({ events: [...eventGroups] })).toBe(false);
-  expect(valid({ events: ["progress"], changedFields: ["title"] })).toBe(false);
-  expect(valid({ events: ["content"], changedFields: ["title"] })).toBe(true);
-  expect(valid({ standing: false })).toBe(true);
+  const record = { scope: "record" as const, standing: true };
+  expect(subscriptionConditionError(record)).toBe(
+    "Choose the specific events that trigger this instruction.",
+  );
+  expect(subscriptionConditionError({ ...record, groups: eventGroups })).toBe(
+    "Choose the specific events that trigger this instruction.",
+  );
+  expect(
+    subscriptionConditionError({ ...record, groups: ["progress"], changedFields: ["title"] }),
+  ).toBe("Choose content changes to use a field filter.");
+  expect(
+    subscriptionConditionError({ ...record, groups: ["content"], changedFields: ["title"] }),
+  ).toBeUndefined();
+  expect(subscriptionConditionError({ ...record, standing: false })).toBeUndefined();
 });
 
 test("standing conversation conditions cannot filter by task status", () => {
-  const watch = { ...input, scope: "conversation", conversationId: crypto.randomUUID() };
-  expect(ownerCreateSubscriptionInput.safeParse(watch).success).toBe(true);
-  expect(
-    ownerCreateSubscriptionInput.safeParse({ ...watch, taskStatus: "completed" }).success,
-  ).toBe(false);
+  const watch = { scope: "conversation" as const, standing: true };
+  expect(subscriptionConditionError(watch)).toBeUndefined();
+  expect(subscriptionConditionError({ ...watch, taskStatus: "completed" })).toBe(
+    "Choose a task, a project or the task record type for a task status condition.",
+  );
 });
 
 test("a task transition cannot be combined with unrelated triggers or record types", () => {
   const task = {
-    ...input,
-    scope: "type",
-    recordTypes: ["task"],
-    events: ["progress"],
-    taskStatus: "completed",
+    scope: "type" as const,
+    entityTypes: ["task"] as const,
+    groups: ["progress"] as const,
+    taskStatus: "completed" as const,
+    standing: true,
   };
-  expect(ownerCreateSubscriptionInput.safeParse(task).success).toBe(true);
-  expect(
-    ownerCreateSubscriptionInput.safeParse({ ...task, recordTypes: ["company"] }).success,
-  ).toBe(false);
-  expect(
-    ownerCreateSubscriptionInput.safeParse({ ...task, events: ["progress", "comments"] }).success,
-  ).toBe(false);
+  expect(subscriptionConditionError(task)).toBeUndefined();
+  expect(subscriptionConditionError({ ...task, entityTypes: ["company"] })).toBe(
+    "Choose a task, a project or the task record type for a task status condition.",
+  );
+  expect(subscriptionConditionError({ ...task, groups: ["progress", "comments"] })).toBe(
+    "Choose only status changes for a task status condition.",
+  );
 });
 
 test("subscriptionKindOf and policyForSubscription classify every subscription mode", () => {
