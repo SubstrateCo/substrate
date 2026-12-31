@@ -19,20 +19,40 @@ const markAllRead = jsonRequest(api.context.notifications["read-all"].$post);
 const markEntityRead = jsonRequest(api.context.notifications["read-entity"].$post);
 const notificationApi = { markGroupRead, markAllRead };
 
-async function applyOptimisticRead(
-  client: QueryClient,
-  organizationId: string,
-  target: GroupRead,
-  read = true,
-) {
-  const keys: QueryKey[] = [
-    queryKeys.notificationGroupLists(organizationId),
-    queryKeys.notificationEvents(organizationId, target?.groupKey),
-  ];
-  // A single group read leaves the dot to realtime. A redundant read sends no new hint.
-  if (!read || !target) keys.push(queryKeys.notificationUnread(organizationId));
-  await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey })));
-  return markNotificationGroupsRead(client, organizationId, target, read);
+type ReadTarget = (NonNullable<GroupRead> & { read?: boolean }) | null;
+
+function notificationReadPolicy(client: QueryClient, organizationId: string, userId?: string) {
+  return {
+    async onMutate(target: ReadTarget) {
+      const read = target?.read ?? true;
+      const keys: QueryKey[] = [
+        queryKeys.notificationGroupLists(organizationId),
+        queryKeys.notificationEvents(organizationId, target?.groupKey),
+      ];
+      // A redundant group read sends no hint. Leave any in-flight dot refresh alone.
+      if (!read || !target) keys.push(queryKeys.notificationUnread(organizationId));
+      await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey })));
+      return markNotificationGroupsRead(client, organizationId, target, read);
+    },
+    onError(_error: Error, _target: ReadTarget, rollback: (() => void) | undefined) {
+      rollback?.();
+      return invalidateTargets(client, domainTargets("notifications", organizationId));
+    },
+    onSuccess(_result: null, target: ReadTarget) {
+      // While live, the reader receives the same refresh hint as their other devices.
+      if (realtimeHealth.isLive(organizationId)) return;
+      const targets = domainTargets("notifications", organizationId);
+      if (userId)
+        targets.push(
+          { queryKey: queryKeys.attention(userId), exact: true },
+          { queryKey: queryKeys.attentionFocus(userId, organizationId), exact: true },
+        );
+      // Bulk reads and thread group reads can also advance message read positions.
+      if (!target || (target.read !== false && target.groupKey.startsWith("thread:")))
+        targets.push({ queryKey: queryKeys.messageUnread(organizationId) });
+      return invalidateTargets(client, targets);
+    },
+  };
 }
 
 export function readNotificationsOptions(
@@ -47,41 +67,8 @@ export function readNotificationsOptions(
       target
         ? api.markGroupRead({ data: { organizationId, ...target } })
         : api.markAllRead({ data: { organizationId } }),
-    onMutate: (target) => applyOptimisticRead(client, organizationId, target),
-    onSuccess: (_result, target) => refreshAfterRead(client, organizationId, userId, target),
-    onError: (_error, _target, rollback) => {
-      rollback?.();
-      return invalidateTargets(client, domainTargets("notifications", organizationId));
-    },
+    ...notificationReadPolicy(client, organizationId, userId),
   });
-}
-
-/**
- * A read that changed something hints the reader's notifications, which refreshes them and
- * attention on every device, this one included while realtime is live; a read that changed
- * nothing left them as they were. Without live realtime the reader refreshes them itself.
- */
-function refreshAfterRead(
-  client: QueryClient,
-  organizationId: string,
-  userId: string | undefined,
-  target: GroupRead,
-  read = true,
-) {
-  if (realtimeHealth.isLive(organizationId)) return;
-  // Bulk reads and thread group reads can also advance message read positions.
-  return invalidateTargets(client, [
-    ...domainTargets("notifications", organizationId),
-    ...(userId
-      ? [
-          { queryKey: queryKeys.attention(userId), exact: true },
-          { queryKey: queryKeys.attentionFocus(userId, organizationId), exact: true },
-        ]
-      : []),
-    ...(read && (!target || target.groupKey.startsWith("thread:"))
-      ? [{ queryKey: queryKeys.messageUnread(organizationId) }]
-      : []),
-  ]);
 }
 
 export function useReadNotifications(organizationId: string, userId?: string) {
@@ -125,12 +112,7 @@ export function setNotificationReadOptions(
 ) {
   return mutationOptions({
     mutationFn: (target: ReadToggle) => markGroupRead({ data: { organizationId, ...target } }),
-    onMutate: (target) => applyOptimisticRead(client, organizationId, target, target.read),
-    onError: (_error, _target, rollback) => rollback?.(),
-    onSettled: (_result, error, target) =>
-      error
-        ? invalidateTargets(client, domainTargets("notifications", organizationId))
-        : refreshAfterRead(client, organizationId, userId, target, target.read),
+    ...notificationReadPolicy(client, organizationId, userId),
   });
 }
 
