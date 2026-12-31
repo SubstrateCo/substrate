@@ -1,11 +1,11 @@
-import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
+import { realtimeKeys, type AgentWorkHint } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { SessionIdentity } from "../../core/session/identity";
 import type { AgentOwner } from "./queue/sessions";
 
-type AgentWorkHintScope = Extract<RealtimeHint, { domain: "agent-work" }>["scope"];
+type AgentWorkHintScope = AgentWorkHint["scope"];
 
 export function hintAgentWork(
   db: DatabaseExecutor,

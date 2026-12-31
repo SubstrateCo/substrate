@@ -165,51 +165,84 @@ interface WorkDetail {
 
 type Audience = { audience: Readonly<RealtimeAudience> };
 
+/** Messaging changes name messages. */
+export type MessagingHint = Audience & { domain: "messaging" } & MessagingDetail;
+/** Task changes name work. */
+export type TaskHint = Audience & {
+  domain: "tasks";
+  scope?: never;
+  taskAspects?: TaskChangeAspect[];
+} & WorkDetail;
 /**
- * Messaging changes name messages; task changes name work. A reference change names either the
- * message whose references changed, to its conversation, or the referenced work, to its readers.
+ * A reference change names either the message whose references changed, to its conversation,
+ * or the referenced work, to its readers.
  */
+export type ContextHint = Audience & {
+  domain: "context";
+  scope?: never;
+  messageId?: string;
+} & WorkDetail;
+export type RecordDetailHint = Audience & { domain: "records"; scope?: never } & RecordDetail;
+export type RecordAvailabilityHint = Audience & {
+  domain: "records";
+  scope?: never;
+  availabilityObject: z.infer<typeof fieldAvailabilityObject>;
+  entityId?: never;
+  aspects?: never;
+  projectId?: string;
+};
+export type AgentWorkHint = Audience & {
+  domain: "agent-work";
+  scope?: (typeof agentWorkScopes)[number];
+  workOrganizationId?: string;
+};
+export type MeetingHint = Audience & { domain: "meetings"; scope?: (typeof meetingScopes)[number] };
+export type AttentionHint = Audience & {
+  domain: "attention";
+  scope?: never;
+  workOrganizationId: string;
+};
+/**
+ * `read`: the person read notifications; nothing arrived. A read of one conversation's
+ * notifications names it.
+ */
+export type NotificationHint = Audience & {
+  domain: "notifications";
+  scope?: "read";
+  conversationId?: string;
+};
+export type OrganizationHint = Audience & {
+  domain: "organization";
+  scope?: (typeof organizationScopes)[number];
+};
+export type RemainingDomainHint = Audience & {
+  domain: Exclude<
+    RealtimeDomain,
+    | "messaging"
+    | "tasks"
+    | "context"
+    | "agent-work"
+    | "records"
+    | "meetings"
+    | "attention"
+    | "notifications"
+    | "organization"
+  >;
+  scope?: never;
+};
+
 export type RealtimeHint =
-  | (Audience & { domain: "messaging" } & MessagingDetail)
-  | (Audience & { domain: "tasks"; scope?: never; taskAspects?: TaskChangeAspect[] } & WorkDetail)
-  | (Audience & { domain: "context"; scope?: never; messageId?: string } & WorkDetail)
-  | (Audience & { domain: "records"; scope?: never } & RecordDetail)
-  | (Audience & {
-      domain: "records";
-      scope?: never;
-      availabilityObject: z.infer<typeof fieldAvailabilityObject>;
-      entityId?: never;
-      aspects?: never;
-      projectId?: string;
-    })
-  | (Audience & {
-      domain: "agent-work";
-      scope?: (typeof agentWorkScopes)[number];
-      workOrganizationId?: string;
-    })
-  | (Audience & { domain: "meetings"; scope?: (typeof meetingScopes)[number] })
-  | (Audience & { domain: "attention"; scope?: never; workOrganizationId: string })
-  /**
-   * `read`: the person read notifications; nothing arrived. A read of one conversation's
-   * notifications names it.
-   */
-  | (Audience & { domain: "notifications"; scope?: "read"; conversationId?: string })
-  | (Audience & { domain: "organization"; scope?: (typeof organizationScopes)[number] })
-  | (Audience & {
-      domain: Exclude<
-        RealtimeDomain,
-        | "messaging"
-        | "tasks"
-        | "context"
-        | "agent-work"
-        | "records"
-        | "meetings"
-        | "attention"
-        | "notifications"
-        | "organization"
-      >;
-      scope?: never;
-    });
+  | MessagingHint
+  | TaskHint
+  | ContextHint
+  | RecordDetailHint
+  | RecordAvailabilityHint
+  | AgentWorkHint
+  | MeetingHint
+  | AttentionHint
+  | NotificationHint
+  | OrganizationHint
+  | RemainingDomainHint;
 
 export type RealtimeHintTarget = Pick<RealtimeHint, "domain" | "audience">;
 
@@ -312,10 +345,7 @@ export const realtimeMessage = z.discriminatedUnion("type", [
 export type RealtimeMessage = z.infer<typeof realtimeMessage>;
 
 /** Tells a person that what needs them in `organizationId` may have changed. */
-export function attentionHint(
-  userId: string,
-  organizationId: string,
-): Extract<RealtimeHint, { domain: "attention" }> {
+export function attentionHint(userId: string, organizationId: string): AttentionHint {
   return {
     audience: realtimeKeys.user(userId),
     domain: "attention",
@@ -328,7 +358,7 @@ export function recordHint(
   organizationId: string,
   record: { entityId: string; entityType: EntityType; accessEntityId?: string },
   aspects: RecordAspect[],
-): Extract<RealtimeHint, RecordDetail> {
+): RecordDetailHint {
   return {
     audience: realtimeKeys.entity(organizationId, record.entityId),
     domain: "records",

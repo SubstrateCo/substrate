@@ -3,7 +3,7 @@ import {
   type NotificationGroupFilters,
   type NotificationGroupKey,
 } from "@substrate/contracts/context/notification-groups";
-import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
+import { realtimeKeys, type NotificationHint } from "@substrate/contracts/realtime";
 
 import { disabledEntityTypesQuery } from "../../core/permissions/app-visibility";
 import { viewerAccessQuery } from "../../core/permissions/visibility";
@@ -21,8 +21,6 @@ import {
   notificationVisible,
 } from "./visibility";
 import { sql, type SQLWrapper } from "drizzle-orm";
-
-type NotificationsHint = Extract<RealtimeHint, { domain: "notifications" }>;
 
 type FeedItem = NonNullable<ReturnType<typeof toFeedItem>>;
 type Page = { after?: string; limit: number };
@@ -378,7 +376,7 @@ export function createNotificationGroups(
       `);
       if (!result?.allowed) throw new AccessDeniedError();
       if (result.changed) {
-        const hint: NotificationsHint = {
+        const hint: NotificationHint = {
           audience: realtimeKeys.user(scope.userId),
           domain: "notifications",
         };
