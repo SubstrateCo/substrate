@@ -1,15 +1,18 @@
-import { contrast, hslToHex } from "../color/color.ts";
+import { contrastLuminance, hslToHex, luminance } from "../color/color.ts";
 import { encodeAvatarCode } from "./code.ts";
 import {
   BODY_COLOR_NAMES,
   BODY_EYES,
   EYE_COLOR_NAMES,
-  EYE_COLORS,
+  EYE_LUMINANCE,
   AVAILABLE_BODIES,
+  MIN_EYE_CONTRAST,
+  READABLE_EYE_COLORS,
+  isBodyColorName,
   type AvatarBody,
   type BodyColorName,
 } from "./presets.ts";
-import { resolvePalette, type AvatarConfig } from "./resolve.ts";
+import type { AvatarConfig } from "./resolve.ts";
 
 /** A 32-bit hash of a string or number (cyrb-style mixing). */
 export function hashSeed(seed: string | number): number {
@@ -41,18 +44,19 @@ export interface GenerateOptions {
   customColorShare?: number;
 }
 
-const MIN_EYE_CONTRAST = 3;
-
 function pick<T>(random: () => number, list: readonly T[]): T {
   const item = list[Math.floor(random() * list.length)];
   if (item === undefined) throw new Error("Cannot pick from an empty list.");
   return item;
 }
 
-function readableEyeColor(random: () => number, config: AvatarConfig): string {
-  const surface = resolvePalette(config).body;
+function readableEyeColor(random: () => number, color: string): string {
+  if (isBodyColorName(color)) {
+    return pick(random, READABLE_EYE_COLORS[color]);
+  }
+  const surfaceLuminance = luminance(color);
   const readable = EYE_COLOR_NAMES.filter(
-    (name) => contrast(EYE_COLORS[name], surface) >= MIN_EYE_CONTRAST,
+    (name) => contrastLuminance(EYE_LUMINANCE[name], surfaceLuminance) >= MIN_EYE_CONTRAST,
   );
   return pick(random, readable);
 }
@@ -74,7 +78,7 @@ export function generateAvatar(seed: string | number, options: GenerateOptions =
   if (random() < (options.customColorShare ?? 0.3)) {
     config.color = hslToHex(random() * 360, 0.72, 0.6);
   }
-  config.eyeColor = readableEyeColor(random, config);
+  config.eyeColor = readableEyeColor(random, config.color);
   return config;
 }
 
@@ -98,7 +102,7 @@ export function agentAvatarLook(seed: string, choices: AgentLookChoices = {}): A
     color: choices.color ?? generated.color,
   };
   if (config.color !== generated.color || config.body !== generated.body) {
-    config.eyeColor = readableEyeColor(seededRandom(hashSeed(`${seed}:eyes`)), config);
+    config.eyeColor = readableEyeColor(seededRandom(hashSeed(`${seed}:eyes`)), config.color);
   }
   return config;
 }

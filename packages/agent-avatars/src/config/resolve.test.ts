@@ -1,5 +1,51 @@
-import { DEFAULT_CONFIG, resolveConfig, resolvePalette } from "./resolve.ts";
+import { DEFAULT_CONFIG, resolveConfig, resolvePalette, type AvatarConfig } from "./resolve.ts";
 import { describe, expect, test } from "bun:test";
+
+describe("resolveConfig", () => {
+  test("fills defaults for omitted fields while keeping valid presets and hex colours", () => {
+    expect(resolveConfig({})).toEqual(DEFAULT_CONFIG);
+    expect(resolveConfig({ body: "circle" })).toEqual({
+      ...DEFAULT_CONFIG,
+      body: "circle",
+    });
+    expect(
+      resolveConfig({
+        body: "star",
+        color: "#AbC",
+        fill: "gradient",
+        eyes: "curious",
+        eyeColor: "#11aA22",
+      }),
+    ).toEqual({
+      body: "star",
+      color: "#AbC",
+      fill: "gradient",
+      eyes: "curious",
+      eyeColor: "#11aA22",
+    });
+  });
+
+  test("falls back to defaults for invalid strings and non-string runtime values", () => {
+    // SAFETY: Deliberately simulate stored JSON settings that violate AvatarConfig's declared type.
+    const invalidStrings = JSON.parse(
+      '{"body":"not-a-shape","color":"javascript:alert(1)","fill":"__proto__","eyes":"unknown-eyes","eyeColor":"#12345"}',
+    ) as Partial<AvatarConfig>;
+    expect(resolveConfig(invalidStrings)).toEqual(DEFAULT_CONFIG);
+
+    // SAFETY: Deliberately simulate non-string JSON values to verify defensive fallback.
+    const nonStrings = JSON.parse(
+      '{"body":null,"color":123,"fill":true,"eyes":{},"eyeColor":[]}',
+    ) as Partial<AvatarConfig>;
+    expect(resolveConfig(nonStrings)).toEqual(DEFAULT_CONFIG);
+
+    // SAFETY: Deliberately supply a non-string with a hex toString() to ensure RegExp.test coercion is blocked.
+    const coercingObject = Object.assign(Object.create(null), {
+      color: { toString: () => "#ffffff" },
+      eyeColor: { toString: () => "#000" },
+    }) as Partial<AvatarConfig>;
+    expect(resolveConfig(coercingObject)).toEqual(DEFAULT_CONFIG);
+  });
+});
 
 describe("resolvePalette", () => {
   test("an invalid eye color falls back to white without losing the custom body color", () => {

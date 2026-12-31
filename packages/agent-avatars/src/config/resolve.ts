@@ -1,40 +1,70 @@
 import { HEX_COLOR } from "../color/color.ts";
 import {
   AVAILABLE_BODIES,
-  BODY_COLOR_NAMES,
   BODY_COLORS,
-  EYE_COLOR_NAMES,
   EYE_COLORS,
   EYE_STYLES,
   FILLS,
   isBodyColorName,
   isEyeColorName,
+  type AvatarBody,
+  type AvatarFill,
+  type EyeStyle,
 } from "./presets.ts";
-import { z } from "zod";
-
-const hexColor = z.string().regex(HEX_COLOR);
 
 /**
- * Avatar settings. Parse stored or user-supplied settings with this schema: unknown values fall
- * back to the defaults, so a bad setting never breaks rendering.
+ * Avatar settings. Resolve stored or user-supplied settings with `resolveConfig`: unknown values
+ * fall back to the defaults, so a bad setting never breaks rendering.
  */
-const avatarConfigSchema = z.object({
-  body: z.enum(AVAILABLE_BODIES).catch("squircle"),
+export type AvatarConfig = {
+  body: AvatarBody;
   /** A `BODY_COLORS` name or a hex colour. */
-  color: z.union([z.enum(BODY_COLOR_NAMES), hexColor]).catch("slate"),
-  fill: z.enum(FILLS).catch("solid"),
-  eyes: z.enum(EYE_STYLES).catch("tall"),
+  color: string;
+  fill: AvatarFill;
+  eyes: EyeStyle;
   /** An `EYE_COLORS` name or a hex colour. */
-  eyeColor: z.union([z.enum(EYE_COLOR_NAMES), hexColor]).catch("white"),
-});
+  eyeColor: string;
+};
 
-export type AvatarConfig = z.infer<typeof avatarConfigSchema>;
+export const DEFAULT_CONFIG: AvatarConfig = {
+  body: "squircle",
+  color: "slate",
+  fill: "solid",
+  eyes: "tall",
+  eyeColor: "white",
+};
 
-export const DEFAULT_CONFIG: AvatarConfig = avatarConfigSchema.parse({});
+const BODY_SET: ReadonlySet<string> = new Set(AVAILABLE_BODIES);
+const FILL_SET: ReadonlySet<string> = new Set(FILLS);
+const EYE_STYLE_SET: ReadonlySet<string> = new Set(EYE_STYLES);
+
+function isHexColor(value: string): boolean {
+  // oxlint-disable-next-line deslop/no-runtime-typeof -- Guard RegExp.test against non-string runtime inputs that coerce via ToString.
+  return typeof value === "string" && HEX_COLOR.test(value);
+}
+
+function resolveColor(value: string | undefined): string {
+  return value !== undefined && (isBodyColorName(value) || isHexColor(value))
+    ? value
+    : DEFAULT_CONFIG.color;
+}
+
+function resolveEyeColor(value: string | undefined): string {
+  return value !== undefined && (isEyeColorName(value) || isHexColor(value))
+    ? value
+    : DEFAULT_CONFIG.eyeColor;
+}
 
 /** Fills in defaults and drops invalid values. */
 export function resolveConfig(input: Partial<AvatarConfig>): AvatarConfig {
-  return avatarConfigSchema.parse(input);
+  return {
+    body: input.body !== undefined && BODY_SET.has(input.body) ? input.body : DEFAULT_CONFIG.body,
+    color: resolveColor(input.color),
+    fill: input.fill !== undefined && FILL_SET.has(input.fill) ? input.fill : DEFAULT_CONFIG.fill,
+    eyes:
+      input.eyes !== undefined && EYE_STYLE_SET.has(input.eyes) ? input.eyes : DEFAULT_CONFIG.eyes,
+    eyeColor: resolveEyeColor(input.eyeColor),
+  };
 }
 
 export interface Palette {

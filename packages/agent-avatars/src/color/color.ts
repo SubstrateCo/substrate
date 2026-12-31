@@ -29,17 +29,24 @@ export function hslToHex(hue: number, saturation: number, lightness: number): st
   return toHex({ r: channel(0), g: channel(8), b: channel(4) });
 }
 
-function luminance(hex: string): number {
+const LINEAR_CHANNEL = Float64Array.from({ length: 256 }, (_, v) => {
+  const c = v / 255;
+  return c <= 0.039_28 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+});
+
+export function luminance(hex: string): number {
   const { r, g, b } = parseHex(hex);
-  const linear = (v: number) => {
-    const c = v / 255;
-    return c <= 0.039_28 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return (
+    0.2126 * (LINEAR_CHANNEL[r] ?? 0) +
+    0.7152 * (LINEAR_CHANNEL[g] ?? 0) +
+    0.0722 * (LINEAR_CHANNEL[b] ?? 0)
+  );
+}
+
+export function contrastLuminance(a: number, b: number): number {
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
 export function contrast(a: string, b: string): number {
-  const la = luminance(a);
-  const lb = luminance(b);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  return contrastLuminance(luminance(a), luminance(b));
 }

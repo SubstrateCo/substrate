@@ -118,6 +118,49 @@ describe("avatar codes", () => {
     expect(() => encodeAvatarCode(look)).toThrow();
   });
 
+  test("repeated decodeAvatarCode calls reuse a frozen config and survive cache eviction", () => {
+    const firstCode = encodeAvatarCode({
+      body: "circle",
+      color: "ocean",
+      fill: "solid",
+      eyes: "round",
+      eyeColor: "white",
+    });
+    const first = decodeAvatarCode(firstCode);
+    const second = decodeAvatarCode(firstCode);
+    expect(first).not.toBeNull();
+    expect(second).toBe(first);
+    expect(Object.isFrozen(first)).toBe(true);
+
+    // Fill past the 256-entry cache bound and confirm evicted codes still decode identically.
+    let count = 0;
+    for (const body of AVAILABLE_BODIES) {
+      for (const color of BODY_COLOR_NAMES) {
+        for (const eyes of EYE_STYLES) {
+          if (count++ > 300) break;
+          decodeAvatarCode(
+            encodeAvatarCode({ body, color, fill: "solid", eyes, eyeColor: "white" }),
+          );
+        }
+      }
+    }
+    expect(decodeAvatarCode(firstCode)).toEqual(first);
+  });
+
+  test("readableEyeColors returns a fresh array that callers cannot corrupt", () => {
+    const code = encodeAvatarCode({
+      body: "circle",
+      color: "ocean",
+      fill: "solid",
+      eyes: "round",
+      eyeColor: "white",
+    });
+    const first = readableEyeColors(code);
+    const snapshot = [...first];
+    first.push("ink");
+    expect(readableEyeColors(code)).toEqual(snapshot);
+  });
+
   test("a new agent's code is its generated look", () => {
     for (const seed of ["agent-1", "agent-2", "8c0f2f8e-4a52-4a8e-9a39-3c1b0f7d2a11"]) {
       expect(decodeAvatarCode(generateAvatarCode(seed))).toEqual(agentAvatarLook(seed));
