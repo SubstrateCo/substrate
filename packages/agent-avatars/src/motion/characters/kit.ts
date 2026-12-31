@@ -202,20 +202,6 @@ export function livelyPivot(
 export const totalSeconds = (steps: readonly { readonly seconds: number }[], tail = 0) =>
   steps.reduce((sum, step) => sum + step.seconds, 0) + tail;
 
-export function stepAt<T extends { readonly seconds: number }>(
-  steps: readonly T[],
-  seconds: number,
-): { readonly step: T; readonly index: number; readonly phase: number } | null {
-  if (seconds < 0) return null;
-  let t = seconds;
-  for (let index = 0; index < steps.length; index++) {
-    const step = steps[index]!;
-    if (t < step.seconds) return { step, index, phase: t / step.seconds };
-    t -= step.seconds;
-  }
-  return null;
-}
-
 function stepSeries<T extends { readonly seconds: number }>(
   steps: readonly T[],
   active: (step: T, index: number, phase: number, scale: number) => PoseDelta,

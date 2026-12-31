@@ -5,7 +5,7 @@ import type { Noise } from "../noise.ts";
 import type { MoodPose, Pose } from "../pose.ts";
 import type { SpringConfig } from "../spring.ts";
 
-export interface OutlineState {
+interface OutlineState {
   /**
    * Seconds on the body's own clock. It runs at the tempo of the mood and stops while the
    * avatar is still.
