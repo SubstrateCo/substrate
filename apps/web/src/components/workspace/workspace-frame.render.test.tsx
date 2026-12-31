@@ -29,6 +29,8 @@ const needsYouQuery = { queryKey: ["needs-you"], queryFn: async () => needsYou }
 const attentionQuery = { queryKey: ["attention"], queryFn: async () => attention };
 const unreadQuery = { queryKey: ["unread"], queryFn: async () => [] };
 const preferencesMutation = { mutate: () => {} };
+let desktop = true;
+const location = { pathname: "/notifications", search: { workspaceId: "org" } };
 const router = { ...(await import("@tanstack/react-router")) };
 await mock.module("@tanstack/react-router", () => ({
   ...router,
@@ -50,6 +52,8 @@ await mock.module("@tanstack/react-router", () => ({
   ),
   Navigate: ({ to }: { to: string }) => <p>Redirect to {to}</p>,
   useNavigate: () => () => {},
+  useLocation: () => location,
+  useMatches: () => false,
 }));
 const hotkeys = { ...(await import("@tanstack/react-hotkeys")) };
 await mock.module("@tanstack/react-hotkeys", () => ({
@@ -98,7 +102,7 @@ await mock.module("@/components/workspace/apps/organization-apps-context", () =>
   useOrganizationApps: () => ({ enabled: (id: string) => id === "calendar" }),
 }));
 const media = { ...(await import("@/hooks/media/use-media-query")) };
-await mock.module("@/hooks/media/use-media-query", () => ({ ...media, useMinWidth: () => true }));
+await mock.module("@/hooks/media/use-media-query", () => ({ ...media, useMinWidth: () => desktop }));
 const bridges = { ...(await import("@/lib/desktop/bridges")) };
 await mock.module("@/lib/desktop/bridges", () => ({
   ...bridges,
@@ -135,6 +139,10 @@ function setup() {
   client.setQueryData(["unread"], []);
   client.setQueryData(needsYouQuery.queryKey, needsYou);
   client.setQueryData(attentionQuery.queryKey, attention);
+  client.setQueryData(queryKeys.inboxZero("org"), {
+    pages: [{ total: 0 }],
+    pageParams: [undefined],
+  });
   client.setQueryData(queryKeys.calendarSettings("org"), { accounts: [] });
   const view = render(
     <QueryClientProvider client={client}>
@@ -180,6 +188,35 @@ test("the Calendar rail warning clears when the connection recovers", async () =
     client.clear();
   }
 });
+
+for (const mode of ["desktop", "mobile"] as const)
+  test(`Inbox Zero keeps the ${mode} Inbox dot until the queue is empty`, async () => {
+    desktop = mode === "desktop";
+    const { client, view } = setup();
+    const update = (total: number) => {
+      client.setQueryData(queryKeys.inboxZero("org"), {
+        pages: [{ total }],
+        pageParams: [undefined],
+      });
+    };
+    try {
+      expect(view.getByRole("link", { name: "Inbox" })).toBeTruthy();
+      act(() => update(2));
+      const inbox = await view.findByRole("link", { name: "Inbox, needs your attention" });
+      expect(inbox.querySelector(".bg-primary")).not.toBeNull();
+      act(() => update(1));
+      await waitFor(() =>
+        expect(view.getByRole("link", { name: "Inbox, needs your attention" })).toBeTruthy(),
+      );
+      act(() => update(0));
+      await waitFor(() => expect(view.getByRole("link", { name: "Inbox" })).toBeTruthy());
+      expect(view.getByRole("link", { name: "Inbox" }).querySelector(".bg-primary")).toBeNull();
+    } finally {
+      desktop = true;
+      view.unmount();
+      client.clear();
+    }
+  });
 
 test("another workspace's Focus count cannot mark this workspace's Inbox unread", async () => {
   const { client, view } = setup();

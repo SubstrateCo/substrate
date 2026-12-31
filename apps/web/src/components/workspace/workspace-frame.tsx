@@ -2,7 +2,7 @@ import { needsYouCount } from "@substrate/contracts/agent-work";
 import { isOptionalApp } from "@substrate/contracts/apps";
 
 import { useHotkeys } from "@tanstack/react-hotkeys";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
@@ -49,6 +49,7 @@ import { useAgentWorkBridgeSync } from "@/queries/agent-work/bridge/sync";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import { attentionOptions } from "@/queries/attention/options";
 import { calendarSettingsOptions } from "@/queries/calendar/options";
+import { inboxZeroOptions } from "@/queries/inbox-zero";
 import { queryKeys } from "@/queries/keys";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
 import { useUpdateAccountNotificationPreferences } from "@/queries/notifications/preferences";
@@ -108,6 +109,11 @@ function useWorkspaceNavigation(
     select: (settings) => calendarHealth(settings, false) !== null,
   });
   const agentsNeedYou = showBadge(needsYou);
+  const inboxZero = useInfiniteQuery({
+    ...inboxZeroOptions(organizationId ?? ""),
+    enabled: hasWorkspaceAccess,
+    select: (data) => (data.pages[0]?.total ?? 0) > 0,
+  });
   const badges: Partial<Record<WorkspaceAppId, AppBadge>> = {
     messages: {
       unread: showBadge(unreadMessages),
@@ -124,7 +130,7 @@ function useWorkspaceNavigation(
   const organizations = attention?.organizations ?? [];
   const focusCount = organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
   const inboxBadge: AppBadge = {
-    unread: focusCount > 0,
+    unread: hasWorkspaceAccess && (focusCount > 0 || showBadge(inboxZero)),
     unreadLabel: agentsNeedYou ? "needs your action" : "needs your attention",
     dotTone: agentsNeedYou ? "warning" : "primary",
   };
