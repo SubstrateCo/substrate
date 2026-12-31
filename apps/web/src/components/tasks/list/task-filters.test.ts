@@ -1,3 +1,5 @@
+import type { WorkspaceLabel } from "@substrate/contracts/labels";
+
 import { taskDisplayFields } from "../task-fields";
 import type { Task } from "../types";
 import {
@@ -83,7 +85,7 @@ test("unavailable saved fields and removed filter options leave tasks visible", 
 
 test("removing the last project label keeps the filter visible but clears its selection and lane", () => {
   const saved = { ...defaultTaskFilters, labelIds: ["bug", "removed"] };
-  const labels = [{ id: "bug", name: "Bug", color: "#ef4444" }];
+  const labels: WorkspaceLabel[] = [{ id: "bug", name: "Bug", color: "#ef4444" }];
   const before = taskViewOptions(tasks, labels, saved, "none", "label", visible);
   expect(before.filters.labelIds).toEqual(["bug"]);
   expect(before.swimlane).toBe("label");

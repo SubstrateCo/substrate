@@ -133,6 +133,7 @@
     "./state-machine": "./src/state-machine.ts",
     "./timestamps": "./src/timestamps.ts",
     "./labels": "./src/labels.ts",
+    "./colors": "./src/colors.ts",
     "./workspace": "./src/workspace.ts",
     "./filters": "./src/filters.ts",
     "./formatting": "./src/formatting.ts"

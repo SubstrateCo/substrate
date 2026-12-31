@@ -1,9 +1,10 @@
+import { hexColor } from "./colors.ts";
 import { organizationId } from "./workspace.ts";
 import { z } from "zod";
 
 export const newWorkspaceLabel = z.strictObject({
   name: z.string().trim().min(1, "Enter a label name.").max(80, "Use 80 characters or fewer."),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a six-digit hex color, such as #ef4444."),
+  color: hexColor,
 });
 export const workspaceLabel = newWorkspaceLabel.extend({ id: z.uuid() });
 export type WorkspaceLabel = z.infer<typeof workspaceLabel>;

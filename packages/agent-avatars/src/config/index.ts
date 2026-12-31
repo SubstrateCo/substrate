@@ -1,3 +1,4 @@
+export type { HexColor } from "./color.ts";
 export {
   decodeAvatarCode,
   encodeAvatarCode,

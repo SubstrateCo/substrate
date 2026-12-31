@@ -48,9 +48,15 @@ test("inline label creation keeps existing labels without submitting the enclosi
     fireEvent.click(view.getByRole("button", { name: "Create label" }));
     expect(view.getByText(/already exists in this workspace/)).toBeTruthy();
     fireEvent.change(name, { target: { value: " Bug " } });
+    const color = view.getByRole("textbox", { name: "Color" });
+    fireEvent.change(color, { target: { value: "#abc" } });
+    fireEvent.click(view.getByRole("button", { name: "Create label" }));
+    expect(view.getByText(/Use a six-digit hex color/)).toBeTruthy();
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.change(color, { target: { value: "#aB12Cd" } });
     fireEvent.click(view.getByRole("button", { name: "Create label" }));
     await waitFor(() => expect(change).toHaveBeenLastCalledWith(["old", "new"]));
-    expect(create.mock.calls[0]?.[0]).toEqual({ action: "create", name: "Bug", color: "#6366f1" });
+    expect(create.mock.calls[0]?.[0]).toEqual({ action: "create", name: "Bug", color: "#aB12Cd" });
     expect(submit).not.toHaveBeenCalled();
   } finally {
     view.unmount();

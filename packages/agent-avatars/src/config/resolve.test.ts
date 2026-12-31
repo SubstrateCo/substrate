@@ -49,8 +49,11 @@ describe("resolveConfig", () => {
 
 describe("resolvePalette", () => {
   test("an invalid eye color falls back to white without losing the custom body color", () => {
-    const config = resolveConfig({ color: "#7c5cff", eyeColor: "javascript:alert(1)" });
-    expect(resolvePalette(config)).toEqual({ body: "#7c5cff", eye: "#ffffff" });
+    // SAFETY: Deliberately supply an invalid stored eye color to verify defensive fallback.
+    const config = resolveConfig(
+      JSON.parse('{"color":"#7c5cff","eyeColor":"javascript:alert(1)"}') as Partial<AvatarConfig>,
+    );
+    expect(resolvePalette(config)).toEqual({ body: "#7c5cff", eye: resolvePalette(DEFAULT_CONFIG).eye });
   });
 
   test("a solid fill uses one colour for the whole body", () => {

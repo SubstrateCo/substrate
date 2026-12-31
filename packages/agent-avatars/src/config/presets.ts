@@ -1,4 +1,4 @@
-import { contrast } from "./color.ts";
+import { contrast, type HexColor } from "./color.ts";
 
 export const BODY_SLOTS = [
   "circle",
@@ -130,8 +130,8 @@ export function isEyeColorName(value: string): value is EyeColorName {
 
 const readableByBody: Partial<Record<BodyColorName, readonly EyeColorName[]>> = {};
 
-export function readableEyesForColor(color: string): readonly EyeColorName[] {
-  const compute = (hex: string) =>
+export function readableEyesForColor(color: BodyColorName | HexColor): readonly EyeColorName[] {
+  const compute = (hex: HexColor) =>
     EYE_COLOR_NAMES.filter((name) => contrast(EYE_COLORS[name], hex) >= 3);
   return isBodyColorName(color)
     ? (readableByBody[color] ??= compute(BODY_COLORS[color]))

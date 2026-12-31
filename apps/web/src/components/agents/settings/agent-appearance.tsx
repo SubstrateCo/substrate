@@ -14,6 +14,7 @@ import {
   type EyeColorName,
 } from "@substrate/agent-avatars/config";
 import type { AgentAvatarCode, AgentConfiguration } from "@substrate/contracts/agents";
+import type { HexColor } from "@substrate/contracts/colors";
 
 import type { ReactNode } from "react";
 
@@ -78,7 +79,7 @@ function ChoiceGrid<T extends string>(props: {
   );
 }
 
-const swatch = (color: string) => (
+const swatch = (color: HexColor) => (
   <span
     aria-hidden="true"
     className="size-6 rounded-full bg-(--swatch) inset-ring inset-ring-foreground/15"

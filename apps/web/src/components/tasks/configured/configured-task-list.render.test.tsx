@@ -1,3 +1,4 @@
+import type { WorkspaceLabel } from "@substrate/contracts/labels";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { useMutation } from "@tanstack/react-query";
@@ -28,7 +29,7 @@ const { ConfiguredTaskList } = await import("./configured-task-list");
 async function renderList(
   titles: string[],
   prepare?: (detail: ProjectDetail) => void,
-  labels: { id: string; name: string; color: string; archived: boolean }[] = [],
+  labels: (WorkspaceLabel & { archived: boolean })[] = [],
 ) {
   const projectId = "00000000-0000-4000-8000-000000000010";
   const configuration = standardTaskConfiguration(projectId);
@@ -118,7 +119,7 @@ test.each([12, 36])(
 
 test("task rows resolve visible labels in workspace order without scanning the catalog per row", async () => {
   const titles = Array.from({ length: 12 }, (_, i) => `Task ${i}`);
-  const labels = titles.map((name, i) => ({
+  const labels = titles.map<WorkspaceLabel & { archived: boolean }>((name, i) => ({
     id: String(i),
     name: `Label ${name}`,
     color: "#ef4444",

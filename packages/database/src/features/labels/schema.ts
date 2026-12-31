@@ -1,3 +1,5 @@
+import type { HexColor } from "@substrate/contracts/colors";
+
 import { entityIdentity } from "../../core/entities/identity";
 import { entities } from "../../core/entities/schema";
 import { foreignKey, index, pgTable, primaryKey, text, unique, uuid } from "drizzle-orm/pg-core";
@@ -6,7 +8,7 @@ export const labels = pgTable(
   "labels",
   {
     ...entityIdentity("label"),
-    color: text("color").notNull(),
+    color: text("color").$type<HexColor>().notNull(),
   },
   (table) => [
     foreignKey({

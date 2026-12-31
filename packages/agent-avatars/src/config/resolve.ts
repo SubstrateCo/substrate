@@ -1,4 +1,4 @@
-import { HEX_COLOR, type HexColor } from "./color.ts";
+import { isHexColor, type HexColor } from "./color.ts";
 import {
   AVAILABLE_BODIES,
   BODY_COLORS,
@@ -9,16 +9,18 @@ import {
   isEyeColorName,
   type AvatarBody,
   type AvatarFill,
+  type BodyColorName,
+  type EyeColorName,
   type EyeStyle,
 } from "./presets.ts";
 
 /** Avatar settings. Unknown values fall back to `DEFAULT_CONFIG` via `resolveConfig`. */
 export type AvatarConfig = {
   body: AvatarBody;
-  color: HexColor;
+  color: BodyColorName | HexColor;
   fill: AvatarFill;
   eyes: EyeStyle;
-  eyeColor: HexColor;
+  eyeColor: EyeColorName | HexColor;
 };
 
 export const DEFAULT_CONFIG: AvatarConfig = {
@@ -32,9 +34,13 @@ export const DEFAULT_CONFIG: AvatarConfig = {
 const pick = <T extends string>(v: T | undefined, list: readonly T[], fallback: T): T =>
   v !== undefined && list.includes(v) ? v : fallback;
 
-const color = (v: string | undefined, isPreset: (s: string) => boolean, fallback: HexColor): HexColor =>
+const color = <T extends string>(
+  v: T | HexColor | undefined,
+  isPreset: (s: string) => s is T,
+  fallback: T | HexColor,
+): T | HexColor =>
   // oxlint-disable-next-line deslop/no-runtime-typeof -- Guard preset/RegExp checks against non-string runtime inputs that coerce via ToString.
-  typeof v === "string" && (isPreset(v) || HEX_COLOR.test(v)) ? v as HexColor : fallback;
+  typeof v === "string" && (isPreset(v) || isHexColor(v)) ? v : fallback;
 
 /** Fills in defaults and drops invalid values. */
 export function resolveConfig(input: Partial<AvatarConfig>): AvatarConfig {
@@ -47,7 +53,7 @@ export function resolveConfig(input: Partial<AvatarConfig>): AvatarConfig {
   };
 }
 
-export type Palette = { body: string; eye: string };
+export type Palette = { body: HexColor; eye: HexColor };
 
 export const resolvePalette = ({
   color: c,

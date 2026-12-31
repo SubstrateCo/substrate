@@ -1,3 +1,5 @@
+import { isHexColor } from "../../src/config/color.ts";
+import { isBodyColorName, isEyeColorName } from "../../src/config/presets.ts";
 import {
   AgentAvatar,
   BODY_COLORS,
@@ -47,7 +49,9 @@ export function AppearancePanel({ config, onChange, outline }: AppearancePanelPr
             title={label(name)}
             className={name === config.color ? "swatch selected" : "swatch"}
             style={{ background: color }}
-            onClick={() => set({ color: name })}
+            onClick={() => {
+              if (isBodyColorName(name)) set({ color: name });
+            }}
           />
         ))}
         <label className={customBody ? "custom-color selected" : "custom-color"}>
@@ -55,7 +59,9 @@ export function AppearancePanel({ config, onChange, outline }: AppearancePanelPr
           <input
             type="color"
             value={customBody ? config.color : "#7c5cff"}
-            onChange={(event) => set({ color: event.target.value })}
+            onChange={(event) => {
+              if (isHexColor(event.target.value)) set({ color: event.target.value });
+            }}
           />
         </label>
       </div>
@@ -84,7 +90,9 @@ export function AppearancePanel({ config, onChange, outline }: AppearancePanelPr
             title={label(name)}
             className={name === config.eyeColor ? "swatch selected" : "swatch"}
             style={{ background: value }}
-            onClick={() => set({ eyeColor: name })}
+            onClick={() => {
+              if (isEyeColorName(name)) set({ eyeColor: name });
+            }}
           />
         ))}
         <label className={isHex(config.eyeColor) ? "custom-color selected" : "custom-color"}>
@@ -92,7 +100,9 @@ export function AppearancePanel({ config, onChange, outline }: AppearancePanelPr
           <input
             type="color"
             value={isHex(config.eyeColor) ? config.eyeColor : "#ffffff"}
-            onChange={(event) => set({ eyeColor: event.target.value })}
+            onChange={(event) => {
+              if (isHexColor(event.target.value)) set({ eyeColor: event.target.value });
+            }}
           />
         </label>
       </div>

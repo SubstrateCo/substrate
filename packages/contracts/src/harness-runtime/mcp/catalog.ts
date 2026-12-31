@@ -1,3 +1,4 @@
+import type { HexColor } from "../../colors.ts";
 import type { McpConnectionInput, McpTransport } from "./connections.ts";
 
 /**
@@ -60,7 +61,7 @@ export interface McpCatalogEntry {
   description: string;
   category: McpCatalogCategory;
   /** A brand-like color for the entry's badge when its logo can't be shown. */
-  color: string;
+  color: HexColor;
   /**
    * The provider's own logo, for the entry's badge before it is connected. Servers name their
    * icon only after sign-in. HTTPS, and a PNG, JPEG, WebP or SVG of 100 KB or less.

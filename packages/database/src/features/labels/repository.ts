@@ -1,3 +1,4 @@
+import type { HexColor } from "@substrate/contracts/colors";
 import {
   labelChanges,
   labelDelta,
@@ -182,7 +183,7 @@ export function labelRepository(context: RepositoryContext) {
       const rows = catalog(context, page);
       return page ? rows.limit(page.take).offset(page.offset) : rows;
     },
-    create(input: { name: string; color?: string }) {
+    create(input: { name: string; color?: HexColor }) {
       return context
         .transaction(async (ctx) => {
           const { name, color } = parseInput(newWorkspaceLabel, {

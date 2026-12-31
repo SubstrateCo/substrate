@@ -89,7 +89,7 @@ test("skips frame diffing on identical frames and skips rewriting unchanged part
     expect(eyeReads).toBe(0);
 
     // Changing palette still runs the diff even with the same frame reference.
-    const nextPalette = { ...palette, eye: "#000000" };
+    const nextPalette: typeof palette = { ...palette, eye: "#000000" };
     writer.write(frame, nextPalette, null);
     expect(eyeReads).toBeGreaterThan(0);
     expect(eyeL.getAttribute("fill")).toBe("#000000");

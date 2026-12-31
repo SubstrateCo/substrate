@@ -5,7 +5,9 @@ import type { CSSProperties } from "react";
 import { Tag } from "@/components/feedback/badges/tag";
 import { NotSet } from "@/components/layout/record-section";
 
-export function LabelBadge({ label }: { label: Pick<WorkspaceLabel, "name" | "color"> }) {
+type BadgeLabel = Omit<WorkspaceLabel, "color"> & { color: string };
+
+export function LabelBadge({ label }: { label: Pick<BadgeLabel, "name" | "color"> }) {
   const style: CSSProperties & { "--label-color": string } = { "--label-color": label.color };
   return (
     <Tag
@@ -28,7 +30,7 @@ export function LabelBadges({
   labels,
   value,
 }: {
-  labels: readonly WorkspaceLabel[];
+  labels: readonly BadgeLabel[];
   value: readonly string[];
 }) {
   const labelIds = new Set(value);

@@ -23,7 +23,7 @@ export function LabelForm({
 }) {
   const id = useId();
   const [name, setName] = useState(label?.name ?? "");
-  const [color, setColor] = useState(label?.color ?? "#6366f1");
+  const [color, setColor] = useState<string>(label?.color ?? "#6366f1");
   const [touched, setTouched] = useState({ name: false, color: false });
   const schema = newWorkspaceLabel.refine(
     (value) =>
