@@ -1,3 +1,5 @@
+import type { NotificationGroupKey } from "@substrate/contracts/context/notification-groups";
+
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useState, type ReactNode } from "react";
@@ -246,14 +248,14 @@ function useNotificationRead(
   refreshFocus: () => Promise<void>,
 ) {
   const apps = useOrganizationApps();
-  const activeGroups = new Map<string, NotificationGroup>();
+  const activeGroups = new Map<NotificationGroupKey, NotificationGroup>();
   for (const item of groups) {
     if (!activeGroups.has(item.groupKey) && showsNotification(item, apps.enabled))
       activeGroups.set(item.groupKey, item);
   }
   const change = useSetNotificationRead(organizationId);
   const refreshAfterRead = () => (live ? undefined : refreshFocus());
-  const mark = (id: string, read: boolean, quiet = false) => {
+  const mark = (id: NotificationGroupKey, read: boolean, quiet = false) => {
     const group = activeGroups.get(id);
     if (!group || change.isPending || read === (group.unreadCount === 0)) return;
     const target = { groupKey: id, through: group.newestCursor, read };
@@ -280,7 +282,7 @@ function useNotificationRead(
         toast.error(actionErrorMessage(error, "Couldn’t update this notification. Try again.")),
     });
   };
-  const open = (id: string) => {
+  const open = (id: NotificationGroupKey) => {
     if (activeGroups.get(id)?.unreadCount) mark(id, true, true);
   };
   return {

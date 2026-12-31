@@ -1,3 +1,4 @@
+import type { NotificationGroupKey } from "@substrate/contracts/context/notification-groups";
 import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
 
 import { actors } from "../../core/actors/schema";
@@ -38,7 +39,7 @@ export const notifications = pgTable(
     reactionActorOrganizationId: text("reaction_actor_organization_id"),
     reactionActorEntityId: uuid("reaction_actor_entity_id"),
     reactionEmoji: text("reaction_emoji"),
-    groupKey: text("group_key").notNull(),
+    groupKey: text("group_key").$type<NotificationGroupKey>().notNull(),
     /** The actor can belong to a partner workspace sharing the message's conversation. */
     actorOrganizationId: text("actor_organization_id"),
     actorEntityId: uuid("actor_entity_id"),

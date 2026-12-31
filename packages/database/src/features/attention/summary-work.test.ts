@@ -39,7 +39,7 @@ test("account attention counts a large unread backlog without transferring its k
       kind: message.threadId ? ("reply" as const) : ("message" as const),
       eventKey: message.id,
       messageId: message.id,
-      groupKey: `thread:${message.threadId ?? message.id}`,
+      groupKey: `thread:${message.threadId ?? message.id}` as const,
       actorOrganizationId: f.orgA,
       actorEntityId: f.alice,
     })),

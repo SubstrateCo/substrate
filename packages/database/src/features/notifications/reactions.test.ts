@@ -116,7 +116,7 @@ test("reactions notify only the author, group per message and emoji, and never a
   await feed("alice").markGroupRead({ groupKey: thumbs.groupKey, through: thumbs.newestCursor });
   const unread = await feed("alice").groups({ limit: 20, filter: "unread", kinds: "reaction" });
   expect(unread.items.map((item) => item.groupKey).sort()).toEqual(
-    [`reaction:${root.id}:🎉`, `reaction:${reply.id}:✅`].sort(),
+    [`reaction:${root.id}:🎉` as const, `reaction:${reply.id}:✅` as const].sort(),
   );
   const events = await feed("alice").groupEvents({ groupKey: thumbs.groupKey, limit: 20 });
   expect(events.items.map((item) => item.reactionEmoji)).toEqual(["👍", "👍"]);
@@ -216,7 +216,7 @@ test("reaction notices require a reactor bound to its own workspace", async () =
     messageId: message.id,
     eventKey: `reaction:${message.id}:${f.outsider}`,
     reactionEmoji: "👍",
-    groupKey: `reaction:${message.id}:👍`,
+    groupKey: `reaction:${message.id}:👍` as const,
   };
   expect(
     await rejection(

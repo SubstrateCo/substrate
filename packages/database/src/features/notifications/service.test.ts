@@ -566,7 +566,7 @@ test("feed queries stay bounded as targets grow without changing page order", as
         kind: "mention" as const,
         messageId,
         eventKey: `message-${index}`,
-        groupKey: `thread:${messageId}`,
+        groupKey: `thread:${messageId}` as const,
         createdAt: new Date(1800000000500 - index * 1000),
       })),
     ]);

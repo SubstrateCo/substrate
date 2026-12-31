@@ -1009,7 +1009,7 @@ test("task writes read only the views their write can change", async () => {
         key: [...queryKeys.contactRecords("org"), "timeline", "contact", "all", null],
       },
       notificationGroups: { key: [...queryKeys.notificationGroupLists("org"), "all"] },
-      notificationEvents: { key: queryKeys.notificationEvents("org", "group") },
+      notificationEvents: { key: queryKeys.notificationEvents("org", "thread:group") },
       notificationUnread: { key: queryKeys.notificationUnread("org") },
     });
     try {

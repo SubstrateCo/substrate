@@ -1,6 +1,7 @@
 import {
   notificationPosition,
   type NotificationGroupFilters,
+  type NotificationGroupKey,
 } from "@substrate/contracts/context/notification-groups";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
@@ -220,7 +221,7 @@ export function createNotificationGroups(
       type GroupRow = {
         id: string;
         at: string;
-        groupKey: string;
+        groupKey: NotificationGroupKey;
         count: number;
         unreadCount: number;
         otherActorCount: number;
@@ -314,7 +315,7 @@ export function createNotificationGroups(
       after,
       limit,
       kinds,
-    }: Page & { groupKey: string; kinds?: string }) {
+    }: Page & { groupKey: NotificationGroupKey; kinds?: string }) {
       const rows = await db.execute<{ id: string; at: string }>(sql`
         WITH ${notificationAccessCtes(ctx, scope)},
         eligible AS (${eligible(ctx, scope)})
@@ -342,7 +343,7 @@ export function createNotificationGroups(
       through,
       read = true,
     }: {
-      groupKey: string;
+      groupKey: NotificationGroupKey;
       through: string;
       read?: boolean;
     }) {

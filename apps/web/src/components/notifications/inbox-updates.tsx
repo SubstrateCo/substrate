@@ -1,4 +1,5 @@
 import { permissionLabels } from "@substrate/contracts/access/levels";
+import type { NotificationGroupKey } from "@substrate/contracts/context/notification-groups";
 import { isAccessNotification } from "@substrate/contracts/notifications/alerts";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -52,13 +53,13 @@ const emptyCopy = {
 } as const;
 
 type UpdatesProps = {
-  items: Notification[];
+  items: (Notification & { id: NotificationGroupKey })[];
   kinds?: string;
   state: ResourceStatus;
   filterMode: keyof typeof emptyCopy;
   pending: boolean;
-  onOpen: (id: string) => void;
-  onRead: (id: string, read: boolean) => void;
+  onOpen: (id: NotificationGroupKey) => void;
+  onRead: (id: NotificationGroupKey, read: boolean) => void;
   onShowAll: () => void;
   onRetry: () => void;
   paging: { hasMore: boolean; loading: boolean; disabled: boolean; onMore: () => void };
@@ -126,7 +127,7 @@ export function InboxUpdates({
 }
 
 type UpdateRowProps = {
-  item: Notification;
+  item: Notification & { id: NotificationGroupKey };
   kinds?: string;
   onOpen: () => void;
   onRead: (read: boolean) => void;
@@ -353,7 +354,7 @@ function NotificationGroupEvents({
   kinds,
   onOpen,
 }: {
-  groupKey: string;
+  groupKey: NotificationGroupKey;
   kinds?: string;
   onOpen: () => void;
 }) {

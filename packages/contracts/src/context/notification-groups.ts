@@ -21,13 +21,23 @@ export const notificationCursor = z
       return false;
     }
   });
-const groupKey = z.string().regex(
-  // Match the reaction input's UTF-16 limit, including every accepted text character.
-  new RegExp(
-    String.raw`^(?:(thread|entity):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reaction:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[\s\S]{1,${messagingLimits.emoji}})$(?![\s\S])`,
-    "i",
-  ),
-);
+const groupKey = z
+  .string()
+  .regex(
+    // Match the reaction input's UTF-16 limit, including every accepted text character.
+    new RegExp(
+      String.raw`^(?:(thread|entity):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reaction:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[\s\S]{1,${messagingLimits.emoji}})$(?![\s\S])`,
+      "i",
+    ),
+  )
+  .pipe(
+    z.union([
+      z.templateLiteral(["thread:", z.string()]),
+      z.templateLiteral(["entity:", z.string()]),
+      z.templateLiteral(["reaction:", z.string(), ":", z.string()]),
+    ]),
+  );
+export type NotificationGroupKey = z.output<typeof groupKey>;
 const page = z.object({
   organizationId,
   after: notificationCursor.optional(),

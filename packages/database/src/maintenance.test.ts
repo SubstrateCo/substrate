@@ -38,7 +38,7 @@ test("read notifications after 90 days, unread ones after 180 days and notificat
     kind: "assignment" as const,
     eventKey: crypto.randomUUID(),
     entityId,
-    groupKey: `entity:${entityId}`,
+    groupKey: `entity:${entityId}` as const,
     createdAt: daysAgo(createdDays),
     readAt: readDays === null ? null : daysAgo(readDays),
   });
@@ -106,7 +106,7 @@ test("read notification cleanup deletes in bounded batches and the next run cont
       kind: "assignment" as const,
       eventKey: crypto.randomUUID(),
       entityId,
-      groupKey: `entity:${entityId}`,
+      groupKey: `entity:${entityId}` as const,
       createdAt: daysAgo(91),
       readAt: daysAgo(80),
     })),

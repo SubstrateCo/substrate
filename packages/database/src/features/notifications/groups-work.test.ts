@@ -239,6 +239,6 @@ test("moving messages updates thread notification group keys without changing re
   await move({ messageIds: [moved.id], to: "top_level" });
   const split = await bobFeed.groups({ filter: "all", limit: 10 });
   expect(split.items.map((item) => item.groupKey).sort()).toEqual(
-    [`thread:${moved.id}`, `thread:${target.id}`].sort(),
+    [`thread:${moved.id}` as const, `thread:${target.id}` as const].sort(),
   );
 });

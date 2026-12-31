@@ -1,4 +1,7 @@
-import type { NotificationFilter } from "@substrate/contracts/context/notification-groups";
+import type {
+  NotificationFilter,
+  NotificationGroupKey,
+} from "@substrate/contracts/context/notification-groups";
 import type { ListLibrary } from "@substrate/contracts/files/library";
 import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
@@ -260,7 +263,7 @@ export const queryKeys = {
       filter,
       ...(kinds ? [kinds] : []),
     ] as const,
-  notificationEvents: (organizationId: string, groupKey?: string, kinds?: string) =>
+  notificationEvents: (organizationId: string, groupKey?: NotificationGroupKey, kinds?: string) =>
     [
       ...queryKeys.notifications(organizationId),
       "events",

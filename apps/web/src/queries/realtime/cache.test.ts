@@ -913,7 +913,7 @@ test("a task hint refreshes that task's records and its project's detail, nothin
     queryKeys.activity("org", "task"),
     queryKeys.conversationList("org", "discussion"),
     queryKeys.notificationGroups("org", "all"),
-    queryKeys.notificationEvents("org", "group"),
+    queryKeys.notificationEvents("org", "thread:group"),
     linked,
   ];
   const untouched = [

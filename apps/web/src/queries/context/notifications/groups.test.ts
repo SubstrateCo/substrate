@@ -14,7 +14,7 @@ const cursor = (at: string, id = "00000000-0000-4000-8000-000000000001") =>
   JSON.stringify({ at, id });
 const earlier = cursor("2026-11-10T10:00:00.000001Z");
 const later = cursor("2026-11-10T10:00:00.000002Z");
-function group(groupKey: string, newestCursor = earlier): NotificationGroup {
+function group(groupKey: NotificationGroup["groupKey"], newestCursor = earlier): NotificationGroup {
   return {
     id: "event",
     kind: "reply",

@@ -1,3 +1,4 @@
+import type { NotificationGroupKey } from "@substrate/contracts/context/notification-groups";
 import { isAccessNotification } from "@substrate/contracts/notifications/alerts";
 import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
 
@@ -162,8 +163,8 @@ export async function notify(
       : undefined);
   const groupKey =
     "entityId" in target
-      ? sql<string>`${`entity:${target.entityId}`}::text`
-      : sql<string>`CASE WHEN (${kind}) = 'reaction'
+      ? sql<NotificationGroupKey>`${`entity:${target.entityId}`}::text`
+      : sql<NotificationGroupKey>`CASE WHEN (${kind}) = 'reaction'
           THEN ${`reaction:${target.messageId}:${reactionEmoji ?? ""}`}::text
           ELSE ${`thread:${target.threadId ?? target.messageId}`}::text
         END`;

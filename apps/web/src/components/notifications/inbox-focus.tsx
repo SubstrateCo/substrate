@@ -1,5 +1,6 @@
 import { permissionLabels, permissionVerbs } from "@substrate/contracts/access/levels";
 import type { AccessDecision } from "@substrate/contracts/attention";
+import type { NotificationGroupKey } from "@substrate/contracts/context/notification-groups";
 
 import { Link } from "@tanstack/react-router";
 
@@ -87,7 +88,7 @@ function FocusSection({
 type FocusProps = {
   entries: AttentionEntry[];
   routines: FocusRoutine[];
-  messages: Notification[];
+  messages: (Notification & { id: NotificationGroupKey })[];
   work: FocusWork[];
   invitations: FocusInvitation[];
   accessRequests: FocusAccessRequest[];
@@ -95,8 +96,8 @@ type FocusProps = {
   selectedId?: string;
   onSelect: (item: FocusItem) => void;
   messagePending: boolean;
-  onOpenMessage: (id: string) => void;
-  onReadMessage: (id: string, read: boolean) => void;
+  onOpenMessage: (id: NotificationGroupKey) => void;
+  onReadMessage: (id: NotificationGroupKey, read: boolean) => void;
   loading: boolean;
   error: boolean;
   onRetry: () => void;

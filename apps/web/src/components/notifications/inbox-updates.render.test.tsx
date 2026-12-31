@@ -1,5 +1,6 @@
 import "@/components/test-support";
-import type { Notification } from "./inbox-model";
+import type { ComponentProps } from "react";
+
 import { appProviders } from "@/components/test-support";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
@@ -9,8 +10,8 @@ const wrapper = await appProviders();
 
 afterEach(cleanup);
 
-const item: Notification = {
-  id: "thread",
+const item: ComponentProps<typeof InboxUpdateRow>["item"] = {
+  id: "thread:root",
   kind: "reply",
   title: "Review",
   actorName: "Alex",

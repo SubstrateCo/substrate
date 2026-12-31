@@ -1,6 +1,7 @@
 import {
   notificationPosition,
   type NotificationFilter,
+  type NotificationGroupKey,
 } from "@substrate/contracts/context/notification-groups";
 import { readResult } from "@substrate/contracts/http-result";
 
@@ -48,7 +49,7 @@ export const notificationGroupsOptions = (
 
 export const notificationGroupEventsOptions = (
   organizationId: string,
-  groupKey: string,
+  groupKey: NotificationGroupKey,
   kinds?: string,
 ) =>
   infiniteQueryOptions({
@@ -72,7 +73,7 @@ type NotificationGroupPage = ApiData<Api["context"]["notifications"]["groups"]["
 type NotificationEventPage = ApiData<Api["context"]["notifications"]["events"]["$get"]>;
 export type NotificationGroup = NotificationGroupPage["items"][number];
 export type NotificationEvent = NotificationEventPage["items"][number];
-export type GroupRead = { groupKey: string; through: string } | null;
+export type GroupRead = { groupKey: NotificationGroupKey; through: string } | null;
 
 export function markNotificationGroupsRead(
   client: QueryClient,

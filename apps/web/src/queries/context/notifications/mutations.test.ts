@@ -247,7 +247,7 @@ for (const read of [true, false]) {
       id: "01000000-0000-7000-8000-000000000001",
     });
     const group = {
-      groupKey: "thread:one",
+      groupKey: "thread:one" as const,
       newestCursor: through,
       count: 3,
       unreadCount: read ? 2 : 0,
