@@ -18,31 +18,16 @@ function cosAt(i: number): number {
   return QUARTER_COS[72 - i]!;
 }
 
-function sinAt(i: number): number {
-  if (i <= 18) return QUARTER_COS[18 - i]!;
-  if (i <= 36) return QUARTER_COS[i - 18]!;
-  if (i <= 54) return -QUARTER_COS[54 - i]!;
-  return -QUARTER_COS[i - 54]!;
-}
-
 function directions(): { dx: readonly number[]; dy: readonly number[] } {
   if (cachedDirections) return cachedDirections;
   const dx = Array.from({ length: PROFILE_SAMPLES }, (_, i) => cosAt(i));
-  const dy = Array.from({ length: PROFILE_SAMPLES }, (_, i) => sinAt(i));
+  const dy = dx.map((_, i) => dx[(i + 54) % PROFILE_SAMPLES]! || 0);
   return (cachedDirections = { dx, dy });
 }
 
 const CACHE_LIMIT = 5000;
 let cachedText: string[] | undefined;
 let cachedParts: string[] | undefined;
-
-function pathParts(): string[] {
-  if (cachedParts) return cachedParts;
-  // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written by radialPath; avoid a separate fill pass.
-  cachedParts = new Array<string>(PROFILE_SAMPLES + 2);
-  cachedParts[PROFILE_SAMPLES + 1] = "Z";
-  return cachedParts;
-}
 
 function formatHundredths(hundredths: number): string {
   const size = Math.abs(hundredths);
@@ -88,7 +73,8 @@ export function radialPath(radii: readonly number[], radius: number): string {
   let nextY = count > 1 ? second * dy[1]! : 0;
   const parts =
     count === PROFILE_SAMPLES
-      ? pathParts()
+      ? // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
+        (cachedParts ??= new Array<string>(PROFILE_SAMPLES + 2))
       : // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
         new Array<string>(count + 2);
   parts[0] = `M${fmtText(x)} 0`;

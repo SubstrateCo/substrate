@@ -229,31 +229,23 @@ function soften(radii: number[], passes: number): number[] {
   return out;
 }
 
-function bounds(radii: readonly number[]) {
+function geometry(rawRadii: number[], eyeY: number): BodyGeometry {
   let extentX = 0;
   let top = 0;
   let bottom = 0;
-  radii.forEach((r, i) => {
+  rawRadii.forEach((r, i) => {
     const a = ANGLES[i] ?? 0;
     extentX = Math.max(extentX, Math.abs(r * Math.cos(a)));
     top = Math.max(top, -r * Math.sin(a));
     bottom = Math.max(bottom, r * Math.sin(a));
   });
-  return { extentX, top, bottom };
-}
-
-function geometry(rawRadii: number[], eyeY: number): BodyGeometry {
-  const raw = bounds(rawRadii);
-  const scale = 1 / Math.max(raw.extentX, raw.top, raw.bottom);
-  const radii = rawRadii.map((r) => r * scale);
-  const extentX = raw.extentX * scale;
-  const top = raw.top * scale;
-  const bottom = raw.bottom * scale;
+  const scale = 1 / Math.max(extentX, top, bottom);
+  const scaledBottom = bottom * scale;
   return {
-    radii,
-    extentX,
-    extentY: Math.max(top, bottom),
-    bottom,
+    radii: rawRadii.map((r) => r * scale),
+    extentX: extentX * scale,
+    extentY: Math.max(top * scale, scaledBottom),
+    bottom: scaledBottom,
     eyeY,
   };
 }
