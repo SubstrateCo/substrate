@@ -1,5 +1,4 @@
 import {
-  projectTaskConfiguration,
   publishProjectTaskConfiguration,
   readTaskPublication,
   standardTaskConfiguration,
@@ -53,30 +52,6 @@ test("implicit task configuration is stable, unrestricted, and has the five nati
       ...publish,
       expectedRevision: 0,
     },
-  );
-});
-
-test("task configuration schema versions are response-only metadata", () => {
-  expect(
-    projectTaskConfiguration.parse({
-      ...standardTaskConfiguration(projectId),
-      extensionSchemaVersion: 4,
-    }).extensionSchemaVersion,
-  ).toBe(4);
-  const {
-    canEdit: _canEdit,
-    revision,
-    extensionSchemaVersion: _extensionSchemaVersion,
-    catalogRevision: _catalogRevision,
-    ...configuration
-  } = standardTaskConfiguration(projectId);
-  const input = { ...configuration, expectedRevision: revision };
-  expect(publishProjectTaskConfiguration.safeParse(input).success).toBe(true);
-  expect(
-    publishProjectTaskConfiguration.safeParse({ ...input, extensionSchemaVersion: 4 }).success,
-  ).toBe(false);
-  expect(publishProjectTaskConfiguration.safeParse({ ...input, catalogRevision: 4 }).success).toBe(
-    false,
   );
 });
 

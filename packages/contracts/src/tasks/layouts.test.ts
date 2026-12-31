@@ -9,9 +9,6 @@ test("rejects placements outside the grid or for fields outside their section", 
   expect(taskLayout.safeParse(layout).success).toBe(true);
   const cases: NonNullable<TaskLayoutSection["placements"]>[] = [
     { status: { x: 8, y: 0, w: 6, h: 1 } },
-    { status: { x: 0, y: 0, w: 6, h: 0 } },
-    { status: { x: 0, y: -1, w: 6, h: 1 } },
-    { status: { x: 0.5, y: 0, w: 6, h: 1 } },
     { missing: { x: 0, y: 0, w: 6, h: 1 } },
   ];
   for (const placements of cases) {

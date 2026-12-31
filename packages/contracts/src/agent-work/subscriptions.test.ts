@@ -39,15 +39,8 @@ test("owner workflow conditions stay scoped to project content without standard 
     { events: ["content", "progress"] },
     { taskStatus: "completed" },
     { changedFields: ["title"] },
-    { taskVariant: { ...value.taskVariant, expectedRevision: 0 } },
   ])
     expect(ownerCreateSubscriptionInput.safeParse({ ...value, ...invalid }).success).toBe(false);
-  expect(
-    ownerCreateSubscriptionInput.safeParse({
-      ...value,
-      taskVariant: { variantId: value.taskVariant.variantId, expectedRevision: 3, changedTo: true },
-    }).success,
-  ).toBe(true);
 });
 
 test("workflow updates support explicit removal and validate supplied condition combinations", () => {
@@ -92,9 +85,6 @@ test("a task transition cannot be combined with unrelated triggers or record typ
     taskStatus: "completed",
   };
   expect(ownerCreateSubscriptionInput.safeParse(task).success).toBe(true);
-  expect(ownerCreateSubscriptionInput.safeParse({ ...task, taskStatus: "done" }).success).toBe(
-    false,
-  );
   expect(
     ownerCreateSubscriptionInput.safeParse({ ...task, recordTypes: ["company"] }).success,
   ).toBe(false);

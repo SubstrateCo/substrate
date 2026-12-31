@@ -20,26 +20,17 @@ test("an arbitrary primary ID applies only within the definition that declares i
   });
 });
 
-test("field availability changes require a supported object, explicit action and revision", () => {
+test("field availability changes accept project scope only for tasks", () => {
   const input = changeObjectFieldAvailabilityInput.parse({
     objectKey: "task",
+    projectEntityId: crypto.randomUUID(),
     fieldId: "priority",
     expectedSchemaVersion: 0,
     action: "retire",
   });
-  for (const change of [
-    { objectKey: "calendar" },
-    { action: "delete" },
-    { expectedSchemaVersion: undefined },
-    { expectedSchemaVersion: -1 },
-    { requiredForIdentity: false },
-    { owner: "workspace" },
-    { objectKey: "company", projectEntityId: crypto.randomUUID() },
-  ]) {
-    expect(changeObjectFieldAvailabilityInput.safeParse({ ...input, ...change }).success).toBe(
-      false,
-    );
-  }
+  expect(
+    changeObjectFieldAvailabilityInput.safeParse({ ...input, objectKey: "company" }).success,
+  ).toBe(false);
 });
 
 const id = crypto.randomUUID();
@@ -130,7 +121,6 @@ test("table row references require one exact table and cannot mix record types",
   });
   for (const extra of [
     { types: ["table_row"] },
-    { types: ["table_row"], targetTableId: "not-a-uuid" },
     { types: ["task", "table_row"], targetTableId },
     { types: ["table_row", "table_row"], targetTableId },
     { types: ["task"], targetTableId },

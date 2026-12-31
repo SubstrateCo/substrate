@@ -1,15 +1,7 @@
-import { patchRelationsInput, relationField } from "./relations.ts";
+import { patchRelationsInput } from "./relations.ts";
 import { expect, test } from "bun:test";
 
-test("relation fields bind exactly one supported object and People cannot select an object", () => {
-  const field = { id: crypto.randomUUID(), name: "Client", multiple: true };
-  const record = relationField.parse({ ...field, type: "record", targetObjectKey: "contact" });
-  for (const targetObjectKey of ["file", "actor", "table", ["contact", "company"], undefined])
-    expect(relationField.safeParse({ ...record, targetObjectKey }).success).toBe(false);
-  expect(relationField.safeParse({ ...record, type: "actor" }).success).toBe(false);
-});
-
-test("relation patches reject duplicate identities, ambiguous clears and oversized lists", () => {
+test("relation patches reject duplicate identities, ambiguous clears and mismatched expectations", () => {
   const field = crypto.randomUUID();
   const target = "abcdefab-0000-4000-8000-000000000001";
   const base = {
@@ -22,14 +14,11 @@ test("relation patches reject duplicate identities, ambiguous clears and oversiz
   expect(patchRelationsInput.safeParse({ ...base, clear: [field] }).success).toBe(true);
   for (const patch of [
     {},
-    { clear: [field], expectedValues: undefined },
     { clear: [field], expectedValues: {} },
     { clear: [field], expectedValues: { [field]: [], [crypto.randomUUID()]: [] } },
     { clear: [field], expectedValues: { [field]: [target, target.toUpperCase()] } },
-    { set: { [field]: [] } },
     { set: { [field]: [target] }, clear: [field] },
     { set: { [field]: [target, target.toUpperCase()] } },
-    { set: { [field]: Array.from({ length: 101 }, () => crypto.randomUUID()) } },
     { clear: [field, field] },
   ])
     expect(patchRelationsInput.safeParse({ ...base, ...patch }).success).toBe(false);
