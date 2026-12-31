@@ -49,7 +49,6 @@ export function poseRecord<T>(value: (key: keyof Pose) => T): Record<keyof Pose,
 }
 
 export interface MoodPose extends Pose {
-  blush?: number;
   eyeKind: EyeKind;
   eyeSpin: number;
   blinks: boolean;
@@ -84,7 +83,6 @@ export const NEUTRAL_POSE: MoodPose = {
 };
 
 export interface PoseDelta extends Partial<Pose> {
-  blush?: number;
   openL?: number;
   openR?: number;
   eyeKind?: EyeKind;

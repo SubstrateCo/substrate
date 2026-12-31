@@ -25,7 +25,7 @@ test("subtle/off happy and love entries never turn away after their eye-kind swa
   }
 });
 
-test("quiet happy/love have a bounded onset, then hold their emotional eyes and blush", () => {
+test("quiet happy/love have a bounded onset, then hold their emotional eyes", () => {
   for (const ambient of ["subtle", "off"] as const) {
     for (const mood of ["happy", "love"] as const) {
       let response = 0;
@@ -40,7 +40,6 @@ test("quiet happy/love have a bounded onset, then hold their emotional eyes and 
         expect(target.hop ?? 0).toBe(0);
         expect(Math.abs(target.roll ?? 0)).toBeLessThan(0.003);
         expect(target.eyeKind).toBe(mood === "happy" ? "happy" : "heart");
-        expect(target.blush).toBeGreaterThanOrEqual(0.7);
       }
     }
   }

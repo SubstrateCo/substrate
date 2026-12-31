@@ -128,7 +128,6 @@ export const MOTIONS: Record<Motion, MotionSpec> = {
       return {
         openR: 1 - shut * 0.95,
         roll: -0.1 * shut,
-        blush: 0.4 * shut,
         squashY: 0.03 * shut,
       };
     },

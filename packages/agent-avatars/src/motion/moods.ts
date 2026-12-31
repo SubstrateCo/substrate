@@ -152,7 +152,6 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
       squashY,
       squashX: 2 - squashY,
       roll,
-      blush: 0.7,
       blinks: false,
       attentive: true,
     };
@@ -177,7 +176,6 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
       roll,
       hop,
       gazeY: -0.1,
-      blush: 1,
       blinks: false,
       attentive: true,
       particles: "heart",
