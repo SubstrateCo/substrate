@@ -109,7 +109,7 @@ function RealtimeConnectionContent({
     const relay = relayed ? undefined : createRealtimeRelaySource(() => socketStatus);
     const detachPresence = presence?.attach(bridge);
     presence?.setHidden(document.hidden);
-    // The relayed meeting window shows no conversation, so it tells the server nothing.
+    // Relayed windows renew their viewing leases over HTTP.
     const setViewing = bridge.setViewing?.bind(bridge);
     const detachViewing = setViewing
       ? realtimeViewing.bind(organizationId, (views) => {
@@ -126,9 +126,7 @@ function RealtimeConnectionContent({
         : undefined;
     let active = true;
     const controller = new AbortController();
-    let connected = false;
     let everConnected = false;
-    let status: RealtimeStatus | undefined;
     let accessRevision = 0;
     const tracked = realtimeHealth.open(organizationId);
     const cache = createRealtimeCache({
@@ -146,11 +144,16 @@ function RealtimeConnectionContent({
       },
     });
     const returning = createReturnReconcile(({ continuous }) => {
-      if (active && connected) void cache.reconcile({ continuous }).catch(() => {});
+      if (active && socketStatus === "connected")
+        void cache.reconcile({ continuous }).catch(() => {});
     });
     const unsubscribe = bridge.onEvent((event) => {
       if (!active || compatibility.getSnapshot().status === "incompatible") return;
-      if (event.type === "status") socketStatus = event.status;
+      if (event.type === "status") {
+        if (everConnected && event.status !== socketStatus) returning.statusChange();
+        socketStatus = event.status;
+        if (socketStatus === "connected") everConnected = true;
+      }
       relay?.send(event);
       presence?.receive(event);
       if (event.type === "presence") return;
@@ -169,11 +172,6 @@ function RealtimeConnectionContent({
           })
           .catch(() => {});
       } else {
-        if (everConnected && event.status !== status) returning.statusChange();
-        status = event.status;
-        connected = event.status === "connected";
-        // Not `||=`: the React Compiler does not support it and would skip this component.
-        if (connected) everConnected = true;
         tracked.update({ socket: event.status });
         dispatch({ socket: event.status });
         if (event.status === "forbidden") void cache.forbidden().catch(() => {});
