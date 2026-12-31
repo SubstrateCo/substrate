@@ -75,7 +75,7 @@
     },
     "apps/desktop": {
       "name": "@substrate/desktop",
-      "version": "0.1.115",
+      "version": "0.1.116",
       "dependencies": {
         "@better-auth/core": "1.7.30",
         "@better-auth/electron": "catalog:auth",
@@ -224,9 +224,6 @@
     },
     "packages/agent-avatars": {
       "name": "@substrate/agent-avatars",
-      "dependencies": {
-        "zod": "catalog:",
-      },
       "devDependencies": {
         "@happy-dom/global-registrator": "catalog:tooling",
         "@types/bun": "catalog:tooling",
