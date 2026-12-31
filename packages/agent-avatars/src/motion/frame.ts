@@ -55,8 +55,6 @@ export interface FrameInput {
 
 export type EyeFrameCache = ({ key: string; frame: EyeFrame } | undefined)[];
 
-export const createEyeFrameCache = (): EyeFrameCache => [];
-
 const EMPTY_PARTICLES: ParticleFrame[] = [];
 Object.freeze(EMPTY_PARTICLES);
 
