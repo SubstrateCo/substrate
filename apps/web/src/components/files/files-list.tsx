@@ -252,7 +252,7 @@ function DesktopFileName({ item }: { item: LibraryRecord }) {
       )}
     >
       <FileSelection item={item} props={props} compact />
-      <FileVideoLink organizationId={props.organizationId} item={item}>
+      <FileVideoLink organizationId={props.organizationId} item={item} compact>
         <FileGlyph item={item} size="compact" />
       </FileVideoLink>
       <div className="flex min-w-0 flex-1 flex-col gap-1">

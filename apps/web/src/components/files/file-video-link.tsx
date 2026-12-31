@@ -12,11 +12,13 @@ export function FileVideoLink({
   organizationId,
   item,
   tile = false,
+  compact = false,
   children,
 }: {
   organizationId: string;
   item: LibraryRecord;
   tile?: boolean;
+  compact?: boolean;
   children?: ReactNode;
 }) {
   const type = item.entityType === "file" && videoContentType(item.contentType, item.name);
@@ -31,7 +33,8 @@ export function FileVideoLink({
       aria-label={`Play ${item.name}`}
       className={cn(
         "relative z-10 flex shrink-0 items-center justify-center rounded-lg bg-inset text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-        tile ? "size-full" : "size-8",
+        tile && "size-full",
+        !tile && (compact ? "size-6" : "size-8"),
       )}
     >
       <CirclePlay aria-hidden="true" className={tile ? "size-8" : "size-5"} />
