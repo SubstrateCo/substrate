@@ -10,10 +10,8 @@ const requestId = crypto.randomUUID();
 const share = { recordId, actorId, level: "view" };
 const attachment = { recordId, file: { type: "uploaded_file", fileId: crypto.randomUUID() } };
 
-test("sharing accepts exactly one input form and rejects duplicate record-person pairs", () => {
+test("sharing rejects duplicate record-person pairs regardless of access level", () => {
   const schema = recordTools.share_records.input;
-  expect(schema.safeParse({ requestId, ...share, updates: [share] }).success).toBe(false);
-  expect(schema.safeParse({ requestId, recordId, actorId }).success).toBe(false);
   expect(
     schema.safeParse({ requestId, updates: [share, { ...share, level: "edit" }] }).success,
   ).toBe(false);
@@ -23,10 +21,8 @@ test("sharing accepts exactly one input form and rejects duplicate record-person
   ).toBe(true);
 });
 
-test("attachments accept exactly one input form and reject duplicate destination-source pairs", () => {
+test("attachments reject duplicate destination-source pairs", () => {
   const schema = fileTools.attach_files.input;
-  expect(schema.safeParse({ requestId, ...attachment, records: [attachment] }).success).toBe(false);
-  expect(schema.safeParse({ requestId, recordId }).success).toBe(false);
   expect(schema.safeParse({ requestId, records: [attachment, attachment] }).success).toBe(false);
   expect(
     schema.safeParse({

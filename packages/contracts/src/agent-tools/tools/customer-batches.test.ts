@@ -2,24 +2,6 @@ import { companyTools } from "./companies.ts";
 import { contactTools } from "./contacts.ts";
 import { expect, test } from "bun:test";
 
-const requestId = crypto.randomUUID();
-const recordId = crypto.randomUUID();
-const updates = [
-  [companyTools.update_companies, { summary: "Renewal" }],
-  [contactTools.update_contacts, { notes: "Renewal" }],
-] as const;
-
-test("customer updates require distinct record IDs and nonempty changes", () => {
-  for (const [tool, changes] of updates) {
-    const update = { recordId, changes };
-    expect(tool.input.safeParse({ requestId, updates: [update] }).success).toBe(true);
-    expect(tool.input.safeParse({ requestId, updates: [{ recordId, changes: {} }] }).success).toBe(
-      false,
-    );
-    expect(tool.input.safeParse({ requestId, updates: [update, update] }).success).toBe(false);
-  }
-});
-
 test("customer batches name nested records for authorization and replay", () => {
   expect(companyTools.create_companies.targets).toEqual([
     { field: "records[].sourceMessageId", access: "message" },

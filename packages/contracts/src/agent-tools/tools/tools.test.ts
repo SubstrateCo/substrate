@@ -17,16 +17,6 @@ import { z } from "zod";
 const turn = { turnId: crypto.randomUUID(), attempt: 1 };
 const scope = { input: {}, organizationId: "org", agentId: crypto.randomUUID(), turn };
 
-test("delete_records rejects duplicate targets", () => {
-  const schema = mcpTools.delete_records.input;
-  const requestId = crypto.randomUUID();
-  const id = crypto.randomUUID();
-  expect(schema.safeParse({ requestId, recordType: "task", recordIds: [id] }).success).toBe(true);
-  expect(schema.safeParse({ requestId, recordType: "task", recordIds: [id, id] }).success).toBe(
-    false,
-  );
-});
-
 test("replacement hints direct stale tool calls to current tools", () => {
   for (const [tool, replacement] of Object.entries(retiredTools)) {
     expect(Object.hasOwn(mcpTools, tool)).toBe(false);

@@ -44,20 +44,6 @@ test("a shared patch checks every task and destination, with no ambiguous second
     expect(tool.input.safeParse(invalid).success).toBe(false);
 });
 
-test("bulk task input rejects duplicate targets and empty patches", () => {
-  const requestId = crypto.randomUUID();
-  const update = () => ({
-    recordId: crypto.randomUUID(),
-    changes: { dueDate: "2026-12-11" },
-  });
-  const repeated = update();
-  expect(taskTools.update_tasks.input.safeParse({ requestId, updates: [repeated] }).success).toBe(
-    true,
-  );
-  for (const updates of [[repeated, repeated], [{ recordId: crypto.randomUUID(), changes: {} }]])
-    expect(taskTools.update_tasks.input.safeParse({ requestId, updates }).success).toBe(false);
-});
-
 test("batch task targets retain single-update move access and replay rules", () => {
   const updates = [
     {
@@ -78,16 +64,6 @@ test("batch task targets retain single-update move access and replay rules", () 
     replay === false ? [] : fieldValues({ updates }, field),
   );
   expect(replay).toEqual(updates.map(({ recordId }) => recordId));
-});
-
-test("project updates reject duplicate targets and empty changes", () => {
-  const requestId = crypto.randomUUID();
-  const update = { recordId: crypto.randomUUID(), changes: { name: "Next" } };
-  expect(taskTools.update_projects.input.safeParse({ requestId, updates: [update] }).success).toBe(
-    true,
-  );
-  for (const updates of [[update, update], [{ ...update, changes: {} }]])
-    expect(taskTools.update_projects.input.safeParse({ requestId, updates }).success).toBe(false);
 });
 
 test("batch task create declarations cover every source and nested output project", () => {

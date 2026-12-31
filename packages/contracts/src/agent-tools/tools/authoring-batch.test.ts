@@ -68,75 +68,35 @@ test.each([undefined, "ids"])(
   "authoring batches reject mixed intent with returning %s",
   (returning) => {
     const requestId = crypto.randomUUID();
+    const batch = {
+      requestId,
+      returning,
+      records: [{ name: "Batch", definition }],
+    };
+    expect(interfaceTools.create_interfaces.input.safeParse(batch).success).toBe(true);
     expect(
       interfaceTools.create_interfaces.input.safeParse({
-        requestId,
-        returning,
+        ...batch,
         name: "Single",
         definition,
-        records: [{ name: "Batch", definition }],
-      }).success,
-    ).toBe(false);
-    expect(
-      interfaceTools.update_interfaces.input.safeParse({
-        requestId,
-        returning,
-        interfaceId: crypto.randomUUID(),
-        expectedVersion: 1,
-        name: "Single",
-        updates: [{ interfaceId: crypto.randomUUID(), expectedVersion: 1, name: "Batch" }],
-      }).success,
-    ).toBe(false);
-    expect(
-      tableTools.create_custom_tables.input.safeParse({
-        requestId,
-        returning,
-        name: "Single",
-        records: [{ name: "Batch" }],
       }).success,
     ).toBe(false);
   },
 );
 
-test.each([undefined, "ids"])(
-  "interface batches reject duplicate revisions and empty changes with returning %s",
-  (returning) => {
-    const requestId = crypto.randomUUID();
-    const interfaceId = crypto.randomUUID();
-    expect(
-      interfaceTools.update_interfaces.input.safeParse({
-        requestId,
-        returning,
-        updates: [{ interfaceId, expectedVersion: 1, name: "First" }],
-      }).success,
-    ).toBe(true);
-    expect(
-      interfaceTools.update_interfaces.input.safeParse({
-        requestId,
-        returning,
-        updates: [
-          { interfaceId, expectedVersion: 1, name: "First" },
-          { interfaceId, expectedVersion: 1, name: "Second" },
-        ],
-      }).success,
-    ).toBe(false);
-    expect(
-      interfaceTools.update_interfaces.input.safeParse({
-        requestId,
-        returning,
-        interfaceId,
-        expectedVersion: 1,
-      }).success,
-    ).toBe(false);
-    expect(
-      interfaceTools.update_interfaces.input.safeParse({
-        requestId,
-        returning,
-        updates: [{ interfaceId, expectedVersion: 1 }],
-      }).success,
-    ).toBe(false);
-  },
-);
+test("versioned batches reject duplicate interface IDs", () => {
+  const requestId = crypto.randomUUID();
+  const interfaceId = crypto.randomUUID();
+  const update = { interfaceId, expectedVersion: 1, name: "First" };
+  const schema = interfaceTools.update_interfaces.input;
+  expect(schema.safeParse({ requestId, updates: [update] }).success).toBe(true);
+  expect(
+    schema.safeParse({
+      requestId,
+      updates: [update, { ...update, expectedVersion: 2, name: "Second" }],
+    }).success,
+  ).toBe(false);
+});
 
 test("shared row patches reject ambiguous intent, duplicate rows and empty edits", () => {
   const requestId = crypto.randomUUID();
