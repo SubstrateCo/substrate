@@ -21,7 +21,12 @@ import {
 } from "../render/hooks.ts";
 import { LAYERS } from "../render/paint.ts";
 import { acquirePageSignals, pageSignals } from "../runtime/page-signals.ts";
-import { subscribeFrames, webFrameSchedule, type FrameTask } from "../runtime/ticker.ts";
+import {
+  subscribeFrames,
+  syncFrameSchedule,
+  webFrameSchedule,
+  type FrameTask,
+} from "../runtime/ticker.ts";
 import { observeVisibility, type Visibility } from "../runtime/visibility.ts";
 import { collectNodes, FrameWriter } from "./frame-writer.ts";
 import { readLook, type LookOptions, type LookTarget } from "./look.ts";
@@ -66,12 +71,25 @@ export interface AgentAvatarProps extends Partial<AvatarConfig> {
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 let reducedMotionQuery: MediaQueryList | null = null;
+const reducedMotionListeners = new Set<() => void>();
 const reducedMotionList = () => (reducedMotionQuery ??= window.matchMedia(REDUCED_MOTION));
 
+function notifyReducedMotion() {
+  for (const listener of reducedMotionListeners) listener();
+}
+
 function subscribeReducedMotion(onChange: () => void) {
-  const query = reducedMotionList();
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
+  if (reducedMotionListeners.size === 0) {
+    reducedMotionList().addEventListener("change", notifyReducedMotion);
+  }
+  reducedMotionListeners.add(onChange);
+  return () => {
+    reducedMotionListeners.delete(onChange);
+    if (reducedMotionListeners.size === 0 && reducedMotionQuery) {
+      reducedMotionQuery.removeEventListener("change", notifyReducedMotion);
+      reducedMotionQuery = null;
+    }
+  };
 }
 
 const prefersReducedMotion = () => reducedMotionList().matches;
@@ -92,18 +110,28 @@ function createRuntime(svg: SVGSVGElement, options: () => LiveOptions) {
   const controller = new AvatarController(seed, current, now);
   const writer = new FrameWriter(collectNodes(svg));
   const env: Environment = { lastActivity: now, look: null };
+  const lookOut = { x: 0, y: 0 };
   let unsubscribe: (() => void) | undefined;
   let releaseSignals: (() => void) | undefined;
+  let rendered = false;
+  let dirty = false;
+  let lastPalette: Palette | undefined;
+  let lastOutline: string | null | undefined;
+
+  const read = (time: number) => {
+    env.look = readLook(svg, options(), time, lookOut);
+  };
 
   const task: FrameTask = {
     due: webFrameSchedule(seed, () => options().size),
-    read: () => {
-      env.look = readLook(svg, options());
-    },
     write: (time) => {
       if (releaseSignals) env.lastActivity = pageSignals().lastActivity;
       const { palette, outline, size } = options();
       writer.write(controller.frame(time, env, size), palette, outline);
+      rendered = true;
+      dirty = false;
+      lastPalette = palette;
+      lastOutline = outline;
     },
   };
 
@@ -126,26 +154,44 @@ function createRuntime(svg: SVGSVGElement, options: () => LiveOptions) {
   function refresh(focused: boolean) {
     const o = options();
     const running = focused && o.live;
+    const wasRunning = unsubscribe !== undefined;
     if (!running) pause();
     const time = performance.now();
     if (current !== o.input) {
       current = o.input;
       controller.update(current, time);
+      dirty = true;
     }
-    if (running && (current.sleepAfter > 0 || o.followFocus || o.followPointer || o.lookAt)) {
+    const samePalette =
+      lastPalette !== undefined &&
+      lastPalette.body === o.palette.body &&
+      lastPalette.eye === o.palette.eye;
+    const appearanceChanged = !rendered || !samePalette || lastOutline !== o.outline;
+    const tracksLook = Boolean(o.lookAt || o.followFocus || o.followPointer !== false);
+    task.read = tracksLook ? read : undefined;
+    if (!tracksLook) env.look = null;
+    if (running && (current.sleepAfter > 0 || tracksLook)) {
       releaseSignals ??= acquirePageSignals();
       env.lastActivity = pageSignals().lastActivity;
     } else {
       releaseSignals?.();
       releaseSignals = undefined;
     }
-    if (!unsubscribe) {
+    if (!unsubscribe && (!wasRunning || dirty || appearanceChanged)) {
       writer.write(controller.still(time, env), o.palette, o.outline);
+      rendered = true;
+      dirty = false;
+      lastPalette = o.palette;
+      lastOutline = o.outline;
     }
-    if (running && !unsubscribe) {
-      unsubscribe = subscribeFrames(task);
-      // Script-driven SVG motion is invisible to document.getAnimations().
-      svg.setAttribute("data-avatar-running", "");
+    if (running) {
+      if (!unsubscribe) {
+        unsubscribe = subscribeFrames(task);
+        // Script-driven SVG motion is invisible to document.getAnimations().
+        svg.setAttribute("data-avatar-running", "");
+      } else {
+        syncFrameSchedule(task);
+      }
     }
   }
 
@@ -161,6 +207,7 @@ function localPoint(event: PointerEvent<HTMLElement>) {
 }
 
 const DEFAULT_OUTLINE = "var(--agent-avatar-outline, rgba(255, 255, 255, 0.32))";
+const NO_POINTER_HANDLERS = {};
 
 function AgentAvatarView(props: AgentAvatarProps) {
   const {
@@ -184,6 +231,7 @@ function AgentAvatarView(props: AgentAvatarProps) {
   const model = useAvatarModel(props, reducedMotion);
   const { palette, input, id, live } = model;
   const outlineColor = outline === true ? DEFAULT_OUTLINE : outline || null;
+  const resolvedSeed = seed ?? id;
 
   const svgRef = useRef<SVGSVGElement>(null);
   const { controllerRef, refreshRef, optionsRef } = useLiveRefs<LiveOptions>({
@@ -192,7 +240,7 @@ function AgentAvatarView(props: AgentAvatarProps) {
     outline: outlineColor,
     live,
     size,
-    seed: seed ?? id,
+    seed: resolvedSeed,
     lookAt,
     followPointer,
     followFocus,
@@ -208,7 +256,7 @@ function AgentAvatarView(props: AgentAvatarProps) {
         runtime?.pause();
         return;
       }
-      runtime ??= createRuntime(svg, () => optionsRef.current!);
+      runtime ??= createRuntime(svg, () => optionsRef.current);
       controllerRef.current = runtime.controller;
       runtime.refresh(visibility === "live");
     };
@@ -229,8 +277,31 @@ function AgentAvatarView(props: AgentAvatarProps) {
 
   useAvatarHandle(ref, controllerRef);
   useLayoutEffect(() => {
+    optionsRef.current = {
+      input,
+      palette,
+      outline: outlineColor,
+      live,
+      size,
+      seed: resolvedSeed,
+      lookAt,
+      followPointer,
+      followFocus,
+    };
     refreshRef.current?.();
-  }, [refreshRef, input, live, palette, outlineColor, followFocus, followPointer, lookAt]);
+  }, [
+    optionsRef,
+    refreshRef,
+    input,
+    live,
+    palette,
+    outlineColor,
+    size,
+    resolvedSeed,
+    followFocus,
+    followPointer,
+    lookAt,
+  ]);
   const pointerHandlers = interactive
     ? {
         onPointerMove: (event: PointerEvent<HTMLSpanElement>) =>
@@ -241,7 +312,7 @@ function AgentAvatarView(props: AgentAvatarProps) {
           controllerRef.current?.poke(point.x, point.y, performance.now());
         },
       }
-    : {};
+    : NO_POINTER_HANDLERS;
 
   return (
     <span
@@ -277,9 +348,8 @@ function AgentAvatarView(props: AgentAvatarProps) {
             strokeWidth={LAYERS.outlineWidth}
             vectorEffect="non-scaling-stroke"
           />
-          {[0, 1].map((i) => (
-            <path key={`eye-${i}`} data-part="eye" strokeLinecap="round" strokeLinejoin="round" />
-          ))}
+          <path data-part="eye" strokeLinecap="round" strokeLinejoin="round" />
+          <path data-part="eye" strokeLinecap="round" strokeLinejoin="round" />
         </g>
       </svg>
     </span>

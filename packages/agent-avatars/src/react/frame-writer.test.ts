@@ -1,7 +1,7 @@
 import { DEFAULT_CONFIG, resolvePalette } from "../config/resolve.ts";
 import { AvatarController } from "../motion/controller.ts";
 import { ENV, INPUT } from "../motion/test-support.ts";
-import { FrameWriter } from "./frame-writer.ts";
+import { collectNodes, FrameWriter } from "./frame-writer.ts";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { expect, spyOn, test } from "bun:test";
 
@@ -51,6 +51,61 @@ test("reuses unchanged outlines and rounded particle transforms across mood chan
     }
     expect(displayed.size).toBeGreaterThan(10);
     expect(writes.mock.calls.filter(([name]) => name === "transform")).toHaveLength(22);
+  } finally {
+    await GlobalRegistrator.unregister();
+  }
+});
+
+test("skips frame diffing on identical frames and skips rewriting unchanged particle styles on reuse", async () => {
+  GlobalRegistrator.register();
+  try {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    group.setAttribute("data-part", "group");
+    const body = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    body.setAttribute("data-part", "body");
+    const eyeL = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    eyeL.setAttribute("data-part", "eye");
+    const eyeR = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    eyeR.setAttribute("data-part", "eye");
+    group.append(body, eyeL, eyeR);
+    svg.append(group);
+
+    const writer = new FrameWriter(collectNodes(svg));
+    const controller = new AvatarController(1, { ...INPUT, mood: "love" }, 0);
+    const baseFrame = controller.still(0, ENV);
+    let eyeReads = 0;
+    const frame = {
+      ...baseFrame,
+      get eyes() {
+        eyeReads++;
+        return baseFrame.eyes;
+      },
+    };
+    const palette = resolvePalette(DEFAULT_CONFIG);
+    writer.write(frame, palette, null);
+    eyeReads = 0;
+    for (let i = 0; i < 50; i++) writer.write(frame, palette, null);
+    expect(eyeReads).toBe(0);
+
+    // Changing palette still runs the diff even with the same frame reference.
+    const nextPalette = { ...palette, eye: "#000000" };
+    writer.write(frame, nextPalette, null);
+    expect(eyeReads).toBeGreaterThan(0);
+    expect(eyeL.getAttribute("fill")).toBe("#000000");
+
+    // Hiding particles then re-showing the same kind reuses the existing path geometry and paint.
+    const particle = svg.querySelector('[data-part="particle"]')!;
+    const particleWrites = spyOn(particle, "setAttribute");
+    writer.write({ ...baseFrame, particles: [] }, nextPalette, null);
+    expect(particle.getAttribute("opacity")).toBe("0");
+    particleWrites.mockClear();
+    writer.write(baseFrame, nextPalette, null);
+    const attrNames = particleWrites.mock.calls.map(([name]) => name);
+    expect(attrNames).toContain("opacity");
+    expect(attrNames).not.toContain("d");
+    expect(attrNames).not.toContain("fill");
+    expect(attrNames).not.toContain("stroke");
   } finally {
     await GlobalRegistrator.unregister();
   }

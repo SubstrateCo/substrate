@@ -14,6 +14,8 @@ const signals: PageSignals = {
   focusAt: 0,
 };
 
+const pointerPos = { x: 0, y: 0 };
+
 let users = 0;
 
 function onActivity() {
@@ -21,7 +23,9 @@ function onActivity() {
 }
 
 function onPointer(event: PointerEvent) {
-  signals.pointer = { x: event.clientX, y: event.clientY };
+  pointerPos.x = event.clientX;
+  pointerPos.y = event.clientY;
+  signals.pointer = pointerPos;
   signals.pointerAt = performance.now();
   signals.lastActivity = signals.pointerAt;
 }

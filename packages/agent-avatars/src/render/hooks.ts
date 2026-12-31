@@ -1,7 +1,6 @@
 import {
   useId,
   useImperativeHandle,
-  useLayoutEffect,
   useMemo,
   useRef,
   type Ref,
@@ -9,7 +8,12 @@ import {
 } from "react";
 
 import type { AmbientLevel, Gesture, Mood, World } from "../config/presets.ts";
-import { resolveConfig, resolvePalette, type AvatarConfig } from "../config/resolve.ts";
+import {
+  DEFAULT_CONFIG,
+  resolveConfig,
+  resolvePalette,
+  type AvatarConfig,
+} from "../config/resolve.ts";
 import type { AvatarController } from "../motion/controller.ts";
 import { controllerInput } from "./input.ts";
 
@@ -39,7 +43,11 @@ export function useAvatarModel(props: AvatarModelProps, reducedMotion: boolean) 
     () => resolveConfig({ body, color, fill, eyes, eyeColor }),
     [body, color, fill, eyes, eyeColor],
   );
-  const palette = useMemo(() => resolvePalette(config), [config]);
+  const { color: resolvedColor, eyeColor: resolvedEyeColor } = config;
+  const palette = useMemo(
+    () => resolvePalette({ ...DEFAULT_CONFIG, color: resolvedColor, eyeColor: resolvedEyeColor }),
+    [resolvedColor, resolvedEyeColor],
+  );
   const input = useMemo(
     () =>
       controllerInput({
@@ -56,21 +64,18 @@ export function useAvatarModel(props: AvatarModelProps, reducedMotion: boolean) 
     [mood, config.body, config.eyes, world, ambient, sleepAfter, drowsyFor, speaking, level],
   );
   const reactId = useId();
-  const id = `agent-avatar-${reactId.replace(/[^\w-]/g, "")}`;
+  const id = useMemo(() => `agent-avatar-${reactId.replace(/[^\w-]/g, "")}`, [reactId]);
   return { palette, input, id, live: animated && !reducedMotion };
 }
 
 /**
  * The refs a live avatar's frame loop reads: its controller, its refresh callback, and the
- * latest render options, written after every render.
+ * latest render options.
  */
-export function useLiveRefs<Options>(options: Options) {
+export function useLiveRefs<Options>(initial: Options) {
   const controllerRef = useRef<AvatarController | null>(null);
   const refreshRef = useRef<(() => void) | null>(null);
-  const optionsRef = useRef<Options | null>(null);
-  useLayoutEffect(() => {
-    optionsRef.current = options;
-  });
+  const optionsRef = useRef<Options>(initial);
   return { controllerRef, refreshRef, optionsRef };
 }
 

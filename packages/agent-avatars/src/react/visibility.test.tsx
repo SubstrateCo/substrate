@@ -66,6 +66,11 @@ test("tray startup and hidden updates cost zero pose renders; only visible faces
     show(true);
     expect(host.querySelectorAll('[data-part="particle"][d]')).toHaveLength(3);
     expect(host.querySelectorAll("svg *")).toHaveLength(49 * 4 + 7);
+    still.mockClear();
+    document.hasFocus = () => false;
+    window.dispatchEvent(new Event("blur"));
+    expect(frameStats().running).toBe(0);
+    expect(still.mock.calls.length).toBe(0);
   } finally {
     root.unmount();
     still.mockRestore();

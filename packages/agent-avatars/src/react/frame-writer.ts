@@ -1,5 +1,6 @@
 import type { Palette } from "../config/resolve.ts";
 import type { EyeFrame, Frame, ParticleFrame } from "../motion/frame/frame.ts";
+import type { ParticleKind } from "../motion/pose.ts";
 import { LAYERS, PARTICLES } from "../render/paint.ts";
 
 interface AvatarNodes {
@@ -9,27 +10,31 @@ interface AvatarNodes {
   svg: SVGSVGElement;
 }
 
-type ElementType<T extends Element> = abstract new () => T;
-
-function all<T extends Element>(svg: SVGSVGElement, part: string, type: ElementType<T>): T[] {
-  return Array.from(svg.querySelectorAll(`[data-part="${part}"]`)).filter(
-    (el): el is T => el instanceof type,
-  );
-}
-
-function one<T extends Element>(svg: SVGSVGElement, part: string, type: ElementType<T>): T {
-  const el = all(svg, part, type).at(0);
-  if (!el) throw new Error(`Agent avatar markup is missing "${part}".`);
-  return el;
-}
-
 export function collectNodes(svg: SVGSVGElement): AvatarNodes {
-  return {
-    group: one(svg, "group", SVGGElement),
-    body: one(svg, "body", SVGPathElement),
-    eyes: all(svg, "eye", SVGPathElement),
-    svg,
-  };
+  let group: SVGGElement | undefined;
+  const svgChildren = svg.children;
+  for (let i = 0; i < svgChildren.length; i++) {
+    const el = svgChildren[i];
+    if (el instanceof SVGGElement && el.getAttribute("data-part") === "group") {
+      group = el;
+      break;
+    }
+  }
+  if (!group) throw new Error('Agent avatar markup is missing "group".');
+
+  let body: SVGPathElement | undefined;
+  const eyes: SVGPathElement[] = [];
+  const groupChildren = group.children;
+  for (let i = 0; i < groupChildren.length; i++) {
+    const el = groupChildren[i];
+    if (!(el instanceof SVGPathElement)) continue;
+    const part = el.getAttribute("data-part");
+    if (part === "body" && !body) body = el;
+    else if (part === "eye") eyes.push(el);
+  }
+  if (!body) throw new Error('Agent avatar markup is missing "body".');
+
+  return { group, body, eyes, svg };
 }
 
 export class FrameWriter {
@@ -41,13 +46,27 @@ export class FrameWriter {
   constructor(nodes: AvatarNodes) {
     this.nodes = nodes;
     // A remounted controller can take over an SVG that already displayed particles.
-    this.paths = all(nodes.svg, "particle", SVGPathElement);
-    for (const path of this.paths) path.setAttribute("opacity", "0");
+    const paths: SVGPathElement[] = [];
+    const children = nodes.svg.children;
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i];
+      if (el instanceof SVGPathElement && el.getAttribute("data-part") === "particle") {
+        el.setAttribute("opacity", "0");
+        paths.push(el);
+      }
+    }
+    this.paths = paths;
   }
 
   write(frame: Frame, palette: Palette, outline: string | null): void {
-    const n = this.nodes;
     const prev = this.previous;
+    const prevPalette = this.palette;
+    const samePalette =
+      prevPalette !== undefined &&
+      palette.body === prevPalette.body &&
+      palette.eye === prevPalette.eye;
+    if (frame === prev && samePalette && outline === this.outline) return;
+    const n = this.nodes;
     if (frame.transform !== prev?.transform) n.group.setAttribute("transform", frame.transform);
     if (frame.body !== prev?.body) n.body.setAttribute("d", frame.body);
     if (palette.body !== this.palette?.body) n.body.setAttribute("fill", palette.body);
@@ -56,7 +75,7 @@ export class FrameWriter {
       this.writeEye(n.eyes[i]!, frame.eyes[i]!, prev?.eyes[i], palette);
     }
     for (let i = 0; i < frame.particles.length; i++) {
-      let node = this.paths.at(i);
+      let node = this.paths[i];
       if (!node) {
         node = n.svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "path");
         node.setAttribute("data-part", "particle");
@@ -66,7 +85,7 @@ export class FrameWriter {
         n.svg.appendChild(node);
         this.paths.push(node);
       }
-      this.writeParticle(i, frame.particles[i]!, prev?.particles.at(i));
+      this.writeParticle(i, frame.particles[i]!, prev?.particles[i]);
     }
     for (let i = frame.particles.length; i < (prev?.particles.length ?? 0); i++)
       this.paths[i]!.setAttribute("opacity", "0");
@@ -92,24 +111,38 @@ export class FrameWriter {
   }
 
   private readonly paths: SVGPathElement[];
-  private transforms?: string[];
+  private kinds?: (ParticleKind | undefined)[];
+  private particleTransforms?: number[];
 
   private writeParticle(index: number, particle: ParticleFrame, last?: ParticleFrame) {
     const node = this.paths[index]!;
-    if (particle.kind !== last?.kind) {
+    const kinds = (this.kinds ??= []);
+    if (particle.kind !== kinds[index]) {
       const style = PARTICLES[particle.kind];
       node.setAttribute("d", style.d);
       node.setAttribute("fill", style.stroked ? "none" : style.color);
       node.setAttribute("stroke", style.stroked ? style.color : "none");
+      kinds[index] = particle.kind;
     }
     if (particle.opacity !== last?.opacity) node.setAttribute("opacity", String(particle.opacity));
-    const moved = particle.x !== last?.x || particle.y !== last.y;
+    const moved = !last || particle.x !== last.x || particle.y !== last.y;
     if (moved || particle.rotate !== last.rotate || particle.scale !== last.scale) {
-      const transform = `translate(${particle.x.toFixed(2)} ${particle.y.toFixed(2)}) rotate(${particle.rotate.toFixed(1)}) scale(${particle.scale.toFixed(2)})`;
-      const transforms = (this.transforms ??= []);
-      if (transforms[index] === transform) return;
-      transforms[index] = transform;
-      node.setAttribute("transform", transform);
+      const rx = Math.round(particle.x * 100);
+      const ry = Math.round(particle.y * 100);
+      const rr = Math.round(particle.rotate * 10);
+      const rs = Math.round(particle.scale * 100);
+      const cache = (this.particleTransforms ??= []);
+      const base = index * 4;
+      const samePosition = cache[base] === rx && cache[base + 1] === ry;
+      if (samePosition && cache[base + 2] === rr && cache[base + 3] === rs) return;
+      cache[base] = rx;
+      cache[base + 1] = ry;
+      cache[base + 2] = rr;
+      cache[base + 3] = rs;
+      node.setAttribute(
+        "transform",
+        `translate(${particle.x.toFixed(2)} ${particle.y.toFixed(2)}) rotate(${particle.rotate.toFixed(1)}) scale(${particle.scale.toFixed(2)})`,
+      );
     }
   }
 }
