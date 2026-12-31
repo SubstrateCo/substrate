@@ -28,7 +28,7 @@ export async function recordOutbox(
 
 export const outboxClaimLimit = 100;
 
-export async function claimOutbox(db: DatabaseExecutor, limit = outboxClaimLimit) {
+export async function claimOutbox(db: DatabaseExecutor) {
   // Spent and expired batches are never claimed; pruneOutbox deletes them.
   const rows = await db.execute<{
     id: string;
@@ -41,7 +41,7 @@ export async function claimOutbox(db: DatabaseExecutor, limit = outboxClaimLimit
         AND ${realtimeOutbox.attempts} < ${outboxMaxAttempts}
         AND ${realtimeOutbox.createdAt} >= now() - ${outboxMaxAge}::interval
       ORDER BY ${realtimeOutbox.createdAt}
-      FOR UPDATE SKIP LOCKED LIMIT ${limit}
+      FOR UPDATE SKIP LOCKED LIMIT ${outboxClaimLimit}
     )
     UPDATE ${realtimeOutbox}
     SET attempts = ${realtimeOutbox.attempts} + 1,

@@ -143,8 +143,8 @@ export {
   type StoredPresencePreferences,
 } from "./features/presence/repository";
 
-export function createStorageRepository(db: Database, references = attachmentReferences) {
-  return storage.createStorageRepository(db, references, (viewer, person) =>
+export function createStorageRepository(db: Database) {
+  return storage.createStorageRepository(db, attachmentReferences, (viewer, person) =>
     sharesConversation(db, viewer, person),
   );
 }

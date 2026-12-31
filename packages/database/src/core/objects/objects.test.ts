@@ -89,16 +89,13 @@ describe("shared object definitions", () => {
     expect(() => objectProjection(resolved, ["Name"])).toThrow("not in this object");
   });
 
-  test("rejects duplicate IDs, unknown bindings, protected writes and owner overrides", () => {
+  test("rejects duplicate IDs, protected writes and owner overrides", () => {
     expect(() =>
       resolveObjectFields([
         ["name", name],
         ["name", summary],
       ]),
     ).toThrow("more than once");
-    expect(() => resolveObjectFields([["name", name]], new Set(["other"]))).toThrow(
-      "Unknown field binding",
-    );
     expect(() => extendObject(company, [["name", { ...name, owner: "workspace" }]])).toThrow(
       "more than once",
     );
@@ -107,9 +104,6 @@ describe("shared object definitions", () => {
       fields: { name: { ...name, protected: true } },
     });
     expect(() => prepareObjectPatch(protectedObject, {}, { name: "changed" })).toThrow(
-      "native command",
-    );
-    expect(() => prepareObjectPatch(protectedObject, { name: "old" }, {}, ["name"])).toThrow(
       "native command",
     );
   });
@@ -168,15 +162,7 @@ describe("shared projections and changes", () => {
     expect(before.summary).toBe("before");
   });
 
-  test("explicit clear is distinct from omission and cannot conflict with a set", () => {
-    const cleared = prepareObjectPatch(company, { name: "Acme" }, {}, ["name"]);
-    expect(Object.hasOwn(cleared.after, "name")).toBe(false);
-    expect(cleared.changes).toEqual([
-      { fieldId: "name", partition: "header", before: "Acme", after: undefined },
-    ]);
-    expect(() => prepareObjectPatch(company, {}, { name: "Acme" }, ["name"])).toThrow(
-      "set and cleared",
-    );
+  test("rejects writes to unknown fields", () => {
     expect(() => prepareObjectPatch(company, {}, { unrelated: "no" })).toThrow(
       "not in this object",
     );

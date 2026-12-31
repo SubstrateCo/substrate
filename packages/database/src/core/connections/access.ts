@@ -46,11 +46,8 @@ export function connectionMemberEmails(db: DatabaseExecutor, organizationId: str
 }
 
 /** Claims the pair so disconnect and new shares cannot cross in flight. */
-export async function claimConnection(db: DatabaseExecutor, a: string, b: string, approved = true) {
-  const [row] = await db
-    .select()
-    .from(organizationConnections)
-    .where(connectedOrganizations(a, b, approved));
+export async function claimConnection(db: DatabaseExecutor, a: string, b: string) {
+  const [row] = await db.select().from(organizationConnections).where(connectedOrganizations(a, b));
   if (!row) throw new AccessDeniedError();
   const [claimed] = await db
     .update(organizationConnections)

@@ -47,14 +47,11 @@ export function objectField(
 /** Resolve metadata keys only through a registry supplied by the composing repository. */
 export function resolveObjectFields(
   fields: Iterable<readonly [string, ObjectField]>,
-  allowedBindings?: ReadonlySet<string>,
 ): ObjectFields {
   const resolved: Record<string, ObjectField> = Object.create(null);
   for (const [id, field] of fields) {
     if (Object.hasOwn(resolved, id))
       throw new ValidationError(`Field ${id} is defined more than once.`);
-    if (allowedBindings && !allowedBindings.has(field.binding.key))
-      throw new ValidationError(`Unknown field binding ${field.binding.key}.`);
     resolved[id] = field;
   }
   return resolved;

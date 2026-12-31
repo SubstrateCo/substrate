@@ -177,13 +177,5 @@ describe("contacts and transactions", () => {
     expect(
       await rejection(repo.contacts.listContacts({ afterEntityId: "not-a-uuid" })),
     ).toBeInstanceOf(ValidationError);
-    expect(
-      await rejection(
-        repo.contacts.findByIdentifier(
-          { type: "email", value: "a@example.com" },
-          { afterEntityId: "not-a-uuid" },
-        ),
-      ),
-    ).toBeInstanceOf(ValidationError);
   });
 });

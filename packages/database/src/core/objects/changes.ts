@@ -75,16 +75,9 @@ export function prepareObjectPatch<Fields extends ObjectFields>(
   definition: ObjectDefinition<Fields>,
   before: Readonly<ObjectRecord>,
   patch: Readonly<ObjectRecord>,
-  clearFieldIds: readonly (keyof Fields & string)[] = [],
 ) {
   const normalized = normalizeObjectPatch(definition, patch);
   const after = { ...before, ...normalized };
-  for (const id of clearFieldIds) {
-    writableField(definition, id);
-    if (Object.hasOwn(normalized, id))
-      throw new ValidationError(`Field ${id} cannot be set and cleared together.`);
-    delete after[id];
-  }
   const changes = detectObjectChanges(definition, before, after);
   return { normalized, after, changes, partitions: partitionObjectChanges(changes) };
 }

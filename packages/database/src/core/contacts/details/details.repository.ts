@@ -1,12 +1,7 @@
 import type { ContactIdentifierType } from "@substrate/contracts/contacts/input";
 
 import { AccessDeniedError, ConflictError, violatedConstraint } from "../../../errors";
-import {
-  RepositoryContext,
-  entityCursor,
-  pageSize,
-  type AuthorizedAccess,
-} from "../../repository-context";
+import { RepositoryContext, pageSize, type AuthorizedAccess } from "../../repository-context";
 import { parseInput } from "../../validation";
 import {
   addressInput,
@@ -128,11 +123,7 @@ export function contactDetailsRepository(
       return { profile, identifiers, addresses, urls };
     },
 
-    async findByIdentifier(
-      input: IdentifierInput,
-      options: { limit?: number; afterEntityId?: string } = {},
-    ) {
-      const afterEntityId = entityCursor(options.afterEntityId);
+    async findByIdentifier(input: IdentifierInput) {
       const value = normalizedIdentifier(input);
       return db
         .selectDistinct({
@@ -158,11 +149,10 @@ export function contactDetailsRepository(
               ? eq(contactIdentifiers.normalizedValue, value.normalizedValue)
               : eq(contactIdentifiers.value, value.value),
             sql`coalesce(${contactIdentifiers.extension}, '') = ${value.extension ?? ""}`,
-            afterEntityId ? sql`${contacts.entityId} > ${afterEntityId}::uuid` : undefined,
           ),
         )
         .orderBy(asc(contacts.entityId))
-        .limit(pageSize(options.limit));
+        .limit(pageSize());
     },
 
     async addIdentifier(contactId: string, input: IdentifierInput) {

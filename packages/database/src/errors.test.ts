@@ -37,7 +37,7 @@ describe("postgres error helpers", () => {
     expect(violatedConstraint(new Error("plain"))).toBeUndefined();
   });
 
-  test("maps 23505 to ConflictError and 23503 / 22P02 to ValidationError", () => {
+  test("maps configured constraint errors and preserves unmatched errors", () => {
     expect(() =>
       mapPostgresError(wrapped("23505", "entity_links_pair_unique"), {
         uniqueConstraint: { entity_links_pair_unique: "Already linked." },
@@ -52,15 +52,12 @@ describe("postgres error helpers", () => {
 
     expect(() =>
       mapPostgresError(wrapped("23503", "fk_target"), {
-        foreignKeyConstraint: { fk_target: "Missing target." },
+        foreignKey: "Missing target.",
       }),
     ).toThrow(new ValidationError("Missing target."));
 
-    expect(() =>
-      mapPostgresError(wrapped("22P02"), {
-        invalidInput: "Invalid identifier.",
-      }),
-    ).toThrow(new ValidationError("Invalid identifier."));
+    const invalid = wrapped("22P02");
+    expect(() => mapPostgresError(invalid, { foreignKey: "Missing target." })).toThrow(invalid);
 
     const unmatched = wrapped("23505", "other_unique");
     expect(() =>

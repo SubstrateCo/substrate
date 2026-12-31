@@ -31,8 +31,6 @@ export interface PostgresErrorMapping {
   unique?: string;
   uniqueConstraint?: Partial<Record<string, string>>;
   foreignKey?: string;
-  foreignKeyConstraint?: Partial<Record<string, string>>;
-  invalidInput?: string;
 }
 
 export function mapPostgresError(error: Error, messages: PostgresErrorMapping): never {
@@ -45,14 +43,7 @@ export function mapPostgresError(error: Error, messages: PostgresErrorMapping): 
     if (message) throw new ConflictError(message);
   }
   if (pg?.code === "23503") {
-    const specific = pg.constraint_name
-      ? messages.foreignKeyConstraint?.[pg.constraint_name]
-      : undefined;
-    const message = specific ?? messages.foreignKey;
-    if (message) throw new ValidationError(message);
-  }
-  if (pg?.code === "22P02" && messages.invalidInput) {
-    throw new ValidationError(messages.invalidInput);
+    if (messages.foreignKey) throw new ValidationError(messages.foreignKey);
   }
   throw error;
 }

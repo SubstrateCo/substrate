@@ -281,12 +281,8 @@ export class ActorRepositories {
   private readonly repositoryContext: RepositoryContext;
   private readonly domains;
 
-  constructor(
-    db: DatabaseExecutor,
-    scope: ActorScope,
-    effects: RepositoryEffects | null = collectedEffects(db) ?? null,
-  ) {
-    this.repositoryContext = new RepositoryContext(db, scope, effects);
+  constructor(db: DatabaseExecutor, scope: ActorScope) {
+    this.repositoryContext = RepositoryContext.forExecutor(db, scope);
     this.domains = lazy(actorDomainFactories(this.repositoryContext));
   }
 
