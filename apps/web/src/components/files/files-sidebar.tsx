@@ -73,7 +73,7 @@ function DesktopFilesSidebar({
       {storage && (
         <div className="shrink-0 border-t px-3 py-3">
           <p className="mb-2 text-xs text-muted-foreground">Workspace storage</p>
-          <StorageUsageIndicator usage={storage} />
+          <StorageUsageIndicator usage={storage} className="w-full" />
         </div>
       )}
     </PageSidebar>

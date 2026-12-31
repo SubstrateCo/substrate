@@ -63,7 +63,7 @@ export function StorageUsageIndicator({
         )}
       >
         {storageAlert(tone)}
-        <div className={barWidth}>
+        <div className={cn(barWidth, !amounts && "grow")}>
           <Progress
             value={bar}
             tone={tone}
