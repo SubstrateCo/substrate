@@ -2,52 +2,29 @@ import { MOODS, type Mood } from "../../config/presets.ts";
 import { BODY_RADIUS } from "../../geometry/bodies.ts";
 import type { Ambient, Kick } from "../gestures/choreography.ts";
 import { MOTIONS, type Motion, type MotionParams, type MotionSpec } from "../gestures/gestures.ts";
-import { easeInOutCubic, smoothstep, TAU } from "../math.ts";
+import { bump, easeInOutCubic, TAU, window } from "../math.ts";
 import type { Noise } from "../noise.ts";
 import { POSE_KEYS, type MoodPose, type Pose, type PoseDelta } from "../pose.ts";
 import type { SpringConfig } from "../spring.ts";
 import type { BodyCharacter, MoodAdjust } from "./character.ts";
 
 type SpringEntry = readonly [stiffness: number, damping: number];
-
 type CharacterSprings = Partial<Record<keyof Pose, SpringEntry>> & {
-  /** Sets `squashX` and `squashY` to the same spring. */
   squash?: SpringEntry;
-  /** Sets `roll` and `x` to the same spring so a floor pivot stays in sync. */
   rollX?: SpringEntry;
 };
-
 type MoodSpec = number | Partial<MoodPose> | MoodAdjust;
-
-interface CharacterSpec {
-  outline?: BodyCharacter["outline"];
-  tempo?: BodyCharacter["tempo"];
-  motions?: BodyCharacter["motions"];
-  moods?: Partial<Record<Mood, MoodSpec>>;
-  ambient?: BodyCharacter["ambient"];
-  springs?: CharacterSprings;
-}
-
-function toSpringConfig(entry: SpringEntry): SpringConfig {
-  return { stiffness: entry[0], damping: entry[1] };
-}
 
 function compileSprings(spec: CharacterSprings): Partial<Record<keyof Pose, SpringConfig>> {
   const out: Partial<Record<keyof Pose, SpringConfig>> = {};
-  if (spec.squash) {
-    const config = toSpringConfig(spec.squash);
-    out.squashX = config;
-    out.squashY = config;
-  }
-  if (spec.rollX) {
-    const config = toSpringConfig(spec.rollX);
-    out.roll = config;
-    out.x = config;
-  }
-  for (const key of POSE_KEYS) {
-    const entry = spec[key];
-    if (entry !== undefined) out[key] = toSpringConfig(entry);
-  }
+  const set = (keys: readonly (keyof Pose)[], entry?: SpringEntry) => {
+    if (!entry) return;
+    const config = { stiffness: entry[0], damping: entry[1] };
+    for (const key of keys) out[key] = config;
+  };
+  set(["squashX", "squashY"], spec.squash);
+  set(["roll", "x"], spec.rollX);
+  for (const key of POSE_KEYS) set([key], spec[key]);
   return out;
 }
 
@@ -59,50 +36,41 @@ function compileMoodEntry(entry: MoodSpec): MoodAdjust {
   return (shared) => ({ ...shared, ...entry });
 }
 
-function compileMoods(spec: Partial<Record<Mood, MoodSpec>>): Partial<Record<Mood, MoodAdjust>> {
-  const out: Partial<Record<Mood, MoodAdjust>> = {};
-  for (const mood of MOODS) {
-    const entry = spec[mood];
-    if (entry !== undefined) out[mood] = compileMoodEntry(entry);
+export function defineCharacter({
+  moods,
+  springs,
+  ...rest
+}: Omit<BodyCharacter, "moods" | "springs"> & {
+  moods?: Partial<Record<Mood, MoodSpec>>;
+  springs?: CharacterSprings;
+}): BodyCharacter {
+  const character: BodyCharacter = { ...rest };
+  if (moods) {
+    const compiled: Partial<Record<Mood, MoodAdjust>> = {};
+    for (const mood of MOODS) {
+      const entry = moods[mood];
+      if (entry !== undefined) compiled[mood] = compileMoodEntry(entry);
+    }
+    character.moods = compiled;
   }
-  return out;
-}
-
-/** Compiles declarative character shorthand (`moods`, `springs`) into a `BodyCharacter`. */
-export function defineCharacter(spec: CharacterSpec): BodyCharacter {
-  const character: BodyCharacter = {};
-  if (spec.outline) character.outline = spec.outline;
-  if (spec.tempo) character.tempo = spec.tempo;
-  if (spec.motions) character.motions = spec.motions;
-  if (spec.moods) character.moods = compileMoods(spec.moods);
-  if (spec.ambient) character.ambient = spec.ambient;
-  if (spec.springs) character.springs = compileSprings(spec.springs);
+  if (springs) character.springs = compileSprings(springs);
   return character;
 }
 
-type AmbientItem = Motion | Kick;
-
-function toAmbientPick(item: AmbientItem): { motion: Motion } | { kick: Kick } {
+const toAmbientPick = (item: Motion | Kick): { motion: Motion } | { kick: Kick } =>
   // oxlint-disable-next-line deslop/no-runtime-typeof -- Ambient shorthand compiles motion names while wrapping Kick objects.
-  return typeof item === "string" ? { motion: item } : { kick: item };
-}
+  typeof item === "string" ? { motion: item } : { kick: item };
 
-/** Builds an `Ambient` schedule; motion strings compile to `{ motion }` and `Kick` objects to `{ kick }`. */
 export function ambient(
   every: readonly [number, number],
-  picks: readonly AmbientItem[],
-  space?: readonly AmbientItem[],
+  picks: readonly (Motion | Kick)[],
+  space?: readonly (Motion | Kick)[],
 ): Ambient {
-  const compiledPicks = picks.map(toAmbientPick);
-  return space
-    ? { every, picks: compiledPicks, space: space.map(toAmbientPick) }
-    : { every, picks: compiledPicks };
+  const out: Ambient = { every, picks: picks.map(toAmbientPick) };
+  if (space) out.space = space.map(toAmbientPick);
+  return out;
 }
 
-/**
- * Runs a mood override only when `ambient === "lively"`.
- * When quiet, returns `shared` unchanged or merges `quiet` (a constant `flex` or pose patch).
- */
 export function whenLively(
   lively: (shared: Partial<MoodPose>, t: number, noise: Noise) => Partial<MoodPose>,
   quiet?: number | Partial<MoodPose>,
@@ -114,164 +82,114 @@ export function whenLively(
   };
 }
 
-/** Scales `squashX` and `squashY` around `rest` (1 for mood poses, 0 for motion deltas). */
 export function scaleSquash<T extends Partial<MoodPose> | PoseDelta>(
   pose: T,
   factor: number,
   rest = 1,
 ): T {
   const out = { ...pose };
-  if (pose.squashX !== undefined) {
-    out.squashX = rest === 0 ? pose.squashX * factor : rest + (pose.squashX - rest) * factor;
-  }
-  if (pose.squashY !== undefined) {
-    out.squashY = rest === 0 ? pose.squashY * factor : rest + (pose.squashY - rest) * factor;
-  }
+  if (pose.squashX !== undefined) out.squashX = rest + (pose.squashX - rest) * factor;
+  if (pose.squashY !== undefined) out.squashY = rest + (pose.squashY - rest) * factor;
   return out;
 }
 
-/** Wraps a shared motion and merges extra delta channels on top. */
+export const rigid =
+  (factor: number): MoodAdjust =>
+  (shared) =>
+    scaleSquash(shared, factor);
+
+export const motion = (duration: number, delta: MotionSpec["delta"]): MotionSpec => ({
+  duration,
+  delta,
+});
+
 export function extendMotion(
   base: Motion,
   extra: (shared: PoseDelta, p: number, params: MotionParams) => PoseDelta,
 ): MotionSpec {
   const spec = MOTIONS[base];
-  return {
-    duration: spec.duration,
-    delta: (p, params) => {
-      const shared = spec.delta(p, params);
-      return { ...shared, ...extra(shared, p, params) };
-    },
-  };
+  return motion(spec.duration, (p, params) => {
+    const shared = spec.delta(p, params);
+    return { ...shared, ...extra(shared, p, params) };
+  });
 }
 
-/** Wraps a shared motion and sets its `flex` channel. */
-export function withFlex(
+export const withFlex = (
   base: Motion,
   flex: (p: number, shared: PoseDelta, params: MotionParams) => number,
-): MotionSpec {
-  return extendMotion(base, (shared, p, params) => ({ flex: flex(p, shared, params) }));
-}
+): MotionSpec => extendMotion(base, (shared, p, params) => ({ flex: flex(p, shared, params) }));
 
-/** Wraps a shared motion and scales its squash deltas by `factor`. */
 export function stiffMotion(base: Motion, factor: number): MotionSpec {
   const spec = MOTIONS[base];
-  return {
-    duration: spec.duration,
-    delta: (p, params) => scaleSquash(spec.delta(p, params), factor, 0),
-  };
+  return motion(spec.duration, (p, params) => scaleSquash(spec.delta(p, params), factor, 0));
 }
 
-/** Standard 1.8 s peek envelope (`yaw: -0.5 * e`, `gazeX: -0.7 * e`) plus body-specific lean/travel. */
-export function peekMotion(body: (e: number) => PoseDelta): MotionSpec {
-  return {
-    duration: 1.8,
-    delta: (p) => {
-      const e = smoothstep(0, 0.25, p) * (1 - smoothstep(0.75, 1, p));
-      return { yaw: -0.5 * e, gazeX: -0.7 * e, ...body(e) };
-    },
-  };
-}
+export const peekMotion = (body: (e: number) => PoseDelta): MotionSpec =>
+  motion(1.8, (p) => {
+    const e = window(p, 0, 0.25, 0.75, 1);
+    return { yaw: -0.5 * e, gazeX: -0.7 * e, ...body(e) };
+  });
 
-interface SpinThenOptions {
+export function spinThen({
+  spin,
+  after,
+  hop = 3,
+  spinDelta,
+  follow,
+}: {
   spin: number;
   after: number;
-  /** Spin hop height in view units (default 3) when `spinDelta` is omitted. */
   hop?: number;
-  /** Custom spin segment delta for normalized phase `u` in `0..1`. */
   spinDelta?: (u: number) => PoseDelta;
-  /** Follow-up segment receiving elapsed seconds `s` (0..after) and normalized phase `s / after`. */
   follow: (seconds: number, phase: number) => PoseDelta;
-}
-
-/** Plays a spin segment for `spin` seconds, then runs `follow` for `after` seconds. */
-export function spinThen({ spin, after, hop = 3, spinDelta, follow }: SpinThenOptions): MotionSpec {
+}): MotionSpec {
   const duration = spin + after;
-  return {
-    duration,
-    delta: (p) => {
-      const t = p * duration;
-      if (t < spin) {
-        const u = t / spin;
-        return spinDelta
-          ? spinDelta(u)
-          : { yaw: easeInOutCubic(u) * TAU, hop: Math.sin(u * Math.PI) * hop };
-      }
-      const s = t - spin;
-      return follow(s, s / after);
-    },
-  };
+  return motion(duration, (p) => {
+    const t = p * duration;
+    if (t < spin) {
+      const u = t / spin;
+      return spinDelta
+        ? spinDelta(u)
+        : { yaw: easeInOutCubic(u) * TAU, hop: Math.sin(u * Math.PI) * hop };
+    }
+    const s = t - spin;
+    return follow(s, s / after);
+  });
 }
 
-interface FloorRoll {
-  roll: number;
-  x: number;
-}
+export const rollOnFloor = (roll: number) => ({ roll, x: BODY_RADIUS * roll });
 
-interface FloorPivot extends FloorRoll {
-  hop: number;
-}
+export const pivotOnPoint = (roll: number, radius = BODY_RADIUS) => ({
+  roll,
+  x: radius * Math.sin(roll),
+  hop: -radius * (1 - Math.cos(roll)),
+});
 
-/** Turns a round body by `roll` and moves it the same arc along the floor (`x = BODY_RADIUS * roll`). */
-export function rollOnFloor(roll: number): FloorRoll {
-  return { roll, x: BODY_RADIUS * roll };
-}
-
-/** Rotates about a point `radius` below the centre so that bottom point stays planted on the floor. */
-export function pivotOnPoint(roll: number, radius = BODY_RADIUS): FloorPivot {
-  return {
-    roll,
-    x: radius * Math.sin(roll),
-    hop: -radius * (1 - Math.cos(roll)),
-  };
-}
-
-interface CornerArc {
-  /** Horizontal distance from body centre to the corner circle's centre (positive). */
-  x: number;
-  /** Vertical distance from body centre down to the corner circle's centre. */
-  y: number;
-  /** Radius of the rounded corner arc. */
-  radius: number;
-}
-
-/**
- * Rolls a flat-bottomed body onto a rounded bottom corner of arc `corner`.
- * Pass `corner` in view units, or in body radii with `scale = BODY_RADIUS`.
- */
-export function pivotOnCorner(roll: number, corner: CornerArc, scale = 1): FloorPivot {
-  const side = roll >= 0 ? 1 : -1;
-  const cx = side * corner.x;
+export function pivotOnCorner(
+  roll: number,
+  corner: { x: number; y: number; radius: number },
+  scale = 1,
+) {
+  const cx = (roll >= 0 ? 1 : -1) * corner.x;
   const sin = Math.sin(roll);
   const lift = 1 - Math.cos(roll);
-  const x = cx * lift + corner.y * sin + corner.radius * roll;
-  const hop = cx * sin - corner.y * lift;
   return {
     roll,
-    x: scale === 1 ? x : scale * x,
-    hop: scale === 1 ? hop : scale * hop,
+    x: scale * (cx * lift + corner.y * sin + corner.radius * roll),
+    hop: scale * (cx * sin - corner.y * lift),
   };
 }
 
-interface LivelyPivotOptions {
-  /** Override the roll angle passed to `pivot` (defaults to `shared.roll ?? 0`). */
-  roll?: (shared: Partial<MoodPose>, t: number, noise: Noise) => number;
-  /** Replace `shared.x` / `shared.hop` instead of adding to them. */
-  replace?: boolean;
-}
-
-/**
- * Applies a floor pivot to a mood's `roll` when `ambient === "lively"`,
- * adding the resulting `x` and `hop` offsets to `shared` (or replacing them when `replace` is true).
- */
 export function livelyPivot(
   pivot: (roll: number) => PoseDelta,
-  options?: LivelyPivotOptions,
+  options?: {
+    roll?: (shared: Partial<MoodPose>, t: number, noise: Noise) => number;
+    replace?: boolean;
+  },
 ): MoodAdjust {
   return (shared, t, noise, level) => {
     if (level !== "lively") return shared;
-    const angle = options?.roll ? options.roll(shared, t, noise) : (shared.roll ?? 0);
-    const placed = pivot(angle);
+    const placed = pivot(options?.roll ? options.roll(shared, t, noise) : (shared.roll ?? 0));
     if (options?.replace) return { ...shared, ...placed };
     const out: Partial<MoodPose> = { ...shared };
     if (placed.roll !== undefined) out.roll = placed.roll;
@@ -281,37 +199,76 @@ export function livelyPivot(
   };
 }
 
-interface TimedStep {
-  readonly seconds: number;
-}
+export const totalSeconds = (steps: readonly { readonly seconds: number }[], tail = 0) =>
+  steps.reduce((sum, step) => sum + step.seconds, 0) + tail;
 
-/** Total duration of a sequence of timed steps, plus an optional trailing tail. */
-export function totalSeconds(steps: readonly TimedStep[], tail = 0): number {
-  let sum = 0;
-  for (const step of steps) sum += step.seconds;
-  return sum + tail;
-}
-
-interface ActiveStep<T extends TimedStep> {
-  readonly step: T;
-  readonly index: number;
-  /** Normalized progress through `step` in `[0, 1)`. */
-  readonly phase: number;
-}
-
-/** Finds the step active at `seconds`, or `null` before 0 or after the last step. */
-export function stepAt<T extends TimedStep>(
+export function stepAt<T extends { readonly seconds: number }>(
   steps: readonly T[],
   seconds: number,
-): ActiveStep<T> | null {
+): { readonly step: T; readonly index: number; readonly phase: number } | null {
   if (seconds < 0) return null;
   let t = seconds;
   for (let index = 0; index < steps.length; index++) {
     const step = steps[index]!;
-    if (t < step.seconds) {
-      return { step, index, phase: t / step.seconds };
-    }
+    if (t < step.seconds) return { step, index, phase: t / step.seconds };
     t -= step.seconds;
   }
   return null;
 }
+
+function stepSeries<T extends { readonly seconds: number }>(
+  steps: readonly T[],
+  active: (step: T, index: number, phase: number, scale: number) => PoseDelta,
+  land?: (step: T, after: number, scale: number) => number,
+  finish?: (impact: number, pose: PoseDelta, seconds: number, scale: number) => PoseDelta,
+): (seconds: number, scale?: number) => PoseDelta {
+  return (seconds, scale = 1) => {
+    let start = 0;
+    let impact = 0;
+    let pose: PoseDelta = {};
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i]!;
+      const phase = (seconds - start) / step.seconds;
+      if (phase >= 0 && phase < 1) pose = active(step, i, phase, scale);
+      start += step.seconds;
+      if (land) impact += land(step, seconds - start, scale);
+    }
+    return finish ? { ...pose, ...finish(impact, pose, seconds, scale) } : pose;
+  };
+}
+
+export const bounceSeries = <T extends { readonly height: number; readonly seconds: number }>(
+  hops: readonly T[],
+  options: {
+    air?: (
+      step: T,
+      info: { index: number; phase: number; air: number; scale: number },
+    ) => PoseDelta;
+    land?: (step: T, after: number, scale: number) => number;
+    finish?: (impact: number, pose: PoseDelta, seconds: number, scale: number) => PoseDelta;
+  } = {},
+) =>
+  stepSeries(
+    hops,
+    (step, index, phase, scale) => {
+      const air = 4 * phase * (1 - phase);
+      return {
+        hop: step.height * scale * air,
+        ...options.air?.(step, { index, phase, air, scale }),
+      };
+    },
+    options.land,
+    options.finish,
+  );
+
+export const rockSeries = (
+  rocks: readonly { readonly angle: number; readonly seconds: number }[],
+  tip: (angle: number) => PoseDelta,
+  land?: { width: number; delta: (impact: number) => PoseDelta },
+) =>
+  stepSeries(
+    rocks,
+    ({ angle }, _i, phase, scale) => tip(angle * scale * Math.sin(phase * Math.PI)),
+    land && (({ angle }, after, scale) => Math.abs(angle * scale) * bump(after, 0, land.width)),
+    land && ((impact) => land.delta(impact)),
+  );

@@ -2,21 +2,12 @@ import type { AmbientLevel, Mood, World } from "../../config/presets.ts";
 import type { Pose } from "../pose.ts";
 import type { Motion } from "./gestures.ts";
 
-const INTO: Record<Mood, Motion | null> = {
-  waiting: "settle",
-  listening: "settle",
-  thinking: "settle",
-  working: "settle",
-  searching: "settle",
-  reading: "settle",
-  writing: "settle",
-  focused: "settle",
+const INTO: Partial<Record<Mood, Motion | null>> = {
   happy: "spinBounce",
   love: "spinBounce",
-  surprised: null,
-  confused: "settle",
   sorry: "slump",
   dizzy: "spinDizzy",
+  surprised: null,
   drowsy: null,
   asleep: null,
 };
@@ -24,7 +15,7 @@ const INTO: Record<Mood, Motion | null> = {
 export function transitionMotion(from: Mood, to: Mood, ambient: AmbientLevel): Motion | null {
   if (from === "drowsy" || from === "asleep") return null;
   if (ambient !== "lively" && (to === "happy" || to === "love")) return "settle";
-  return INTO[to];
+  return INTO[to] === undefined ? "settle" : INTO[to];
 }
 
 export interface Kick {
@@ -49,10 +40,7 @@ const AMBIENT: Partial<Record<Mood, Ambient>> = {
   listening: { every: [4, 7], picks: [{ motion: "nod" }] },
   searching: { every: [4, 7], picks: [{ motion: "spin" }] },
   working: { every: [6, 9], picks: [{ motion: "spin" }], space: [{ motion: "flip" }] },
-  happy: {
-    every: [4, 8],
-    picks: [{ motion: "spinBounce" }, { motion: "wink" }],
-  },
+  happy: { every: [4, 8], picks: [{ motion: "spinBounce" }, { motion: "wink" }] },
   love: { every: [5, 9], picks: [{ motion: "wiggle" }] },
   confused: {
     every: [2.6, 4.2],
@@ -63,7 +51,6 @@ const AMBIENT: Partial<Record<Mood, Ambient>> = {
   },
 };
 
-/** `own` is a body's own ambient set. It replaces the shared set for the moods it names. */
 export function ambientDelay(
   mood: Mood,
   random: () => number,
@@ -83,9 +70,7 @@ export const BIG_MOTIONS: ReadonlySet<Motion> = new Set([
   "flip",
 ]);
 
-function isSubtle(pick: AmbientPick): boolean {
-  return !("motion" in pick) || !BIG_MOTIONS.has(pick.motion);
-}
+const isSubtle = (pick: AmbientPick) => !("motion" in pick) || !BIG_MOTIONS.has(pick.motion);
 
 export function pickAmbient(
   mood: Mood,
@@ -96,28 +81,9 @@ export function pickAmbient(
 ): AmbientPick | null {
   const ambient = own?.[mood] ?? AMBIENT[mood];
   if (!ambient || level === "off") return null;
-  const primary = ambient.picks;
-  const extra = world === "space" ? ambient.space : undefined;
-  const total = primary.length + (extra?.length ?? 0);
-  const at = (i: number) => (i < primary.length ? primary[i]! : extra![i - primary.length]!);
-
-  if (level !== "subtle") {
-    const index = Math.floor(random() * total);
-    return total === 0 ? null : at(index);
-  }
-
-  let count = 0;
-  for (let i = 0; i < total; i++) {
-    if (isSubtle(at(i))) count++;
-  }
-  let index = Math.floor(random() * count);
-  if (count === 0) return null;
-  for (let i = 0; i < total; i++) {
-    const pick = at(i);
-    if (isSubtle(pick)) {
-      if (index === 0) return pick;
-      index--;
-    }
-  }
-  return null;
+  const all =
+    world === "space" && ambient.space ? [...ambient.picks, ...ambient.space] : ambient.picks;
+  const list = level === "subtle" ? all.filter(isSubtle) : all;
+  const index = Math.floor(random() * list.length);
+  return list[index] ?? null;
 }

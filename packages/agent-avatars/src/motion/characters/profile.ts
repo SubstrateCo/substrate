@@ -3,24 +3,16 @@ import { clamp, TAU } from "../math.ts";
 import type { BodyCharacter } from "./character.ts";
 
 const UNSET = Symbol("unset");
+const wrapIndex = (angle: number, count: number) => ((((angle / TAU) % 1) + 1) % 1) * count;
 
-/** Computes and caches a value on first access. */
 export function lazy<T>(build: () => T): () => T {
   let value: T | typeof UNSET = UNSET;
-  return () => {
-    if (value === UNSET) value = build();
-    return value;
-  };
+  return () => (value === UNSET ? (value = build()) : value);
 }
 
-/** One value per profile sample, from the angle of the sample (0 is right, a quarter turn is down). */
-export function profile<T>(value: (angle: number, index: number) => T): T[] {
-  const out = Array.from<T>({ length: PROFILE_SAMPLES });
-  for (let i = 0; i < PROFILE_SAMPLES; i++) out[i] = value(profileAngle(i), i);
-  return out;
-}
+export const profile = <T>(value: (angle: number, index: number) => T): T[] =>
+  Array.from({ length: PROFILE_SAMPLES }, (_, i) => value(profileAngle(i), i));
 
-/** Returns `out` resized to `length` when provided, or allocates a fresh array of `length`. */
 export function outlineTarget(length: number, out?: number[]): number[] {
   if (out) {
     if (out.length !== length) out.length = length;
@@ -30,46 +22,32 @@ export function outlineTarget(length: number, out?: number[]): number[] {
   return new Array<number>(length);
 }
 
-/** Unit circle cos/sin at each profile angle, computed lazily on first use. */
-export const unitCircle = lazy(() => ({
-  cos: profile(Math.cos),
-  sin: profile(Math.sin),
-}));
+export const unitCircle = lazy(() => ({ cos: profile(Math.cos), sin: profile(Math.sin) }));
 
-interface ScaledOutlineOptions {
-  /** Symmetric clamp limit applied to `flex` before scaling. */
-  cap: number;
-  /** Multiplier for positive `flex` (defaults to 1 when `negative` is set). */
-  positive?: number;
-  /** Multiplier for negative `flex` (defaults to 1 when `positive` is set). */
-  negative?: number;
+export function lobeWave(cos: number, sin: number, cosP: number, sinP: number): number {
+  const h = (1 + cos * cosP + sin * sinP) * 0.5;
+  const h2 = h * h;
+  return h2 * h2;
 }
 
-/** Scales each radius by `1 + reach * weight[i]`, returning `base` unchanged when `flex` is 0. */
 export function scaledOutline(
   weights: () => readonly number[],
-  { cap, positive, negative }: ScaledOutlineOptions,
+  { cap, positive = 1, negative = 1 }: { cap: number; positive?: number; negative?: number },
 ): NonNullable<BodyCharacter["outline"]> {
   return (base, { flex }, scratch) => {
     if (flex === 0) return base;
     const w = weights();
     const clamped = clamp(flex, -cap, cap);
-    let reach = clamped;
-    if (positive !== undefined || negative !== undefined) {
-      reach = clamped > 0 ? clamped * (positive ?? 1) : clamped * (negative ?? 1);
-    }
+    const reach = clamped * (clamped > 0 ? positive : negative);
     const out = outlineTarget(base.length, scratch);
-    for (let i = 0; i < base.length; i++) {
-      out[i] = (base[i] ?? 0) * (1 + reach * (w[i] ?? 0));
-    }
+    for (let i = 0; i < base.length; i++) out[i] = (base[i] ?? 0) * (1 + reach * (w[i] ?? 0));
     return out;
   };
 }
 
-/** The radius of a profile at any angle, on a smooth curve through its samples. */
 export function radiusAt(radii: readonly number[], angle: number): number {
   const count = radii.length;
-  const position = ((((angle / TAU) % 1) + 1) % 1) * count;
+  const position = wrapIndex(angle, count);
   const index = Math.floor(position);
   const t = position - index;
   const a = radii[(index - 1 + count) % count] ?? 0;
@@ -79,18 +57,14 @@ export function radiusAt(radii: readonly number[], angle: number): number {
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
 
-/** The profile turned clockwise by `angle`. Writes into `out` when provided. */
 export function turned(radii: readonly number[], angle: number, out?: number[]): number[] {
   const count = radii.length;
   const target = outlineTarget(PROFILE_SAMPLES, out);
   if (count !== PROFILE_SAMPLES) {
-    for (let i = 0; i < PROFILE_SAMPLES; i++) {
-      target[i] = radiusAt(radii, profileAngle(i) - angle);
-    }
+    for (let i = 0; i < PROFILE_SAMPLES; i++) target[i] = radiusAt(radii, profileAngle(i) - angle);
     return target;
   }
-  // A uniform rotation shares one fractional offset and four Catmull-Rom weights across all samples.
-  const offset = ((((-angle / TAU) % 1) + 1) % 1) * count;
+  const offset = wrapIndex(-angle, count);
   const floored = Math.floor(offset);
   const shift = floored % count;
   const t = offset - floored;
@@ -110,8 +84,7 @@ export function turned(radii: readonly number[], angle: number, out?: number[]):
     a = b;
     b = c;
     c = d;
-    next++;
-    if (next === count) next = 0;
+    if (++next === count) next = 0;
   }
   return target;
 }

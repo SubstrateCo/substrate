@@ -17,3 +17,12 @@ export const smootherstep = (x: number) => {
   const p = clamp01(x);
   return p * p * p * (10 - 15 * p + 6 * p * p);
 };
+
+export const arch = (p: number, a: number, b: number) =>
+  p > a && p < b ? Math.sin(((p - a) / (b - a)) * Math.PI) : 0;
+export const window = (p: number, a: number, b: number, c: number, d: number) =>
+  smoothstep(a, b, p) * (1 - smoothstep(c, d, p));
+export const ring = (s: number, hz: number, decay: number) =>
+  s > 0 ? Math.sin(s * hz * TAU) * Math.exp(-s * decay) : 0;
+export const wobble = (p: number, cycles: number, power = 1) =>
+  Math.sin(p * cycles * TAU) * (1 - p) ** power;
