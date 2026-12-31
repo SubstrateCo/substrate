@@ -23,14 +23,14 @@ export type AgentSessionKind = (typeof agentSessionKinds)[number];
 
 /** Message sessions use the thread root. Unthreaded DM work uses the conversation. */
 export const sessionKeys = {
-  dm: (rootMessageOrConversationId: string) => `dm:${rootMessageOrConversationId}`,
-  thread: (rootMessageId: string) => `thread:${rootMessageId}`,
-  task: (taskId: string) => `task:${taskId}`,
+  dm: (rootMessageOrConversationId: string) => `dm:${rootMessageOrConversationId}` as const,
+  thread: (rootMessageId: string) => `thread:${rootMessageId}` as const,
+  task: (taskId: string) => `task:${taskId}` as const,
   routine: (routineId: string, revision?: number) =>
-    `routine:${routineId}${revision === undefined ? "" : `:${revision}`}`,
-  subscription: (subscriptionId: string) => `subscription:${subscriptionId}`,
-  memory: (userAgentId: string) => `memory:${userAgentId}`,
-} satisfies Record<AgentSessionKind, (id: string) => string>;
+    `routine:${routineId}${revision === undefined ? "" : `:${revision}`}` as const,
+  subscription: (subscriptionId: string) => `subscription:${subscriptionId}` as const,
+  memory: (userAgentId: string) => `memory:${userAgentId}` as const,
+} satisfies Record<AgentSessionKind, (id: string) => `${AgentSessionKind}:${string}`>;
 
 const sessionKeyPattern = /^(dm|thread|routine|subscription|memory|task):(.+)$/;
 
@@ -52,34 +52,41 @@ export function parseSessionKey(key: string): { kind: AgentSessionKind; id: stri
 export const sessionKey = z
   .string()
   .max(200)
+  .pipe(z.templateLiteral([z.enum(agentSessionKinds), ":", z.string()]))
   .refine((key) => parseSessionKey(key) !== null, "Invalid session key");
+export type AgentSessionKey = z.infer<typeof sessionKey>;
 
 /** The shared working folder; execution limits are per session and per agent. */
 export const folderKeys = {
-  main: (userAgentId: string) => `main:${userAgentId}`,
+  main: (userAgentId: string) => `main:${userAgentId}` as const,
   memory: sessionKeys.memory,
 };
 
+export const folderKey = z.templateLiteral([z.enum(["main", "memory"]), ":", z.string()]);
+export type AgentFolderKey = z.infer<typeof folderKey>;
+
 /** Unique per agent, so a repeated event never creates a second work item. */
 export const wakeDedupeKeys = {
-  message: (messageId: string) => `msg:${messageId}`,
-  answer: (requestId: string) => `answer:${requestId}`,
-  approval: (requestId: string) => `approval:${requestId}`,
+  message: (messageId: string) => `msg:${messageId}` as const,
+  answer: (requestId: string) => `answer:${requestId}` as const,
+  approval: (requestId: string) => `approval:${requestId}` as const,
   /** Passive thread messages for one live turn, keyed by the first message of the batch. */
-  threadContext: (turnId: string, messageId: string) => `thread-context:${turnId}:${messageId}`,
+  threadContext: (turnId: string, messageId: string) =>
+    `thread-context:${turnId}:${messageId}` as const,
   routine: (routineId: string, revision: number, scheduledAt: string) =>
-    `${sessionKeys.routine(routineId)}:${revision}:${scheduledAt}`,
-  recovery: (turnId: string, attempt: number) => `recovery:${turnId}:${attempt}`,
-  epoch: (sessionId: string, epoch: number) => `epoch:${sessionId}:${epoch}`,
-  reflect: (through: string) => `reflect:${through}`,
-  recordEvent: (entityId: string, activityId: string) => `record:${entityId}:${activityId}`,
-  selfWake: (requestId: string) => `wake:${requestId}`,
+    `${sessionKeys.routine(routineId)}:${revision}:${scheduledAt}` as const,
+  recovery: (turnId: string, attempt: number) => `recovery:${turnId}:${attempt}` as const,
+  epoch: (sessionId: string, epoch: number) => `epoch:${sessionId}:${epoch}` as const,
+  reflect: (through: string) => `reflect:${through}` as const,
+  recordEvent: (entityId: string, activityId: string) => `record:${entityId}:${activityId}` as const,
+  selfWake: (requestId: string) => `wake:${requestId}` as const,
   /** One item per batch of matched events, keyed by the batch's first activity or message. */
   subscriptionEvent: (subscriptionId: string, firstActivityOrMessageId: string) =>
-    `${sessionKeys.subscription(subscriptionId)}:${firstActivityOrMessageId}`,
+    `${sessionKeys.subscription(subscriptionId)}:${firstActivityOrMessageId}` as const,
   subscriptionReview: (conversationId: string, period: string) =>
-    `subscription-review:${conversationId}:${period}`,
+    `subscription-review:${conversationId}:${period}` as const,
 };
+export type WakeDedupeKey = ReturnType<(typeof wakeDedupeKeys)[keyof typeof wakeDedupeKeys]>;
 
 /**
  * The decided request behind an answer or approval_result item, for the agent's own home device:

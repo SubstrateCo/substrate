@@ -1,4 +1,8 @@
-import { sessionKeys, type SubscriptionFigures } from "@substrate/contracts/agent-work";
+import {
+  sessionKeys,
+  type AgentSessionKey,
+  type SubscriptionFigures,
+} from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { agentSessions } from "../../queue/sessions.schema";
@@ -41,7 +45,9 @@ export const loadSubscriptionFigures = Effect.fn("loadSubscriptionFigures")(func
   if (!sessions.length) return figures;
   const agents = [...new Set(sessions.map((row) => row.userAgentId))];
   const keys = sessions.map((row) => sessionKeys.subscription(row.id));
-  const byKey = new Map(sessions.map((row) => [sessionKeys.subscription(row.id), row.id]));
+  const byKey = new Map<AgentSessionKey, string>(
+    sessions.map((row) => [sessionKeys.subscription(row.id), row.id]),
+  );
   const turns = yield* step(() =>
     db
       .select({

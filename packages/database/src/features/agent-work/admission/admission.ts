@@ -6,12 +6,14 @@ import {
   subscriptionEarliestStart,
   subscriptionLimits,
   wakeDedupeKeys,
+  type AgentSessionKey,
   type InboxSource,
   type InboxSourceRef,
   type RequestInboxSource,
   type SubscriptionScope,
   type SubscriptionStatus,
   type TurnStatus,
+  type WakeDedupeKey,
 } from "@substrate/contracts/agent-work";
 import type { AgentTriggerKind } from "@substrate/contracts/agents";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
@@ -74,7 +76,7 @@ export type RequestTrigger = {
     userAgentId: string;
     agentActorEntityId: string;
     ownerUserId: string;
-    sessionKey: string;
+    sessionKey: AgentSessionKey;
     anchorMessageId: string | null;
     conversationId: string | null;
   };
@@ -87,7 +89,7 @@ type RoutineTrigger = {
   scheduledAt: string;
 };
 
-type ExistingSession = { id: string; key: string } & AgentRef;
+type ExistingSession = { id: string; key: AgentSessionKey } & AgentRef;
 
 export type HostTrigger = {
   type: "host";
@@ -243,7 +245,7 @@ export type AdmissionDecision =
       source: InboxSource;
       sourceRef: InboxSourceRef;
       session: EnsureSessionInput;
-      dedupeKey: string;
+      dedupeKey: WakeDedupeKey;
       body: string | null;
       /** When the item becomes claimable. Left out: now. */
       availableAt?: Date;

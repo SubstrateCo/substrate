@@ -1,5 +1,9 @@
 import type { TurnContext, TurnPlace } from "@substrate/contracts/agent-tools";
-import { parseSessionKey, type AgentSessionKind } from "@substrate/contracts/agent-work";
+import {
+  parseSessionKey,
+  type AgentSessionKey,
+  type AgentSessionKind,
+} from "@substrate/contracts/agent-work";
 import { optionalAppIds, type OptionalAppId } from "@substrate/contracts/apps";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
@@ -51,7 +55,7 @@ export interface ServerTurn {
   attempt: number;
   userAgentId: string;
   sessionId: string;
-  sessionKey: string;
+  sessionKey: AgentSessionKey;
   sessionKind: AgentSessionKind;
   kind: TurnKind;
   origin: TurnPlace | null;

@@ -4,6 +4,7 @@ import type {
   AgentRequestPayload,
   AgentRequestResponse,
   AgentRequestStatus,
+  AgentSessionKey,
   ProposalAction,
   ProposalOutcome,
   ProposalTargetBasis,
@@ -41,7 +42,7 @@ export const agentRequests = pgTable(
      * platform scheduled the work. Only the create path can check the agent's kind
      * (`createAsyncRequest`).
      */
-    sessionKey: text("session_key"),
+    sessionKey: text("session_key").$type<AgentSessionKey>(),
     turnId: uuid("turn_id"),
     sourceItemId: uuid("source_item_id"),
     kind: text("kind").$type<AgentRequestKind>().notNull(),

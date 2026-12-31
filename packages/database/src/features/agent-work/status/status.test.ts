@@ -1,4 +1,4 @@
-import { agentAsk, askRequestPayload } from "@substrate/contracts/agent-work";
+import { agentAsk, askRequestPayload, sessionKeys } from "@substrate/contracts/agent-work";
 
 import { measureDatabaseWork } from "../../../measurement";
 import { agentRequests, agentSessions, agentTurns, agentWorkItems } from "../../../schema";
@@ -159,7 +159,7 @@ test("status aggregates stay independent and scoped with unrelated work", async 
     .values(
       Array.from({ length: 2000 }, (_, i) => ({
         ...ref,
-        key: `routine:unrelated-${i}`,
+        key: sessionKeys.routine(`unrelated-${i}`),
         kind: "routine" as const,
       })),
     )
@@ -170,7 +170,7 @@ test("status aggregates stay independent and scoped with unrelated work", async 
       sessions.map((session, i) => ({
         ...ref,
         sessionId: session.id,
-        folderKey: `unrelated-${i}`,
+        folderKey: `main:unrelated-${i}` as const,
         kind: "unattended" as const,
         status: "needs_attention" as const,
       })),
@@ -236,7 +236,7 @@ test("status aggregates stay independent and scoped with unrelated work", async 
   await f.db.insert(agentRequests).values([
     ...sessions.map((_, i) => ({
       ...ref,
-      sessionKey: `routine:unrelated-${i}`,
+      sessionKey: sessionKeys.routine(`unrelated-${i}`),
       turnId: unrelatedTurns[i]!.id,
       kind: "question" as const,
       mode: "async" as const,
@@ -244,7 +244,7 @@ test("status aggregates stay independent and scoped with unrelated work", async 
     })),
     {
       ...targetRef,
-      sessionKey: "routine:target",
+      sessionKey: sessionKeys.routine("target"),
       turnId: target.id,
       kind: "question",
       mode: "async",

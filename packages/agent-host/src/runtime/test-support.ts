@@ -197,8 +197,10 @@ function fakeControlPlane(clock: () => number) {
         ? "interactive"
         : "unattended");
     const id = crypto.randomUUID();
-    let folderKey = `main:${input.session.userAgentId}`;
-    if (input.session.kind === "memory") folderKey = folderKeys.memory(input.session.userAgentId);
+    const folderKey =
+      input.session.kind === "memory"
+        ? folderKeys.memory(input.session.userAgentId)
+        : folderKeys.main(input.session.userAgentId);
     const turn: ServerTurn = {
       turn: {
         id,

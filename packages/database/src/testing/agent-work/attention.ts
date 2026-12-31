@@ -75,7 +75,7 @@ export async function needsAttentionTurns(
     ...first,
     ...waiting,
     id: crypto.randomUUID(),
-    folderKey: `test:${crypto.randomUUID()}`,
+    folderKey: `main:${crypto.randomUUID()}` as const,
   }));
   if (rest.length) await f.db.insert(agentTurns).values(rest);
   // The first turn comes first: its time-ordered ID is the lowest, so it is the last one listed.

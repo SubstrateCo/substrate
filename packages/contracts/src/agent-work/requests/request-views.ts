@@ -6,6 +6,7 @@ import { agentRequestResponse, type AgentRequestResponse } from "../../harness-r
 import type { ConversationKind } from "../../messaging/input.ts";
 import type { AgentRoutineView } from "../routines/routines.ts";
 import type { InboxSource, TurnAttentionReason } from "../sessions/turns.ts";
+import type { AgentSessionKey } from "../sessions/wakes.ts";
 import type { AgentExecutionLimit } from "../sessions/work-views.ts";
 import type { AgentStatusView } from "../status.ts";
 import type { ProposalAction, ProposalOutcome } from "./proposals.ts";
@@ -73,7 +74,7 @@ export interface RequestProposalView {
 export interface AgentVisibleRequestView extends AgentRequestViewBase {
   place: Exclude<AgentRequestPlace, { access: "hidden" }>;
   /** The asking turn's session. Null for an external agent's request. */
-  sessionKey: string | null;
+  sessionKey: AgentSessionKey | null;
   payload: AgentRequestPayload;
   response: AgentRequestResponse | null;
   /**

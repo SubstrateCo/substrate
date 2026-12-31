@@ -6,7 +6,7 @@ test("memory work has a short subject rather than its private reflection instruc
   const session = {
     id: "memory",
     userAgentId: "agent",
-    key: "memory:agent",
+    key: "memory:agent" as const,
     kind: "memory" as const,
     origin: null,
     destination: null,

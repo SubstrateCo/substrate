@@ -1,5 +1,10 @@
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
-import { folderKeys, sessionMachine, type AgentSessionKind } from "@substrate/contracts/agent-work";
+import {
+  folderKeys,
+  sessionMachine,
+  type AgentSessionKey,
+  type AgentSessionKind,
+} from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../../core/executor";
 import { inStates } from "../machine-sql";
@@ -19,7 +24,7 @@ export interface AgentRef {
 export type AgentOwner = Pick<AgentRef, "organizationId" | "ownerUserId">;
 
 export interface EnsureSessionInput {
-  key: string;
+  key: AgentSessionKey;
   kind: AgentSessionKind;
   origin?: TurnPlace | null;
   destination?: TurnPlace | null;

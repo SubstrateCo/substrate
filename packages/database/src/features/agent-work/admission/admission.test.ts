@@ -32,7 +32,7 @@ const thread = sessionKeys.thread("m1");
 const dm = sessionKeys.dm("m1");
 
 const admitted = (
-  key: string,
+  key: RequestTrigger["request"]["sessionKey"],
   reason: NonNullable<Extract<InboxSourceRef, { source: "owner_message" }>["reason"]> = "mention",
 ): AdmissionDecision => ({
   type: "admit",
@@ -221,7 +221,10 @@ const request = {
   conversationId: "c1",
 };
 
-const requestCases: [RequestTrigger["source"], string][] = [
+const requestCases: [
+  RequestTrigger["source"],
+  Extract<AdmissionDecision, { type: "admit" }>["dedupeKey"],
+][] = [
   ["answer", wakeDedupeKeys.answer("r1")],
   ["approval_result", wakeDedupeKeys.approval("r1")],
 ];

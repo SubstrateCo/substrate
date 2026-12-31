@@ -1,6 +1,7 @@
 import {
   canonicalJson,
   type AgentRequestPayload,
+  type AgentSessionKey,
   type ProposalAction,
   type ProposalTargetBasis,
 } from "@substrate/contracts/agent-work";
@@ -20,7 +21,7 @@ export interface AsyncRequestInput {
   userAgentId: string;
   ownerUserId: string;
   agentActorEntityId: string;
-  origin: { sessionKey: string; turnId: string } | { itemId: string | null };
+  origin: { sessionKey: AgentSessionKey; turnId: string } | { itemId: string | null };
   expiresAt?: Date;
   place: Place;
   request:

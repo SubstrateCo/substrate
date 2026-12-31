@@ -27,7 +27,7 @@ function turn(...refs: HostItem["sourceRef"][]): HostTurn {
     session: {
       id: "session",
       userAgentId: "agent",
-      key: "routine",
+      key: "routine:agent",
       kind: "routine",
       status: "working",
       origin: null,

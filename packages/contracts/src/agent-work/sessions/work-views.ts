@@ -18,13 +18,13 @@ import type {
   TurnSourceMessage,
   TurnStatus,
 } from "./turns.ts";
-import type { AgentSessionKind } from "./wakes.ts";
+import type { AgentSessionKey, AgentSessionKind } from "./wakes.ts";
 
 export interface AgentWorkSessionView {
   id: string;
   userAgentId: string;
   /** Null when the place is hidden: the key names the conversation or thread. */
-  key: string | null;
+  key: AgentSessionKey | null;
   kind: AgentSessionKind;
   origin: TurnPlace | null;
   destination: TurnPlace | null;
@@ -43,7 +43,7 @@ export interface AgentWorkTurnView {
   userAgentId: string;
   sessionKind: AgentSessionKind;
   /** Supports direct links to older turns outside the loaded activity page. */
-  sessionKey?: string;
+  sessionKey?: AgentSessionKey;
   kind: TurnKind;
   status: TurnStatus;
   outcome: TurnOutcome | null;

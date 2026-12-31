@@ -1,5 +1,10 @@
 import type { TurnContext, TurnPlace } from "@substrate/contracts/agent-tools";
-import { parseSessionKey, sessionKeys } from "@substrate/contracts/agent-work";
+import {
+  folderKeys,
+  parseSessionKey,
+  sessionKeys,
+  type AgentSessionKey,
+} from "@substrate/contracts/agent-work";
 import { turnMachine } from "@substrate/contracts/agent-work";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
@@ -11,7 +16,7 @@ import { agentTurns, agentRoutines, agentSessions, agentSubscriptions } from "..
 import { and, eq, inArray } from "drizzle-orm";
 
 export interface TurnSpec {
-  key: string;
+  key: AgentSessionKey;
   kind: TurnKind;
   origin: TurnPlace | null;
   destination?: TurnPlace | null;
@@ -114,7 +119,7 @@ export async function insertTurn(db: DatabaseExecutor, agent: Agent, spec: TurnS
       ...ref,
       sessionId: session.id,
       executionSlot: (await availableAgentSlots(db, agent.agentId))[0] ?? 0,
-      folderKey: `test:${crypto.randomUUID()}`,
+      folderKey: folderKeys.main(crypto.randomUUID()),
       kind: spec.kind,
       status: "running",
       handoff: spec.handoff ?? false,

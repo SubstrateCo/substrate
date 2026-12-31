@@ -6,7 +6,7 @@ import {
   turnInterruptions,
   turnStatuses,
 } from "../sessions/turns.ts";
-import { agentSessionKinds } from "../sessions/wakes.ts";
+import { agentSessionKinds, folderKey, sessionKey } from "../sessions/wakes.ts";
 import { hostItem, ref } from "./items.ts";
 import { z } from "zod";
 
@@ -38,7 +38,7 @@ export const turnSourceMessageSchema = z.strictObject({
 export const hostSession = z.object({
   id: ref,
   userAgentId: ref,
-  key: z.string(),
+  key: sessionKey,
   kind: z.enum(agentSessionKinds),
   status: z.enum(agentSessionStatuses),
   /** Where the work came from. Null for routine sessions. */
@@ -59,7 +59,7 @@ export const hostTurnSummary = z.object({
   userAgentId: ref,
   sessionId: ref,
   /** The working folder: main:<agentId> or memory:<agentId>. */
-  folderKey: z.string(),
+  folderKey,
   kind: z.enum(turnKinds),
   status: z.enum(turnStatuses),
   attempt: z.number().int().min(1),

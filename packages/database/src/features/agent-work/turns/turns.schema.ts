@@ -1,5 +1,6 @@
 import {
   agentActivityMaxLength,
+  type AgentFolderKey,
   type TurnAttentionReason,
   type TurnInterruption,
   type TurnOutcome,
@@ -51,7 +52,7 @@ export const agentTurns = pgTable(
     goalProposals: integer("goal_proposals").notNull().default(0),
     goalTokens: integer("goal_tokens").notNull().default(0),
     goalElapsedMs: integer("goal_elapsed_ms").notNull().default(0),
-    folderKey: text("folder_key").notNull(),
+    folderKey: text("folder_key").$type<AgentFolderKey>().notNull(),
     executionSlot: integer("execution_slot").notNull().default(0),
     exclusiveDevice: boolean("exclusive_device").notNull().default(false),
     kind: text("kind").$type<TurnKind>().notNull(),

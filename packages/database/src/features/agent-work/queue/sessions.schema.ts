@@ -1,4 +1,5 @@
 import type {
+  AgentSessionKey,
   AgentSessionKind,
   AgentSessionResetReason,
   AgentSessionStatus,
@@ -26,7 +27,7 @@ export const agentSessions = pgTable(
   {
     id: idColumn(),
     ...agentWorkColumns(),
-    key: text("key").notNull(),
+    key: text("key").$type<AgentSessionKey>().notNull(),
     kind: text("kind").$type<AgentSessionKind>().notNull(),
     taskEntityId: uuid("task_entity_id").generatedAlwaysAs(
       sql`CASE WHEN kind = 'task' THEN substring(split_part(key, ':', 2) from '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')::uuid END`,
