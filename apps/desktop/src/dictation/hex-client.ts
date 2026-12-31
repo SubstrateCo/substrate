@@ -30,12 +30,12 @@ const messages = new Map([
   ["lease-expired", "The connection to Hex was lost. Please try again."],
 ]);
 
-export function hexClient(endpoint: HexEndpoint, request: typeof fetch = fetch) {
+export function hexClient(endpoint: HexEndpoint) {
   async function call(path: string, method = "GET", recording?: HexRecording) {
     const headers = new Headers({ authorization: `Bearer ${endpoint.token}` });
     if (method === "POST") headers.set("content-type", "application/json");
     if (recording) headers.set("x-hex-dictation-token", recording.ownerToken);
-    const response = await request(`http://127.0.0.1:${endpoint.port}${path}`, {
+    const response = await fetch(`http://127.0.0.1:${endpoint.port}${path}`, {
       method,
       redirect: "error",
       signal: AbortSignal.timeout(path.endsWith("/finish") ? 125_000 : 5_000),

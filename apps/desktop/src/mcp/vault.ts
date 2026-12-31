@@ -25,11 +25,10 @@ export function safeStorageCipher(
     SafeStorage,
     "isEncryptionAvailable" | "encryptString" | "decryptString" | "getSelectedStorageBackend"
   >,
-  platform = process.platform,
 ): SecretCipher {
   const ready = () =>
     storage.isEncryptionAvailable() &&
-    (platform !== "linux" || storage.getSelectedStorageBackend() !== "basic_text");
+    (process.platform !== "linux" || storage.getSelectedStorageBackend() !== "basic_text");
   return {
     encrypt(plaintext) {
       if (!ready()) throw new VaultUnavailable();

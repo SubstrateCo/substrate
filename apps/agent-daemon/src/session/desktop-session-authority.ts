@@ -176,12 +176,8 @@ export class DesktopSessionAuthority {
     return pending;
   }
 
-  readAppSettings(organizationId: string, caller?: AbortSignal) {
-    return this.read(
-      "configuration",
-      (signal) => this.fetchAppSettings(organizationId, signal),
-      caller,
-    );
+  readAppSettings(organizationId: string) {
+    return this.read("configuration", (signal) => this.fetchAppSettings(organizationId, signal));
   }
 
   private async fetchAppSettings(organizationId: string, signal: AbortSignal) {

@@ -48,12 +48,10 @@ export function createIncomingCallAlert(options: {
   ): Promise<IncomingCall | null>;
   show(call: IncomingCall): () => void;
   onClear?(): void;
-  now?: () => number;
 }) {
   let scope: Scope.Closeable | undefined;
   let call: IncomingCall | null = null;
   let dismiss: (() => void) | undefined;
-  const now = options.now ?? Date.now;
   function clear() {
     const previous = scope;
     scope = undefined;
@@ -66,7 +64,7 @@ export function createIncomingCallAlert(options: {
   return {
     clear,
     notify() {
-      if (call && call.expiresAt > now() && !dismiss) dismiss = options.show(call);
+      if (call && call.expiresAt > Date.now() && !dismiss) dismiss = options.show(call);
     },
     async set(input: { organizationId: string; ringId: string } | null) {
       clear();
@@ -76,10 +74,10 @@ export function createIncomingCallAlert(options: {
         owner,
         Effect.promise((signal) => options.read(input, signal)),
       );
-      if (scope !== owner || !next || next.expiresAt <= now()) return;
+      if (scope !== owner || !next || next.expiresAt <= Date.now()) return;
       call = next;
       Effect.runSync(
-        Effect.forkIn(Effect.delay(Effect.sync(clear), next.expiresAt - now()), owner, {
+        Effect.forkIn(Effect.delay(Effect.sync(clear), next.expiresAt - Date.now()), owner, {
           startImmediately: true,
         }),
       );

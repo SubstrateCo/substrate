@@ -47,7 +47,6 @@ export function createDesktopUpdater(options: {
   log: (message: string, error: Error) => void;
   /** Checks pause while the system sleeps or is locked, and catch up when it returns. */
   power?: UpdatePower;
-  now?: () => number;
 }) {
   const { appVersion, log, onChange } = options;
   const engine = options.install === "unavailable" ? undefined : options.engine;
@@ -63,7 +62,6 @@ export function createDesktopUpdater(options: {
   let asleep = false;
   let locked = false;
   let checkedAt = Number.NEGATIVE_INFINITY;
-  const now = options.now ?? Date.now;
 
   const status = (): DesktopUpdateStatus => ({ appVersion, install, state });
   function set(next: DesktopUpdateState) {
@@ -126,7 +124,7 @@ export function createDesktopUpdater(options: {
   }
 
   async function runCheck(updater: UpdateEngine, manual: boolean) {
-    checkedAt = now();
+    checkedAt = Date.now();
     const previous = state;
     if (manual) set({ status: "checking" });
     try {
@@ -184,7 +182,7 @@ export function createDesktopUpdater(options: {
   };
   function returned() {
     if (!started || asleep || locked) return;
-    if (now() - checkedAt >= updateCheckIntervalMs) poll();
+    if (Date.now() - checkedAt >= updateCheckIntervalMs) poll();
     schedule();
   }
 

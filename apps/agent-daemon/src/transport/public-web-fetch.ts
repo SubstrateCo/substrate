@@ -29,7 +29,7 @@ const publicLookup: LookupFunction = (hostname, options, callback) => {
 
 /** Bounded public HTTPS transport. Never follows redirects or uses ambient credentials. */
 export function publicRequestBytes(
-  input: { url: string; method: string; headers: Record<string, string>; body?: string },
+  input: { url: string; method: string; headers: Record<string, string> },
   byteLimit: number,
   timeoutMs: number,
   signal?: AbortSignal,
@@ -80,7 +80,6 @@ export function publicRequestBytes(
     );
     outgoing.on("timeout", () => outgoing.destroy(new Error("The web request timed out.")));
     outgoing.on("error", reject);
-    if (input.body !== undefined) outgoing.write(input.body);
     outgoing.end();
   });
 }

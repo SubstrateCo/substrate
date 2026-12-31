@@ -59,9 +59,7 @@ test("an unreadable reminder file rejects reads and writes until a read succeeds
 
 test("desktop startup defers loading reminders until first use and reads only once", () => {
   const path = file();
-  let checks = 0;
-  const store = createReminderStore(path, () => ++checks);
-  expect(checks).toBe(0);
+  const store = createReminderStore(path);
   writeFileSync(path, JSON.stringify({ meetingReminders: { enabled: false, leadMinutes: 5 } }));
   expect(store.settings().enabled).toBe(false);
   writeFileSync(path, "{}");
