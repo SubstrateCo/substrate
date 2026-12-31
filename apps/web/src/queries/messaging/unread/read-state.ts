@@ -422,8 +422,8 @@ export function viewingConnection(
     hold(hold: boolean) {
       return queue(hold ? "hold" : "release", () =>
         hold
-          ? viewing.hold(key, view.threadId ? { ...held, threadId: view.threadId } : held)
-          : viewing.release(key),
+          ? viewing.hold(key, queue, view.threadId ? { ...held, threadId: view.threadId } : held)
+          : viewing.release(key, queue),
       );
     },
   };

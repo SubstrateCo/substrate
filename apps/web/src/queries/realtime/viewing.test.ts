@@ -13,15 +13,16 @@ const b = "00000000-0000-4000-8000-00000000000b";
 test("the connection hears what its workspace's panes hold, once per change", () => {
   const viewing = createRealtimeViewing();
   const sent: RealtimeView[][] = [];
-  viewing.hold("org:a:", { organizationId: "org", conversationId: a });
-  viewing.hold("other:b:", { organizationId: "other", conversationId: b });
+  const pane = createReadQueue(() => true);
+  viewing.hold("org:a:", pane, { organizationId: "org", conversationId: a });
+  viewing.hold("other:b:", pane, { organizationId: "other", conversationId: b });
   const stop = viewing.bind("org", (views) => sent.push(views));
-  viewing.hold("org:a:", { organizationId: "org", conversationId: a });
-  viewing.hold("org:a:b", { organizationId: "org", conversationId: a, threadId: b });
-  viewing.release("org:a:");
-  viewing.release("org:missing:");
+  viewing.hold("org:a:", pane, { organizationId: "org", conversationId: a });
+  viewing.hold("org:a:b", pane, { organizationId: "org", conversationId: a, threadId: b });
+  viewing.release("org:a:", pane);
+  viewing.release("org:missing:", pane);
   stop();
-  viewing.release("org:a:b");
+  viewing.release("org:a:b", pane);
   expect(sent).toEqual([
     [{ conversationId: a }],
     [{ conversationId: a }, { conversationId: a, threadId: b }],
@@ -36,10 +37,17 @@ test("only the allowed number of views is sent, and a waiting view replaces a re
   const views = Array.from({ length: realtimeViewLimit + 1 }, () => ({
     conversationId: crypto.randomUUID(),
   }));
-  for (const view of views) viewing.hold(view.conversationId, { organizationId: "org", ...view });
+  const pane = createReadQueue(() => true);
+  for (const view of views)
+    viewing.hold(view.conversationId, pane, { organizationId: "org", ...view });
+  const secondPane = createReadQueue(() => true);
+  const first = views[0]!;
+  viewing.hold(first.conversationId, secondPane, { organizationId: "org", ...first });
   viewing.bind("org", (held) => sent.push(held));
   expect(sent).toEqual([views.slice(0, realtimeViewLimit)]);
-  viewing.release(views[0]!.conversationId);
+  viewing.release(first.conversationId, secondPane);
+  expect(sent).toHaveLength(1);
+  viewing.release(first.conversationId, pane);
   expect(sent.at(-1)).toEqual(views.slice(1));
 });
 
@@ -73,6 +81,52 @@ test("a pane's hold and release wait for its reads, and live needs a bound conne
   tracked.update({ health: "fresh" });
   unwatch();
   expect(changes).toBe(1);
+});
+
+test("a delayed release leaves a replacement pane viewing the same conversation", async () => {
+  const health = createRealtimeHealth();
+  health.open("org");
+  const viewing = createRealtimeViewing();
+  const sent: RealtimeView[][] = [];
+  viewing.bind("org", (views) => sent.push(views));
+  const pane = (queue: ReturnType<typeof createReadQueue>) =>
+    viewingConnection("org", "org:a:", { conversationId: a }, queue, { health, viewing });
+  const queue = createReadQueue(() => health.isOpen("org"));
+  const original = pane(queue);
+  await original.hold(true);
+  const read = Promise.withResolvers<void>();
+  const reading = queue("read", () => read.promise);
+  const release = original.hold(false);
+  const replacement = pane(createReadQueue(() => health.isOpen("org")));
+  await replacement.hold(true);
+  read.resolve();
+  await Promise.all([reading, release]);
+  expect(sent).toEqual([[], [{ conversationId: a }]]);
+  await replacement.hold(false);
+  expect(sent.at(-1)).toEqual([]);
+});
+
+test("a pane can switch keys before releasing its previous view", async () => {
+  const health = createRealtimeHealth();
+  health.open("org");
+  const viewing = createRealtimeViewing();
+  const sent: RealtimeView[][] = [];
+  viewing.bind("org", (views) => sent.push(views));
+  const queue = createReadQueue(() => health.isOpen("org"));
+  const timeline = viewingConnection("org", "org:a:", { conversationId: a }, queue, {
+    health,
+    viewing,
+  });
+  const thread = viewingConnection("org", "org:a:b", { conversationId: a, threadId: b }, queue, {
+    health,
+    viewing,
+  });
+  await timeline.hold(true);
+  await thread.hold(true);
+  await timeline.hold(false);
+  expect(sent.at(-1)).toEqual([{ conversationId: a, threadId: b }]);
+  await thread.hold(false);
+  expect(sent.at(-1)).toEqual([]);
 });
 
 test("sign-out drops queued reads and holds but a failed read cannot block release", async () => {
