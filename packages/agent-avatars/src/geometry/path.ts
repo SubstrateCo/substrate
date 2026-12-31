@@ -11,84 +11,53 @@ const QUARTER_COS = [
 
 let cachedDirections: { dx: readonly number[]; dy: readonly number[] } | undefined;
 
-function cosAt(i: number): number {
-  if (i <= 18) return QUARTER_COS[i]!;
-  if (i <= 36) return -QUARTER_COS[36 - i]!;
-  if (i <= 54) return -QUARTER_COS[i - 36]!;
-  return QUARTER_COS[72 - i]!;
-}
-
-function directions(): { dx: readonly number[]; dy: readonly number[] } {
+export function directions(): { dx: readonly number[]; dy: readonly number[] } {
   if (cachedDirections) return cachedDirections;
-  const dx = Array.from({ length: PROFILE_SAMPLES }, (_, i) => cosAt(i));
+  const dx = Array.from({ length: PROFILE_SAMPLES }, (_, i) => {
+    if (i <= 18) return QUARTER_COS[i]!;
+    if (i <= 36) return -QUARTER_COS[36 - i]!;
+    if (i <= 54) return -QUARTER_COS[i - 36]!;
+    return QUARTER_COS[72 - i]!;
+  });
   const dy = dx.map((_, i) => dx[(i + 54) % PROFILE_SAMPLES]! || 0);
   return (cachedDirections = { dx, dy });
 }
 
 const CACHE_LIMIT = 5000;
-let cachedText: string[] | undefined;
-let cachedParts: string[] | undefined;
+const cachedText: string[] = [];
+const cachedParts: string[] = [];
 
-function formatHundredths(hundredths: number): string {
-  const size = Math.abs(hundredths);
-  const whole = Math.trunc(size / 100);
-  const part = size - whole * 100;
-  const sign = hundredths < 0 ? "-" : "";
-  if (part === 0) return `${sign}${whole}`;
-  if (part % 10 === 0) return `${sign}${whole}.${part / 10}`;
-  return `${sign}${whole}.${part < 10 ? "0" : ""}${part}`;
-}
+export const fmt = (value: number): number => Math.round(value * 100) / 100;
 
-export function fmt(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
-/**
- * The text of `fmt(value)`, built from its whole hundredths: converting a fractional number
- * to text is slow, and paths convert many. Common avatar coordinates are cached lazily;
- * outside the fast range it falls back to the number's own text.
- */
+/** Lazily cached text of `fmt(value)` for common avatar coordinates. */
 export function fmtText(value: number): string {
-  const hundredths = Math.round(value * 100);
-  if (hundredths >= -CACHE_LIMIT && hundredths <= CACHE_LIMIT) {
-    cachedText ??= Array.from({ length: CACHE_LIMIT * 2 + 1 }, () => "");
-    return (cachedText[hundredths + CACHE_LIMIT] ||= formatHundredths(hundredths));
-  }
-  if (!(hundredths > -1e7 && hundredths < 1e7)) return `${hundredths / 100}`;
-  return formatHundredths(hundredths);
+  const h = Math.round(value * 100);
+  if (h >= -CACHE_LIMIT && h <= CACHE_LIMIT) return (cachedText[h + CACHE_LIMIT] ??= `${h / 100}`);
+  return `${h / 100}`;
 }
 
 export function radialPath(radii: readonly number[], radius: number): string {
   const { dx, dy } = directions();
   const count = radii.length;
-  // Slide a four-point window around the closed curve instead of storing two coordinate arrays.
   const last = count - 1;
-  const first = (radii[0] ?? 0) * radius;
-  const second = count > 1 ? (radii[1] ?? 0) * radius : first;
-  let prevX = (radii[last] ?? 0) * radius * (dx[last] ?? 1);
-  let prevY = (radii[last] ?? 0) * radius * (dy[last] ?? 0);
-  let x = first;
+  const n1 = count > 1 ? 1 : 0;
+  const rLast = (radii[last] ?? 0) * radius;
+  const r1 = (radii[n1] ?? 0) * radius;
+  let prevX = rLast * (dx[last] ?? 1);
+  let prevY = rLast * (dy[last] ?? 0);
+  let x = (radii[0] ?? 0) * radius;
   let y = 0;
-  let nextX = count > 1 ? second * dx[1]! : first;
-  let nextY = count > 1 ? second * dy[1]! : 0;
-  const parts =
-    count === PROFILE_SAMPLES
-      ? // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
-        (cachedParts ??= new Array<string>(PROFILE_SAMPLES + 2))
-      : // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
-        new Array<string>(count + 2);
+  let nextX = r1 * dx[n1]!;
+  let nextY = r1 * dy[n1]!;
+  const parts = count === PROFILE_SAMPLES ? cachedParts : [];
   parts[0] = `M${fmtText(x)} 0`;
   for (let i = 0; i < count; i++) {
     const j = (i + 2) % count;
     const r = (radii[j] ?? 0) * radius;
     const afterX = r * (dx[j] ?? 1);
     const afterY = r * (dy[j] ?? 0);
-    const c1x = x + (nextX - prevX) / 6;
-    const c1y = y + (nextY - prevY) / 6;
-    const c2x = nextX - (afterX - x) / 6;
-    const c2y = nextY - (afterY - y) / 6;
     parts[i + 1] =
-      `C${fmtText(c1x)} ${fmtText(c1y)} ${fmtText(c2x)} ${fmtText(c2y)} ${fmtText(nextX)} ${fmtText(nextY)}`;
+      `C${fmtText(x + (nextX - prevX) / 6)} ${fmtText(y + (nextY - prevY) / 6)} ${fmtText(nextX - (afterX - x) / 6)} ${fmtText(nextY - (afterY - y) / 6)} ${fmtText(nextX)} ${fmtText(nextY)}`;
     prevX = x;
     prevY = y;
     x = nextX;
