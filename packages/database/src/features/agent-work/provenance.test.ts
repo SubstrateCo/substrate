@@ -98,7 +98,10 @@ test("items and turns stay in their session's agent, and only the owner's device
         .execute(),
     ),
   ).toMatchObject(foreignKey);
-  const turn = { folderKey: "main:x" as const, kind: "interactive" as const };
+  const turn = {
+    folderKey: "main:x",
+    kind: "interactive",
+  } satisfies Pick<typeof agentTurns.$inferInsert, "folderKey" | "kind">;
   expect(
     await rejection(
       f.db
@@ -163,9 +166,9 @@ test("one live turn per session even when another execution slot is free", async
     agentActorEntityId: agent.actorId,
     ownerUserId: "alice",
     sessionId: session!.id,
-    folderKey: `main:${agent.agentId}` as const,
-    kind: "interactive" as const,
-  };
+    folderKey: `main:${agent.agentId}`,
+    kind: "interactive",
+  } satisfies typeof agentTurns.$inferInsert;
   await f.db.insert(agentTurns).values({ ...turn, status: "completed" });
   await f.db.insert(agentTurns).values(turn);
   expect(

@@ -167,12 +167,12 @@ test("status aggregates stay independent and scoped with unrelated work", async 
   const unrelatedTurns = await f.db
     .insert(agentTurns)
     .values(
-      sessions.map((session, i) => ({
+      sessions.map((session, i): typeof agentTurns.$inferInsert => ({
         ...ref,
         sessionId: session.id,
-        folderKey: `main:unrelated-${i}` as const,
-        kind: "unattended" as const,
-        status: "needs_attention" as const,
+        folderKey: `main:unrelated-${i}`,
+        kind: "unattended",
+        status: "needs_attention",
       })),
     )
     .returning({ id: agentTurns.id });

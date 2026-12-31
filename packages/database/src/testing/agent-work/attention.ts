@@ -71,11 +71,11 @@ export async function needsAttentionTurns(
   };
   const first = await insertTurn(f.db, agent, placed);
   await f.db.update(agentTurns).set(waiting).where(eq(agentTurns.id, first.id));
-  const rest = Array.from({ length: count - 1 }, () => ({
+  const rest = Array.from({ length: count - 1 }, (): typeof agentTurns.$inferInsert => ({
     ...first,
     ...waiting,
     id: crypto.randomUUID(),
-    folderKey: `main:${crypto.randomUUID()}` as const,
+    folderKey: `main:${crypto.randomUUID()}`,
   }));
   if (rest.length) await f.db.insert(agentTurns).values(rest);
   // The first turn comes first: its time-ordered ID is the lowest, so it is the last one listed.

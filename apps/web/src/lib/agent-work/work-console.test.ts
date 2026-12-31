@@ -1,3 +1,5 @@
+import type { AgentWorkSessionView } from "@substrate/contracts/agent-work";
+
 import { item, request, turn } from "./test-support";
 import { queueEntry, turnEntry, workSubject } from "./work-console";
 import { expect, test } from "bun:test";
@@ -6,17 +8,17 @@ test("memory work has a short subject rather than its private reflection instruc
   const session = {
     id: "memory",
     userAgentId: "agent",
-    key: "memory:agent" as const,
-    kind: "memory" as const,
+    key: "memory:agent",
+    kind: "memory",
     origin: null,
     destination: null,
-    status: "idle" as const,
+    status: "idle",
     resetGeneration: 0,
     resetReason: null,
     placeVisible: true,
     createdAt: "2026-11-08T10:00:00Z",
     updatedAt: "2026-11-08T10:00:00Z",
-  };
+  } satisfies AgentWorkSessionView;
   expect(workSubject("Review private transcript data", session)).toBe("Memory review");
   expect(workSubject("", session)).toBe("Memory review");
 });
