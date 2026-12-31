@@ -11,9 +11,6 @@
     "typecheck": "bun check",
     "test": "bun test --parallel=4 src"
   },
-  "dependencies": {
-    "zod": "catalog:"
-  },
   "devDependencies": {
     "@happy-dom/global-registrator": "catalog:tooling",
     "@types/bun": "catalog:tooling",
