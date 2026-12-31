@@ -12,24 +12,11 @@ import { useTheme } from "@/components/theme/theme-context";
 import { windowBridge } from "@/lib/desktop/bridges";
 import { desktop } from "@/lib/desktop/identity";
 
-const DesktopTitleBarContext = createContext<
-  | {
-      center: HTMLElement | null;
-      end: HTMLElement | null;
-    }
-  | undefined
->(undefined);
+const DesktopTitleBarContext = createContext<HTMLElement | null | undefined>(undefined);
 
-export function DesktopTitleBarContent({
-  children,
-  position = "center",
-}: {
-  children: ReactNode;
-  position?: "center" | "end";
-}) {
-  const targets = useContext(DesktopTitleBarContext);
-  if (!targets) return children;
-  const target = targets[position];
+export function DesktopTitleBarContent({ children }: { children: ReactNode }) {
+  const target = useContext(DesktopTitleBarContext);
+  if (target === undefined) return children;
   return target ? createPortal(children, target) : null;
 }
 
@@ -38,7 +25,6 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
   const { theme } = useTheme();
   const [fullscreen, setFullscreen] = useState(false);
   const [titleBarTarget, setTitleBarTarget] = useState<HTMLDivElement | null>(null);
-  const [titleBarEnd, setTitleBarEnd] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!bridge) return;
@@ -74,7 +60,7 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
       "calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))",
   };
   return (
-    <DesktopTitleBarContext value={{ center: titleBarTarget, end: titleBarEnd }}>
+    <DesktopTitleBarContext value={titleBarTarget}>
       <div
         data-desktop-frame
         data-platform={bridge.platform}
@@ -93,10 +79,6 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
           <div
             ref={setTitleBarTarget}
             className="desktop-title-bar-search absolute min-w-0 empty:hidden"
-          />
-          <div
-            ref={setTitleBarEnd}
-            className="absolute right-(--desktop-tools-right) empty:hidden"
           />
         </header>
         <div className="absolute inset-x-0 top-(--desktop-title-bar-height) bottom-0 overflow-auto contain-layout">
