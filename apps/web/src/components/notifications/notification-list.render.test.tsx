@@ -315,10 +315,11 @@ test("Inbox Zero default opens the queue, but an explicit tab wins and tab chang
     first.view.unmount();
     first.client.clear();
   }
+  zeroPage.total = 0;
   const second = setup({ tab: "updates", onTabChange });
   try {
     expect(second.view.queryByText("Inbox Zero queue")).toBeNull();
-    fireEvent.mouseDown(second.view.getByRole("tab", { name: "Inbox Zero 4" }), {
+    fireEvent.mouseDown(second.view.getByRole("tab", { name: "Inbox Zero" }), {
       button: 0,
       ctrlKey: false,
     });
@@ -327,6 +328,7 @@ test("Inbox Zero default opens the queue, but an explicit tab wins and tab chang
     second.view.unmount();
     second.client.clear();
     zeroPage.config.defaultView = false;
+    zeroPage.total = 4;
   }
 });
 

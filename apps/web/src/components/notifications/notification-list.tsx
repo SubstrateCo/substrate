@@ -99,7 +99,7 @@ function InboxViews({
   section,
   onChange,
   count,
-  total,
+  total = 0,
   unread,
 }: {
   section: InboxSection;
@@ -125,7 +125,7 @@ function InboxViews({
     {
       value: "zero",
       label: "Inbox Zero",
-      badge: total !== undefined && <InboxCount count={total} />,
+      badge: total > 0 && <InboxCount count={total} />,
     },
   ] as const;
   if (!desktop)
