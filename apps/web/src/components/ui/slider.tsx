@@ -1,27 +1,20 @@
-import * as React from "react";
+import type * as React from "react";
 
 import { Slider as SliderPrimitive } from "radix-ui";
 
 function Slider({
-  defaultValue,
   value,
-  min = 0,
-  max = 100,
   ...props
-}: Omit<React.ComponentProps<typeof SliderPrimitive.Root>, "className" | "style">) {
-  const _values = React.useMemo(() => {
-    if (Array.isArray(value)) return value;
-    if (Array.isArray(defaultValue)) return defaultValue;
-    return [min, max];
-  }, [value, defaultValue, min, max]);
-
+}: Omit<
+  React.ComponentProps<typeof SliderPrimitive.Root>,
+  "className" | "style" | "defaultValue"
+> & {
+  value: number[];
+}) {
   return (
     <SliderPrimitive.Root
       data-slot="slider"
-      defaultValue={defaultValue}
       value={value}
-      min={min}
-      max={max}
       {...props}
       className="relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:min-h-40 data-vertical:w-auto data-vertical:flex-col"
       style={undefined}
@@ -35,7 +28,7 @@ function Slider({
           className="absolute bg-primary select-none data-horizontal:h-full data-vertical:w-full"
         />
       </SliderPrimitive.Track>
-      {Array.from({ length: _values.length }, (_, index) => (
+      {value.map((_, index) => (
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
           key={index}

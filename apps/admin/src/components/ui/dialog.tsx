@@ -28,15 +28,15 @@ function DialogOverlay(
 /**
  * Focus returns to the element that had it when the dialog opened, so a dialog that is mounted by
  * state (a confirm, a menu action) hands focus back like one with a `DialogTrigger`. If that
- * element is gone, such as a menu item, Radix's default applies; pass `onCloseAutoFocus` and call
- * `event.preventDefault()` to focus a stable launcher instead.
+ * element is gone, such as a menu item, Radix's default applies.
  */
 function DialogContent({
   children,
-  onOpenAutoFocus,
-  onCloseAutoFocus,
   ...props
-}: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "className" | "style">) {
+}: Omit<
+  React.ComponentProps<typeof DialogPrimitive.Content>,
+  "className" | "style" | "onOpenAutoFocus" | "onCloseAutoFocus"
+>) {
   const opener = React.useRef<Element | null>(null);
   return (
     <DialogPortal>
@@ -45,12 +45,10 @@ function DialogContent({
         data-slot="dialog-content"
         {...props}
         className="fixed top-dialog-top left-1/2 z-50 flex max-h-dialog-height w-overlay-width max-w-lg -translate-x-1/2 flex-col rounded-xl border bg-popover text-sm text-popover-foreground shadow-floating duration-200 ease-out outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:zoom-out-97 [&>form]:contents"
-        onOpenAutoFocus={(event) => {
+        onOpenAutoFocus={() => {
           opener.current = document.activeElement;
-          onOpenAutoFocus?.(event);
         }}
         onCloseAutoFocus={(event) => {
-          onCloseAutoFocus?.(event);
           const target = opener.current;
           opener.current = null;
           if (event.defaultPrevented) return;

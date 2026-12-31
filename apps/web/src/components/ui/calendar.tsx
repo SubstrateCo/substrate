@@ -11,26 +11,26 @@ const rtlNavigationClasses = [
 ];
 
 type CalendarProps<T = React.ComponentProps<typeof DayPicker>> = T extends unknown
-  ? Omit<T, "className" | "style">
+  ? Omit<
+      T,
+      | "className"
+      | "style"
+      | "classNames"
+      | "showOutsideDays"
+      | "captionLayout"
+      | "components"
+      | "locale"
+      | "formatters"
+    >
   : never;
 
-function Calendar({
-  classNames,
-  showOutsideDays = true,
-  captionLayout = "label",
-  locale,
-  formatters,
-  components,
-  ...props
-}: CalendarProps) {
+function Calendar(props: CalendarProps) {
   const defaultClassNames = getDefaultClassNames();
 
   return (
     <DayPicker
-      showOutsideDays={showOutsideDays}
-      captionLayout={captionLayout}
-      locale={locale}
-      formatters={formatters}
+      showOutsideDays
+      captionLayout="label"
       classNames={{
         root: cn("w-fit", defaultClassNames.root),
         months: cn("relative flex flex-col gap-4 md:flex-row", defaultClassNames.months),
@@ -59,13 +59,7 @@ function Calendar({
         ),
         dropdown_root: cn("relative rounded-(--cell-radius)", defaultClassNames.dropdown_root),
         dropdown: cn("absolute inset-0 bg-popover opacity-0", defaultClassNames.dropdown),
-        caption_label: cn(
-          "font-medium select-none",
-          captionLayout === "label"
-            ? "text-sm"
-            : "flex items-center gap-1 rounded-(--cell-radius) text-sm [&>svg]:size-3.5 [&>svg]:text-muted-foreground",
-          defaultClassNames.caption_label,
-        ),
+        caption_label: cn("text-sm font-medium select-none", defaultClassNames.caption_label),
         month_grid: cn("w-full border-collapse", defaultClassNames.month_grid),
         weekdays: cn("flex", defaultClassNames.weekdays),
         weekday: cn(
@@ -101,7 +95,6 @@ function Calendar({
         ),
         disabled: cn("text-muted-foreground opacity-50", defaultClassNames.disabled),
         hidden: cn("invisible", defaultClassNames.hidden),
-        ...classNames,
       }}
       components={{
         Root: ({ className, rootRef, ...props }) => {
@@ -128,7 +121,6 @@ function Calendar({
             </td>
           );
         },
-        ...components,
       }}
       {...props}
       className={cn(
