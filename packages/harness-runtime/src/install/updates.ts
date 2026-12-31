@@ -47,5 +47,3 @@ export const createUpdateChecks = Effect.fn("harness.createUpdateChecks")(functi
   });
   return { latest: (harness: HarnessKind) => Cache.get(cache, harness) };
 });
-
-export type UpdateChecks = Effect.Success<ReturnType<typeof createUpdateChecks>>;

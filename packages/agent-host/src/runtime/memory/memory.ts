@@ -24,20 +24,10 @@ export function excludePrivateMemory(
 export function memoryChanges(
   context: MemoryContext,
   native: MemorySession,
-  /** The live profile and notes entries, when the caller already read them. */
-  profileAndNotes?: () => Promise<MemoryEntry[]>,
   budget?: MemoryBudget,
   query = "",
 ) {
-  return runRuntime(
-    prepareMemoryChanges(
-      context,
-      native,
-      profileAndNotes && runtimeCall(profileAndNotes),
-      budget,
-      query,
-    ),
-  );
+  return runRuntime(prepareMemoryChanges(context, native, undefined, budget, query));
 }
 
 export const prepareMemoryChanges = Effect.fnUntraced(function* (
@@ -148,13 +138,8 @@ function renderMemoryChanges(
 }
 
 /** One lazy memory snapshot for an initial envelope, or the entries of one steered item. */
-export function createScopedMemory(
-  context: MemoryContext,
-  agentId: string,
-  budget?: MemoryBudget,
-  excludePrivate = false,
-) {
-  const enrich = Effect.runSync(scopedSnapshot(context, agentId, budget, excludePrivate));
+export function createScopedMemory(context: MemoryContext, agentId: string, budget?: MemoryBudget) {
+  const enrich = Effect.runSync(scopedSnapshot(context, agentId, budget));
   return (source: HostItem, item: EnvelopeItem) => runRuntime(enrich(source, item));
 }
 

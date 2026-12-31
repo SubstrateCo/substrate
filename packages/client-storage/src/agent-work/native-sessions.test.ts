@@ -20,10 +20,16 @@ async function session(organizationId = "org-1") {
 }
 
 async function open(sessionId: string, policyVersion = 1, organizationId = "org-1") {
+  await fixture.store.nativeSessions.setPrefix(
+    organizationId,
+    sessionId,
+    { prefix: "prefix", policyVersion, workspace: null },
+    1,
+  );
   await fixture.store.nativeSessions.opened(
     organizationId,
     sessionId,
-    { nativeSessionId: "native", prefix: "prefix", policyVersion },
+    { nativeSessionId: "native" },
     1,
   );
 }

@@ -35,8 +35,8 @@ export class MemoryBudget {
     return true;
   }
 
-  omit(count = 1) {
-    this.omitted += count;
+  omit() {
+    this.omitted += 1;
   }
 
   notice() {

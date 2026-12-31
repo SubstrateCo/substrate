@@ -14,7 +14,6 @@ import type { AcpDiagnosticFields, AcpDiagnosticLog } from "../acp/connection/di
 import type { ExecutionMatch, ExecutionProbe } from "../adapters/execution-probe.ts";
 import type { AdapterContext, NativeAdapter, SessionAdapter } from "../adapters/types.ts";
 import type { InstallOptions, Installs } from "../install/jobs.ts";
-import type { UpdateChecks } from "../install/updates.ts";
 import type { McpCredentialSource } from "../mcp/mcp-proxy.ts";
 import type { McpLease } from "../mcp/mcp.ts";
 import type { Lifecycle } from "../native.ts";
@@ -59,7 +58,6 @@ export interface HarnessHostOptions<Binding = unknown> {
   clock?: HostClock;
   signIn?: Partial<Omit<SignInOptions, "cwd">>;
   install?: Partial<Omit<InstallOptions, "cwd" | "isBusy">>;
-  updates?: UpdateChecks;
 }
 
 type HostMethod<F extends (...args: never[]) => Lifecycle<unknown>> = (

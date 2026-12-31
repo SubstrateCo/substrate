@@ -96,8 +96,7 @@ export function createHarnessHost<Binding = unknown>(
         onComplete: authChanged,
         ...options.signIn,
       });
-      const updateChecks =
-        options.updates ?? (yield* createUpdateChecks({ signal: modelDiscovery.signal }));
+      const updateChecks = yield* createUpdateChecks({ signal: modelDiscovery.signal });
       const installs = createInstalls({
         cwd: accountDirectory,
         searchPath,

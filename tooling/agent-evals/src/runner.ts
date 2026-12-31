@@ -771,7 +771,6 @@ export async function runScenario(
         : await memoryChanges(
             { organizationId, now: () => memoryAt, store },
             { userAgentId: agent.id, memoryCursor: native.memoryCursor, prefix: native.prefix },
-            undefined,
             budget,
             memoryQuery(loaded.items),
           );

@@ -111,12 +111,12 @@ export function nativeSessionRepository(
       ),
     /**
      * Records the native session the epoch opened. The host stored the epoch's prefix with
-     * setPrefix before the open, so it passes only the ID; a prefix is for callers without one.
+     * setPrefix before the open, so it passes only the ID.
      */
     opened: (
       organizationId: string,
       sessionId: string,
-      input: { nativeSessionId: string; prefix?: string; policyVersion?: number },
+      input: { nativeSessionId: string },
       now: number,
     ) =>
       run((tx) =>
