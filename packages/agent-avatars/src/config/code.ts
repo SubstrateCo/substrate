@@ -7,7 +7,6 @@ import {
   EYE_STYLES,
   FILLS,
   type AvatarBody,
-  type AvatarFill,
   type BodyColorName,
   type EyeColorName,
 } from "./presets.ts";
@@ -71,7 +70,6 @@ function eyesReadable(config: AvatarConfig): boolean {
 export interface AvatarChoices {
   body?: AvatarBody;
   color?: BodyColorName;
-  fill?: AvatarFill;
   eyeColor?: EyeColorName;
 }
 
@@ -94,7 +92,7 @@ export function withAvatarChoices(code: string, choices: AvatarChoices): string 
   const next: AvatarConfig = {
     body,
     color: choices.color ?? current.color,
-    fill: choices.fill ?? current.fill,
+    fill: current.fill,
     eyes: BODY_EYES[body],
     eyeColor: choices.eyeColor ?? current.eyeColor,
   };

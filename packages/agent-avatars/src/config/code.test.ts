@@ -147,7 +147,7 @@ describe("withAvatarChoices", () => {
     expect(withAvatarChoices("nope", { body: "blob" })).toBeNull();
   });
 
-  test("applies the fill and a readable eye colour with the shape's eyes", () => {
+  test("changing eye colour preserves the stored fill and uses the shape's eyes", () => {
     const start = encodeAvatarCode({
       body: "circle",
       color: "ink",
@@ -155,12 +155,10 @@ describe("withAvatarChoices", () => {
       eyes: "round",
       eyeColor: "white",
     });
-    expect(
-      decodeAvatarCode(withAvatarChoices(start, { fill: "solid", eyeColor: "amber" }) ?? ""),
-    ).toMatchObject({
+    expect(decodeAvatarCode(withAvatarChoices(start, { eyeColor: "amber" }) ?? "")).toMatchObject({
       body: "circle",
       color: "ink",
-      fill: "solid",
+      fill: "gradient",
       eyes: BODY_EYES.circle,
       eyeColor: "amber",
     });
