@@ -12,6 +12,7 @@ import { queryKeys } from "../../keys";
 import { realtimeHealth } from "../../realtime/health";
 import { domainTargets, invalidateTargets } from "../../targets";
 import { markNotificationGroupsRead, type GroupRead } from "./groups";
+import { notificationReaderId, notificationReadTargets } from "./read-targets";
 import { api, jsonRequest } from "@/api/client";
 
 const markGroupRead = jsonRequest(api.context.notifications["read-group"].$post);
@@ -21,7 +22,11 @@ const notificationApi = { markGroupRead, markAllRead };
 
 type ReadTarget = (NonNullable<GroupRead> & { read?: boolean }) | null;
 
-function notificationReadPolicy(client: QueryClient, organizationId: string, userId?: string) {
+function notificationReadPolicy(
+  client: QueryClient,
+  organizationId: string,
+  userId = notificationReaderId(client),
+) {
   return {
     async onMutate(target: ReadTarget) {
       const read = target?.read ?? true;
@@ -41,12 +46,7 @@ function notificationReadPolicy(client: QueryClient, organizationId: string, use
     onSuccess(_result: null, target: ReadTarget) {
       // While live, the reader receives the same refresh hint as their other devices.
       if (realtimeHealth.isLive(organizationId)) return;
-      const targets = domainTargets("notifications", organizationId);
-      if (userId)
-        targets.push(
-          { queryKey: queryKeys.attention(userId), exact: true },
-          { queryKey: queryKeys.attentionFocus(userId, organizationId), exact: true },
-        );
+      const targets = notificationReadTargets(organizationId, userId);
       // Bulk reads and thread group reads can also advance message read positions.
       if (!target || (target.read !== false && target.groupKey.startsWith("thread:")))
         targets.push({ queryKey: queryKeys.messageUnread(organizationId) });
@@ -80,9 +80,10 @@ export function readRecordNotificationsOptions(client: QueryClient) {
   return mutationOptions({
     mutationFn: (target: { organizationId: string; entityId: string }) =>
       markEntityRead({ data: target }),
-    onSuccess: (_result, { organizationId }) => {
+    onMutate: () => notificationReaderId(client),
+    onSuccess: (_result, { organizationId }, userId) => {
       if (!realtimeHealth.isLive(organizationId))
-        return invalidateTargets(client, domainTargets("notifications", organizationId));
+        return invalidateTargets(client, notificationReadTargets(organizationId, userId));
     },
   });
 }

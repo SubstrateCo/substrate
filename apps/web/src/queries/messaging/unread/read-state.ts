@@ -12,6 +12,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { createReadQueue } from "./read-queue";
 import { api, get, jsonRequest } from "@/api/client";
+import {
+  notificationReaderId,
+  notificationReadTargets,
+} from "@/queries/context/notifications/read-targets";
 import { queryKeys } from "@/queries/keys";
 import { startRowPatch } from "@/queries/messaging/row-patch";
 import { unreadRepliesByThread } from "@/queries/messaging/unread/unread-replies";
@@ -146,9 +150,12 @@ export function invalidateReadState(
   organizationId: string,
   { moved, cleared }: { moved: boolean; cleared: boolean },
 ) {
+  // Sidebar failures also reconcile their optimistic changes while live.
+  const userId =
+    cleared && !realtimeHealth.isLive(organizationId) ? notificationReaderId(client) : undefined;
   return invalidateTargets(client, [
     ...(moved ? domainTargets("messaging", organizationId, undefined, "read") : []),
-    ...(cleared ? domainTargets("notifications", organizationId) : []),
+    ...(cleared ? notificationReadTargets(organizationId, userId) : []),
   ]);
 }
 
@@ -168,12 +175,13 @@ export const conversationReadKey = (organizationId: string) =>
 export function conversationReadOptions(
   client: QueryClient,
   organizationId: string,
-  live = realtimeHealth.isLive(organizationId),
+  live?: boolean,
   read = markConversationRead,
 ) {
   return mutationOptions({
     mutationKey: conversationReadKey(organizationId),
     networkMode: "always",
+    onMutate: () => notificationReaderId(client),
     mutationFn: async (data: ReadInput) => {
       const patch = unreadPatch(client, { organizationId, conversationId: data.conversationId });
       let result: Awaited<ReturnType<typeof markConversationRead>>;
@@ -192,7 +200,7 @@ export function conversationReadOptions(
       const disposition = patch?.apply(rows);
       const patched = disposition === "write";
       // An early echo can already have reconciled the row while realtime was reconnecting.
-      if (!live && disposition === "newer") {
+      if (disposition === "newer" && !(live ?? realtimeHealth.isLive(organizationId))) {
         const current = client
           .getQueryData(unreadCountsOptions(organizationId).queryKey)
           ?.find((row) => row.conversationId === data.conversationId);
@@ -200,11 +208,11 @@ export function conversationReadOptions(
       }
       return { ...result, patched, refresh: !patched };
     },
-    onSuccess: (result) => {
-      if (live) return;
+    onSuccess: (result, _data, userId) => {
+      if (live ?? realtimeHealth.isLive(organizationId)) return;
       void invalidateTargets(client, [
         ...(result.refresh ? [{ queryKey: queryKeys.messageUnread(organizationId) }] : []),
-        ...(result.cleared ? domainTargets("notifications", organizationId) : []),
+        ...(result.cleared ? notificationReadTargets(organizationId, userId) : []),
       ]);
     },
   });
@@ -477,14 +485,17 @@ export function useConversationRead(
     const key = `${organizationId}:${conversationId}:${threadId ?? ""}`;
     const send = (viewing: boolean, first = false, renewal = false) => {
       const data = { conversationId, threadId, messageId, viewing, ...(renewal && { renewal }) };
-      return queue("read", () =>
-        first
-          ? client
-              .getMutationCache()
-              .build(client, conversationReadOptions(client, organizationId))
-              .execute(data)
-          : markConversationRead({ data: { ...data, organizationId } }),
-      );
+      return queue("read", async () => {
+        if (first)
+          return client
+            .getMutationCache()
+            .build(client, conversationReadOptions(client, organizationId))
+            .execute(data);
+        const userId = notificationReaderId(client);
+        const result = await markConversationRead({ data: { ...data, organizationId } });
+        if (result.cleared && !realtimeHealth.isLive(organizationId))
+          void invalidateTargets(client, notificationReadTargets(organizationId, userId));
+      });
     };
     return viewConversation(reader.current, key, send, {
       watchUnread: watchPaneUnread(client, organizationId, conversationId, threadId),

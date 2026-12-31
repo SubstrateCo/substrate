@@ -3,6 +3,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { MutationObserver, onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
+import { realtimeHealth } from "../../realtime/health";
 import { testRealtimeCache } from "../../realtime/test-support";
 import { expectInvalidates } from "../../test-support";
 import {
@@ -209,10 +210,50 @@ test("a read that moves the unread marker refreshes unread counts, not notificat
     [notifications, ...unrelated],
   ));
 
-test("a read that clears notifications refreshes notifications, not unread counts", () =>
+const attention = [queryKeys.attention("viewer"), queryKeys.attentionFocus("viewer", "org")];
+
+for (const { live, cleared } of [
+  { live: false, cleared: true },
+  { live: false, cleared: false },
+  { live: true, cleared: true },
+]) {
+  test(`a thread read reconciles the original viewer's attention (live at settlement: ${live}, cleared: ${cleared})`, () => {
+    const refresh = !live && cleared;
+    const affected = [notifications, ...attention];
+    const connection = realtimeHealth.open("org");
+    connection.update({ socket: "connected", health: live ? "syncing" : "fresh" });
+    return expectInvalidates(
+      (client) => {
+        client.setQueryData(queryKeys.session, { user: { id: "viewer" } });
+        return new MutationObserver(
+          client,
+          conversationReadOptions(client, "org", undefined, async () => {
+            connection.update({ health: live ? "fresh" : "syncing" });
+            client.setQueryData(queryKeys.session, { user: { id: "next" } });
+            return { read: true as const, moved: false, cleared };
+          }),
+        ).mutate({ conversationId: "conversation", threadId: "thread", messageId: "reply" });
+      },
+      refresh ? affected : [],
+      [
+        ...(refresh ? [] : affected),
+        unread,
+        queryKeys.attentionFocus("viewer", "other"),
+        queryKeys.attention("next"),
+        queryKeys.attentionFocus("next", "org"),
+        ...unrelated,
+      ],
+    ).finally(() => connection.close());
+  });
+}
+
+test("clearing sidebar notifications refreshes the viewer's attention without unread counts", () =>
   expectInvalidates(
-    (client) => invalidateReadState(client, "org", { moved: false, cleared: true }),
-    [notifications, queryKeys.notificationGroups("org", "all")],
+    (client) => {
+      client.setQueryData(queryKeys.session, { user: { id: "viewer" } });
+      return invalidateReadState(client, "org", { moved: false, cleared: true });
+    },
+    [notifications, queryKeys.notificationGroups("org", "all"), ...attention],
     [unread, ...unrelated],
   ));
 

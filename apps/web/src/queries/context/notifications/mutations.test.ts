@@ -100,15 +100,30 @@ test("a committed group read asks the server for the dot again instead of waitin
   }
 });
 
-test("without realtime opening a record refreshes only its workspace's notifications", () =>
+test("without realtime opening a record refreshes notifications and the original viewer's attention", () =>
   expectInvalidates(
-    (client) =>
-      new MutationObserver(client, {
+    (client) => {
+      client.setQueryData(queryKeys.session, { user: { id: "viewer" } });
+      return new MutationObserver(client, {
         ...readRecordNotificationsOptions(client),
-        mutationFn: async () => null,
-      }).mutate({ organizationId: "org", entityId: "task" }),
-    [queryKeys.notificationUnread("org"), queryKeys.notificationGroups("org", "unread")],
-    [queryKeys.notificationUnread("other"), queryKeys.messageUnread("org")],
+        mutationFn: async () => {
+          client.setQueryData(queryKeys.session, { user: { id: "next" } });
+          return null;
+        },
+      }).mutate({ organizationId: "org", entityId: "task" });
+    },
+    [
+      queryKeys.notificationUnread("org"),
+      queryKeys.notificationGroups("org", "unread"),
+      queryKeys.attention("viewer"),
+      queryKeys.attentionFocus("viewer", "org"),
+    ],
+    [
+      queryKeys.notificationUnread("other"),
+      queryKeys.messageUnread("org"),
+      queryKeys.attentionFocus("viewer", "other"),
+      queryKeys.attention("next"),
+    ],
   ));
 
 test("without realtime a thread read reconciles the message badge only for its workspace", async () => {
