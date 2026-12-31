@@ -49,13 +49,13 @@ test("rejects provider substitution, write scopes, and unselected tools", () => 
     },
     { tools: ["drive.search_files"] },
   ])
-    expect(createManagedConnection.safeParse({ ...valid, ...change }).success).toBe(false);
+    expect(() => selectedGoogleWorkspaceServices({ ...valid, ...change })).toThrow("Workspace");
   expect(
-    createManagedConnection.safeParse({
+    selectedGoogleWorkspaceServices({
       ...valid,
       tools: ["gmail.get_message", "sheets.get_values"],
-    }).success,
-  ).toBe(true);
+    }),
+  ).toEqual(["gmail", "sheets"]);
 });
 
 test("Google OAuth cannot bypass the account flow through an individual product", () => {

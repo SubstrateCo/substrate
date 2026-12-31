@@ -3,7 +3,7 @@ import {
   EXCEL_READ_RANGE_TOOL,
   createExcelOAuthPreset,
   excelOAuthTenant,
-  excelReadRangeArguments,
+  excelRangeBounds,
 } from "./excel";
 import { createManagedConnection } from "./index";
 import { expect, test } from "bun:test";
@@ -48,12 +48,11 @@ test("Excel preset refuses shared authorities, tenant path injection, and non-ap
 });
 
 test("Excel range budget permits 1000 cells but denies larger, reversed, and out-of-sheet ranges", () => {
-  const input = { workbookId: "01ABC!123", worksheetId: "{sheet-id}" };
-  for (const address of ["A1", "A1:J100", "XFD1048576"]) {
-    expect(excelReadRangeArguments.safeParse({ ...input, address }).success).toBe(true);
-  }
+  expect(excelRangeBounds("A1")).toEqual({ rows: 1, columns: 1 });
+  expect(excelRangeBounds("A1:J100")).toEqual({ rows: 100, columns: 10 });
+  expect(excelRangeBounds("XFD1048576")).toEqual({ rows: 1, columns: 1 });
   for (const address of ["A1:J101", "A1:A1001", "B2:A1", "XFE1", "A1048577"]) {
-    expect(excelReadRangeArguments.safeParse({ ...input, address }).success).toBe(false);
+    expect(excelRangeBounds(address)).toBeUndefined();
   }
 });
 
