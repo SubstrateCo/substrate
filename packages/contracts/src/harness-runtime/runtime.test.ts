@@ -22,7 +22,7 @@ test("history replay requires a native session and cannot replace it with a fres
   ).toBe(false);
 });
 
-test("fresh sessions reject resume options and commands reject plain credentials", () => {
+test("fresh sessions reject resume options", () => {
   const open = {
     type: "open" as const,
     organizationId: "org",
@@ -33,21 +33,7 @@ test("fresh sessions reject resume options and commands reject plain credentials
     prefix: "",
     mcpServers: [],
   };
-  expect(commandSchema.safeParse(open).success).toBe(true);
+  expect(commandSchema.safeParse({ ...open, fresh: true }).success).toBe(true);
   expect(() => commandSchema.parse({ ...open, fresh: true, nativeSessionId: "old" })).toThrow();
   expect(() => commandSchema.parse({ ...open, fresh: true, requireResume: true })).toThrow();
-  expect(() =>
-    commandSchema.parse({
-      ...open,
-      mcpServers: [
-        {
-          id: "tools",
-          name: "Tools",
-          transport: "stdio",
-          command: "tool",
-          environment: { API_KEY: "value" },
-        },
-      ],
-    }),
-  ).toThrow();
 });

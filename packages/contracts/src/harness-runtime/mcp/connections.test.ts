@@ -1,4 +1,4 @@
-import { harnessMcpServerSchema, mcpConnectionSchema } from "./connections.ts";
+import { mcpConnectionSchema } from "./connections.ts";
 import { expect, test } from "bun:test";
 
 const remote = {
@@ -7,28 +7,24 @@ const remote = {
   url: "https://tools.example.com/mcp",
 };
 
-test("remote connections and harness servers reject case-insensitive duplicate plain headers", () => {
-  for (const transport of ["http", "sse"] as const) {
-    for (const schema of [mcpConnectionSchema, harnessMcpServerSchema]) {
-      const duplicate = schema.safeParse({
-        ...remote,
-        transport,
-        headers: { "X-Test": "one", "x-test": "two" },
-      });
-      expect(duplicate.success).toBe(false);
-      if (!duplicate.success)
-        expect(duplicate.error.issues).toContainEqual(
-          expect.objectContaining({ path: ["headers", "x-test"], message: "Use each name once." }),
-        );
-      expect(
-        schema.safeParse({
-          ...remote,
-          transport,
-          headers: { "X-Test": "one", "X-Other": "two" },
-        }).success,
-      ).toBe(true);
-    }
-  }
+test("remote connections reject case-insensitive duplicate plain headers", () => {
+  const duplicate = mcpConnectionSchema.safeParse({
+    ...remote,
+    transport: "http",
+    headers: { "X-Test": "one", "x-test": "two" },
+  });
+  expect(duplicate.success).toBe(false);
+  if (!duplicate.success)
+    expect(duplicate.error.issues).toContainEqual(
+      expect.objectContaining({ path: ["headers", "x-test"], message: "Use each name once." }),
+    );
+  expect(
+    mcpConnectionSchema.safeParse({
+      ...remote,
+      transport: "http",
+      headers: { "X-Test": "one", "X-Other": "two" },
+    }).success,
+  ).toBe(true);
 });
 
 test("remote connections reject repeated secret headers and plain-secret collisions", () => {

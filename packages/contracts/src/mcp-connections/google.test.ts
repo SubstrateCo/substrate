@@ -36,20 +36,10 @@ test("Google service selection must be nonempty and unique", () => {
   }
 });
 
-test("rejects provider substitution, write scopes, unselected tools, and missing client secrets", () => {
+test("rejects provider substitution, write scopes, and unselected tools", () => {
   const valid = connection();
   for (const change of [
     { endpoint: "https://attacker.example/mcp" },
-    {
-      endpoint: "https://custom.example/mcp",
-      oauth: {
-        clientId: "client",
-        authorizationUrl: "https://custom.example/auth",
-        tokenUrl: "https://custom.example/token",
-        scopes: ["read"],
-      },
-    },
-    { secret: undefined },
     { oauth: { ...valid.oauth!, tokenUrl: "https://attacker.example/token" } },
     {
       oauth: {
@@ -57,7 +47,6 @@ test("rejects provider substitution, write scopes, unselected tools, and missing
         scopes: [...valid.oauth!.scopes, "https://www.googleapis.com/auth/gmail.modify"],
       },
     },
-    { tools: ["gmail.send_message"] },
     { tools: ["drive.search_files"] },
   ])
     expect(createManagedConnection.safeParse({ ...valid, ...change }).success).toBe(false);

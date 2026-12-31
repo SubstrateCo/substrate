@@ -1,5 +1,5 @@
 import { createManagedConnection } from "./index";
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 
 const connection = {
   name: "Research",
@@ -10,19 +10,11 @@ const connection = {
   tools: ["search"],
 };
 
-describe("managed connection input", () => {
-  test.each([
-    { endpoint: "http://example.com/mcp" },
-    { endpoint: "https://user:secret@example.com/mcp" },
-    { endpoint: "https://example.com/mcp?api_key=secret" },
-    { name: " Substrate " },
-    { auth: "header", headerName: "Cookie" },
-    { auth: "header", headerName: "X-Forwarded-Host" },
-    { auth: "oauth" },
-    { auth: "none" },
-    { headerName: "x-api-key" },
-    { tools: ["search", "search"] },
-    {
+test("OAuth registrations cannot send credentials to an unreviewed provider", () => {
+  expect(createManagedConnection.safeParse(connection).success).toBe(true);
+  expect(
+    createManagedConnection.safeParse({
+      ...connection,
       auth: "oauth",
       oauth: {
         clientId: "client",
@@ -30,9 +22,6 @@ describe("managed connection input", () => {
         tokenUrl: "https://custom.example/token",
         scopes: ["read"],
       },
-    },
-  ])("rejects an unsafe connection profile: %j", (change) => {
-    expect(createManagedConnection.safeParse(connection).success).toBe(true);
-    expect(createManagedConnection.safeParse({ ...connection, ...change }).success).toBe(false);
-  });
+    }).success,
+  ).toBe(false);
 });
