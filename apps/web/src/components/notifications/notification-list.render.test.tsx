@@ -3,7 +3,7 @@ import type { AgentStatusView } from "@substrate/contracts/agent-work";
 import type { AccessDecision } from "@substrate/contracts/attention";
 import { ApiError } from "@substrate/contracts/http-result";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 
 import type { ComponentProps, ReactNode } from "react";
 
@@ -71,7 +71,7 @@ const mutate = mock((_input: NotificationReadTarget, callbacks?: { onSuccess?: (
 const success = mock(
   (_message: string, _options?: { action: { label: string; onClick: () => void } }) => {},
 );
-const readMutation = { mutate, isPending: false };
+let saveRead: ((target: NotificationReadTarget) => Promise<void>) | undefined;
 const readAllMutation = { mutate: mock(), isPending: false };
 const accessMutation = {
   mutate: mock(
@@ -102,7 +102,10 @@ await mock.module("@/queries/context/notifications/groups", () => ({
   notificationUnreadOptions: () => unreadQuery,
 }));
 await mock.module("@/queries/context/notifications/mutations", () => ({
-  useSetNotificationRead: () => readMutation,
+  useSetNotificationRead: () => {
+    const mutation = useMutation({ mutationFn: saveRead });
+    return saveRead ? mutation : { mutate, isPending: false };
+  },
   useReadNotifications: () => readAllMutation,
 }));
 await mock.module("@/queries/attention/access-requests", () => ({
@@ -147,6 +150,7 @@ await mock.module("./inbox-updates", () => ({
     items,
     onOpen,
     onRead,
+    pending,
     paging,
   }: ComponentProps<UpdatesModule["InboxUpdates"]>) => (
     <>
@@ -155,7 +159,7 @@ await mock.module("./inbox-updates", () => ({
           <Button type="button" onClick={() => onOpen(item.id)}>
             Open source
           </Button>
-          <Button type="button" onClick={() => onRead(item.id, true)}>
+          <Button type="button" disabled={pending} onClick={() => onRead(item.id, true)}>
             Read update
           </Button>
         </div>
@@ -324,6 +328,53 @@ test("Inbox Zero default opens the queue, but an explicit tab wins and tab chang
     second.view.unmount();
     second.client.clear();
     zeroPage.config.defaultView = false;
+  }
+});
+
+test("opening another update reads it quietly and preserves Undo for the pending manual read", async () => {
+  const manual = Promise.withResolvers<void>();
+  const save = mock((target: NotificationReadTarget) =>
+    target.groupKey === notice.groupKey && target.read ? manual.promise : Promise.resolve(),
+  );
+  saveRead = (target) => save(target);
+  const { client, view } = setup({ tab: "updates" });
+  try {
+    const other = { ...notice, groupKey: "thread:other", newestCursor: "other-cursor" };
+    act(() => {
+      client.setQueryData(updatesQuery.queryKey, {
+        pages: [{ ...updates, items: [...updates.items, other] }],
+        pageParams: [null],
+      });
+    });
+    await waitFor(() => expect(view.getAllByText("Read update")).toHaveLength(2));
+    const [first, second] = view.getAllByText("Read update");
+    fireEvent.click(first!);
+    await waitFor(() => expect(second!.hasAttribute("disabled")).toBe(true));
+    fireEvent.click(view.getAllByText("Open source")[1]!);
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith({
+        groupKey: other.groupKey,
+        through: other.newestCursor,
+        read: true,
+      }),
+    );
+    expect(success).not.toHaveBeenCalled();
+    expect(second!.hasAttribute("disabled")).toBe(true);
+    manual.resolve();
+    await waitFor(() => expect(success).toHaveBeenCalledTimes(1));
+    act(() => success.mock.calls[0]![1]!.action.onClick());
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith({
+        groupKey: notice.groupKey,
+        through: "updates-cursor",
+        read: false,
+      }),
+    );
+  } finally {
+    saveRead = undefined;
+    view.unmount();
+    manual.resolve();
+    client.clear();
   }
 });
 

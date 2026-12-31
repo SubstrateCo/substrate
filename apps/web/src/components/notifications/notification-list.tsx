@@ -254,12 +254,18 @@ function useNotificationRead(
       activeGroups.set(item.groupKey, item);
   }
   const change = useSetNotificationRead(organizationId);
+  const opened = useSetNotificationRead(organizationId);
+  const pending = change.isPending || opened.isPending;
   const refreshAfterRead = () => (live ? undefined : refreshFocus());
   const mark = (id: NotificationGroupKey, read: boolean, quiet = false) => {
     const group = activeGroups.get(id);
-    if (!group || change.isPending || read === (group.unreadCount === 0)) return;
+    if (!group || read === (group.unreadCount === 0)) return;
+    if (pending && !quiet) return;
+    if (change.isPending && change.variables.groupKey === id) return;
+    if (opened.isPending && opened.variables.groupKey === id) return;
     const target = { groupKey: id, through: group.newestCursor, read };
-    change.mutate(target, {
+    const mutation = quiet ? opened : change;
+    mutation.mutate(target, {
       onSuccess: () => {
         void refreshAfterRead();
         if (quiet) return;
@@ -288,7 +294,7 @@ function useNotificationRead(
   return {
     mark,
     open,
-    pending: change.isPending,
+    pending,
     items: Array.from(activeGroups.values(), (item) => ({
       ...notificationPresentation(organizationId, item),
       id: item.groupKey,
