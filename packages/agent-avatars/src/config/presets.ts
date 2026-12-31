@@ -1,4 +1,4 @@
-import { contrastLuminance, luminance } from "./color.ts";
+import { contrast } from "./color.ts";
 
 export const BODY_SLOTS = [
   "circle",
@@ -28,27 +28,21 @@ export type AvatarBody = (typeof AVAILABLE_BODIES)[number];
 export const EYE_STYLES = ["round", "tall", "wide", "dot", "square", "curious"] as const;
 export type EyeStyle = (typeof EYE_STYLES)[number];
 
-export const BODY_EYES: Record<AvatarBody, EyeStyle> = {
-  circle: "round",
+const NON_ROUND_EYES: Partial<Record<AvatarBody, EyeStyle>> = {
   squircle: "tall",
   pill: "tall",
   blob: "curious",
-  drop: "round",
   hexagon: "square",
-  prism: "round",
-  heart: "round",
-  snowflake: "round",
   crystal: "tall",
   cloud: "wide",
-  star: "round",
-  clover: "round",
   shield: "tall",
-  flower: "round",
-  egg: "round",
   diamond: "square",
-  gear: "round",
   ghost: "tall",
 };
+// SAFETY: AVAILABLE_BODIES covers every key of AvatarBody, so every key is populated.
+export const BODY_EYES = Object.fromEntries(
+  AVAILABLE_BODIES.map((body) => [body, NON_ROUND_EYES[body] ?? "round"]),
+) as Record<AvatarBody, EyeStyle>;
 
 export const FILLS = ["gradient", "solid"] as const;
 export type AvatarFill = (typeof FILLS)[number];
@@ -93,30 +87,12 @@ export const AVAILABLE_GESTURES = GESTURES.filter((gesture) => gesture !== "orbi
 export const WORLDS = ["floor", "space"] as const;
 export type World = (typeof WORLDS)[number];
 
-/**
- * How much the avatar does unprompted: `lively` spins and flies, `subtle` only winks, glances
- * and nods (good for dense lists), `off` does nothing it is not asked to.
- */
+/** `lively` spins and flies, `subtle` only winks, glances and nods, `off` stays still. */
 export const AMBIENT_LEVELS = ["lively", "subtle", "off"] as const;
 export type AmbientLevel = (typeof AMBIENT_LEVELS)[number];
 
-export const BODY_COLOR_NAMES = [
-  "slate",
-  "ink",
-  "ocean",
-  "teal",
-  "moss",
-  "lemon",
-  "sunset",
-  "rose",
-  "plum",
-  "clay",
-  "cloud",
-] as const;
-export type BodyColorName = (typeof BODY_COLOR_NAMES)[number];
-
-/** Flat body colours. */
-export const BODY_COLORS: Record<BodyColorName, string> = {
+/** Flat body colours. Append-only: stored codes index `BODY_COLOR_NAMES`. */
+export const BODY_COLORS = {
   slate: "#3d4b5e",
   ink: "#1d1d22",
   ocean: "#2f6fe4",
@@ -128,48 +104,36 @@ export const BODY_COLORS: Record<BodyColorName, string> = {
   plum: "#8458e6",
   clay: "#c96c42",
   cloud: "#eef1f6",
-};
+} as const;
+export type BodyColorName = keyof typeof BODY_COLORS;
+export const BODY_COLOR_NAMES: readonly BodyColorName[] =
+  Object.keys(BODY_COLORS).filter(isBodyColorName);
 
-export const EYE_COLOR_NAMES = ["white", "cream", "mint", "sky", "amber", "ink"] as const;
-export type EyeColorName = (typeof EYE_COLOR_NAMES)[number];
-
-export const EYE_COLORS: Record<EyeColorName, string> = {
+export const EYE_COLORS = {
   white: "#ffffff",
   cream: "#fff3d6",
   mint: "#c8ffe8",
   sky: "#d2eaff",
   amber: "#ffd166",
   ink: "#15171c",
-};
-
-const BODY_COLOR_NAME_SET: ReadonlySet<string> = new Set(BODY_COLOR_NAMES);
-const EYE_COLOR_NAME_SET: ReadonlySet<string> = new Set(EYE_COLOR_NAMES);
+} as const;
+export type EyeColorName = keyof typeof EYE_COLORS;
+export const EYE_COLOR_NAMES: readonly EyeColorName[] =
+  Object.keys(EYE_COLORS).filter(isEyeColorName);
 
 export function isBodyColorName(value: string): value is BodyColorName {
-  return BODY_COLOR_NAME_SET.has(value);
+  return Object.hasOwn(BODY_COLORS, value);
 }
-
 export function isEyeColorName(value: string): value is EyeColorName {
-  return EYE_COLOR_NAME_SET.has(value);
+  return Object.hasOwn(EYE_COLORS, value);
 }
 
-const MIN_EYE_CONTRAST = 3;
-let eyeLuminances: readonly number[] | undefined;
 const readableByBody: Partial<Record<BodyColorName, readonly EyeColorName[]>> = {};
 
-function readableEyesForLuminance(surface: number): readonly EyeColorName[] {
-  eyeLuminances ??= EYE_COLOR_NAMES.map((name) => luminance(EYE_COLORS[name]));
-  const luminances = eyeLuminances;
-  return EYE_COLOR_NAMES.filter(
-    (_, index) => contrastLuminance(luminances[index] ?? 0, surface) >= MIN_EYE_CONTRAST,
-  );
-}
-
 export function readableEyesForColor(color: string): readonly EyeColorName[] {
-  if (!isBodyColorName(color)) return readableEyesForLuminance(luminance(color));
-  const cached = readableByBody[color];
-  if (cached !== undefined) return cached;
-  const readable = readableEyesForLuminance(luminance(BODY_COLORS[color]));
-  readableByBody[color] = readable;
-  return readable;
+  const compute = (hex: string) =>
+    EYE_COLOR_NAMES.filter((name) => contrast(EYE_COLORS[name], hex) >= 3);
+  return isBodyColorName(color)
+    ? (readableByBody[color] ??= compute(BODY_COLORS[color]))
+    : compute(color);
 }

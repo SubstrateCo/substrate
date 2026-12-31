@@ -12,17 +12,12 @@ import {
   type EyeStyle,
 } from "./presets.ts";
 
-/**
- * Avatar settings. Resolve stored or user-supplied settings with `resolveConfig`: unknown values
- * fall back to the defaults, so a bad setting never breaks rendering.
- */
+/** Avatar settings. Unknown values fall back to `DEFAULT_CONFIG` via `resolveConfig`. */
 export type AvatarConfig = {
   body: AvatarBody;
-  /** A `BODY_COLORS` name or a hex colour. */
   color: string;
   fill: AvatarFill;
   eyes: EyeStyle;
-  /** An `EYE_COLORS` name or a hex colour. */
   eyeColor: string;
 };
 
@@ -34,42 +29,30 @@ export const DEFAULT_CONFIG: AvatarConfig = {
   eyeColor: "white",
 };
 
-const BODY_SET: ReadonlySet<string> = new Set(AVAILABLE_BODIES);
-const FILL_SET: ReadonlySet<string> = new Set(FILLS);
-const EYE_STYLE_SET: ReadonlySet<string> = new Set(EYE_STYLES);
+const pick = <T extends string>(v: T | undefined, list: readonly T[], fallback: T): T =>
+  v !== undefined && list.includes(v) ? v : fallback;
 
-function isHexColor(value: string): boolean {
-  // oxlint-disable-next-line deslop/no-runtime-typeof -- Guard RegExp.test against non-string runtime inputs that coerce via ToString.
-  return typeof value === "string" && HEX_COLOR.test(value);
-}
-
-function resolveColor(
-  value: string | undefined,
-  isPreset: (candidate: string) => boolean,
-  fallback: string,
-): string {
-  return value !== undefined && (isPreset(value) || isHexColor(value)) ? value : fallback;
-}
+const color = (v: string | undefined, isPreset: (s: string) => boolean, fallback: string): string =>
+  // oxlint-disable-next-line deslop/no-runtime-typeof -- Guard preset/RegExp checks against non-string runtime inputs that coerce via ToString.
+  typeof v === "string" && (isPreset(v) || HEX_COLOR.test(v)) ? v : fallback;
 
 /** Fills in defaults and drops invalid values. */
 export function resolveConfig(input: Partial<AvatarConfig>): AvatarConfig {
   return {
-    body: input.body !== undefined && BODY_SET.has(input.body) ? input.body : DEFAULT_CONFIG.body,
-    color: resolveColor(input.color, isBodyColorName, DEFAULT_CONFIG.color),
-    fill: input.fill !== undefined && FILL_SET.has(input.fill) ? input.fill : DEFAULT_CONFIG.fill,
-    eyes:
-      input.eyes !== undefined && EYE_STYLE_SET.has(input.eyes) ? input.eyes : DEFAULT_CONFIG.eyes,
-    eyeColor: resolveColor(input.eyeColor, isEyeColorName, DEFAULT_CONFIG.eyeColor),
+    body: pick(input.body, AVAILABLE_BODIES, DEFAULT_CONFIG.body),
+    color: color(input.color, isBodyColorName, DEFAULT_CONFIG.color),
+    fill: pick(input.fill, FILLS, DEFAULT_CONFIG.fill),
+    eyes: pick(input.eyes, EYE_STYLES, DEFAULT_CONFIG.eyes),
+    eyeColor: color(input.eyeColor, isEyeColorName, DEFAULT_CONFIG.eyeColor),
   };
 }
 
-export interface Palette {
-  body: string;
-  eye: string;
-}
+export type Palette = { body: string; eye: string };
 
-export function resolvePalette(config: Pick<AvatarConfig, "color" | "eyeColor">): Palette {
-  const body = isBodyColorName(config.color) ? BODY_COLORS[config.color] : config.color;
-  const eye = isEyeColorName(config.eyeColor) ? EYE_COLORS[config.eyeColor] : config.eyeColor;
-  return { body, eye };
-}
+export const resolvePalette = ({
+  color: c,
+  eyeColor: e,
+}: Pick<AvatarConfig, "color" | "eyeColor">): Palette => ({
+  body: isBodyColorName(c) ? BODY_COLORS[c] : c,
+  eye: isEyeColorName(e) ? EYE_COLORS[e] : e,
+});
