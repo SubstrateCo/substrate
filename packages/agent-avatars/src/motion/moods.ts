@@ -57,14 +57,15 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
       };
     }
     const a = t * 4.2;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
     return {
-      gazeX: Math.cos(a) * 0.55,
-      gazeY: Math.sin(a) * 0.45,
-      yaw: Math.cos(a) * 0.12,
-      pitch: Math.sin(a) * 0.08,
+      gazeX: cos * 0.55,
+      gazeY: sin * 0.45,
+      yaw: cos * 0.12,
+      pitch: sin * 0.08,
       hop: Math.abs(Math.sin((t * TAU) / 1.6)) * 1.2,
       eyeOpen: 0.9,
-      blinks: true,
     };
   },
   searching(t, noise) {
@@ -112,11 +113,15 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
     };
   },
   happy(t, _noise, ambient = "lively") {
-    const phase = (t % 0.95) / 0.95;
-    let hop = phase < 0.55 ? Math.sin((phase / 0.55) * Math.PI) * 6 : 0;
-    let land = phase >= 0.55 && phase < 0.75 ? Math.sin(((phase - 0.55) / 0.2) * Math.PI) : 0;
-    let roll = Math.sin((t * TAU) / 1.9) * 0.08;
-    if (ambient !== "lively") {
+    let hop: number;
+    let land: number;
+    let roll: number;
+    if (ambient === "lively") {
+      const phase = (t % 0.95) / 0.95;
+      hop = phase < 0.55 ? Math.sin((phase / 0.55) * Math.PI) * 6 : 0;
+      land = phase >= 0.55 && phase < 0.75 ? Math.sin(((phase - 0.55) / 0.2) * Math.PI) : 0;
+      roll = Math.sin((t * TAU) / 1.9) * 0.08;
+    } else {
       hop = t < 0.8 ? Math.sin((t / 0.8) * Math.PI) * 2 : 0;
       land = 0;
       roll = Math.sin(t * 3) * Math.exp(-t * 2) * 0.04;
@@ -134,12 +139,16 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
     };
   },
   love(t, _noise, ambient = "lively") {
-    const p = (t % 1.1) / 1.1;
-    const beat = bump(p, 0.08, 0.06) + 0.6 * bump(p, 0.28, 0.06);
-    let eyeScale = 1.1 + beat * 0.2;
-    let roll = Math.sin(t * 1.6) * 0.1;
-    let hop = 2 + Math.sin(t * 2.2) * 1.5;
-    if (ambient !== "lively") {
+    let eyeScale: number;
+    let roll: number;
+    let hop: number;
+    if (ambient === "lively") {
+      const p = (t % 1.1) / 1.1;
+      const beat = bump(p, 0.08, 0.06) + 0.6 * bump(p, 0.28, 0.06);
+      eyeScale = 1.1 + beat * 0.2;
+      roll = Math.sin(t * 1.6) * 0.1;
+      hop = 2 + Math.sin(t * 2.2) * 1.5;
+    } else {
       hop = t < 0.8 ? Math.sin((t / 0.8) * Math.PI) * 2 : 0;
       eyeScale = 1.1 + hop * 0.025;
       roll = Math.sin(t * 2) * Math.exp(-t * 2) * 0.025;
@@ -198,12 +207,13 @@ export const MOOD_TARGETS: Record<Mood, MoodTarget> = {
     };
   },
   dizzy(t) {
+    const sin = Math.sin(t * 3.2);
     return {
       eyeKind: "spiral",
       eyeSpin: t * 7,
-      roll: Math.sin(t * 3.2) * 0.2,
+      roll: sin * 0.2,
       yaw: Math.cos(t * 3.2) * 0.22,
-      pitch: Math.sin(t * 3.2) * 0.12,
+      pitch: sin * 0.12,
       x: Math.sin(t * 1.6) * 2.5,
       blinks: false,
     };

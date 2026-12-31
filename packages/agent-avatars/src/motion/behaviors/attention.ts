@@ -1,7 +1,5 @@
-import type { MotionParams } from "../gestures/gestures.ts";
-
 interface AttentionInput {
-  point: MotionParams | null;
+  point: { x: number; y: number } | null;
   now: number;
   hover: boolean;
   lastActivity: number;
@@ -9,9 +7,9 @@ interface AttentionInput {
 }
 
 export class Attention {
-  private fixation: MotionParams | null = null;
-  private readonly fixationPoint: MotionParams = { x: 0, y: 0 };
-  private readonly head: MotionParams = { x: 0, y: 0 };
+  private fixationX = 0;
+  private fixationY = 0;
+  private hasFixation = false;
   private readonly result = {
     eyes: { x: 0, y: 0 },
     head: { x: 0, y: 0 },
@@ -25,7 +23,7 @@ export class Attention {
   constructor(private readonly random: () => number) {}
 
   get active(): boolean {
-    return this.fixation !== null;
+    return this.hasFixation;
   }
 
   interact(now: number): void {
@@ -34,29 +32,29 @@ export class Attention {
   }
 
   update({ point, now, hover, lastActivity, still }: AttentionInput): {
-    eyes: MotionParams;
-    head: MotionParams;
+    eyes: { x: number; y: number };
+    head: { x: number; y: number };
   } | null {
     const interaction = lastActivity > this.lastActivity || hover !== this.hovered;
     this.lastActivity = lastActivity;
     this.hovered = hover;
     if (!point) {
-      this.fixation = null;
-      this.head.x = 0;
-      this.head.y = 0;
+      this.hasFixation = false;
+      this.result.head.x = 0;
+      this.result.head.y = 0;
       this.headDue = null;
       this.aversion = null;
       this.nextAversion = Infinity;
       return null;
     }
 
-    const distance = this.fixation
-      ? Math.hypot(point.x - this.fixation.x, point.y - this.fixation.y)
+    const distance = this.hasFixation
+      ? Math.hypot(point.x - this.fixationX, point.y - this.fixationY)
       : Infinity;
     if (distance > 0.035) {
-      this.fixationPoint.x = point.x;
-      this.fixationPoint.y = point.y;
-      this.fixation = this.fixationPoint;
+      this.fixationX = point.x;
+      this.fixationY = point.y;
+      this.hasFixation = true;
       // A pending acquisition follows the latest target, without restarting its clock.
       if (distance > 0.25 && this.headDue === null) this.headDue = now + 110;
       this.interact(now);
@@ -64,15 +62,14 @@ export class Attention {
       this.interact(now);
     }
 
-    const fixation = this.fixation!;
     if (still) {
       this.headDue = null;
       this.interact(now);
     }
     if (this.headDue !== null && now >= this.headDue) this.headDue = null;
     if (this.headDue === null) {
-      this.head.x = fixation.x;
-      this.head.y = fixation.y;
+      this.result.head.x = this.fixationX;
+      this.result.head.y = this.fixationY;
     }
 
     if (this.aversion && now >= this.aversion.start + this.aversion.duration) this.interact(now);
@@ -90,11 +87,8 @@ export class Attention {
       ? Math.sin((Math.PI * (now - aversion.start)) / aversion.duration)
       : 0;
     const eyes = this.result.eyes;
-    eyes.x = fixation.x + (aversion?.x ?? 0) * envelope;
-    eyes.y = fixation.y + (aversion?.y ?? 0) * envelope;
-    const head = this.result.head;
-    head.x = this.head.x;
-    head.y = this.head.y;
+    eyes.x = this.fixationX + (aversion?.x ?? 0) * envelope;
+    eyes.y = this.fixationY + (aversion?.y ?? 0) * envelope;
     return this.result;
   }
 }

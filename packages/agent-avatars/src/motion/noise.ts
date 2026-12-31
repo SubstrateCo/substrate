@@ -23,13 +23,7 @@ export function createNoise(seed: number): Noise {
       let offset: number;
       if (Number.isInteger(channel) && channel >= 0 && channel < 64) {
         stepOffsets ??= [];
-        const cached = stepOffsets[channel];
-        if (cached !== undefined) {
-          offset = cached;
-        } else {
-          offset = (hash(channel, 0.5, seed) + 1) / 2;
-          stepOffsets[channel] = offset;
-        }
+        offset = stepOffsets[channel] ??= (hash(channel, 0.5, seed) + 1) / 2;
       } else {
         offset = (hash(channel, 0.5, seed) + 1) / 2;
       }

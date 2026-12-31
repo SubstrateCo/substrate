@@ -44,17 +44,14 @@ export class Blinking {
   sample(now: number, enabled: boolean): number {
     const gap = now - this.lastSample;
     this.lastSample = now;
-    if (gap > 500 && enabled) {
-      this.value = 1;
-      this.release = null;
-    }
     if (!enabled) {
       if (!this.disabled) {
-        this.release = { start: now, from: this.value };
+        if (this.value < 1) this.release = { start: now, from: this.value };
         this.starts = [];
       }
       this.disabled = true;
     } else if (this.disabled || gap > 500) {
+      if (gap > 500) this.release = null;
       this.disabled = false;
       this.schedule(now + this.interval());
     }

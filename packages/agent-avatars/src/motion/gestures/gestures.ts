@@ -71,13 +71,14 @@ function bounceAt(seconds: number, scale = 1): PoseDelta {
   return {};
 }
 
-function turn(p: number, axis: "yaw" | "pitch"): PoseDelta {
+function turn(p: number, axis: "yaw" | "pitch", hop = 4): PoseDelta {
   const windUp = 0.35;
   const angle =
     p < 0.15
       ? -Math.sin(((p / 0.15) * Math.PI) / 2) * windUp
       : easeInOutCubic((p - 0.15) / 0.85) * (TAU + windUp) - windUp;
-  return { [axis]: angle, hop: Math.sin(p * Math.PI) * 4, squashY: Math.sin(p * Math.PI) * 0.04 };
+  const lift = Math.sin(p * Math.PI);
+  return { [axis]: angle, hop: lift * hop, squashY: lift * 0.04 };
 }
 
 function jump(p: number): PoseDelta {
@@ -149,7 +150,7 @@ export const MOTIONS: Record<Motion, MotionSpec> = {
     },
   },
   spin: { duration: 1.1, delta: (p) => turn(p, "yaw") },
-  flip: { duration: 1.1, delta: (p) => ({ ...turn(p, "pitch"), hop: Math.sin(p * Math.PI) * 9 }) },
+  flip: { duration: 1.1, delta: (p) => turn(p, "pitch", 9) },
   bounce: { duration: BOUNCE_SECONDS, delta: (p) => bounceAt(p * BOUNCE_SECONDS) },
   swoop: {
     duration: 2.4,
@@ -171,12 +172,13 @@ export const MOTIONS: Record<Motion, MotionSpec> = {
     duration: 3.2,
     delta: (p) => {
       const a = easeInOutSine(p) * TAU;
+      const sin = Math.sin(a);
       return {
-        x: 13 * Math.sin(a),
+        x: 13 * sin,
         z: 0.18 * (Math.cos(a) - 1),
         yaw: a,
-        hop: 3 * Math.sin(a),
-        roll: -0.2 * Math.sin(a),
+        hop: 3 * sin,
+        roll: -0.2 * sin,
       };
     },
   },
