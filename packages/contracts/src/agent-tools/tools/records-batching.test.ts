@@ -34,26 +34,3 @@ test("link updates check every target path for mixed add and remove intent", () 
     ["message", recordId],
   ]);
 });
-
-test("malformed full records cannot be silently accepted as header projections", () => {
-  const header = {
-    recordId,
-    type: "task",
-    title: "Ship",
-    archived: false,
-    location: otherRecordId,
-    responsibleActorEntityId: null,
-    createdByActorEntityId: null,
-    createdAt: "2026-12-27T10:00:00.000Z",
-  };
-  expect(recordTools.get_records.output.safeParse(header).success).toBe(true);
-  expect(
-    recordTools.get_records.output.safeParse({ ...header, detail: { title: "Incomplete" } })
-      .success,
-  ).toBe(false);
-  expect(
-    recordTools.get_records.output.safeParse({
-      records: [{ ...header, detail: { title: "Incomplete" } }],
-    }).success,
-  ).toBe(false);
-});

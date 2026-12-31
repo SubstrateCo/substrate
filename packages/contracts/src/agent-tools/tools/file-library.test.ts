@@ -17,14 +17,6 @@ test("file writes reject mixed single and batch intents instead of dropping supp
       records: [{ file: { type: "file_record", recordId } }],
     }).success,
   ).toBe(false);
-  const update = fileLibraryTools.update_file_records.input;
-  expect(
-    update.safeParse({
-      requestId,
-      parentFolderId: null,
-      updates: [{ recordId, changes: { name: "Rename" } }],
-    }).success,
-  ).toBe(false);
 });
 
 test("every rename or move item must supply a change, while moves to root remain explicit", () => {

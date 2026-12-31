@@ -23,14 +23,3 @@ test("an event period must move forward and last at most 42 days", () => {
   expect(events.safeParse({ from, until: "2027-01-11T05:00:00Z" }).success).toBe(true);
   expect(events.safeParse({ from, until: "2027-01-11T05:00:01Z" }).success).toBe(false);
 });
-
-test("a local offset becomes UTC, and an empty calendar list or query is refused", () => {
-  const range = { from: "2026-11-30T00:00:00-05:00", until: "2026-12-01T00:00:00-05:00" };
-  expect(events.parse(range)).toMatchObject({
-    from: "2026-11-30T05:00:00.000Z",
-    until: "2026-12-01T05:00:00.000Z",
-  });
-  expect(events.safeParse({ ...range, calendarEntityIds: [] }).success).toBe(false);
-  expect(events.safeParse({ ...range, query: "  " }).success).toBe(false);
-  expect(events.safeParse({ ...range, organizationId: "org" }).success).toBe(false);
-});

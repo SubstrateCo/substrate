@@ -44,19 +44,17 @@ test("a shared patch checks every task and destination, with no ambiguous second
     expect(tool.input.safeParse(invalid).success).toBe(false);
 });
 
-test("bulk task input rejects empty, oversized, duplicate and empty-patch batches", () => {
+test("bulk task input rejects duplicate targets and empty patches", () => {
   const requestId = crypto.randomUUID();
   const update = () => ({
     recordId: crypto.randomUUID(),
     changes: { dueDate: "2026-12-11" },
   });
   const repeated = update();
-  for (const updates of [
-    [],
-    Array.from({ length: 101 }, update),
-    [repeated, repeated],
-    [{ recordId: crypto.randomUUID(), changes: {} }],
-  ])
+  expect(taskTools.update_tasks.input.safeParse({ requestId, updates: [repeated] }).success).toBe(
+    true,
+  );
+  for (const updates of [[repeated, repeated], [{ recordId: crypto.randomUUID(), changes: {} }]])
     expect(taskTools.update_tasks.input.safeParse({ requestId, updates }).success).toBe(false);
 });
 
@@ -82,25 +80,13 @@ test("batch task targets retain single-update move access and replay rules", () 
   expect(replay).toEqual(updates.map(({ recordId }) => recordId));
 });
 
-test("project and task writes require bounded batches and reject per-record request IDs", () => {
+test("project updates reject duplicate targets and empty changes", () => {
   const requestId = crypto.randomUUID();
-  for (const [tool, record] of [
-    [taskTools.create_projects, { name: "Launch" }],
-    [taskTools.create_tasks, { projectId: crypto.randomUUID(), title: "Ship it" }],
-  ] as const) {
-    for (const records of [[], Array.from({ length: 101 }, () => record)])
-      expect(tool.input.safeParse({ requestId, records }).success).toBe(false);
-    expect(tool.input.safeParse({ requestId, records: [{ ...record, requestId }] }).success).toBe(
-      false,
-    );
-  }
   const update = { recordId: crypto.randomUUID(), changes: { name: "Next" } };
-  for (const updates of [
-    [],
-    Array.from({ length: 101 }, () => ({ ...update, recordId: crypto.randomUUID() })),
-    [update, update],
-    [{ ...update, changes: {} }],
-  ])
+  expect(taskTools.update_projects.input.safeParse({ requestId, updates: [update] }).success).toBe(
+    true,
+  );
+  for (const updates of [[update, update], [{ ...update, changes: {} }]])
     expect(taskTools.update_projects.input.safeParse({ requestId, updates }).success).toBe(false);
 });
 

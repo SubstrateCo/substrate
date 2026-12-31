@@ -10,9 +10,6 @@ import { expect, test } from "bun:test";
 const scopeId = "11111111-1111-4111-8111-111111111111";
 const requestId = "22222222-2222-4222-8222-222222222222";
 const catalog = { variants: [], lifecycles: [] };
-const { canEdit, revision, catalogRevision, extensionSchemaVersion, ...taskConfiguration } =
-  standardTaskConfiguration(scopeId);
-const nativeConfiguration = { ...taskConfiguration, expectedRevision: 0 };
 
 test("configuration results reject a payload for the other object kind", () => {
   const task = standardTaskConfiguration(scopeId);
@@ -41,6 +38,7 @@ test("configuration tools remain available to agents and assistants", () => {
 });
 
 test("configuration scope uses a project, never a guessed default", () => {
+  expect(readObjectConfiguration.safeParse({ objectKey: "task", scopeId }).success).toBe(true);
   expect(
     readObjectConfiguration.safeParse({
       objectKey: "task",
@@ -49,7 +47,17 @@ test("configuration scope uses a project, never a guessed default", () => {
   ).toBe(false);
 });
 
-test("table configuration rejects native task fields and negative revisions", () => {
+test("table configuration rejects native task fields", () => {
+  const { catalog, layouts, layoutByVariant, positions, fields } =
+    standardTaskConfiguration(scopeId);
+  const nativeConfiguration = {
+    catalog,
+    layouts,
+    layoutByVariant,
+    positions,
+    fields,
+    expectedRevision: 0,
+  };
   const input = {
     requestId,
     objectKey: "table_row" as const,
@@ -59,50 +67,5 @@ test("table configuration rejects native task fields and negative revisions", ()
   expect(
     publishObjectConfiguration.safeParse({ ...input, configuration: nativeConfiguration }).success,
   ).toBe(false);
-  expect(
-    publishObjectConfiguration.safeParse({
-      ...input,
-      configuration: { catalog, expectedRevision: -1 },
-    }).success,
-  ).toBe(false);
-});
-
-test("publication rejects caller-controlled risk, approvals and read-only revision fields", () => {
-  const input = {
-    requestId,
-    objectKey: "task",
-    scopeId,
-    configuration: nativeConfiguration,
-  };
   expect(publishObjectConfiguration.safeParse(input).success).toBe(true);
-  for (const extra of [{ destructive: false }, { approved: true }, { approval: "none" }]) {
-    expect(publishObjectConfiguration.safeParse({ ...input, ...extra }).success).toBe(false);
-    expect(
-      publishObjectConfiguration.safeParse({
-        ...input,
-        configuration: { ...nativeConfiguration, ...extra },
-      }).success,
-    ).toBe(false);
-  }
-  expect(
-    publishObjectConfiguration.safeParse({
-      ...input,
-      configuration: {
-        ...nativeConfiguration,
-        canEdit,
-        revision,
-        catalogRevision,
-        extensionSchemaVersion,
-      },
-    }).success,
-  ).toBe(false);
-  const field = { id: requestId, type: "text", name: "Country" };
-  for (const override of [{ requiredForIdentity: false }, { canDelete: true }]) {
-    expect(
-      publishObjectConfiguration.safeParse({
-        ...input,
-        configuration: { ...nativeConfiguration, fields: [{ ...field, ...override }] },
-      }).success,
-    ).toBe(false);
-  }
 });

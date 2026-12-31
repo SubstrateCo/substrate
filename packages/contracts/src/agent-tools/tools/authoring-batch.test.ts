@@ -64,53 +64,79 @@ test("batch authoring metadata resolves every nested source and versioned target
   expect(fieldValues(tables, tableTools.create_custom_tables.targets[1].field)).toEqual([tableId]);
 });
 
-test("authoring batches reject mixed single and batch intent", () => {
-  const requestId = crypto.randomUUID();
-  expect(
-    interfaceTools.create_interfaces.input.safeParse({
-      requestId,
-      name: "Single",
-      definition,
-      records: [{ name: "Batch", definition }],
-    }).success,
-  ).toBe(false);
-  expect(
-    interfaceTools.update_interfaces.input.safeParse({
-      requestId,
-      interfaceId: crypto.randomUUID(),
-      expectedVersion: 1,
-      name: "Single",
-      updates: [{ interfaceId: crypto.randomUUID(), expectedVersion: 1, name: "Batch" }],
-    }).success,
-  ).toBe(false);
-  expect(
-    tableTools.create_custom_tables.input.safeParse({
-      requestId,
-      name: "Single",
-      records: [{ name: "Batch" }],
-    }).success,
-  ).toBe(false);
-});
+test.each([undefined, "ids"])(
+  "authoring batches reject mixed intent with returning %s",
+  (returning) => {
+    const requestId = crypto.randomUUID();
+    expect(
+      interfaceTools.create_interfaces.input.safeParse({
+        requestId,
+        returning,
+        name: "Single",
+        definition,
+        records: [{ name: "Batch", definition }],
+      }).success,
+    ).toBe(false);
+    expect(
+      interfaceTools.update_interfaces.input.safeParse({
+        requestId,
+        returning,
+        interfaceId: crypto.randomUUID(),
+        expectedVersion: 1,
+        name: "Single",
+        updates: [{ interfaceId: crypto.randomUUID(), expectedVersion: 1, name: "Batch" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      tableTools.create_custom_tables.input.safeParse({
+        requestId,
+        returning,
+        name: "Single",
+        records: [{ name: "Batch" }],
+      }).success,
+    ).toBe(false);
+  },
+);
 
-test("interface batches reject duplicate revisions and empty changes", () => {
-  const requestId = crypto.randomUUID();
-  const interfaceId = crypto.randomUUID();
-  expect(
-    interfaceTools.update_interfaces.input.safeParse({
-      requestId,
-      updates: [
-        { interfaceId, expectedVersion: 1, name: "First" },
-        { interfaceId, expectedVersion: 1, name: "Second" },
-      ],
-    }).success,
-  ).toBe(false);
-  expect(
-    interfaceTools.update_interfaces.input.safeParse({
-      requestId,
-      updates: [{ interfaceId, expectedVersion: 1 }],
-    }).success,
-  ).toBe(false);
-});
+test.each([undefined, "ids"])(
+  "interface batches reject duplicate revisions and empty changes with returning %s",
+  (returning) => {
+    const requestId = crypto.randomUUID();
+    const interfaceId = crypto.randomUUID();
+    expect(
+      interfaceTools.update_interfaces.input.safeParse({
+        requestId,
+        returning,
+        updates: [{ interfaceId, expectedVersion: 1, name: "First" }],
+      }).success,
+    ).toBe(true);
+    expect(
+      interfaceTools.update_interfaces.input.safeParse({
+        requestId,
+        returning,
+        updates: [
+          { interfaceId, expectedVersion: 1, name: "First" },
+          { interfaceId, expectedVersion: 1, name: "Second" },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      interfaceTools.update_interfaces.input.safeParse({
+        requestId,
+        returning,
+        interfaceId,
+        expectedVersion: 1,
+      }).success,
+    ).toBe(false);
+    expect(
+      interfaceTools.update_interfaces.input.safeParse({
+        requestId,
+        returning,
+        updates: [{ interfaceId, expectedVersion: 1 }],
+      }).success,
+    ).toBe(false);
+  },
+);
 
 test("shared row patches reject ambiguous intent, duplicate rows and empty edits", () => {
   const requestId = crypto.randomUUID();
@@ -165,25 +191,4 @@ test("configuration batches reject duplicate targets and mixed single-table inte
     returning: "ids",
   });
   expect(fieldValues(parsed, tableTools.update_custom_tables.targets[1].field)).toEqual([tableId]);
-});
-
-test("compact authoring does not bypass single or batch validation", () => {
-  for (const returning of [undefined, "ids"]) {
-    expect(
-      interfaceTools.create_interfaces.input.safeParse({
-        requestId: crypto.randomUUID(),
-        returning,
-        records: [{ name: "Batch", definition }],
-        name: "Silently ignored",
-      }).success,
-    ).toBe(false);
-    expect(
-      interfaceTools.update_interfaces.input.safeParse({
-        requestId: crypto.randomUUID(),
-        returning,
-        interfaceId: crypto.randomUUID(),
-        expectedVersion: 1,
-      }).success,
-    ).toBe(false);
-  }
 });

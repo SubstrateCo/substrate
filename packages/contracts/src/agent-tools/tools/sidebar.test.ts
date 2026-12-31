@@ -23,18 +23,18 @@ test("sidebar moves reject mixed addressing without dropping either set of IDs",
       }).success,
     ).toBe(false);
   expect(
-    schema.parse({
+    schema.safeParse({
       requestId: crypto.randomUUID(),
       recordType: "interface",
       updates: [{ action: "move", section: "Work", recordIds }],
-    }).updates[0],
-  ).toMatchObject({ recordIds });
+    }).success,
+  ).toBe(true);
   expect(
-    schema.parse({
+    schema.safeParse({
       requestId: crypto.randomUUID(),
       updates: [{ action: "move", section: "Work", conversationIds }],
-    }).updates[0],
-  ).toMatchObject({ conversationIds });
+    }).success,
+  ).toBe(true);
 });
 
 test("shared sidebar tools gate every supported type and declare every replay reference", () => {

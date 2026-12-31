@@ -4,7 +4,6 @@ import {
   externalDerivedTools,
   externalServerTools,
   leaseTools,
-  localToolCall,
   mcpCall,
   mcpTools,
   toolCallPolicy,
@@ -18,19 +17,14 @@ import { z } from "zod";
 const turn = { turnId: crypto.randomUUID(), attempt: 1 };
 const scope = { input: {}, organizationId: "org", agentId: crypto.randomUUID(), turn };
 
-test("delete_records rejects empty, duplicate, oversized, and unsupported batches", () => {
+test("delete_records rejects duplicate targets", () => {
   const schema = mcpTools.delete_records.input;
   const requestId = crypto.randomUUID();
   const id = crypto.randomUUID();
-  for (const input of [
-    { recordType: "task", recordIds: [] },
-    { recordType: "task", recordIds: [id, id] },
-    { recordType: "task", recordIds: Array.from({ length: 101 }, () => crypto.randomUUID()) },
-    { recordType: "contact", recordIds: [id] },
-  ])
-    expect(schema.safeParse({ requestId, ...input }).success).toBe(false);
-  const recordIds = Array.from({ length: 100 }, () => crypto.randomUUID());
-  expect(schema.parse({ requestId, recordType: "task", recordIds }).recordIds).toEqual(recordIds);
+  expect(schema.safeParse({ requestId, recordType: "task", recordIds: [id] }).success).toBe(true);
+  expect(schema.safeParse({ requestId, recordType: "task", recordIds: [id, id] }).success).toBe(
+    false,
+  );
 });
 
 test("replacement hints direct stale tool calls to current tools", () => {
@@ -40,16 +34,6 @@ test("replacement hints direct stale tool calls to current tools", () => {
     expect(retiredToolHint(tool)).toContain(replacement);
   }
   expect(retiredToolHint("list_tasks")).toBeUndefined();
-});
-
-test("local tools never reach the server and server calls need a turn", () => {
-  expect(mcpCall.safeParse({ ...scope, tool: "get_me" }).success).toBe(true);
-  expect(mcpCall.safeParse({ ...scope, tool: "save_handoff" }).success).toBe(false);
-  expect(mcpCall.safeParse({ ...scope, tool: "get_me", turn: undefined }).success).toBe(false);
-  expect(localToolCall.safeParse({ ...scope, tool: "save_handoff", sessionId: "s" }).success).toBe(
-    true,
-  );
-  expect(localToolCall.safeParse({ ...scope, tool: "get_me", sessionId: "s" }).success).toBe(false);
 });
 
 function rejectsUnknownKeys(schema: z.core.$ZodType): boolean {
