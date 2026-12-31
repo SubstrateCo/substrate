@@ -98,16 +98,6 @@ function assignedTo(db: DatabaseExecutor, input: TurnInput) {
   );
 }
 
-function availableAtDestination(
-  connection: Pick<ManagedConnection, "tier" | "auth" | "connected">,
-  privateDestination = false,
-) {
-  return (
-    ((connection.tier !== "personal" && connection.auth !== "oauth") || privateDestination) &&
-    connection.connected
-  );
-}
-
 async function membership(db: DatabaseExecutor, input: WorkspaceIdentity) {
   const [row] = await db
     .select({ role: member.role })
@@ -298,8 +288,7 @@ async function live(db: DatabaseExecutor, input: TurnInput) {
     { turnId: input.turnId, attempt: input.attempt },
   );
   const turn = call.live();
-  const restrictedMode =
-    turn.kind === "unattended" || turn.sessionKind === "memory" || turn.handoff;
+  const restrictedMode = turn.sessionKind === "memory" || turn.handoff;
   const delegated = turn.collaborationRootTurnId && turn.collaborationRootTurnId !== turn.turnId;
   if (restrictedMode || turn.review || delegated) throw new AccessDeniedError();
   const [running] = await db
@@ -322,10 +311,7 @@ async function authorizeWithCall(db: DatabaseExecutor, input: AuthorizedInput) {
   );
   if (!row) throw new AccessDeniedError();
   const connection = formatConnection(row, input, canPublish);
-  if (
-    !availableAtDestination(connection, call.turn.privateDestination) ||
-    (input.tool !== undefined && !connection.tools.includes(input.tool))
-  )
+  if (!connection.connected || (input.tool !== undefined && !connection.tools.includes(input.tool)))
     throw new AccessDeniedError();
   return { connection, call };
 }
@@ -704,12 +690,9 @@ export const managedMcp = {
     });
   },
   async assigned(db: DatabaseExecutor, input: TurnInput) {
-    const { turn } = await live(db, input);
+    await live(db, input);
     const { connections: rows } = await listConnections(db, input, assignedTo(db, input));
-    return rows.filter(
-      (c) =>
-        c.agentIds.includes(input.agentId) && availableAtDestination(c, turn.privateDestination),
-    );
+    return rows.filter((c) => c.connected && c.agentIds.includes(input.agentId));
   },
   async createOAuthState(
     db: DatabaseExecutor,
