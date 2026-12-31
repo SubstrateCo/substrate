@@ -188,7 +188,7 @@ export function conversationReadOptions(
       }
       if (!("unread" in result)) {
         patch?.stop();
-        return { ...result, patched: !result.moved, refresh: result.moved };
+        return { ...result, patched: false, refresh: result.moved };
       }
       const rows = result.unread ? [result.unread] : [];
       // A newer recount may have sampled the row before this read committed.

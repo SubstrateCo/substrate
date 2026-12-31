@@ -342,6 +342,30 @@ test("a read on any device recounts only the conversation it read", async () => 
   }
 });
 
+test("a local no-op read leaves another device's read hint to recount the conversation", async () => {
+  const stored = [row("b", 1)];
+  const f = fixture(stored);
+  try {
+    await f.loaded();
+    await new MutationObserver(
+      f.client,
+      conversationReadOptions(f.client, "org", true, async () => ({
+        read: true as const,
+        moved: false,
+        cleared: false,
+      })),
+    ).mutate({ conversationId: "b", messageId: crypto.randomUUID() });
+    stored.pop();
+    await f.readHint("b");
+    await advanceTimersAsync(10);
+    expect(f.observer.getCurrentResult().data).toEqual([]);
+    expect(f.oneReads).toEqual(["b"]);
+    expect(f.fullReads).toEqual([]);
+  } finally {
+    f.close();
+  }
+});
+
 test("an edited or deleted message recounts only its conversation's unread row", async () => {
   const stored = [row("a", 1), row("b", 2)];
   const f = fixture(stored);
