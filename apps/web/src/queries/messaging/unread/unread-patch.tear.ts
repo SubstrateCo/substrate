@@ -7,7 +7,7 @@ import {
 } from "./read-state";
 import { assert, choice, host, test } from "@anomaly/tear/mbt";
 
-type Action = { op: "start" | "deliver" | "invalidate" | "refresh" | "read" | "commit" };
+type Action = { op: "start" | "deliver" | "invalidate" | "refresh" | "read" | "commit" | "noop" };
 const location = { organizationId: "org", conversationId: "chat" };
 const key = unreadCountsOptions("org").queryKey;
 const rows = (count: number) => [
@@ -65,6 +65,18 @@ function open() {
           response.resolve(recountCount ? rows(recountCount) : []);
           return pending;
         };
+      } else if (op === "noop") {
+        // A no-op in another thread emits no hint. The superseded recount must request a reload.
+        const result = await new MutationObserver(
+          client,
+          conversationReadOptions(client, "org", true, async () => ({
+            read: true as const,
+            moved: false,
+            cleared: false,
+          })),
+        ).mutate({ conversationId: "chat", messageId: "reply", threadId: "other" });
+        correctDisposition = !result.patched;
+        obsolete = true;
       } else if (op === "deliver") {
         const applied = await deliver!();
         correctDisposition = applied === !obsolete;
@@ -117,7 +129,7 @@ export default test<Action, null, { pane: typeof pane }>({
     const actions = [choice<Action>({ op: "refresh" }), choice<Action>({ op: "invalidate" })];
     if (pending || !stale) actions.push(choice<Action>({ op: pending ? "deliver" : "start" }, 3));
     if (reading) actions.push(choice<Action>({ op: "commit" }, 3));
-    else if (!pending && !stale) actions.push(choice<Action>({ op: "read" }, 3));
+    else if (!stale) actions.push(choice<Action>({ op: pending ? "noop" : "read" }, 3));
     return actions;
   },
   act(w, action) {
