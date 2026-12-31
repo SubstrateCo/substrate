@@ -203,8 +203,9 @@ const launchManifestSchema = z.object({
   license: z.string().optional(),
   type: z.string().optional(),
   bin: z.union([
-    z.string().transform((value) => ({ value, scripts: [value] })),
+    z.string().transform((value) => ({ kind: "single" as const, value, scripts: [value] })),
     z.record(z.string(), z.string()).transform((value) => ({
+      kind: "named" as const,
       value,
       scripts: Object.values(value),
     })),
@@ -219,37 +220,55 @@ async function licenseFiles(directory: string) {
     .sort();
 }
 
+export async function compileProgram(entry: string, outfile: string) {
+  if (!Bun.semver.satisfies(Bun.version, ">=1.5.0"))
+    throw new Error("The agent stack requires Bun 1.5 or newer to compile.");
+  await mkdir(dirname(outfile), { recursive: true });
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "compile",
+      entry,
+      "--outfile",
+      outfile,
+      "--define",
+      'process.env.SUBSTRATE_AGENT_BUILD="compiled"',
+    ],
+    { stdout: "inherit", stderr: "inherit" },
+  );
+  if ((await child.exited) !== 0) throw new Error(`AOT compilation failed: ${entry}.`);
+}
+
+function compiledLaunchPath(path: string) {
+  return path.replace(/\.(mjs|js)$/, process.platform === "win32" ? ".exe" : "");
+}
+
 /**
- * Ship a staged package that runs as its own process as its bin scripts alone, each bundled with
- * its dependencies into one file at the same path, beside its license files and a manifest with no
- * dependencies. Thousands of small package files make Windows installs and updates slow.
+ * Compile each staged package's launcher with its dependencies, beside its license files and a
+ * manifest with no runtime package dependencies.
  */
-export async function bundleLaunchPackage(source: string, destination: string) {
+export async function compileLaunchPackage(source: string, destination: string) {
   const manifest = launchManifestSchema.parse(
     JSON.parse(await readFile(join(source, "package.json"), "utf8")),
   );
   const scripts = new Set(manifest.bin.scripts);
   for (const script of scripts) {
     const path = normalize(script);
-    if (!(path.endsWith(".mjs") || (manifest.type === "module" && path.endsWith(".js"))))
-      throw new Error(`Launch script must be an ES module: ${manifest.name} ${script}.`);
-    const output = join(destination, path);
+    if (!(path.endsWith(".mjs") || path.endsWith(".js")))
+      throw new Error(`Launch script must be JavaScript: ${manifest.name} ${script}.`);
+    const output = join(destination, compiledLaunchPath(path));
     if (!confined(destination, output)) throw new Error(`Unsafe launch script: ${script}.`);
-    const result = await Bun.build({
-      entrypoints: [join(source, path)],
-      outdir: dirname(output),
-      naming: basename(output),
-      minify: { whitespace: true },
-      target: "node",
-      format: "esm",
-    });
-    if (!result.success)
-      throw new AggregateError(result.logs, `Launch package bundle failed: ${manifest.name}.`);
+    await compileProgram(join(source, path), output);
   }
   for (const name of await licenseFiles(source))
     await cp(join(source, name), join(destination, name));
   const { name, version, license, type } = manifest;
-  const bin = manifest.bin.value;
+  const bin =
+    manifest.bin.kind === "single"
+      ? compiledLaunchPath(manifest.bin.value)
+      : Object.fromEntries(
+          Object.entries(manifest.bin.value).map(([key, path]) => [key, compiledLaunchPath(path)]),
+        );
   await writeFile(
     join(destination, "package.json"),
     JSON.stringify({ name, version, license, type, bin }, null, 2) + "\n",

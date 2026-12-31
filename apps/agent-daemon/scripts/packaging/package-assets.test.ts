@@ -1,5 +1,5 @@
 import {
-  bundleLaunchPackage,
+  compileLaunchPackage,
   stageInstalledPackages,
   thirdPartyNotices,
 } from "./package-assets.ts";
@@ -336,13 +336,14 @@ async function esmAdapter(f: Awaited<ReturnType<typeof fixture>>) {
   return join(f.output, "@scope/adapter");
 }
 
-test("a launch package ships its bin as one bundled script that runs without node_modules", async () => {
+test("an AOT launch package runs without its source packages or a JavaScript runtime on PATH", async () => {
   const f = await fixture();
   const staged = await esmAdapter(f);
   const destination = join(f.root, "app", "node_modules", "@scope/adapter");
-  expect(await bundleLaunchPackage(staged, destination)).toBe("1.0.0");
+  const executable = `index${process.platform === "win32" ? ".exe" : ""}`;
+  expect(await compileLaunchPackage(staged, destination)).toBe("1.0.0");
   expect((await readdir(destination, { recursive: true })).sort()).toEqual(
-    ["LICENSE", "dist", join("dist", "index.js"), "package.json"].sort(),
+    ["LICENSE", "dist", join("dist", executable), "package.json"].sort(),
   );
   const manifest = JSON.parse(await readFile(join(destination, "package.json"), "utf8"));
   expect(manifest).toEqual({
@@ -350,29 +351,34 @@ test("a launch package ships its bin as one bundled script that runs without nod
     version: "1.0.0",
     license: "Apache-2.0",
     type: "module",
-    bin: { adapter: "./dist/index.js" },
+    bin: { adapter: `./dist/${executable}` },
   });
   const manifestPath = createRequire(join(f.root, "app", "entry.mjs")).resolve(
     "@scope/adapter/package.json",
   );
-  const run = Bun.spawnSync([process.execPath, join(dirname(manifestPath), manifest.bin.adapter)]);
+  await rm(f.source, { recursive: true, force: true });
+  await rm(f.output, { recursive: true, force: true });
+  const run = Bun.spawnSync([join(dirname(manifestPath), manifest.bin.adapter)], {
+    cwd: f.root,
+    env: { SystemRoot: process.env.SystemRoot, PATH: "" },
+  });
   expect({ exitCode: run.exitCode, stdout: run.stdout.toString().trim() }).toEqual({
     exitCode: 0,
     stdout: "helper ran",
   });
-});
+}, 60_000);
 
-test("a CommonJS launch script fails bundling rather than shipping an ESM file it cannot load", async () => {
+test("unsupported launch filenames fail before compiling an incorrectly named executable", async () => {
   const f = await fixture();
-  await installed(f.source, "cjs-adapter", { bin: "lib/index.js" });
+  await installed(f.source, "invalid-adapter", { bin: "cli.txt" });
   await stageInstalledPackages({
-    names: ["cjs-adapter"],
+    names: ["invalid-adapter"],
     fromDirectory: f.source,
     nodeModulesDirectory: f.output,
   });
   expect(
-    bundleLaunchPackage(join(f.output, "cjs-adapter"), join(f.root, "app", "cjs-adapter")),
-  ).rejects.toThrow("Launch script must be an ES module: cjs-adapter lib/index.js.");
+    compileLaunchPackage(join(f.output, "invalid-adapter"), join(f.root, "app", "invalid-adapter")),
+  ).rejects.toThrow("Launch script must be JavaScript: invalid-adapter cli.txt.");
 });
 
 test("third-party notices list every staged package with its license text", async () => {

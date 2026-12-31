@@ -33,6 +33,7 @@
   "devDependencies": {
     "@substrate/agent-daemon": "workspace:*",
     "@types/bun": "catalog:tooling",
+    "@types/node": "catalog:tooling",
     "@types/ws": "^8.18.2",
     "electron": "^43.0.0",
     "electron-builder": "^26.0.12"
@@ -54,9 +55,11 @@
     "afterPack": "./scripts/packaging/after-pack.mjs",
     "asarUnpack": [
       "workspace-cache-worker.mjs",
-      "agent-daemon.mjs",
+      "agent-daemon",
+      "agent-daemon.exe",
       "workspace-cache-migrations/**",
-      "harness-worker-entry.mjs",
+      "harness-worker",
+      "harness-worker.exe",
       "client-storage-migrations/**",
       "node_modules/**/*"
     ],

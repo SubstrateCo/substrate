@@ -162,6 +162,32 @@ test("codex launch sets INITIAL_AGENT_MODE to workspace-write to disable auto_re
   });
 });
 
+test("a compiled adapter runs directly without an Electron or Node runtime", async () => {
+  const { cli, package: name, bin, cliEnv } = acpManifest.codex.locate;
+  const installed = await installCli(cli);
+  const adapter = await bundleAdapter(name, bin);
+  const executable = `dist/index${process.platform === "win32" ? ".exe" : ""}`;
+  await writeFile(adapter.manifest, JSON.stringify({ bin: { [bin]: executable } }));
+  await writeFile(join(dirname(adapter.manifest), executable), "");
+  const detection = await runLifecycle(
+    inspectAgent("codex", {
+      ...environment(installed.directory, { [name]: adapter.manifest }),
+      nativeLaunchers: true,
+    }),
+  );
+  expect(detection.launch).toEqual({
+    harness: "codex",
+    command: await realpath(join(dirname(adapter.manifest), executable)),
+    args: [],
+    env: {
+      INITIAL_AGENT_MODE: "workspace-write",
+      PATH: installed.directory,
+      [cliEnv]: installed.command,
+    },
+    version: runtimeVersion,
+  });
+});
+
 test("without the user's CLI, an adapter harness is not detected", async () => {
   const { package: name, bin } = acpManifest.codex.locate;
   const adapter = await bundleAdapter(name, bin);

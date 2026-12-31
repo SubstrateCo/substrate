@@ -10,7 +10,7 @@ import { followNpmShim } from "./npm-shim.ts";
 import { Effect, Predicate } from "effect";
 import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { z } from "zod";
 
 export interface DetectEnvironment {
@@ -19,10 +19,15 @@ export interface DetectEnvironment {
   arch: string;
   searchPath: typeof searchPath;
   execPath: string;
+  nativeLaunchers?: boolean;
   resolvePackage(name: string): string | undefined;
 }
 
-const require = createRequire(import.meta.url);
+const require = createRequire(
+  process.env.SUBSTRATE_AGENT_BUILD === "compiled"
+    ? join(dirname(process.execPath), "package.json")
+    : import.meta.url,
+);
 
 const defaultEnvironment = (): DetectEnvironment => ({
   env: process.env,
@@ -30,6 +35,7 @@ const defaultEnvironment = (): DetectEnvironment => ({
   arch: process.arch,
   searchPath,
   execPath: process.execPath,
+  nativeLaunchers: process.env.SUBSTRATE_AGENT_BUILD === "compiled",
   resolvePackage: (name) => {
     try {
       return require.resolve(`${name}/package.json`);
@@ -205,9 +211,14 @@ export const inspectAgent = Effect.fn("harness.detect")(function* (
     cli,
     launch: {
       harness,
-      command: environment.execPath,
-      args: [script],
-      env: { ...entry.env, PATH: path, ELECTRON_RUN_AS_NODE: "1", [locate.cliEnv]: cli.command },
+      command: environment.nativeLaunchers ? script : environment.execPath,
+      args: environment.nativeLaunchers ? [] : [script],
+      env: {
+        ...entry.env,
+        PATH: path,
+        ...(!environment.nativeLaunchers && { ELECTRON_RUN_AS_NODE: "1" }),
+        [locate.cliEnv]: cli.command,
+      },
       version: cli.version,
     },
   };
