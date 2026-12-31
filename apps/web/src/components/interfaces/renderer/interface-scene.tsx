@@ -1,4 +1,8 @@
-import type { InterfaceNode } from "@substrate/contracts/interfaces";
+import {
+  interfaceProps,
+  MAX_INTERFACE_DEPTH,
+  type InterfaceNode,
+} from "@substrate/contracts/interfaces";
 
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 
@@ -9,16 +13,11 @@ import {
   childKey,
   displayValue,
   lengthProp,
-  MAX_RENDER_DEPTH,
   nodeSelectionId,
   nodeTitle,
   numberProp,
   opacityProp,
   resolveColor,
-  safePathData,
-  safePoints,
-  safeTextAnchor,
-  safeViewBox,
   stringProp,
 } from "./renderer-props";
 
@@ -39,7 +38,7 @@ function collectSelectableGroups(
   depth: number,
   out: InterfaceSelection[],
 ) {
-  if (depth > MAX_RENDER_DEPTH) return;
+  if (depth > MAX_INTERFACE_DEPTH) return;
   for (let index = 0; index < nodes.length; index++) {
     const child = nodes[index];
     if (!child) continue;
@@ -139,7 +138,7 @@ function SceneGroup(props: SceneProps) {
 
 function ScenePrimitive(props: SceneProps): ReactNode {
   const { node, depth } = props;
-  if (depth > MAX_RENDER_DEPTH) return null;
+  if (depth > MAX_INTERFACE_DEPTH) return null;
   if (node.type === "Group") return <SceneGroup {...props} />;
 
   const paint = scenePaint(node);
@@ -147,7 +146,7 @@ function ScenePrimitive(props: SceneProps): ReactNode {
 
   switch (node.type) {
     case "Path": {
-      const d = safePathData(node);
+      const d = interfaceProps.shape.d.safeParse(node.props.d).data;
       if (!d) return null;
       const fill = paint.fill ?? (node.props.stroke === undefined ? "currentColor" : "none");
       return <path d={d} {...paint} fill={fill} />;
@@ -201,7 +200,7 @@ function ScenePrimitive(props: SceneProps): ReactNode {
       );
 
     case "Polygon": {
-      const points = safePoints(node);
+      const points = interfaceProps.shape.points.safeParse(node.props.points).data;
       if (!points) return null;
       return <polygon points={points} {...outline} />;
     }
@@ -213,7 +212,7 @@ function ScenePrimitive(props: SceneProps): ReactNode {
         <text
           x={numberProp(node, "x")}
           y={numberProp(node, "y")}
-          textAnchor={safeTextAnchor(node)}
+          textAnchor={interfaceProps.shape.textAnchor.safeParse(node.props.textAnchor).data}
           fontSize={lengthProp(node, "fontSize") ?? 12}
           fill={resolveColor(node.props.fill ?? node.props.color) ?? "currentColor"}
           opacity={paint.opacity}
@@ -267,7 +266,7 @@ export function InterfaceScene({
   const selectables: InterfaceSelection[] = [];
   collectSelectableGroups(node.children, path, depth + 1, selectables);
 
-  const viewBox = safeViewBox(node);
+  const viewBox = interfaceProps.shape.viewBox.safeParse(node.props.viewBox).data ?? "0 0 520 300";
   const label = nodeTitle(node) ?? "Scene";
 
   const registerGroupRef = (id: string, element: SVGGElement | null) => {

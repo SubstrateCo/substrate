@@ -1,26 +1,21 @@
-import type { InterfaceNode } from "@substrate/contracts/interfaces";
+import {
+  interfaceCoordinate,
+  interfaceLength,
+  interfaceProps,
+  MAX_INTERFACE_DEPTH,
+  type InterfaceNode,
+} from "@substrate/contracts/interfaces";
 
 import type { TagTone } from "@/components/feedback/badges/tag";
 import { z } from "zod";
 
-export const MAX_RENDER_DEPTH = 24;
-const DEFAULT_VIEWBOX = "0 0 520 300";
-
-const MAX_PATH_LENGTH = 8192;
-const HEX_COLOR_RE = /^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/;
-const VIEWBOX_RE = /^-?\d+ -?\d+ [1-9]\d* [1-9]\d*$/;
-const PATH_DATA_RE = /^[Mm][MmZzLlHhVvCcSsQqTtAaEe\d., +-]*$/;
-const POINTS_RE = /^[\d., +-]+$/;
-
 type PropValue = InterfaceNode["props"][string] | undefined;
 
-const stringSchema = z.string();
-const coordSchema = z.number().min(-100_000).max(100_000);
-const lengthSchema = z.number().min(0).max(100_000);
-const opacitySchema = z.number().min(0).max(1);
-const finiteNumberSchema = z.number();
-const scalarSchema = z.union([z.string(), z.number()]);
-const textAnchorSchema = z.enum(["start", "middle", "end"]);
+const coordinate = interfaceCoordinate.optional();
+const length = interfaceLength.optional();
+const text = z.string().optional();
+const scalar = z.union([z.string(), z.number()]).optional();
+const iconSize = z.number().catch(16);
 
 export const CHART_SERIES_COLORS = [
   "var(--chart-1)",
@@ -31,91 +26,52 @@ export const CHART_SERIES_COLORS = [
   "var(--chart-6)",
 ] as const;
 
-const THEME_COLORS = new Map<string, string>([
-  ["none", "none"],
-  ["currentColor", "currentColor"],
-  ["primary", "var(--primary)"],
-  ["muted", "var(--muted)"],
-  ["accent", "var(--accent)"],
-  ["success", "var(--success)"],
-  ["warning", "var(--warning)"],
-  ["destructive", "var(--destructive)"],
-  ["foreground", "var(--foreground)"],
-  ["background", "var(--background)"],
-  ...CHART_SERIES_COLORS.map((color, index) => [`chart-${index + 1}`, color] as const),
-]);
-
 export function resolveColor(value: PropValue): string | undefined {
-  const color = stringSchema.safeParse(value).data;
-  if (color === undefined) return undefined;
-  return HEX_COLOR_RE.test(color) ? color : THEME_COLORS.get(color);
+  const color = interfaceProps.shape.color.safeParse(value).data;
+  if (!color || color.startsWith("#")) return color;
+  if (color === "none" || color === "currentColor") return color;
+  return `var(--${color})`;
 }
 
-export function stringProp(node: InterfaceNode, key: string): string | undefined {
-  return stringSchema.safeParse(node.props[key]).data;
+export function stringProp(node: InterfaceNode, ...keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = text.safeParse(node.props[key]).data;
+    if (value !== undefined) return value;
+  }
 }
 
 export function nodeTitle(node: InterfaceNode) {
-  return stringProp(node, "title") ?? stringProp(node, "label");
+  return stringProp(node, "title", "label");
 }
 
 export function numberProp(node: InterfaceNode, key: string): number | undefined {
-  return coordSchema.safeParse(node.props[key]).data;
+  return coordinate.safeParse(node.props[key]).data;
 }
 
 export function lengthProp(node: InterfaceNode, key: string): number | undefined {
-  return lengthSchema.safeParse(node.props[key]).data;
+  return length.safeParse(node.props[key]).data;
 }
 
 export function opacityProp(node: InterfaceNode): number | undefined {
-  return opacitySchema.safeParse(node.props.opacity).data;
-}
-
-function booleanProp(node: InterfaceNode, key: string): boolean {
-  return node.props[key] === true;
+  return interfaceProps.shape.opacity.safeParse(node.props.opacity).data;
 }
 
 export function scalarStringProp(node: InterfaceNode, key: string): string | undefined {
-  const parsed = scalarSchema.safeParse(node.props[key]);
-  return parsed.success ? String(parsed.data) : undefined;
+  return scalar.safeParse(node.props[key]).data?.toString();
 }
 
 export function displayValue(node: InterfaceNode): string {
   return (
     stringProp(node, "text") ??
     scalarStringProp(node, "value") ??
-    stringProp(node, "label") ??
-    stringProp(node, "title") ??
+    stringProp(node, "label", "title") ??
     ""
   );
 }
 
 export function safeIconSize(node: InterfaceNode): number {
-  const parsed = finiteNumberSchema.safeParse(node.props.size);
-  if (!parsed.success) return 16;
-  return Math.min(128, Math.max(8, Math.round(parsed.data)));
-}
-
-export function safeViewBox(node: InterfaceNode): string {
-  const value = stringProp(node, "viewBox");
-  if (!value || value.length > 80) return DEFAULT_VIEWBOX;
-  return VIEWBOX_RE.test(value) ? value : DEFAULT_VIEWBOX;
-}
-
-export function safePathData(node: InterfaceNode): string | undefined {
-  const value = stringProp(node, "d");
-  if (!value || value.length > MAX_PATH_LENGTH) return undefined;
-  return PATH_DATA_RE.test(value) ? value : undefined;
-}
-
-export function safePoints(node: InterfaceNode): string | undefined {
-  const value = stringProp(node, "points");
-  if (!value || value.length > MAX_PATH_LENGTH) return undefined;
-  return POINTS_RE.test(value) ? value : undefined;
-}
-
-export function safeTextAnchor(node: InterfaceNode): "start" | "middle" | "end" | undefined {
-  return textAnchorSchema.safeParse(node.props.textAnchor).data;
+  const size = iconSize.parse(node.props.size);
+  return Math.min(128, Math.max(8, Math.round(size)));
 }
 
 export function buildTransform(node: InterfaceNode): string | undefined {
@@ -164,14 +120,12 @@ const GRID_COLUMNS = [
 ] as const;
 
 export function gridColumnsClass(node: InterfaceNode): string {
-  const raw = numberProp(node, "columns");
-  if (raw === undefined) return GRID_COLUMNS[1];
-  const clamped = Math.min(12, Math.max(1, Math.round(raw)));
-  return GRID_COLUMNS[clamped - 1] ?? GRID_COLUMNS[0];
+  const columns = Math.round(numberProp(node, "columns") ?? 2);
+  return GRID_COLUMNS[Math.min(GRID_COLUMNS.length, Math.max(1, columns)) - 1]!;
 }
 
 export function badgeTone(node: InterfaceNode): TagTone {
-  const token = stringProp(node, "color") ?? stringProp(node, "fill") ?? stringProp(node, "stroke");
+  const token = stringProp(node, "color", "fill", "stroke");
   if (token === "success" || token === "warning" || token === "destructive") return token;
   return "default";
 }
@@ -184,15 +138,14 @@ export function localFilter(node: InterfaceNode, path: string, filters: Record<s
   const title = nodeTitle(node);
   const table = node.type === "DataTable";
   const name = title ?? (table ? "Table" : "list");
-  const filterKey = booleanProp(node, "searchable")
-    ? `${table ? "table" : "list"}:${node.id || path}`
-    : null;
+  const filterKey =
+    node.props.searchable === true ? `${table ? "table" : "list"}:${node.id || path}` : null;
   const query = filterKey ? (filters[filterKey] ?? "").trim().toLowerCase() : "";
   return { title, name, filterKey, query };
 }
 
 export function extractSearchText(node: InterfaceNode, depth = 0): string {
-  if (depth > MAX_RENDER_DEPTH) return "";
+  if (depth > MAX_INTERFACE_DEPTH) return "";
   const parts: string[] = [];
   for (const key of ["title", "label", "text", "detail", "value"]) {
     const value = scalarStringProp(node, key);

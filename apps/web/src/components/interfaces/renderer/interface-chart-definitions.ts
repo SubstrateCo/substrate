@@ -102,8 +102,7 @@ export function extractChartPoints(
     const child = node.children[childIndex];
     if (!child || child.type !== "Metric") continue;
     const key = childKey(child, path, childIndex);
-    const label =
-      stringProp(child, "label") ?? stringProp(child, "title") ?? `Item ${points.length + 1}`;
+    const label = stringProp(child, "label", "title") ?? `Item ${points.length + 1}`;
     const value = parseSignedMetricValue(child);
     if (value === undefined) continue;
     const displayValue = scalarStringProp(child, "value") ?? String(value);

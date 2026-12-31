@@ -1,4 +1,4 @@
-import type { InterfaceNode } from "@substrate/contracts/interfaces";
+import { MAX_INTERFACE_DEPTH, type InterfaceNode } from "@substrate/contracts/interfaces";
 
 import { createContext, useContext, type ReactNode } from "react";
 
@@ -14,7 +14,6 @@ import {
   displayValue,
   gapClass,
   gridColumnsClass,
-  MAX_RENDER_DEPTH,
   nodeTitle,
   scalarStringProp,
   stringProp,
@@ -60,7 +59,7 @@ export function InterfaceNodeView({
   depth: number;
 }): ReactNode {
   const embedded = useContext(InsideSurface);
-  if (depth > MAX_RENDER_DEPTH) return null;
+  if (depth > MAX_INTERFACE_DEPTH) return null;
 
   switch (node.type) {
     case "Stack":
@@ -246,7 +245,7 @@ export function InterfaceNodeView({
       return <Tag tone={badgeTone(node)}>{displayValue(node)}</Tag>;
 
     case "Metric": {
-      const label = stringProp(node, "label") ?? stringProp(node, "title");
+      const label = stringProp(node, "label", "title");
       const detail = stringProp(node, "detail");
       const formatted = scalarStringProp(node, "value") ?? stringProp(node, "text") ?? "";
       return (
