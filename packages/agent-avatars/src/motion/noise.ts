@@ -11,6 +11,7 @@ function hash(a: number, b: number, seed: number): number {
 }
 
 export function createNoise(seed: number): Noise {
+  let stepOffsets: number[] | undefined;
   return {
     smooth(channel, t) {
       const i = Math.floor(t);
@@ -19,7 +20,19 @@ export function createNoise(seed: number): Noise {
       return a + (hash(i + 1, channel, seed) - a) * u;
     },
     step(channel, t, hold) {
-      const offset = (hash(channel, 0.5, seed) + 1) / 2;
+      let offset: number;
+      if (Number.isInteger(channel) && channel >= 0 && channel < 64) {
+        stepOffsets ??= [];
+        const cached = stepOffsets[channel];
+        if (cached !== undefined) {
+          offset = cached;
+        } else {
+          offset = (hash(channel, 0.5, seed) + 1) / 2;
+          stepOffsets[channel] = offset;
+        }
+      } else {
+        offset = (hash(channel, 0.5, seed) + 1) / 2;
+      }
       return hash(Math.floor(t / hold + offset), channel + 17, seed);
     },
   };

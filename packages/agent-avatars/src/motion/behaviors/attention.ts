@@ -10,7 +10,12 @@ interface AttentionInput {
 
 export class Attention {
   private fixation: MotionParams | null = null;
-  private head: MotionParams = { x: 0, y: 0 };
+  private readonly fixationPoint: MotionParams = { x: 0, y: 0 };
+  private readonly head: MotionParams = { x: 0, y: 0 };
+  private readonly result = {
+    eyes: { x: 0, y: 0 },
+    head: { x: 0, y: 0 },
+  };
   private headDue: number | null = null;
   private nextAversion = Infinity;
   private aversion: { start: number; duration: number; x: number; y: number } | null = null;
@@ -37,7 +42,8 @@ export class Attention {
     this.hovered = hover;
     if (!point) {
       this.fixation = null;
-      this.head = { x: 0, y: 0 };
+      this.head.x = 0;
+      this.head.y = 0;
       this.headDue = null;
       this.aversion = null;
       this.nextAversion = Infinity;
@@ -48,7 +54,9 @@ export class Attention {
       ? Math.hypot(point.x - this.fixation.x, point.y - this.fixation.y)
       : Infinity;
     if (distance > 0.035) {
-      this.fixation = { ...point };
+      this.fixationPoint.x = point.x;
+      this.fixationPoint.y = point.y;
+      this.fixation = this.fixationPoint;
       // A pending acquisition follows the latest target, without restarting its clock.
       if (distance > 0.25 && this.headDue === null) this.headDue = now + 110;
       this.interact(now);
@@ -62,7 +70,10 @@ export class Attention {
       this.interact(now);
     }
     if (this.headDue !== null && now >= this.headDue) this.headDue = null;
-    if (this.headDue === null) this.head = { ...fixation };
+    if (this.headDue === null) {
+      this.head.x = fixation.x;
+      this.head.y = fixation.y;
+    }
 
     if (this.aversion && now >= this.aversion.start + this.aversion.duration) this.interact(now);
     if (!hover && !still && now >= this.nextAversion) {
@@ -78,12 +89,12 @@ export class Attention {
     const envelope = aversion
       ? Math.sin((Math.PI * (now - aversion.start)) / aversion.duration)
       : 0;
-    return {
-      eyes: {
-        x: fixation.x + (aversion?.x ?? 0) * envelope,
-        y: fixation.y + (aversion?.y ?? 0) * envelope,
-      },
-      head: { ...this.head },
-    };
+    const eyes = this.result.eyes;
+    eyes.x = fixation.x + (aversion?.x ?? 0) * envelope;
+    eyes.y = fixation.y + (aversion?.y ?? 0) * envelope;
+    const head = this.result.head;
+    head.x = this.head.x;
+    head.y = this.head.y;
+    return this.result;
   }
 }

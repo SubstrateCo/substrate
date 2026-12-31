@@ -19,8 +19,8 @@ export const ENV = { lastActivity: 0, look: null } as const;
 export interface EyeStyleFrames {
   /**
    * The frame each of `styles` shows at the instant the controller returned `frame`.
-   * Throws when `frame` is not the frame the controller just built, such as the stored
-   * frame that `still()` or the first frame after a resume returns.
+   * Throws when `frame` is not the frame the controller most recently built, such as
+   * an earlier frame after a newer frame has been rendered.
    */
   render(
     frame: frames.Frame,

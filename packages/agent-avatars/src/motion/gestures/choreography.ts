@@ -90,7 +90,41 @@ export function pickAmbient(
 ): AmbientPick | null {
   const ambient = own?.[mood] ?? AMBIENT[mood];
   if (!ambient || level === "off") return null;
-  const all = world === "space" ? [...ambient.picks, ...(ambient.space ?? [])] : ambient.picks;
-  const picks = level === "subtle" ? all.filter(isSubtle) : all;
-  return picks[Math.floor(random() * picks.length)] ?? null;
+  const primary = ambient.picks;
+  const extra = world === "space" ? ambient.space : undefined;
+  if (level !== "subtle") {
+    const primaryLen = primary.length;
+    const count = primaryLen + (extra ? extra.length : 0);
+    const index = Math.floor(random() * count);
+    if (count === 0) return null;
+    return index < primaryLen ? (primary[index] ?? null) : (extra?.[index - primaryLen] ?? null);
+  }
+  let count = 0;
+  for (let i = 0; i < primary.length; i++) {
+    if (isSubtle(primary[i]!)) count++;
+  }
+  if (extra) {
+    for (let i = 0; i < extra.length; i++) {
+      if (isSubtle(extra[i]!)) count++;
+    }
+  }
+  let index = Math.floor(random() * count);
+  if (count === 0) return null;
+  for (let i = 0; i < primary.length; i++) {
+    const pick = primary[i]!;
+    if (isSubtle(pick)) {
+      if (index === 0) return pick;
+      index--;
+    }
+  }
+  if (extra) {
+    for (let i = 0; i < extra.length; i++) {
+      const pick = extra[i]!;
+      if (isSubtle(pick)) {
+        if (index === 0) return pick;
+        index--;
+      }
+    }
+  }
+  return null;
 }

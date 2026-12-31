@@ -55,16 +55,16 @@ test("an eye style changes only the eyes, so one run renders every eye style", (
   expect(violations.list).toEqual([]);
 });
 
-test("rendering refuses the stored frame that the first frame after a resume returns", () => {
+test("rendering refuses an earlier frame once a newer frame has been built", () => {
   const rendered = eyeStyleFrames();
   try {
     const avatar = new AvatarController(5, baseInput, 0);
-    expect(rendered.render(avatar.frame(0, ENV))).toHaveLength(EYE_STYLES.length);
-    const held = avatar.still(4, ENV);
-    // The first frame after a resume builds a new frame but returns the stored one.
-    const resumed = avatar.frame(1000, ENV);
-    expect(resumed).toBe(held);
-    expect(() => rendered.render(resumed)).toThrow("not the one the controller just built");
+    const first = avatar.frame(0, ENV);
+    expect(rendered.render(first)).toHaveLength(EYE_STYLES.length);
+    const second = avatar.frame(16, ENV);
+    expect(second).not.toBe(first);
+    expect(() => rendered.render(first)).toThrow("not the one the controller just built");
+    expect(rendered.render(second)).toHaveLength(EYE_STYLES.length);
   } finally {
     rendered.restore();
   }

@@ -1,5 +1,7 @@
+import * as eyes from "../geometry/eyes.ts";
 import * as paths from "../geometry/path.ts";
 import { AvatarController } from "./controller.ts";
+import * as frames from "./frame/frame.ts";
 import type { Frame } from "./frame/frame.ts";
 import { Spring } from "./spring.ts";
 import { ENV, INPUT, eyeBounds, frameMatrix } from "./test-support.ts";
@@ -153,5 +155,67 @@ test("30 Hz spring step settles at equilibrium without a floating-point ghost su
     expect(step.mock.calls.length).toBe(0);
   } finally {
     step.mockRestore();
+  }
+});
+
+test("steady breathing reuses cached eye paths in asleep and quiet working", () => {
+  const asleep = new AvatarController(1, { ...INPUT, mood: "asleep", ambient: "off" }, 0);
+  const settledAsleep = asleep.still(0, ENV);
+  const arc = spyOn(eyes, "arcEyePath");
+  try {
+    const transforms = new Set<string>();
+    for (let i = 1; i <= 300; i++) {
+      const frame = asleep.frame((i * 1000) / 30, ENV);
+      expect(frame.eyes).toEqual(settledAsleep.eyes);
+      transforms.add(frame.transform);
+    }
+    expect(transforms.size).toBeGreaterThan(10);
+    expect(arc.mock.calls.length).toBe(0);
+  } finally {
+    arc.mockRestore();
+  }
+
+  const working = new AvatarController(1, { ...INPUT, mood: "working", ambient: "off" }, 0);
+  working.still(0, ENV);
+  const open = spyOn(eyes, "openEyePath");
+  try {
+    const transforms = new Set<string>();
+    const eyePaths = new Set<string>();
+    for (let i = 1; i <= 300; i++) {
+      const frame = working.frame((i * 1000) / 30, ENV);
+      transforms.add(frame.transform);
+      eyePaths.add(frame.eyes[0].d);
+    }
+    expect(transforms.size).toBeGreaterThan(10);
+    expect(eyePaths.size).toBeGreaterThan(5);
+    // Uncached working redraws both eyes every frame (600 calls); caching skips steady holds.
+    expect(open.mock.calls.length).toBeLessThanOrEqual(300);
+  } finally {
+    open.mockRestore();
+  }
+});
+
+test("resuming from pause returns the frozen frame without rebuilding a discarded frame", () => {
+  const avatar = new AvatarController(1, { ...INPUT, body: "blob", mood: "listening" }, 0);
+  const control = new AvatarController(1, { ...INPUT, body: "blob", mood: "listening" }, 0);
+  for (let now = 0; now <= 320; now += 16) {
+    avatar.frame(now, ENV);
+    control.frame(now, ENV);
+  }
+  const frozen = avatar.still(324, ENV);
+  const build = spyOn(frames, "buildFrame");
+  const draw = spyOn(paths, "radialPath");
+  try {
+    const resumed = avatar.frame(10_000, ENV);
+    expect(resumed).toBe(frozen);
+    expect(build.mock.calls.length).toBe(0);
+    expect(draw.mock.calls.length).toBe(0);
+
+    const next = avatar.frame(10_016, ENV);
+    expect(build.mock.calls.length).toBe(1);
+    expect(next).toEqual(control.frame(336, ENV));
+  } finally {
+    build.mockRestore();
+    draw.mockRestore();
   }
 });
