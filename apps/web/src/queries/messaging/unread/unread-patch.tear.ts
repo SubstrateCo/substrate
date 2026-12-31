@@ -1,9 +1,13 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
 
-import { patchConversationUnread, unreadCountsOptions } from "./read-state";
+import {
+  conversationReadOptions,
+  patchConversationUnread,
+  unreadCountsOptions,
+} from "./read-state";
 import { assert, choice, host, test } from "@anomaly/tear/mbt";
 
-type Action = { op: "start" | "deliver" | "invalidate" | "refresh" };
+type Action = { op: "start" | "deliver" | "invalidate" | "refresh" | "read" | "commit" };
 const location = { organizationId: "org", conversationId: "chat" };
 const key = unreadCountsOptions("org").queryKey;
 const rows = (count: number) => [
@@ -22,38 +26,67 @@ function open() {
   let count = 1;
   let stale = false;
   let deliver: (() => Promise<boolean>) | undefined;
+  let recountCount = 0;
   let obsolete = false;
+  let commit: (() => Promise<boolean>) | undefined;
+  let readObsolete = false;
   let correctDisposition = true;
   client.setQueryData(key, rows(count));
   return {
     async act({ op }: Action) {
-      if (op === "start") {
+      if (op === "read") {
+        const started = Promise.withResolvers<void>();
+        const response = Promise.withResolvers<void>();
+        const pending = new MutationObserver(
+          client,
+          conversationReadOptions(client, "org", true, async () => {
+            started.resolve();
+            await response.promise;
+            return { read: true as const, moved: true, cleared: true, unread: null };
+          }),
+        ).mutate({ conversationId: "chat", messageId: "first", threadId: "thread" });
+        await started.promise;
+        readObsolete = false;
+        commit = async () => {
+          response.resolve();
+          return (await pending).patched;
+        };
+      } else if (op === "commit") {
+        correctDisposition = (await commit!()) === !readObsolete;
+        if (!readObsolete) count = 0;
+        commit = undefined;
+      } else if (op === "start") {
+        readObsolete = true;
         const response = Promise.withResolvers<ReturnType<typeof rows>>();
         const pending = patchConversationUnread(client, location, { load: () => response.promise });
         obsolete = false;
+        recountCount = commit ? count + 1 : 0;
         deliver = () => {
-          response.resolve([]);
+          response.resolve(recountCount ? rows(recountCount) : []);
           return pending;
         };
       } else if (op === "deliver") {
         const applied = await deliver!();
         correctDisposition = applied === !obsolete;
-        if (!obsolete) count = 0;
+        if (!obsolete) count = recountCount;
         deliver = undefined;
       } else if (op === "invalidate") {
         await client.invalidateQueries({ queryKey: key, refetchType: "none" });
         stale = true;
+        readObsolete = true;
         obsolete = true;
       } else {
         const refresh = async () => rows(++count);
         await client.query({ queryKey: key, staleTime: 0, queryFn: refresh });
         stale = false;
+        readObsolete = true;
         obsolete = true;
       }
       return null;
     },
     observe: () => ({
       pending: !!deliver,
+      reading: !!commit,
       stale,
       count,
       correctDisposition,
@@ -62,6 +95,7 @@ function open() {
     }),
     async close() {
       await deliver?.();
+      await commit?.();
       client.clear();
     },
   };
@@ -79,9 +113,11 @@ export default test<Action, null, { pane: typeof pane }>({
   state: () => null,
   maxSteps: 12,
   choices(w) {
-    const { pending, stale } = w.snapshots.pane;
+    const { pending, stale, reading } = w.snapshots.pane;
     const actions = [choice<Action>({ op: "refresh" }), choice<Action>({ op: "invalidate" })];
     if (pending || !stale) actions.push(choice<Action>({ op: pending ? "deliver" : "start" }, 3));
+    if (reading) actions.push(choice<Action>({ op: "commit" }, 3));
+    else if (!pending && !stale) actions.push(choice<Action>({ op: "read" }, 3));
     return actions;
   },
   act(w, action) {

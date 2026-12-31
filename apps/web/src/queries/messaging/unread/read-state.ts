@@ -68,11 +68,11 @@ export async function patchConversationUnread(
     patch.stop();
     return false;
   }
-  return patch.apply(rows, shouldApply);
+  return patch.apply(rows, shouldApply) !== "skip";
 }
 
 /**
- * Starts an unread-row patch before its read. `apply` reports whether the row was handled.
+ * Starts an unread-row patch before its read. `apply` returns the row patch disposition.
  */
 function unreadPatch(
   client: QueryClient,
@@ -85,7 +85,7 @@ function unreadPatch(
     stop: patch.stop,
     apply(rows: UnreadRows, shouldApply: () => boolean = () => true) {
       const settled = patch.settle(shouldApply);
-      if (settled !== "write") return settled === "newer";
+      if (settled !== "write") return settled;
       const next = rows.find((row) => row.conversationId === conversationId && row.unreadCount);
       client.setQueryData<UnreadRows>(query.queryKey, (current) => {
         if (!current) return current;
@@ -94,7 +94,7 @@ function unreadPatch(
         if (next && replaceEqualDeep(current[index], next) === current[index]) return undefined;
         return next ? current.with(index, next) : current.toSpliced(index, 1);
       });
-      return true;
+      return settled;
     },
   };
 }
@@ -188,15 +188,25 @@ export function conversationReadOptions(
       }
       if (!("unread" in result)) {
         patch?.stop();
-        return { ...result, patched: !result.moved };
+        return { ...result, patched: !result.moved, refresh: result.moved };
       }
       const rows = result.unread ? [result.unread] : [];
-      return { ...result, patched: patch?.apply(rows) ?? false };
+      // A newer recount may have sampled the row before this read committed.
+      const disposition = patch?.apply(rows);
+      const patched = disposition === "write";
+      // An early echo can already have reconciled the row while realtime was reconnecting.
+      if (!live && disposition === "newer") {
+        const current = client
+          .getQueryData(unreadCountsOptions(organizationId).queryKey)
+          ?.find((row) => row.conversationId === data.conversationId);
+        return { ...result, patched, refresh: replaceEqualDeep(current, rows[0]) !== current };
+      }
+      return { ...result, patched, refresh: !patched };
     },
     onSuccess: (result) => {
       if (live) return;
       void invalidateTargets(client, [
-        ...(result.patched ? [] : [{ queryKey: queryKeys.messageUnread(organizationId) }]),
+        ...(result.refresh ? [{ queryKey: queryKeys.messageUnread(organizationId) }] : []),
         ...(result.cleared ? domainTargets("notifications", organizationId) : []),
       ]);
     },

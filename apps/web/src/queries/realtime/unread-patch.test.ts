@@ -87,6 +87,49 @@ function fixture(
   };
 }
 
+for (const live of [true, false])
+  test(`a thread read superseded by a reply recount reconciles via ${live ? "its echo" : "a list refresh"}`, async () => {
+    const stored: Row[] = [];
+    const f = fixture(stored);
+    const commit = Promise.withResolvers<void>();
+    try {
+      await f.loaded();
+      const messageId = crypto.randomUUID();
+      const threadId = crypto.randomUUID();
+      stored.push({ ...row("b", 1), firstUnreadMessageId: null, unreadReplyThreadIds: [threadId] });
+      const read = new MutationObserver(
+        f.client,
+        conversationReadOptions(f.client, "org", live, async () => {
+          await commit.promise;
+          return { read: true as const, moved: true, cleared: true, unread: null };
+        }),
+      ).mutate({ conversationId: "b", messageId, threadId });
+      await advanceTimersAsync(0);
+      await f.cache.receive(
+        testChange({
+          domain: "messaging",
+          scope: "messages",
+          conversationId: "b",
+          messageId,
+          threadId,
+        }),
+      );
+      await advanceTimersAsync(10);
+      expect(f.observer.getCurrentResult().data).toEqual(stored);
+      stored.pop();
+      commit.resolve();
+      expect((await read).patched).toBe(false);
+      if (live) await f.readHint("b");
+      await advanceTimersAsync(10);
+      expect(f.oneReads).toEqual(live ? ["b", "b"] : ["b"]);
+      expect(f.fullReads).toHaveLength(live ? 0 : 1);
+      expect(f.observer.getCurrentResult().data).toEqual([]);
+    } finally {
+      commit.resolve();
+      f.close();
+    }
+  });
+
 test("a new message recounts only its conversation's unread row", async () => {
   const stored = [row("a", 1), row("b", 2)];
   const f = fixture(stored);
