@@ -23,6 +23,48 @@ import {
 } from "./mutations";
 import { expect, test, vi } from "bun:test";
 
+test("a redundant read lets the previous realtime hint clear the unread dot", async () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  const connection = realtimeHealth.open("org");
+  connection.update({ socket: "connected", health: "fresh" });
+  const cache = testRealtimeCache(client, { batchMs: 5 });
+  const response = Promise.withResolvers<{ unread: boolean }>();
+  const dot = new QueryObserver(client, {
+    ...notificationUnreadOptions("org"),
+    initialData: { unread: true },
+    staleTime: Infinity,
+    queryFn: () => response.promise,
+  });
+  const stop = dot.subscribe(() => {});
+  try {
+    await cache.receive({
+      version: 1,
+      type: "change",
+      id: crypto.randomUUID(),
+      organizationId: "org",
+      domain: "notifications",
+      scope: "read",
+    });
+    await advanceTimersAsync(10);
+    expect(dot.getCurrentResult().isFetching).toBe(true);
+    await new MutationObserver(client, {
+      ...setNotificationReadOptions(client, "org"),
+      mutationFn: async () => null,
+    }).mutate({ groupKey: "thread:last", through: "cursor", read: true });
+    response.resolve({ unread: false });
+    await advanceTimersAsync(0);
+    expect(dot.getCurrentResult().data).toEqual({ unread: false });
+  } finally {
+    response.resolve({ unread: false });
+    stop();
+    cache.dispose();
+    connection.close();
+    client.clear();
+    vi.useRealTimers();
+  }
+});
+
 test("a committed group read asks the server for the dot again instead of waiting for a realtime hint", async () => {
   const client = new QueryClient();
   const reads: boolean[] = [];

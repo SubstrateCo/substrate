@@ -3,6 +3,7 @@ import {
   useMutation,
   useQueryClient,
   type QueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 
 import { useEffect } from "react";
@@ -18,6 +19,22 @@ const markAllRead = jsonRequest(api.context.notifications["read-all"].$post);
 const markEntityRead = jsonRequest(api.context.notifications["read-entity"].$post);
 const notificationApi = { markGroupRead, markAllRead };
 
+async function applyOptimisticRead(
+  client: QueryClient,
+  organizationId: string,
+  target: GroupRead,
+  read = true,
+) {
+  const keys: QueryKey[] = [
+    queryKeys.notificationGroupLists(organizationId),
+    queryKeys.notificationEvents(organizationId, target?.groupKey),
+  ];
+  // A single group read leaves the dot to realtime. A redundant read sends no new hint.
+  if (!read || !target) keys.push(queryKeys.notificationUnread(organizationId));
+  await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey })));
+  return markNotificationGroupsRead(client, organizationId, target, read);
+}
+
 export function readNotificationsOptions(
   client: QueryClient,
   organizationId: string,
@@ -29,10 +46,7 @@ export function readNotificationsOptions(
       target
         ? api.markGroupRead({ data: { organizationId, ...target } })
         : api.markAllRead({ data: { organizationId } }),
-    onMutate: async (target) => {
-      await client.cancelQueries({ queryKey: queryKeys.notifications(organizationId) });
-      return markNotificationGroupsRead(client, organizationId, target);
-    },
+    onMutate: (target) => applyOptimisticRead(client, organizationId, target),
     onSuccess: (_result, target) => refreshAfterRead(client, organizationId, target),
     onError: (_error, _target, rollback) => {
       rollback?.();
@@ -99,11 +113,7 @@ type ReadToggle = NonNullable<GroupRead> & { read: boolean };
 export function setNotificationReadOptions(client: QueryClient, organizationId: string) {
   return mutationOptions({
     mutationFn: (target: ReadToggle) => markGroupRead({ data: { organizationId, ...target } }),
-    onMutate: async (target) => {
-      const notifications = queryKeys.notifications(organizationId);
-      await client.cancelQueries({ queryKey: notifications });
-      return markNotificationGroupsRead(client, organizationId, target, target.read);
-    },
+    onMutate: (target) => applyOptimisticRead(client, organizationId, target, target.read),
     onError: (_error, _target, rollback) => rollback?.(),
     onSettled: (_result, error, target) =>
       error
