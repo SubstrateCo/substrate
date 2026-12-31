@@ -120,8 +120,8 @@ export function createDaemonClient(options: Options) {
       },
       () => child.kill(),
     );
-    child.once("error", peer.close);
-    child.once("close", () => {
+    child.on("error", peer.close);
+    child.on("close", () => {
       peer.close();
       exited.resolve();
       if (active?.child !== child) return;
