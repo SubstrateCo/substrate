@@ -363,6 +363,8 @@ test("task writes deny non-project parents and mismatched projects without writi
   const other = await alice.projects.create({ name: "Other" });
   const contact = await alice.contacts.create({ displayName: "Not a project" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });
+  const tasks = workspaceTasks(fixture.orgA);
+  const before = await fixture.db.select().from(tasks);
   expect(
     await rejection(alice.tasks.create({ projectEntityId: contact.entityId, title: "Orphan" })),
   ).toBeInstanceOf(AccessDeniedError);
@@ -372,8 +374,7 @@ test("task writes deny non-project parents and mismatched projects without writi
   expect(
     await rejection(alice.tasks.ensureDiscussion(task.entityId, other.entityId)),
   ).toBeInstanceOf(AccessDeniedError);
-  const { title: _, assigneeActorEntityId: __, ...row } = task;
-  expect(await fixture.db.select().from(workspaceTasks(fixture.orgA))).toEqual([row]);
+  expect(await fixture.db.select().from(tasks)).toEqual(before);
   expect((await alice.tasks.get(task.entityId)).title).toBe("Ship");
   expect(await fixture.db.select().from(messagingConversations)).toEqual([]);
   expect(
