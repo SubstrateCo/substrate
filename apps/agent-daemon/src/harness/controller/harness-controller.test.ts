@@ -363,6 +363,18 @@ describe("desktop harness authority", () => {
     );
     expect(f.calls.filter(({ method }) => method === "execute")).toHaveLength(1);
   });
+  test("a fresh session cannot replace a requested resume or replay", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent] });
+    await f.controller.run("synchronize");
+    for (const options of [
+      { requireResume: true },
+      { nativeSessionId: "native-1", replayFrom: "start" },
+    ] as const)
+      await rejects(f.controller.execute({ ...open, fresh: true, ...options }), {
+        code: "invalid-command",
+      });
+    expect(f.calls.some(({ method }) => method === "execute")).toBe(false);
+  });
   test("selective cancellation rejects incomplete targets and unserved organizations before dispatch", async () => {
     const f = fixture(undefined, [], { agents: [catalogAgent] });
     await f.controller.run("synchronize");

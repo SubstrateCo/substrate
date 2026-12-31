@@ -115,6 +115,18 @@ const custom = {
   auth: { type: "none" },
 };
 
+test("a plain header cannot shadow a secret header when saving a connection", async () => {
+  const mcp = service();
+  await rejects(
+    mcp.save({
+      connection: { ...custom, headers: { "X-Test": "plain" }, secretHeaders: ["x-test"] },
+      secrets: { "x-test": "private" },
+    }),
+    /Use each name once/,
+  );
+  expect(await mcp.list()).toEqual([]);
+});
+
 test("an unreadable local OAuth vault entry does not hide other connections", async () => {
   await store.mcpConnections.save(
     "org-1",
