@@ -30,16 +30,16 @@ test("a share cannot upload into a different account or workspace after a sessio
 
 function fixture() {
   const id = crypto.randomUUID();
-  const upload = {
+  const upload: Awaited<ReturnType<StorageRepository["createUpload"]>> = {
     id,
     uploadedBy: "alice",
     ownerUserId: null,
     organizationId: "org",
-    purpose: "file" as const,
+    purpose: "file",
     filename: "a.txt",
-    contentType: "text/plain" as const,
+    contentType: "text/plain",
     size: 5,
-    temporaryKey: `temporary/${id}` as const,
+    temporaryKey: `temporary/${id}`,
     expiresAt: new Date(Date.now() + 60_000),
     deletedAt: null,
     createdAt: new Date(),
@@ -216,10 +216,9 @@ describe("file workflow", () => {
     expect(f.forgottenCandidates).toEqual([["objects/orphan", "objects/another", "objects/third"]]);
     expect(f.forgottenUploads).toEqual([[f.id, "old-upload"]]);
     expect(f.removedBatches).toEqual([
-      (["objects/orphan", "objects/another", "objects/third"] as const).flatMap((key) => [
-        key,
-        previewObjectKey(key),
-      ]),
+      (["objects/orphan", "objects/another", "objects/third"] satisfies StorageObjectKey[]).flatMap(
+        (key) => [key, previewObjectKey(key)],
+      ),
       [f.upload.temporaryKey, "temporary/old"],
     ]);
     expect(f.candidates.size).toBe(0);

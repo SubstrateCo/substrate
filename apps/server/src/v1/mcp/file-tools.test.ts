@@ -1,5 +1,6 @@
 import { fileTextPage } from "@substrate/contracts/agent-tools/tools";
 import type { MimeType } from "@substrate/contracts/files/mime";
+import type { FinalObjectKey } from "@substrate/contracts/files/object-keys";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
 import { AccessDeniedError, ValidationError } from "../../../../../packages/database/src/errors";
@@ -28,7 +29,7 @@ async function tools() {
     bytes: Uint8Array | null,
     userId = "alice",
   ) {
-    const objectKey = `objects/${crypto.randomUUID()}` as const;
+    const objectKey: FinalObjectKey = `objects/${crypto.randomUUID()}`;
     if (bytes) fixture.storage.objects.set(objectKey, bytes);
     const [file] = await f.db
       .insert(storedFiles)

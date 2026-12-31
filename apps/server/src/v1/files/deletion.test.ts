@@ -1,3 +1,4 @@
+import type { StorageObjectKey } from "@substrate/contracts/files/object-keys";
 import { previewObjectKey } from "@substrate/database/storage";
 
 import { createFileDeletionService } from "./deletion";
@@ -30,10 +31,9 @@ test("deletion acknowledges only originals whose preview was also removed", asyn
   ).toEqual(["objects/done"]);
   expect(forgotten).toEqual([["objects/done"]]);
   expect(requested).toEqual([
-    (["objects/done", "objects/original-only", "objects/preview-only"] as const).flatMap((key) => [
-      key,
-      previewObjectKey(key),
-    ]),
+    (
+      ["objects/done", "objects/original-only", "objects/preview-only"] satisfies StorageObjectKey[]
+    ).flatMap((key) => [key, previewObjectKey(key)]),
   ]);
 });
 

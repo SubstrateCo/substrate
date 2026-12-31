@@ -4,7 +4,11 @@ import { mediaContent } from "./media-content";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
-const file = { objectKey: "objects/private" as const, contentType: "video/mp4" as const, size: 10 };
+const file = {
+  objectKey: "objects/private",
+  contentType: "video/mp4",
+  size: 10,
+} satisfies Parameters<typeof mediaContent>[1];
 
 function fixture() {
   const reads: (ByteRange | undefined)[] = [];

@@ -1,3 +1,5 @@
+import type { LibraryRecord } from "@substrate/contracts/files/library";
+
 import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
@@ -90,17 +92,17 @@ for (const messageId of [undefined, "source-message"]) {
 
 test("cachedLibraryRecord seeds detail and folder views from cached library list pages", () => {
   const client = new QueryClient();
-  const item = {
+  const item: LibraryRecord = {
     entityId: "file-1",
-    entityType: "file" as const,
+    entityType: "file",
     name: "Spec.png",
     parentFolderId: null,
     accessEntityId: "file-1",
-    level: "view" as const,
+    level: "view",
     archived: false,
-    contentType: "image/png" as const,
+    contentType: "image/png",
     size: 1024,
-    file: { type: "file_record" as const, recordId: "file-1" },
+    file: { type: "file_record", recordId: "file-1" },
     createdAt: "2026-12-10T09:00:00.000Z",
     updatedAt: "2026-12-10T09:00:00.000Z",
   };

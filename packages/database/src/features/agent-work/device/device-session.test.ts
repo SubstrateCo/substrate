@@ -48,15 +48,15 @@ test("source attachments are returned only with readable live messages", async (
   const [visible, hidden] = await f.db
     .insert(storedFiles)
     .values(
-      ["alice", "bob"].map((uploadedBy) => ({
+      ["alice", "bob"].map<typeof storedFiles.$inferInsert>((uploadedBy) => ({
         id: crypto.randomUUID(),
         organizationId: f.orgA,
         uploadedBy,
-        purpose: "file" as const,
+        purpose: "file",
         filename: `${uploadedBy}.txt`,
-        contentType: "text/plain" as const,
+        contentType: "text/plain",
         size: 6,
-        objectKey: `objects/${crypto.randomUUID()}` as const,
+        objectKey: `objects/${crypto.randomUUID()}`,
         sha256: "a".repeat(64),
       })),
     )

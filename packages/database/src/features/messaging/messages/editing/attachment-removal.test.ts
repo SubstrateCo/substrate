@@ -19,16 +19,16 @@ test("an attachment removal racing a message's channel move rejects and rolls ba
   const destination = await alice.createConversation({ kind: "channel", name: "destination" });
   const files = [crypto.randomUUID(), crypto.randomUUID()];
   await f.db.insert(storedFiles).values(
-    files.map((id) => ({
+    files.map<typeof storedFiles.$inferInsert>((id) => ({
       id,
       organizationId: f.orgA,
       uploadedBy: "alice",
-      purpose: "file" as const,
+      purpose: "file",
       filename: "notes.txt",
-      contentType: "text/plain" as const,
+      contentType: "text/plain",
       size: 5,
       sha256: "abc",
-      objectKey: `objects/test/${id}` as const,
+      objectKey: `objects/test/${id}`,
     })),
   );
   const first = await alice.sendMessage(source.id, "Keep this attachment", undefined, undefined, [

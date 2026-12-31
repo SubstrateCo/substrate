@@ -1,4 +1,4 @@
-import type { FilePurpose } from "@substrate/contracts/files/input";
+import type { CreateUploadInput, FilePurpose } from "@substrate/contracts/files/input";
 import { STORAGE_BYTES_PER_MEMBER } from "@substrate/contracts/files/input";
 
 import { AccessDeniedError, ConflictError, StorageQuotaExceededError } from "../../errors";
@@ -8,7 +8,7 @@ import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { user } from "../authentication/schema";
 import { member, organization } from "../organizations/schema";
-import { createFileUpload, createStorageRepository } from "./repository";
+import { createFileUpload, createStorageRepository, type StorageRepository } from "./repository";
 import { fileUploads, storedFiles, storageCandidates, organizationStorage } from "./schema";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/bun";
@@ -16,18 +16,19 @@ import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
-const file = (purpose: FilePurpose = "avatar", organizationId: string | null = null) => ({
-  id: crypto.randomUUID(),
-  ownerUserId: organizationId ? null : "alice",
-  organizationId,
-  uploadedBy: "alice",
-  purpose,
-  filename: "picture.png",
-  contentType: "image/webp" as const,
-  size: 200,
-  objectKey: `objects/${crypto.randomUUID()}` as const,
-  sha256: "a".repeat(64),
-});
+const file = (purpose: FilePurpose = "avatar", organizationId: string | null = null) =>
+  ({
+    id: crypto.randomUUID(),
+    ownerUserId: organizationId ? null : "alice",
+    organizationId,
+    uploadedBy: "alice",
+    purpose,
+    filename: "picture.png",
+    contentType: "image/webp",
+    size: 200,
+    objectKey: `objects/${crypto.randomUUID()}`,
+    sha256: "a".repeat(64),
+  }) satisfies typeof storedFiles.$inferInsert;
 
 describe("stored file relationships", () => {
   propTest(
@@ -183,9 +184,9 @@ describe("stored file relationships", () => {
       new Date(Date.now() + 60_000),
     );
     await repo.getUpload(scope, id);
-    const verified = {
-      objectKey: `objects/${id}/hash` as const,
-      contentType: "text/plain" as const,
+    const verified: Parameters<StorageRepository["complete"]>[2] = {
+      objectKey: `objects/${id}/hash`,
+      contentType: "text/plain",
       size: 5,
       sha256: "a".repeat(64),
     };
@@ -224,9 +225,9 @@ describe("stored file relationships", () => {
       id,
       new Date(Date.now() + 60_000),
     );
-    const verified = {
-      objectKey: `objects/${id}/a` as const,
-      contentType: "text/plain" as const,
+    const verified: Parameters<StorageRepository["complete"]>[2] = {
+      objectKey: `objects/${id}/a`,
+      contentType: "text/plain",
       size: 5,
       sha256: "a".repeat(64),
     };
@@ -253,11 +254,11 @@ describe("stored file relationships", () => {
     const id = crypto.randomUUID();
     const input = Object.assign(
       {
-        purpose: "file" as const,
+        purpose: "file",
         filename: "report.txt",
-        contentType: "text/plain" as const,
+        contentType: "text/plain",
         size: 5,
-      },
+      } satisfies CreateUploadInput,
       { createdAt: new Date(0), deletedAt: new Date(0) },
     );
     const upload = await repo.createUpload(scope, input, id, new Date(Date.now() + 60_000));
@@ -265,11 +266,11 @@ describe("stored file relationships", () => {
     expect(upload.deletedAt).toBeNull();
     const verified = Object.assign(
       {
-        objectKey: `objects/${id}/hash` as const,
-        contentType: "text/plain" as const,
+        objectKey: `objects/${id}/hash`,
+        contentType: "text/plain",
         size: 5,
         sha256: "a".repeat(64),
-      },
+      } satisfies Parameters<StorageRepository["complete"]>[2],
       {
         id: crypto.randomUUID(),
         uploadedBy: "outsider",
@@ -396,9 +397,9 @@ describe("stored file relationships", () => {
       new Date(Date.now() + 60_000),
     );
     expect(upload.temporaryKey).toBe(`temporary/organizations/${f.orgA}/file/${id}`);
-    const verified = {
-      objectKey: `objects/${id}/hash` as const,
-      contentType: "text/plain" as const,
+    const verified: Parameters<StorageRepository["complete"]>[2] = {
+      objectKey: `objects/${id}/hash`,
+      contentType: "text/plain",
       size: 5,
       sha256: "a".repeat(64),
     };
@@ -429,9 +430,9 @@ describe("stored file relationships", () => {
         id,
         new Date(Date.now() + 60_000),
       );
-      const verified = {
-        objectKey: `objects/${id}/hash` as const,
-        contentType: "text/plain" as const,
+      const verified: Parameters<StorageRepository["complete"]>[2] = {
+        objectKey: `objects/${id}/hash`,
+        contentType: "text/plain",
         size: 5,
         sha256: "a".repeat(64),
       };

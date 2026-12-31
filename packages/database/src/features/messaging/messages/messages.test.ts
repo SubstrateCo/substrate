@@ -423,15 +423,15 @@ test("page attachments, reactions and replies aggregate without multiplying each
   const files = await fixture.db
     .insert(storedFiles)
     .values(
-      ["first.txt", "second.txt"].map((filename) => ({
+      ["first.txt", "second.txt"].map<typeof storedFiles.$inferInsert>((filename) => ({
         id: crypto.randomUUID(),
         organizationId: fixture.orgA,
         uploadedBy: "alice",
-        purpose: "file" as const,
+        purpose: "file",
         filename,
-        contentType: "text/plain" as const,
+        contentType: "text/plain",
         size: 6,
-        objectKey: `objects/${crypto.randomUUID()}` as const,
+        objectKey: `objects/${crypto.randomUUID()}`,
         sha256: "a".repeat(64),
       })),
     )

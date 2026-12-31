@@ -254,16 +254,16 @@ test("the migration starts each counter at the bytes of the organization's files
     .split("--> statement-breakpoint")
     .find((statement) => statement.includes('INSERT INTO "organization_storage"'));
   expect(backfill).toBeDefined();
-  const file = (organizationId: string | null, size: number) => ({
+  const file = (organizationId: string | null, size: number): typeof storedFiles.$inferInsert => ({
     id: crypto.randomUUID(),
     organizationId,
     ownerUserId: organizationId ? null : "alice",
     uploadedBy: "alice",
-    purpose: organizationId ? ("file" as const) : ("avatar" as const),
+    purpose: organizationId ? "file" : "avatar",
     filename: "a.webp",
-    contentType: "image/webp" as const,
+    contentType: "image/webp",
     size,
-    objectKey: `objects/${crypto.randomUUID()}` as const,
+    objectKey: `objects/${crypto.randomUUID()}`,
     sha256: "a".repeat(64),
   });
   // Files stored before the counter existed.
@@ -287,7 +287,7 @@ describe("quota work per upload", () => {
     for (const added of [1_000, 4_000]) {
       await f.db.execute(sql`
         INSERT INTO stored_files (id, organization_id, purpose, filename, content_type, size, object_key, sha256)
-        SELECT gen_random_uuid(), ${f.orgA}, 'file', 'old.txt', 'text/plain', 1000, gen_random_uuid()::text, 'x'
+        SELECT gen_random_uuid(), ${f.orgA}, 'file', 'old.txt', 'text/plain', 1000, 'objects/' || gen_random_uuid()::text, 'x'
         FROM generate_series(1, ${added}::int)`);
       await f.db.execute(sql`ANALYZE stored_files`);
       const recorded = recordQueries();

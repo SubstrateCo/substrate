@@ -46,6 +46,7 @@ import type {
 } from "@substrate/contracts/agent-work";
 import type { HostItem, HostTurn } from "@substrate/contracts/agent-work/control";
 import type { AppId } from "@substrate/contracts/apps";
+import type { FinalObjectKey } from "@substrate/contracts/files/object-keys";
 import type { HarnessEvent, HarnessKind, Usage } from "@substrate/contracts/harness-runtime";
 import {
   AccessDeniedError,
@@ -492,10 +493,10 @@ export async function runScenario(
               };
             content = {
               ...reader,
-              upload: input.files.map((file) => {
+              upload: input.files.map<NonNullable<FileContentReader["upload"]>[number]>((file) => {
                 const bytes = Buffer.from(file.data, "base64");
                 const id = crypto.randomUUID();
-                const objectKey = `objects/eval-upload/${id}` as const;
+                const objectKey: FinalObjectKey = `objects/eval-upload/${id}`;
                 seeded.files.set(objectKey, bytes);
                 return {
                   id,

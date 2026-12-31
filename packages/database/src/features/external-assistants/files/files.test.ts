@@ -1,5 +1,6 @@
 import {
   externalStaticTools,
+  type ExternalToolInput,
   type ExternalToolOutput,
 } from "@substrate/contracts/external-assistants/tools";
 import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
@@ -60,7 +61,11 @@ async function dmItem(assistant: Assistant) {
   return (await inboxOf(f, assistant.id)).at(-1)!.id;
 }
 
-const declared = { fileName: "notes.csv", contentType: "text/csv", byteSize: 12 } as const;
+const declared = {
+  fileName: "notes.csv",
+  contentType: "text/csv",
+  byteSize: 12,
+} satisfies Omit<ExternalToolInput<"create_upload">, "requestId">;
 
 /** The bytes the server verified and stored for an upload, as its completion hands them over. */
 const bytesOf = (uploadId: string): StoredUploadBytes => ({
@@ -228,7 +233,7 @@ test("get_file_url signs a short-lived URL for a file the assistant can read", a
     file: file.file,
   });
   expect(url).toEqual({
-    url: `https://storage.test/download/files/${file.file.fileId}/final`,
+    url: `https://storage.test/download/objects/${file.file.fileId}/final`,
     expiresAt: expect.any(String),
     contentType: "text/csv",
     byteSize: 12,
