@@ -45,7 +45,7 @@ export class AcpTranscript {
         this.text += update.text;
         return;
       case "tool":
-        this.flush();
+        if (!update.child && !this.toolCalls.has(update.toolCallId)) this.flush();
         this.tool(update);
         return;
       case "plan":

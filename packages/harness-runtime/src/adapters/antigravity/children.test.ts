@@ -120,6 +120,7 @@ test("forwarded tool progress stays attributed and excludes child input, output,
   const forwarded = antigravityForwardedChildV1(root, call)!;
   expect(new ChildProgress().update(forwarded.sessionId, forwarded.progress)).toEqual({
     created: true,
+    child: true,
     kind: "other",
     status: "in_progress",
     title: `Subagent · ${child} · Read`,

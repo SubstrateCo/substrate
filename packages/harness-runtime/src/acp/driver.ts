@@ -74,6 +74,8 @@ export type AcpUpdate =
       type: "tool";
       toolCallId: string;
       created: boolean;
+      /** Child progress does not delimit the parent's message. */
+      child?: true;
       title?: string | null;
       kind?: string | null;
       name?: string | null;

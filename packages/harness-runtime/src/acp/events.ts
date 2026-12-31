@@ -147,6 +147,7 @@ export class ChildProgress {
       type: "tool",
       toolCallId: childId(update.sessionId, "session", update.sessionId),
       created: false,
+      child: true,
       kind: "subagent",
       title: this.title(update.sessionId),
     };
@@ -172,6 +173,7 @@ export class ChildProgress {
         type: "tool",
         toolCallId: childId(sessionId, "tool", update.toolCallId),
         created: update.created,
+        child: true,
         // Keep attribution intact when the transcript derives the display label.
         kind: "other",
         title: `${this.title(sessionId)} · ${toolCallLabel({ kind: update.kind ?? undefined, input: {} })}`,

@@ -14,6 +14,71 @@ const plan = {
 const removed = { sessionUpdate: "plan_removed" as const, planId: "review" };
 
 test.each([1, 2])(
+  "v%i keeps parent text together across child activity and existing tool progress",
+  async (version) => {
+    const childTool = {
+      toolCallId: "read",
+      title: "Read",
+      kind: "read" as const,
+      status: "in_progress" as const,
+    };
+    const childDone = {
+      sessionUpdate: "tool_call_update" as const,
+      toolCallId: "read",
+      status: "completed" as const,
+    };
+    const f = await open({
+      protocolVersions: [version],
+      defaultTurn: [
+        { tool: { id: "parent", title: "Parent tool" } },
+        { text: "Research", messageId: "message" },
+        { child: { sessionId: "child", running: true } },
+        version === 1
+          ? { sessionId: "child", v1Update: { sessionUpdate: "tool_call", ...childTool } }
+          : {
+              sessionId: "child",
+              v2Update: { sessionUpdate: "tool_call_update", ...childTool },
+            },
+        { text: " is", messageId: "message" },
+        {
+          sessionId: "child",
+          ...(version === 1 ? { v1Update: childDone } : { v2Update: childDone }),
+        },
+        { text: " underway.", messageId: "message" },
+        { child: { sessionId: "child", running: false } },
+        { toolDone: { id: "parent", status: "completed" } },
+        { text: " Comparing customers.", messageId: "message" },
+        { tool: { id: "next", title: "Next parent tool" } },
+        { toolDone: { id: "next", status: "completed" } },
+        { text: "Report ready.", messageId: "report" },
+        { text: "Next message.", messageId: "next-message" },
+      ],
+    });
+    try {
+      await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+      const events = f.events.map(({ body }) => body);
+      expect(events.filter((body) => body.type === "text")).toEqual([
+        { type: "text", text: "Research is underway. Comparing customers." },
+        { type: "text", text: "Report ready." },
+        { type: "text", text: "Next message." },
+      ]);
+      expect(events.filter((body) => body.type === "item.completed")).toContainEqual({
+        type: "item.completed",
+        itemId: 'acp:child:["child","tool","read"]',
+        status: "completed",
+      });
+      const textIndex = events.findIndex((body) => body.type === "text");
+      const nextToolIndex = events.findIndex(
+        (body) => body.type === "item.started" && body.itemId === "next",
+      );
+      expect(textIndex).toBeLessThan(nextToolIndex);
+    } finally {
+      await f.adapter.disconnect();
+    }
+  },
+);
+
+test.each([1, 2])(
   "v%i keeps child tools and plans distinct without exposing child answers and inputs",
   async (version) => {
     const child = {
