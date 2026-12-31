@@ -1,3 +1,4 @@
+import * as paths from "../geometry/path.ts";
 import { AvatarController } from "./controller.ts";
 import type { Frame } from "./frame/frame.ts";
 import { Spring } from "./spring.ts";
@@ -69,6 +70,87 @@ test("waiting avatars breathe and look around with at most eight spring steps pe
     expect(frame.transform).not.toEqual(initial.transform);
     expect(frame.eyes[0].d).not.toEqual(initial.eyes[0].d);
     expect(step.mock.calls.length).toBeLessThanOrEqual(90 * 8);
+  } finally {
+    step.mockRestore();
+  }
+});
+
+test("disturbed springs settle to rest after a poke and stop stepping", () => {
+  const avatar = new AvatarController(1, { ...INPUT, mood: "listening", ambient: "off" }, 0);
+  const initial = avatar.frame(0, ENV);
+  const initialMatrix = frameMatrix(initial);
+  avatar.poke(0.5, 0, 0);
+
+  let peakShift = 0;
+  for (let i = 1; i <= 150; i++) {
+    const matrix = frameMatrix(avatar.frame((i * 1000) / 30, ENV));
+    const shift = Math.max(...matrix.map((value, j) => Math.abs(value - initialMatrix[j]!)));
+    peakShift = Math.max(peakShift, shift);
+  }
+  expect(peakShift).toBeGreaterThan(2);
+
+  const transforms = new Set<string>();
+  const step = spyOn(Spring.prototype, "step");
+  try {
+    for (let i = 151; i <= 300; i++) {
+      transforms.add(avatar.frame((i * 1000) / 30, ENV).transform);
+    }
+    expect(transforms.size).toBeGreaterThan(10);
+    // Only the continuously moving listening/breathing springs keep stepping; poke-disturbed channels settled.
+    expect(step.mock.calls.length).toBeLessThanOrEqual(150 * 4);
+  } finally {
+    step.mockRestore();
+  }
+});
+
+test("flower stops regenerating outlines once its tempo settles in asleep", () => {
+  const input = { ...INPUT, body: "flower", mood: "happy", ambient: "lively" } as const;
+  const avatar = new AvatarController(1, input, 0);
+  avatar.frame(0, ENV);
+  avatar.frame(1000 / 30, ENV);
+  avatar.update({ ...input, mood: "asleep" }, 1000 / 30);
+
+  const earlyBodies = new Set<string>();
+  let settledFrame = avatar.frame(1000 / 30, ENV);
+  for (let i = 1; i <= 150; i++) {
+    settledFrame = avatar.frame(((i + 1) * 1000) / 30, ENV);
+    earlyBodies.add(settledFrame.body);
+  }
+  expect(earlyBodies.size).toBeGreaterThan(5);
+
+  const draw = spyOn(paths, "radialPath");
+  try {
+    const transforms = new Set<string>();
+    for (let i = 151; i <= 300; i++) {
+      const frame = avatar.frame(((i + 1) * 1000) / 30, ENV);
+      expect(frame.body).toBe(settledFrame.body);
+      transforms.add(frame.transform);
+    }
+    expect(transforms.size).toBeGreaterThan(10);
+    expect(draw.mock.calls.length).toBe(0);
+  } finally {
+    draw.mockRestore();
+  }
+});
+
+test("30 Hz spring step settles at equilibrium without a floating-point ghost substep", () => {
+  const spring = new Spring(0, { stiffness: 200, damping: 20 });
+  const min = spyOn(Math, "min");
+  try {
+    spring.step(1, 1 / 30);
+    expect(min.mock.calls.length).toBe(4);
+  } finally {
+    min.mockRestore();
+  }
+
+  for (let i = 0; i < 150; i++) spring.advance(1, 1 / 30);
+  expect(spring.value).toBe(1);
+  expect(spring.velocity).toBe(0);
+
+  const step = spyOn(Spring.prototype, "step");
+  try {
+    expect(spring.advance(1, 1 / 30)).toBe(1);
+    expect(step.mock.calls.length).toBe(0);
   } finally {
     step.mockRestore();
   }

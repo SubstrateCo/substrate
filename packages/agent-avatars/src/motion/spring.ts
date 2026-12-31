@@ -4,6 +4,9 @@ export interface SpringConfig {
 }
 
 const MAX_STEP = 1 / 120;
+const STEP_EPSILON = 1e-9;
+const SETTLE_VALUE = 1e-6;
+const SETTLE_VELOCITY = 1e-5;
 
 export class Spring {
   value: number;
@@ -28,11 +31,18 @@ export class Spring {
   step(target: number, dt: number): number {
     const { stiffness, damping } = this.config;
     let left = dt;
-    while (left > 0) {
+    while (left > STEP_EPSILON) {
       const h = Math.min(left, MAX_STEP);
       this.velocity += (-stiffness * (this.value - target) - damping * this.velocity) * h;
       this.value += this.velocity * h;
       left -= h;
+    }
+    if (
+      dt > 0 &&
+      Math.abs(this.value - target) < SETTLE_VALUE &&
+      Math.abs(this.velocity) < SETTLE_VELOCITY
+    ) {
+      this.settle(target);
     }
     return this.value;
   }

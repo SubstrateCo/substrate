@@ -22,7 +22,6 @@ import { createNoise, type Noise } from "./noise.ts";
 import {
   NEUTRAL_POSE,
   POSE_KEYS,
-  poseRecord,
   type EyeKind,
   type MoodPose,
   type Pose,
@@ -50,7 +49,34 @@ export interface Environment {
 
 type SleepPhase = "awake" | "drowsy" | "asleep";
 
-const SPRINGS: Record<keyof Pose, SpringConfig> = {
+type SimulatedPoseKey = Exclude<keyof Pose, "blush">;
+
+const SIMULATED_POSE_KEYS = POSE_KEYS.filter((key): key is SimulatedPoseKey => key !== "blush");
+
+function simulatedPoseRecord<T>(value: (key: SimulatedPoseKey) => T): Record<SimulatedPoseKey, T> {
+  return {
+    gazeX: value("gazeX"),
+    gazeY: value("gazeY"),
+    yaw: value("yaw"),
+    pitch: value("pitch"),
+    roll: value("roll"),
+    x: value("x"),
+    hop: value("hop"),
+    z: value("z"),
+    squashX: value("squashX"),
+    squashY: value("squashY"),
+    scale: value("scale"),
+    eyeOpen: value("eyeOpen"),
+    eyeScale: value("eyeScale"),
+    eyeScaleL: value("eyeScaleL"),
+    eyeScaleR: value("eyeScaleR"),
+    lidInner: value("lidInner"),
+    lidOuter: value("lidOuter"),
+    flex: value("flex"),
+  };
+}
+
+const SPRINGS: Record<SimulatedPoseKey, SpringConfig> = {
   gazeX: { stiffness: 260, damping: 26 },
   gazeY: { stiffness: 260, damping: 26 },
   yaw: { stiffness: 120, damping: 16 },
@@ -68,7 +94,6 @@ const SPRINGS: Record<keyof Pose, SpringConfig> = {
   eyeScaleR: { stiffness: 300, damping: 20 },
   lidInner: { stiffness: 220, damping: 28 },
   lidOuter: { stiffness: 220, damping: 28 },
-  blush: { stiffness: 40, damping: 12 },
   flex: { stiffness: 200, damping: 20 },
 };
 
@@ -80,7 +105,7 @@ const MORPH_DELAY_MS = 330;
 const restingPaths = new Map<AvatarBody, string>();
 const MOTION_BLEND_MS = 400;
 const MOTION_ENTRY_MS = 80;
-const MOTION_KEYS = [...POSE_KEYS, "openL", "openR"] as const;
+const MOTION_KEYS = [...SIMULATED_POSE_KEYS, "openL", "openR"] as const;
 const REST_DELTA: PoseDelta = {};
 const motionRest = (key: (typeof MOTION_KEYS)[number]) =>
   key === "openL" || key === "openR" ? 1 : 0;
@@ -134,7 +159,7 @@ export class AvatarController {
   private readonly attention: Attention;
   private readonly breathing: Breathing;
   private readonly breathStrength = new Spring(1, { stiffness: 30, damping: 12 });
-  private readonly springs: Record<keyof Pose, Spring>;
+  private readonly springs: Record<SimulatedPoseKey, Spring>;
   private mood: Mood;
   private moodStart: number;
   private particleKey: string | null = null;
@@ -180,7 +205,7 @@ export class AvatarController {
     this.attention = new Attention(seededRandom(hashSeed(`${seed}:attention`)));
     this.breathing = new Breathing(seededRandom(hashSeed(`${seed}:breathing`)), now);
     this.character = CHARACTERS[input.body];
-    this.springs = poseRecord(
+    this.springs = simulatedPoseRecord(
       (key) => new Spring(NEUTRAL_POSE[key], this.character.springs?.[key] ?? SPRINGS[key]),
     );
     this.mood = input.mood;
@@ -240,7 +265,7 @@ export class AvatarController {
       this.morph.progress.settle(0);
       this.morph.startAt = now + MORPH_DELAY_MS;
       this.character = CHARACTERS[input.body];
-      for (const key of POSE_KEYS)
+      for (const key of SIMULATED_POSE_KEYS)
         this.springs[key].configure(this.character.springs?.[key] ?? SPRINGS[key]);
       if (this.pausedAt === null) this.playAuto("turnAround", now);
     }
@@ -344,7 +369,7 @@ export class AvatarController {
   }
 
   private kick({ channel, velocity }: Kick): void {
-    this.springs[channel].velocity += velocity;
+    if (channel !== "blush") this.springs[channel].velocity += velocity;
   }
 
   poke(x: number, y: number, wallNow: number): void {
@@ -571,7 +596,7 @@ export class AvatarController {
     this.breathStrength.advance(breathStrength, dt);
     this.bodyClock += this.tempo.advance(this.clockSpeed(), dt) * dt;
     const pose = this.targetPose(now, env, false, dt);
-    for (const key of POSE_KEYS) pose[key] = this.springs[key].advance(pose[key], dt);
+    for (const key of SIMULATED_POSE_KEYS) pose[key] = this.springs[key].advance(pose[key], dt);
     if (now >= this.morph.startAt) this.morph.progress.advance(1, dt);
     this.runAmbient(now);
     const waiting =
@@ -619,7 +644,7 @@ export class AvatarController {
     if (this.rendered && !this.semanticDirty && this.mood === previousMood) return this.rendered;
     this.moodStart = now - 600;
     const target = this.targetPose(now, env, true);
-    for (const key of POSE_KEYS) this.springs[key].settle(target[key]);
+    for (const key of SIMULATED_POSE_KEYS) this.springs[key].settle(target[key]);
     this.tempo.settle(this.clockSpeed());
     this.morph.progress.settle(1);
     this.cachedBody = null;
@@ -677,7 +702,7 @@ export class AvatarController {
         delta.openL = clamp01(delta.openL ?? 1);
         delta.openR = clamp01(delta.openR ?? 1);
         displayed = delta;
-        for (const key of POSE_KEYS) pose[key] += delta[key] ?? 0;
+        for (const key of SIMULATED_POSE_KEYS) pose[key] += delta[key] ?? 0;
         openL *= delta.openL ?? 1;
         openR *= delta.openR ?? 1;
         kind = delta.eyeKind ?? kind;
@@ -708,7 +733,7 @@ export class AvatarController {
       const last = this.waitingPose;
       if (last && slot === this.waitingSlot && this.rendered?.body === body) {
         const threshold = 0.1 / idleSize;
-        if (POSE_KEYS.every((key) => Math.abs(pose[key] - last[key]) < threshold))
+        if (SIMULATED_POSE_KEYS.every((key) => Math.abs(pose[key] - last[key]) < threshold))
           return this.rendered;
       }
       this.waitingSlot = slot;
