@@ -1,6 +1,9 @@
 import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { agentEnvironment } from "@substrate/agent-daemon-client/environment";
-import type { WorkerRetention as RetentionSnapshot } from "@substrate/contracts/agent-daemon";
+import type {
+  ProcessUsage,
+  WorkerRetention as RetentionSnapshot,
+} from "@substrate/contracts/agent-daemon";
 import type {
   ManagedGatewayPort,
   ManagedGatewayRequest,
@@ -80,7 +83,9 @@ class WorkerProxyError extends Schema.TaggedError<
   cause: Schema.Defect(),
 }) {}
 
-export type WorkerRetention = RetentionSnapshot & { restoredBy?: HarnessWorkerMethod };
+type WorkerProbe = { pid?: number; sample?: () => Promise<ProcessUsage | undefined> };
+export type WorkerRetention = RetentionSnapshot &
+  WorkerProbe & { restoredBy?: HarnessWorkerMethod };
 
 export const makeHarnessProcess = Effect.fnUntraced(function* (
   processes: {
@@ -88,10 +93,11 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
       entry: string,
       args: string[],
       options: ForkOptions,
-    ) => Pick<EventEmitter, "on" | "off"> & {
-      postMessage(message: Serializable): void;
-      kill(): void;
-    };
+    ) => Pick<EventEmitter, "on" | "off"> &
+      WorkerProbe & {
+        postMessage(message: Serializable): void;
+        kill(): void;
+      };
   },
   entry: string,
   accountDirectory: string,
@@ -162,6 +168,8 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
       openSessions: !open.empty(),
       idleTimerArmed: idleTimer !== undefined,
     };
+    if (child.pid) state.pid = child.pid;
+    if (child.sample) state.sample = child.sample;
     if (lifecycle?.restoredBy) state.restoredBy = lifecycle.restoredBy;
     if (lifecycle?.restoredScanSource) state.restoredScanSource = lifecycle.restoredScanSource;
     if (idleTimer !== undefined) state.idleDeadlineAt = idleDeadlineAt;
@@ -263,6 +271,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     stopped();
   }
   function onMessage(message: {
+    sampleId?: number;
     id: number;
     result?: IpcValue;
     error?: string;
@@ -276,6 +285,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     statusChanged?: HarnessKind;
     job?: JobSnapshot;
   }) {
+    if (message.sampleId !== undefined) return;
     if (message.job) {
       if (disposed) return;
       const job =

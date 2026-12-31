@@ -149,7 +149,7 @@ export function composeDesktop(options: {
   });
   return {
     daemon,
-    workerRetention: () => daemon.retention(),
+    diagnostics: () => daemon.diagnostics(),
     realtimeChanges: () => realtimeChanges,
     realtime,
     meetingReminders,

@@ -4,7 +4,8 @@ import {
   clientMethod,
   daemonProtocol,
   event,
-  workerRetention,
+  daemonDiagnostics,
+  type DaemonDiagnostics,
   type DaemonConfig,
   type DaemonEvent,
 } from "@substrate/contracts/agent-daemon";
@@ -208,12 +209,18 @@ export function createDaemonClient(options: Options) {
     async organization() {
       return z.string().parse(await (await connect()).call("organization"));
     },
-    async retention() {
-      if (!active) return [];
-      return active.peer
-        .call("retention", undefined, undefined, 1_000)
-        .then((result) => workerRetention.array().parse(result))
-        .catch(() => []);
+    async diagnostics(): Promise<DaemonDiagnostics> {
+      const session = active;
+      if (!session) return { status: "inactive" };
+      try {
+        const result = await session.peer.call("diagnostics", undefined, undefined, 1_000);
+        const snapshot = daemonDiagnostics.parse(result);
+        if (session === active && snapshot.daemon.pid === session.child.pid)
+          return { status: "ok", ...snapshot };
+      } catch {
+        // A busy or exiting daemon must not prevent an Electron sample.
+      }
+      return { status: "unavailable" };
     },
     onRealtime(value: RealtimeUpdate) {
       if (active && !options.blocked()) active.peer.notify("realtime", value);

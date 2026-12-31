@@ -25,7 +25,7 @@ export const daemonMethod = z.enum([
   "start",
   "realtime",
   "organization",
-  "retention",
+  "diagnostics",
   "agentWork",
   "harness",
 ]);
@@ -91,3 +91,23 @@ export const workerRetention = z.object({
   idleDeadlineAt: z.number().optional(),
 });
 export type WorkerRetention = z.output<typeof workerRetention>;
+
+export const processUsage = z.object({
+  pid: z.int().positive(),
+  startedAt: z.int().positive(),
+  cpuMicros: z.int().nonnegative(),
+  workingSetKiB: z.int().nonnegative(),
+});
+export type ProcessUsage = z.output<typeof processUsage>;
+export const daemonDiagnostics = z.object({
+  daemon: processUsage,
+  workers: z.array(
+    workerRetention.extend({
+      pid: z.int().positive(),
+      metrics: processUsage.optional(),
+    }),
+  ),
+});
+export type DaemonDiagnostics =
+  | ({ status: "ok" } & z.output<typeof daemonDiagnostics>)
+  | { status: "inactive" | "unavailable" };

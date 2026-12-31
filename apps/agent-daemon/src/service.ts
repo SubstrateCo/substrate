@@ -19,6 +19,7 @@ import { createHarnessController } from "./harness/controller/harness-controller
 import { createHarnessProcess, type WorkerRetention } from "./harness/worker/harness-process.ts";
 import { nodeProcess } from "./harness/worker/node-process.ts";
 import { createMcpConnectionService } from "./mcp/connection-service.ts";
+import { readProcessUsage } from "./process-usage.ts";
 import { DesktopSessionAuthority } from "./session/desktop-session-authority.ts";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -165,8 +166,16 @@ export function createDaemon(config: DaemonConfig, peer: ReturnType<typeof rpc>)
           return agentWork.onRealtime(update.parse(params));
         case "organization":
           return (await authority.verify()).organizationId;
-        case "retention":
-          return Array.from(retention, (read) => read());
+        case "diagnostics":
+          return {
+            daemon: readProcessUsage(),
+            workers: await Promise.all(
+              Array.from(retention, async (read) => {
+                const { sample, ...state } = read();
+                return { ...state, metrics: await sample?.() };
+              }),
+            ),
+          };
         case "agentWork":
         case "harness": {
           const input = bridgeCall.parse(params);

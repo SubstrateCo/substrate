@@ -339,7 +339,7 @@ function main() {
         meetingWindow.isVisible() &&
         !meetingWindow.isMinimized(),
       windowEvents: windowEvents.snapshot,
-      workerRetention: () => services?.workerRetention(),
+      diagnostics: () => services?.diagnostics(),
       realtimeChanges: () => services?.realtimeChanges(),
       renderers: async (at) =>
         Promise.all(

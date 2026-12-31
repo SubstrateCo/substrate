@@ -8,6 +8,7 @@ import {
   type RuntimeHarnessHost,
 } from "@substrate/harness-runtime";
 
+import { readProcessUsage } from "../../process-usage.ts";
 import {
   HarnessWorkerError,
   type HarnessWorkerRequest,
@@ -114,12 +115,17 @@ process.on(
   "message",
   (
     data:
+      | { sampleId: number }
       | HarnessWorkerRequest
       | WorkspaceApiResponse
       | LocalToolResponse
       | CredentialResponse
       | GatewayResponse,
   ) => {
+    if ("sampleId" in data) {
+      port.postMessage({ sampleId: data.sampleId, metrics: readProcessUsage() });
+      return;
+    }
     if ("gatewayResponse" in data) {
       gatewayProxy.receive(data);
       return;

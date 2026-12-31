@@ -88,13 +88,21 @@ test("the packaged daemon verifies sessions, runs the worker and drops state on 
     });
   const client = connect();
   try {
+    expect(await client.diagnostics()).toEqual({ status: "inactive" });
     client.start();
     await rejects(client.harness.invoke("execute", {}));
     expect(await client.harness.api.synchronize()).toEqual({
       connected: true,
       organizationId: organization,
     });
-    expect(await client.retention()).toHaveLength(1);
+    const snapshot = await client.diagnostics();
+    if (snapshot.status !== "ok") throw new Error("Missing daemon diagnostics");
+    expect(snapshot.workers).toHaveLength(1);
+    const worker = snapshot.workers[0]!;
+    expect(worker.metrics?.pid).toBe(worker.pid);
+    expect(worker.metrics?.workingSetKiB).toBeGreaterThan(0);
+    expect(snapshot.daemon.pid).not.toBe(worker.pid);
+    expect(snapshot.daemon.workingSetKiB).toBeGreaterThan(0);
     expect(await client.agentWork.api.homedAgents()).toEqual([]);
     expect(await client.agentWork.api.turnRuns(crypto.randomUUID())).toEqual([]);
     const duplicate = connect();

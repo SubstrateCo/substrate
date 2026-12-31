@@ -1,4 +1,5 @@
-import type { WorkerRetention } from "@substrate/contracts/agent-daemon";
+import type { DaemonDiagnostics, ProcessUsage } from "@substrate/contracts/agent-daemon";
+
 import type { sampleRenderer, trackWindowEvents } from "./window-performance.ts";
 import type { ProcessMetric } from "electron";
 import { appendFile, rename, stat } from "node:fs/promises";
@@ -21,12 +22,15 @@ function role(metric: ProcessMetric) {
 export function createPerformanceSampler() {
   let previous = new Map<number, { created: number; seconds: number | undefined }>();
   let last: number | undefined;
-  return (metrics: ProcessMetric[], now: number) => {
+  return (
+    metrics: ProcessMetric[],
+    now: number,
+    daemon?: ProcessUsage,
+    workers: ProcessUsage[] = [],
+  ) => {
     const intervalMs = last === undefined ? null : now - last;
     const next = new Map<number, { created: number; seconds: number | undefined }>();
-    const processes = metrics.map((metric) => {
-      const { pid, creationTime, cpu, memory } = metric;
-      const seconds = cpu.cumulativeCPUUsage;
+    function usage(pid: number, creationTime: number, seconds?: number, fallback?: number) {
       const prior = previous.get(pid);
       next.set(pid, { created: creationTime, seconds });
       const elapsed =
@@ -36,19 +40,39 @@ export function createPerformanceSampler() {
         elapsed && seconds !== undefined && prior?.seconds !== undefined && seconds >= prior.seconds
           ? Number((((seconds - prior.seconds) / elapsed) * 100).toFixed(3))
           : null;
+      return {
+        pid,
+        corePercent,
+        electronCpuPercent: elapsed && seconds === undefined ? fallback : undefined,
+      };
+    }
+    const processes = metrics.map((metric) => {
+      const { pid, creationTime, cpu, memory } = metric;
       const processRole = role(metric);
       return {
         role: processRole,
-        pid,
-        corePercent,
-        electronCpuPercent: elapsed && seconds === undefined ? cpu.percentCPUUsage : undefined,
+        ...usage(pid, creationTime, cpu.cumulativeCPUUsage, cpu.percentCPUUsage),
         workingSetKiB: memory.workingSetSize,
         // Process lifetime high-water marks can occur between samples. Never sum them.
         peakWorkingSetKiB:
-          processRole === "renderer" || processRole === "gpu" ? memory.peakWorkingSetSize : undefined,
+          processRole === "renderer" || processRole === "gpu"
+            ? memory.peakWorkingSetSize
+            : undefined,
         privateCommitKiB: memory.privateBytes,
       };
     });
+    function append(agent: ProcessUsage, role: "daemon" | "harness") {
+      if (next.has(agent.pid)) return;
+      processes.push({
+        role,
+        ...usage(agent.pid, agent.startedAt, agent.cpuMicros / 1_000_000),
+        workingSetKiB: agent.workingSetKiB,
+        peakWorkingSetKiB: undefined,
+        privateCommitKiB: undefined,
+      });
+    }
+    if (daemon) append(daemon, "daemon");
+    for (const worker of workers) append(worker, "harness");
     previous = next;
     last = now;
     return { intervalMs, processes };
@@ -65,7 +89,7 @@ export function startPerformanceLog(options: {
   workspaceCache: () => Record<string, number> | undefined;
   windowEvents: ReturnType<typeof trackWindowEvents>["snapshot"];
   meetingVisible: () => boolean;
-  workerRetention: () => Promise<WorkerRetention[]> | undefined;
+  diagnostics: () => Promise<DaemonDiagnostics> | undefined;
   realtimeChanges: () => number | undefined;
   renderers: (at: number) => Promise<Awaited<ReturnType<typeof sampleRenderer>>[]>;
 }) {
@@ -74,7 +98,9 @@ export function startPerformanceLog(options: {
   let timer: ReturnType<typeof setTimeout>;
   async function record() {
     const at = Date.now();
-    const entry = {
+    const diagnostics = options.diagnostics();
+    const metrics = options.metrics();
+    const state = {
       at: new Date(at).toISOString(),
       version: options.version,
       platform: process.platform,
@@ -84,12 +110,27 @@ export function startPerformanceLog(options: {
       meetingWindowOpen: options.meetingWindowOpen(),
       meetingVisible: options.meetingVisible(),
       windowEvents: options.windowEvents(),
-      workerRetention: await options.workerRetention(),
       realtimeChanges: options.realtimeChanges(),
       mainHeapKiB: Math.round(process.memoryUsage().heapUsed / 1024),
       workspaceCache: options.workspaceCache(),
-      ...sample(options.metrics(), at),
-      renderers: await options.renderers(at).catch(() => undefined),
+    };
+    const [snapshot, renderers] = await Promise.all([
+      diagnostics,
+      options.renderers(at).catch(() => undefined),
+    ]);
+    const agents = snapshot?.status === "ok" ? snapshot : undefined;
+    const workers: ProcessUsage[] = [];
+    const workerRetention = agents?.workers.map(({ metrics, ...retention }) => {
+      if (metrics) workers.push(metrics);
+      return retention;
+    });
+    const entry = {
+      ...state,
+      daemonStatus:
+        agents && workers.length !== agents.workers.length ? "partial" : snapshot?.status,
+      workerRetention: snapshot?.status === "inactive" ? [] : workerRetention,
+      ...sample(metrics, at, agents?.daemon, workers),
+      renderers,
     };
     const file = await stat(options.path).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;
