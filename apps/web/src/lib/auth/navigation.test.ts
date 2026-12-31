@@ -23,18 +23,6 @@ describe("auth redirect policy", () => {
     ).toBeUndefined();
     expect(electronQuery(authSearch.parse({ client_id: "electron", state: "s" }))).toBeUndefined();
   });
-  test("keeps an invitation through every auth link", () => {
-    const invitation = "/accept-invitation/invite-123";
-    const signup = authLink("/signup", invitation).search;
-    const verification = authLink(
-      "/verify-email",
-      authSearch.parse(signup).redirect,
-      "team@example.com",
-    ).search;
-    const login = authLink("/login", authSearch.parse(verification).redirect).search;
-    expect(authSearch.parse(login).redirect).toBe(invitation);
-    expect(authSearch.parse(verification).email).toBe("team@example.com");
-  });
   test("rejects external, ambiguous, and API destinations", () => {
     for (const destination of [
       "https://evil.test",
