@@ -10,7 +10,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { useParticipantSpeaking } from "@/components/meetings/media/speaking";
 import { meetingParticipantAccessibility } from "@/components/meetings/room/meeting-accessibility";
 import type { MeetingParticipantView } from "@/components/meetings/room/meeting-stage";
-import { useOptionalMeetingSession } from "@/components/meetings/session/meeting-session-context";
+import { useMeetingSession } from "@/components/meetings/session/meeting-session-context";
 import { ThreadPane } from "@/components/messaging/threads/thread-pane";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Button } from "@/components/ui/button";
@@ -80,22 +80,19 @@ function MeetingParticipantRow({
 }
 
 export function MeetingParticipants({
-  participants: participantsProp,
   canModerate,
   pending,
   error,
   onRemove,
   absent,
 }: {
-  participants?: MeetingParticipantView[];
   canModerate: boolean;
   pending: boolean;
   error?: string | null;
   onRemove: (id: string) => void;
   absent?: ReactNode;
 }) {
-  const session = useOptionalMeetingSession();
-  const participants = participantsProp ?? session?.participants ?? [];
+  const { participants } = useMeetingSession();
   const [removing, setRemoving] = useState<MeetingParticipantView | null>(null);
   return (
     <div className="flex min-h-0 flex-1 flex-col">

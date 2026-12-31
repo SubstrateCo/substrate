@@ -7,7 +7,7 @@ import { createContext, useContext, useId, useState, type ReactNode } from "reac
 import { api } from "@/api/client";
 import { MeetingCallBanner } from "@/components/meetings/ringing/meeting-call-banner";
 import { useRingSound } from "@/components/meetings/ringing/use-ring-sound";
-import { useOptionalMeetingSession } from "@/components/meetings/session/meeting-session-context";
+import { useMeetingSession } from "@/components/meetings/session/meeting-session-context";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Button } from "@/components/ui/button";
@@ -209,10 +209,9 @@ function callActions(
   );
 }
 
-export function MeetingCallStatus({ sounds: soundsProp }: { sounds?: MeetingSoundController }) {
+export function MeetingCallStatus() {
   const state = useContext(MeetingOutgoingCallsContext);
-  const session = useOptionalMeetingSession();
-  const sounds = soundsProp ?? session?.sounds;
+  const { sounds } = useMeetingSession();
   const alone = state ? state.presentActorIds.length <= 1 : false;
   useRingSound(sounds, alone ? state?.pending[0] : undefined, "outgoing");
   if (!state || (!alone && !state.pending.length && !state.retries.length)) return null;
@@ -240,10 +239,9 @@ const outcomeLabels: Record<MeetingCallOutcome, string> = {
   answered: "Answered",
 };
 
-export function MeetingAbsentMembers({ sounds: soundsProp }: { sounds?: MeetingSoundController }) {
+export function MeetingAbsentMembers() {
   const state = useContext(MeetingOutgoingCallsContext);
-  const session = useOptionalMeetingSession();
-  const sounds = soundsProp ?? session?.sounds;
+  const { sounds } = useMeetingSession();
   const headingId = useId();
   if (!state?.absent.length) return null;
   const { outcomes, absent, call, ringActors, failed } = state;

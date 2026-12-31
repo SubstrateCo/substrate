@@ -3,7 +3,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { cameraQuality } from "../media/demand";
 import { useParticipantSpeaking, useSpeakingRosterVersion } from "../media/speaking";
 import type { CameraQuality } from "../media/types";
-import { useOptionalMeetingSession } from "../session/meeting-session-context";
+import { useMeetingSession } from "../session/meeting-session-context";
 import { meetingParticipantAccessibility } from "./meeting-accessibility";
 import { MeetingScreenShares } from "./meeting-screen-shares";
 import { stageLimit, updateStageRoster, type StageRoster } from "./stage-roster";
@@ -177,14 +177,13 @@ function useStageRoster(
   return { participants, selectedIds: stage.roster.selectedIds };
 }
 
-const emptyParticipants: MeetingParticipantView[] = [];
-
-export function MeetingStage(props: { participants?: MeetingParticipantView[] }) {
-  const session = useOptionalMeetingSession();
-  const allParticipants = props.participants ?? session?.participants ?? emptyParticipants;
-  const screenShares = session?.screenShares;
-  const onVisibleSharesChange = session?.onVisibleSharesChange;
-  const onVisibleParticipantsChange = session?.onVisibleParticipantsChange;
+export function MeetingStage() {
+  const {
+    participants: allParticipants,
+    screenShares,
+    onVisibleSharesChange,
+    onVisibleParticipantsChange,
+  } = useMeetingSession();
 
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);

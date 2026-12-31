@@ -1,4 +1,6 @@
 import "@/components/test-support";
+import { MeetingSessionProvider } from "../session/meeting-session-context";
+import { session } from "../session/test-support";
 import type { SpeakingAudioReading } from "./types";
 import { appProviders, renderCounter } from "@/components/test-support";
 import { act, cleanup, render } from "@testing-library/react";
@@ -13,6 +15,14 @@ const {
 } = await import("./speaking");
 const { MeetingStage } = await import("../room/meeting-stage");
 const wrapper = await appProviders();
+
+function stage(participants: typeof session.participants) {
+  return (
+    <MeetingSessionProvider value={{ ...session, participants }}>
+      <MeetingStage />
+    </MeetingSessionProvider>
+  );
+}
 
 afterEach(() => {
   cleanup();
@@ -75,7 +85,7 @@ test("speaking toggles re-render only the speaking participant, never the sessio
       <MeetingSpeakingProvider value={store}>
         <PeerProbe id="alice" />
         <PeerProbe id="bob" />
-        <MeetingStage participants={participants} />
+        {stage(participants)}
       </MeetingSpeakingProvider>
     );
   }
@@ -141,11 +151,7 @@ test("overflowing stages promote an off-stage participant when they start speaki
       localParticipantId: "p-0",
       unmutedParticipantIds: participants.map((p) => p.id),
     });
-    return (
-      <MeetingSpeakingProvider value={store}>
-        <MeetingStage participants={participants} />
-      </MeetingSpeakingProvider>
-    );
+    return <MeetingSpeakingProvider value={store}>{stage(participants)}</MeetingSpeakingProvider>;
   }
 
   const view = render(<OverflowHarness />, { wrapper });
@@ -166,10 +172,10 @@ test("MeetingStage highlights active speakers and never shows a speaking ring wh
     microphoneEnabled: true,
     speaking: true,
   };
-  const view = render(<MeetingStage participants={[base]} />, { wrapper });
+  const view = render(stage([base]), { wrapper });
   const tile = view.getByRole("group", { name: "Alex" });
   expect(tile.className).toContain("ring-primary");
 
-  view.rerender(<MeetingStage participants={[{ ...base, microphoneEnabled: false }]} />);
+  view.rerender(stage([{ ...base, microphoneEnabled: false }]));
   expect(view.getByRole("group", { name: "Alex" }).className).not.toContain("ring-primary");
 });

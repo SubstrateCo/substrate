@@ -51,26 +51,19 @@ function callAction(
 export function ChannelMeetingAction({
   organizationId,
   conversation,
-  threadId,
-  callId,
-  threadHeader = false,
 }: {
   organizationId: string;
   conversation: Conversation;
-  threadId?: string;
-  callId?: string;
-  threadHeader?: boolean;
 }) {
   const meetings = useMeetingWorkspace();
   const live = useRealtimeLive(organizationId);
   const snapshot = useQuery(
-    meetingQueryOptions(organizationId, conversation.id, undefined, threadId, live),
+    meetingQueryOptions(organizationId, conversation.id, undefined, undefined, live),
   );
   if (!meetings) return null;
   const selected = meetings.selection;
   const sameScope =
-    !!selected &&
-    sameMeetingScope(selected, { organizationId, conversationId: conversation.id, threadId });
+    !!selected && sameMeetingScope(selected, { organizationId, conversationId: conversation.id });
   const canStart = !snapshot.data?.call && !sameScope;
   const otherMeeting = !!selected && !sameScope;
   const { label, tooltip, blocked } = callAction(
@@ -81,14 +74,14 @@ export function ChannelMeetingAction({
   );
   const disabled = blocked || snapshot.isPending;
   return (
-    <ButtonGroup aria-label={threadHeader || threadId ? "Thread call" : "Conversation call"}>
+    <ButtonGroup aria-label="Conversation call">
       <ActionTooltip label={tooltip ?? label}>
         <Button
           variant="outline"
           size="icon-sm"
           aria-label={label}
           disabled={disabled}
-          onClick={() => meetings.openMeeting(organizationId, conversation, threadId, callId)}
+          onClick={() => meetings.openMeeting(organizationId, conversation)}
         >
           <Video />
         </Button>
@@ -111,7 +104,7 @@ export function ChannelMeetingAction({
               <DropdownMenuItem
                 key={minutes}
                 onSelect={() =>
-                  meetings.openMeeting(organizationId, conversation, threadId, callId, minutes)
+                  meetings.openMeeting(organizationId, conversation, undefined, undefined, minutes)
                 }
               >
                 {minutes === 60 ? "1 hour" : `${minutes} minutes`}

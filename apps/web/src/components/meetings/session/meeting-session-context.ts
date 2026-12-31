@@ -34,5 +34,3 @@ export function useMeetingSession() {
   if (!session) throw new Error("useMeetingSession must be used inside MeetingSessionProvider");
   return session;
 }
-
-export const useOptionalMeetingSession = () => useContext(MeetingSessionContext);

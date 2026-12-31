@@ -336,11 +336,6 @@ export class MeetingMediaController {
       camChanged && this.state.local.camera.intended && this.capture("camera"),
     ]);
   }
-  async setDevice(source: DeviceSource, deviceId: string) {
-    const changed = (this.devices[source] ?? "") !== deviceId;
-    this.devices[source] = deviceId;
-    if (changed && this.state.local[source].intended) await this.capture(source);
-  }
   setParticipantCount(count: number) {
     this.participantCount = Math.max(1, count);
     this.updateCameraEncoding();

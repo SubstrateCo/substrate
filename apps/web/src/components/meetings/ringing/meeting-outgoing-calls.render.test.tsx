@@ -3,6 +3,8 @@ import type { MeetingRing } from "@substrate/contracts/meetings";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { MeetingSessionProvider } from "../session/meeting-session-context";
+import { session } from "../session/test-support";
 import { createMeetingSoundController } from "@/components/meetings/sounds";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
@@ -88,8 +90,10 @@ function renderCalls(rings: MeetingRing[] = []) {
         participantId="participant"
         presentActorIds={["caller"]}
       >
-        <MeetingCallStatus sounds={sounds} />
-        <MeetingAbsentMembers sounds={sounds} />
+        <MeetingSessionProvider value={{ ...session, sounds }}>
+          <MeetingCallStatus />
+          <MeetingAbsentMembers />
+        </MeetingSessionProvider>
       </MeetingOutgoingCalls>
     </QueryClientProvider>,
   );

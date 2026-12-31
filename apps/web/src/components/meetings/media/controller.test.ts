@@ -84,7 +84,11 @@ test("abandoning a preview releases existing and late microphone tracks without 
     started.resolve();
     return capture.promise;
   });
-  const pending = f.controller.setDevice("microphone", "another-mic");
+  const pending = f.controller.applyDevicePreferences({
+    microphoneId: "another-mic",
+    cameraId: "",
+    noiseSuppression: true,
+  });
   await started.promise;
   await f.controller.leave();
   capture.resolve(stream(late));
@@ -418,11 +422,15 @@ test("withdrawing demand replaces content without closing the publication or sto
   expect(f.controller.getSnapshot().local.camera.published).toBe(true);
 });
 
+function cameraPreferences(cameraId: string) {
+  return { cameraId, microphoneId: "", noiseSuppression: true };
+}
+
 test("device replacement feeds the existing SDK publication, retaining native MID classification", async () => {
   const f = fixture();
   await f.controller.setIntent("camera", true);
   await f.controller.updateDemand(videoDemand);
-  await f.controller.setDevice("camera", "camera-b");
+  await f.controller.applyDevicePreferences(cameraPreferences("camera-b"));
   expect(f.instances).toHaveLength(1);
   expect(f.instances[0]!.pushes).toHaveLength(1);
   expect(f.instances[0]!.pushes[0]!.tracks).toEqual(f.captures.map((track) => track.asTrack()));
@@ -436,7 +444,9 @@ test("a failed camera switch does not reset healthy media or stop the current ca
   const f = fixture();
   await publishCamera(f);
   f.devices.getUserMedia.mockRejectedValueOnce(new DOMException("Busy", "NotReadableError"));
-  const error = await f.controller.setDevice("camera", "camera-b").catch((error: Error) => error);
+  const error = await f.controller
+    .applyDevicePreferences(cameraPreferences("camera-b"))
+    .catch((error: Error) => error);
   expect(error).toBeInstanceOf(DOMException);
   expect(f.instances[0]!.pc.closed).toBe(false);
   expect(f.controller.getSnapshot().connection).toBe("connected");
@@ -472,7 +482,7 @@ for (const source of ["microphone", "camera"] as const)
 
 test("an obsolete ended-device rejection cannot disable a later successful acquisition", async () => {
   const f = fixture();
-  await f.controller.setDevice("camera", "camera-a");
+  await f.controller.applyDevicePreferences(cameraPreferences("camera-a"));
   await publishCamera(f);
   const replacement = Promise.withResolvers<MediaStream>();
   f.devices.getUserMedia
@@ -481,7 +491,7 @@ test("an obsolete ended-device rejection cannot disable a later successful acqui
   f.captures[0]!.stop();
   f.captures[0]!.dispatchEvent(new Event("ended"));
   await settle();
-  await f.controller.setDevice("camera", "camera-b");
+  await f.controller.applyDevicePreferences(cameraPreferences("camera-b"));
   replacement.reject(new DOMException("Denied", "NotAllowedError"));
   await settle();
   expect(f.controller.getSnapshot().local.camera).toMatchObject({

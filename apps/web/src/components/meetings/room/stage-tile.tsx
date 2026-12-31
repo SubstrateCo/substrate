@@ -13,9 +13,8 @@ export function StageTile({
   highlighted = false,
   fill = false,
   children,
-  className,
   ...props
-}: Omit<ComponentPropsWithoutRef<"div">, "children"> & {
+}: Omit<ComponentPropsWithoutRef<"div">, "children" | "className"> & {
   label: ReactNode;
   action?: ReactNode;
   hoverAction?: boolean;
@@ -31,7 +30,6 @@ export function StageTile({
         "group/tile relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border",
         fill ? "flex-1" : "h-full w-full",
         highlighted && "border-primary ring-1 ring-primary",
-        className,
       )}
     >
       <div className="@container relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-inset [&_video]:h-full [&_video]:w-full [&_video]:object-contain">

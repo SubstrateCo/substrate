@@ -140,5 +140,5 @@ test("the channel header returns to the open call instead of offering to join it
   view.rerender(<ChannelMeetingAction organizationId="org" conversation={conversation} />);
   expect(view.queryByRole("button", { name: "Join call" })).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "Return to call" }));
-  expect(openMeeting).toHaveBeenCalledWith("org", conversation, undefined, undefined);
+  expect(openMeeting).toHaveBeenCalledWith("org", conversation);
 });

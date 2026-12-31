@@ -1,4 +1,5 @@
 import "@/components/test-support";
+import { session } from "./test-support";
 import { appProviders } from "@/components/test-support";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test } from "bun:test";
@@ -10,32 +11,9 @@ const { MeetingRoomView } = await import("../room/meeting-room-view");
 const wrapper = await appProviders();
 afterEach(cleanup);
 
-const controls = {
-  microphoneEnabled: true,
-  cameraEnabled: false,
-  sharing: false,
-  onMicrophone: () => {},
-  onCamera: () => {},
-  onShare: () => {},
-  onDevices: () => {},
-  onLeave: () => {},
-};
-
-const accessibility = {
-  id: "meeting-session-call-1",
-  "aria-label": "Meeting in Product",
-  "aria-description": "Joined this meeting. Media connected.",
-};
+const { controls, accessibility } = session;
 
 test("meeting accessibility attaches to the existing room section without a layout wrapper", () => {
-  const session = {
-    title: "Product",
-    connection: "connected" as const,
-    participants: [],
-    controls,
-    onRetry: () => {},
-    accessibility,
-  };
   const view = render(
     <MeetingSessionProvider value={session}>
       <MeetingRoomView chat={null} people={null} />
@@ -123,27 +101,22 @@ test("meeting accessibility keeps a participant's name and node stable across ac
     microphoneEnabled: true,
     speaking: false,
   };
-  const props = { canModerate: false, pending: false, onRemove: () => {} };
-  const view = render(<MeetingParticipants {...props} participants={[participant]} />, {
-    wrapper,
-  });
+  const panel = (person: typeof participant) => (
+    <MeetingSessionProvider value={{ ...session, participants: [person] }}>
+      <MeetingParticipants canModerate={false} pending={false} onRemove={() => {}} />
+    </MeetingSessionProvider>
+  );
+  const view = render(panel(participant), { wrapper });
   const row = view.getByRole("listitem", { name: "Alex" });
   expect(row.id).toBe("meeting-participant-list-endpoint-1");
 
-  view.rerender(
-    <MeetingParticipants {...props} participants={[{ ...participant, speaking: true }]} />,
-  );
+  view.rerender(panel({ ...participant, speaking: true }));
   expect(view.getByRole("listitem", { name: "Alex" })).toBe(row);
   expect(row.getAttribute("aria-description")).toBe(
     "Microphone on. Recent voice activity detected (estimated).",
   );
 
-  view.rerender(
-    <MeetingParticipants
-      {...props}
-      participants={[{ ...participant, microphoneEnabled: false, speaking: true }]}
-    />,
-  );
+  view.rerender(panel({ ...participant, microphoneEnabled: false, speaking: true }));
   expect(view.getByRole("listitem", { name: "Alex" })).toBe(row);
   expect(row.getAttribute("aria-description")).toBe("Microphone muted.");
 });
