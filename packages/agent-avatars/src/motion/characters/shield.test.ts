@@ -3,7 +3,7 @@ import { MOTIONS, type MotionSpec } from "../gestures/gestures.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
 import type { PoseDelta } from "../pose.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { shield } from "./shield.ts";
 import { describe, expect, test } from "bun:test";
 

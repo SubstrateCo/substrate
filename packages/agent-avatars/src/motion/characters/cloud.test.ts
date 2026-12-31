@@ -3,7 +3,7 @@ import { AvatarController } from "../controller.ts";
 import { MOTIONS } from "../gestures/gestures.ts";
 import { ENV, INPUT } from "../test-support.ts";
 import { BILLOW_PERIOD, cloud } from "./cloud.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { describe, expect, test } from "bun:test";
 
 describeCharacterContract("cloud");

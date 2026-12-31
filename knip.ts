@@ -74,11 +74,7 @@ export default {
     // Package entry points come from each package.json exports map.
     "packages/agent-avatars": {
       entry: ["src/**/*.tear.ts"],
-      project: [
-        ...productionSources("src/**/*.{ts,tsx}"),
-        "!src/motion/characters/contract.ts!",
-        "playground/**/*.{ts,tsx}",
-      ],
+      project: [...productionSources("src/**/*.{ts,tsx}"), "playground/**/*.{ts,tsx}"],
       vite: { config: ["playground/vite.config.ts"] },
     },
     "packages/agent-host": {

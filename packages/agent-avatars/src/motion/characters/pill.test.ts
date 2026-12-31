@@ -1,7 +1,7 @@
 import { BODY_RADIUS, bodyRadii, profileAngle } from "../../geometry/bodies.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { pill } from "./pill.ts";
 import { describe, expect, test } from "bun:test";
 

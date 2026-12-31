@@ -1,7 +1,7 @@
 import { bodyRadii } from "../../geometry/bodies.ts";
 import { Spring } from "../spring.ts";
 import { blob } from "./blob.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { describe, expect, spyOn, test } from "bun:test";
 
 describeCharacterContract("blob");

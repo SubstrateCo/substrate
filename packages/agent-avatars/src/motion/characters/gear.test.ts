@@ -2,7 +2,7 @@ import type { Mood } from "../../config/presets.ts";
 import { bodyRadii } from "../../geometry/bodies.ts";
 import { AvatarController } from "../controller.ts";
 import { INPUT } from "../test-support.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { gear, TICK_SECONDS } from "./gear.ts";
 import { describe, expect, spyOn, test } from "bun:test";
 

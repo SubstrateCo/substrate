@@ -2,7 +2,7 @@ import { BODY_RADIUS, bodyGeometry } from "../../geometry/bodies.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
 import type { PoseDelta } from "../pose.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { radiusAt } from "./profile.ts";
 import { squircle } from "./squircle.ts";
 import { describe, expect, test } from "bun:test";

@@ -4,7 +4,7 @@ import { AvatarController, type ControllerInput } from "../controller.ts";
 import type { Frame } from "../frame.ts";
 import type { Motion } from "../gestures/gestures.ts";
 import { ENV, INPUT, frameMatrix } from "../test-support.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { hexagon } from "./hexagon.ts";
 import { describe, expect, test } from "bun:test";
 

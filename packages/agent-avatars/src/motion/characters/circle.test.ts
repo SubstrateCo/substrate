@@ -3,7 +3,7 @@ import { AvatarController, type ControllerInput } from "../controller.ts";
 import type { Frame } from "../frame.ts";
 import { ENV, INPUT } from "../test-support.ts";
 import { circle } from "./circle.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { expect, test } from "bun:test";
 
 describeCharacterContract("circle");

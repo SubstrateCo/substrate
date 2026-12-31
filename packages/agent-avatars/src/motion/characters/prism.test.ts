@@ -3,7 +3,7 @@ import { BODY_RADIUS, bodyGeometry, profileAngle } from "../../geometry/bodies.t
 import { AvatarController } from "../controller.ts";
 import type { PoseDelta } from "../pose.ts";
 import { pathExtent } from "../test-support.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { prism } from "./prism.ts";
 import { radiusAt } from "./profile.ts";
 import { describe, expect, test } from "bun:test";

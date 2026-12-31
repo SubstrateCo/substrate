@@ -7,7 +7,7 @@ import {
 } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import { INPUT } from "../test-support.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { turned } from "./profile.ts";
 import { star } from "./star.ts";
 import { describe, expect, spyOn, test } from "bun:test";

@@ -2,7 +2,7 @@ import type { Mood } from "../../config/presets.ts";
 import { bodyGeometry } from "../../geometry/bodies.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { heart } from "./heart.ts";
 import { describe, expect, test } from "bun:test";
 

@@ -2,7 +2,7 @@ import { BODY_RADIUS, bodyGeometry, bodyRadii, profileAngle } from "../../geomet
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import { ENV, INPUT } from "../test-support.ts";
 import { clover } from "./clover.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { describe, expect, test } from "bun:test";
 
 describeCharacterContract("clover");

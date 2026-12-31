@@ -3,7 +3,7 @@ import { AvatarController } from "../controller.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
 import { ENV, INPUT } from "../test-support.ts";
-import { describeCharacterContract } from "./contract.ts";
+import { describeCharacterContract } from "./contract.test-support.ts";
 import { drop } from "./drop.ts";
 import { describe, expect, spyOn, test } from "bun:test";
 
