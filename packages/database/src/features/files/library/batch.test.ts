@@ -33,7 +33,7 @@ async function upload(actorId: string, name: string, size: number) {
     contentType: "text/plain",
     size,
     sha256: `test-${id}`,
-    objectKey: `test/${id}`,
+    objectKey: `objects/test/${id}`,
   });
   return { type: "uploaded_file" as const, fileId: id };
 }

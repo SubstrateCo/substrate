@@ -4,11 +4,13 @@ import { mediaContent } from "./media-content";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
-const file = { objectKey: "private", contentType: "video/mp4", size: 10 };
+const file = { objectKey: "objects/private" as const, contentType: "video/mp4" as const, size: 10 };
 
 function fixture() {
   const reads: (ByteRange | undefined)[] = [];
-  const storage = memoryStorage(new Map([["private", new TextEncoder().encode("0123456789")]]));
+  const storage = memoryStorage(
+    new Map([["objects/private", new TextEncoder().encode("0123456789")]]),
+  );
   const stream = storage.stream.bind(storage);
   storage.stream = async (key, range, signal) => {
     reads.push(range);

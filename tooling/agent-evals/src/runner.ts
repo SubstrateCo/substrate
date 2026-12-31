@@ -495,7 +495,7 @@ export async function runScenario(
               upload: input.files.map((file) => {
                 const bytes = Buffer.from(file.data, "base64");
                 const id = crypto.randomUUID();
-                const objectKey = `eval-upload/${id}`;
+                const objectKey = `objects/eval-upload/${id}` as const;
                 seeded.files.set(objectKey, bytes);
                 return {
                   id,

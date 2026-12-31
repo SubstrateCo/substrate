@@ -1,5 +1,6 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { createFolder, saveFile } from "@substrate/contracts/files/library";
+import type { MimeType } from "@substrate/contracts/files/mime";
 import {
   entityAttachments,
   messageAttachments,
@@ -23,10 +24,10 @@ import { join } from "node:path";
 async function storeFile(
   world: World,
   author: PersonKey,
-  file: { name: string; type: string; bytes: Uint8Array },
+  file: { name: string; type: MimeType; bytes: Uint8Array },
 ) {
   const id = crypto.randomUUID();
-  const objectKey = `evals/${world.run}/${id}`;
+  const objectKey = `objects/evals/${world.run}/${id}` as const;
   world.files.set(objectKey, file.bytes);
   await world.db.insert(storedFiles).values({
     id,

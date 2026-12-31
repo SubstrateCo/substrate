@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 
 function fixture(contentType = "application/octet-stream") {
   const storage = memoryStorage(
-    new Map([["files/notes", new TextEncoder().encode(`# Notes\n${"€".repeat(400_000)}`)]]),
+    new Map([["objects/notes", new TextEncoder().encode(`# Notes\n${"€".repeat(400_000)}`)]]),
   );
   let bytesRead = 0;
   const readHead = storage.readHead.bind(storage);
@@ -17,7 +17,7 @@ function fixture(contentType = "application/octet-stream") {
   };
   const scope = scopeFixture();
   const content = async () => {
-    return { objectKey: "files/notes", filename: "notes.md", contentType };
+    return { objectKey: "objects/notes", filename: "notes.md", contentType };
   };
   // SAFETY: These tests use only the two access-checked content lookups.
   scope.repositories = { files: { content, messageContent: content } } as never;

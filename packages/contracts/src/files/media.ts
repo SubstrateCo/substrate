@@ -1,4 +1,6 @@
-const videoExtensions = new Map([
+import { mimeType, type MimeType } from "./mime.ts";
+
+const videoExtensions = new Map<string, MimeType>([
   ["mp4", "video/mp4"],
   ["m4v", "video/mp4"],
   ["webm", "video/webm"],
@@ -8,8 +10,11 @@ const videoExtensions = new Map([
 ]);
 
 export function videoContentType(contentType: string | null, filename?: string) {
-  if (contentType && contentType !== "application/octet-stream")
-    return fileMediaKind(contentType) === "video" ? contentType : null;
+  if (contentType && contentType !== "application/octet-stream") {
+    if (fileMediaKind(contentType) !== "video") return null;
+    const parsed = mimeType.safeParse(contentType);
+    return parsed.success ? parsed.data : null;
+  }
   const extension = filename?.match(/\.([a-z0-9]+)$/i)?.[1];
   return extension ? (videoExtensions.get(extension.toLowerCase()) ?? null) : null;
 }
@@ -20,9 +25,11 @@ export function imagePreviewType(contentType: string | null, filename?: string) 
     filename?.toLowerCase().endsWith(".gif")
   )
     return "image/gif";
-  return contentType && ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(contentType)
-    ? contentType
-    : null;
+  return (
+    (["image/png", "image/jpeg", "image/webp", "image/gif"] as const).find(
+      (type) => type === contentType,
+    ) ?? null
+  );
 }
 
 /** A media kind is a playback candidate, not a guarantee that its codec is supported. */

@@ -13,7 +13,7 @@ afterEach(cleanup);
 test.each([
   ["audio", "audio/mpeg"],
   ["video", "video/mp4"],
-])(
+] as const)(
   "%s attachments use the playback URL, retain downloads, and release the player on close",
   async (kind, contentType) => {
     const attachment: Attachment = {

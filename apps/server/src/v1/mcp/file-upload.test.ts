@@ -279,7 +279,7 @@ test("a turn cancelled during storage I/O cannot commit an upload", async () => 
   expect(await call("upload_file", uploadInput())).toMatchObject({ success: false });
   expect(await f.db.select().from(storedFiles)).toEqual([]);
   expect(storage.objects.size).toBe(1);
-  expect(
+  expect<string[]>(
     (await f.db.select().from(storageCandidates)).map((candidate) => candidate.objectKey),
   ).toEqual([...storage.objects.keys()]);
 });
@@ -348,7 +348,7 @@ test("an agent upload that loses the race for the last bytes stores no file", as
   });
   expect(await f.db.select().from(storedFiles)).toEqual([]);
   expect(await storageUsed()).toBe(quota - 5);
-  expect(
+  expect<string[]>(
     (await f.db.select().from(storageCandidates)).map((candidate) => candidate.objectKey),
   ).toEqual([...storage.objects.keys()]);
 });
@@ -482,7 +482,7 @@ test("a batch that loses the quota race rolls back all metadata and its charge",
   ).toMatchObject({ success: false, error: { code: "STORAGE_QUOTA_EXCEEDED" } });
   expect(await f.db.select().from(storedFiles)).toEqual([]);
   expect(await storageUsed()).toBe(quota - 11);
-  expect(
+  expect<string[]>(
     (await f.db.select().from(storageCandidates)).map((candidate) => candidate.objectKey).sort(),
   ).toEqual([...storage.objects.keys()].sort());
 });

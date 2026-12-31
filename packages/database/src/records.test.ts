@@ -315,7 +315,7 @@ async function uploaded() {
       filename: "notes.txt",
       contentType: "text/plain",
       size: 5,
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       sha256: "a".repeat(64),
     })
     .returning();

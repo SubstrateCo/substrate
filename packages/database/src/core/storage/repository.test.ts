@@ -23,9 +23,9 @@ const file = (purpose: FilePurpose = "avatar", organizationId: string | null = n
   uploadedBy: "alice",
   purpose,
   filename: "picture.png",
-  contentType: "image/webp",
+  contentType: "image/webp" as const,
   size: 200,
-  objectKey: crypto.randomUUID(),
+  objectKey: `objects/${crypto.randomUUID()}` as const,
   sha256: "a".repeat(64),
 });
 
@@ -84,7 +84,7 @@ describe("stored file relationships", () => {
     expect(await rejection(loser)).toBeInstanceOf(ConflictError);
     expect(await f.db.select().from(fileUploads)).toHaveLength(20);
     await repo.complete(scope, pending[0]!.id, {
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       contentType: "text/plain",
       size: 5,
       sha256: "a".repeat(64),
@@ -184,8 +184,8 @@ describe("stored file relationships", () => {
     );
     await repo.getUpload(scope, id);
     const verified = {
-      objectKey: `objects/${id}/hash`,
-      contentType: "text/plain",
+      objectKey: `objects/${id}/hash` as const,
+      contentType: "text/plain" as const,
       size: 5,
       sha256: "a".repeat(64),
     };
@@ -225,8 +225,8 @@ describe("stored file relationships", () => {
       new Date(Date.now() + 60_000),
     );
     const verified = {
-      objectKey: `objects/${id}/a`,
-      contentType: "text/plain",
+      objectKey: `objects/${id}/a` as const,
+      contentType: "text/plain" as const,
       size: 5,
       sha256: "a".repeat(64),
     };
@@ -252,7 +252,12 @@ describe("stored file relationships", () => {
     const scope = { userId: "alice", organizationId: f.orgA };
     const id = crypto.randomUUID();
     const input = Object.assign(
-      { purpose: "file" as const, filename: "report.txt", contentType: "text/plain", size: 5 },
+      {
+        purpose: "file" as const,
+        filename: "report.txt",
+        contentType: "text/plain" as const,
+        size: 5,
+      },
       { createdAt: new Date(0), deletedAt: new Date(0) },
     );
     const upload = await repo.createUpload(scope, input, id, new Date(Date.now() + 60_000));
@@ -260,8 +265,8 @@ describe("stored file relationships", () => {
     expect(upload.deletedAt).toBeNull();
     const verified = Object.assign(
       {
-        objectKey: `objects/${id}/hash`,
-        contentType: "text/plain",
+        objectKey: `objects/${id}/hash` as const,
+        contentType: "text/plain" as const,
         size: 5,
         sha256: "a".repeat(64),
       },
@@ -392,8 +397,8 @@ describe("stored file relationships", () => {
     );
     expect(upload.temporaryKey).toBe(`temporary/organizations/${f.orgA}/file/${id}`);
     const verified = {
-      objectKey: `objects/${id}/hash`,
-      contentType: "text/plain",
+      objectKey: `objects/${id}/hash` as const,
+      contentType: "text/plain" as const,
       size: 5,
       sha256: "a".repeat(64),
     };
@@ -425,8 +430,8 @@ describe("stored file relationships", () => {
         new Date(Date.now() + 60_000),
       );
       const verified = {
-        objectKey: `objects/${id}/hash`,
-        contentType: "text/plain",
+        objectKey: `objects/${id}/hash` as const,
+        contentType: "text/plain" as const,
         size: 5,
         sha256: "a".repeat(64),
       };

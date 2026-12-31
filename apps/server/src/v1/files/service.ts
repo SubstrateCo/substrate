@@ -3,6 +3,8 @@ import {
   type CreateUploadInput,
   type FilePurpose,
 } from "@substrate/contracts/files/input";
+import type { MimeType } from "@substrate/contracts/files/mime";
+import type { TemporaryObjectKey } from "@substrate/contracts/files/object-keys";
 import { newId } from "@substrate/contracts/ids";
 import {
   finalObjectKey,
@@ -36,8 +38,8 @@ export async function storeUploadedObject(
     purpose: FilePurpose;
     organizationId: string | null;
     ownerUserId: string | null;
-    temporaryKey: string;
-    contentType: string;
+    temporaryKey: TemporaryObjectKey;
+    contentType: MimeType;
     size: number;
   },
 ) {

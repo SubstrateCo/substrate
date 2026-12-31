@@ -108,7 +108,7 @@ test("discussion preview hydrates only the newest five roots and leaves full his
       filename: "preview.txt",
       contentType: "text/plain",
       size: 6,
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       sha256: "a".repeat(64),
     })
     .returning();

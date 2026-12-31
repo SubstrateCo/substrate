@@ -28,7 +28,7 @@ async function upload(filename: string, userId = "alice", organizationId = f.org
       filename,
       contentType: "video/mp4",
       size: 6,
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       sha256: "a".repeat(64),
     })
     .returning();

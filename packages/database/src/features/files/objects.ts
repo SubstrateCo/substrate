@@ -56,7 +56,7 @@ export function fileObject(organizationId: string, kind: LibraryRecord["entityTy
       },
       contentType: nativeField(
         "contentType",
-        kind === "file" ? storedFiles.contentType : sql<string | null>`NULL::text`,
+        kind === "file" ? storedFiles.contentType : sql<null>`NULL::text`,
       ),
       size: nativeField(
         "size",

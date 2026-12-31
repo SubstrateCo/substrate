@@ -4,6 +4,7 @@ import { workspaceInput } from "../workspace.ts";
 import { fileSource } from "./attachments.ts";
 import { isMarkdownFile } from "./markdown.ts";
 import { fileMediaKind, imagePreviewType, videoContentType } from "./media.ts";
+import { mimeType } from "./mime.ts";
 import { fileRecordTypes } from "./records.ts";
 import { z } from "zod";
 
@@ -101,7 +102,7 @@ export const libraryRecord = z.object({
   level: z.enum(permissionLevels),
   archived: z.boolean(),
   labels: z.array(workspaceLabel).optional(),
-  contentType: z.string().nullable(),
+  contentType: mimeType.nullable(),
   size: z.number().nullable(),
   file: z.object({ type: z.literal("file_record"), recordId: z.uuid() }).nullable(),
   createdAt: z.iso.datetime(),

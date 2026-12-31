@@ -54,9 +54,9 @@ test("source attachments are returned only with readable live messages", async (
         uploadedBy,
         purpose: "file" as const,
         filename: `${uploadedBy}.txt`,
-        contentType: "text/plain",
+        contentType: "text/plain" as const,
         size: 6,
-        objectKey: crypto.randomUUID(),
+        objectKey: `objects/${crypto.randomUUID()}` as const,
         sha256: "a".repeat(64),
       })),
     )

@@ -1,4 +1,5 @@
 import type { LibraryRecord, ListLibrary } from "@substrate/contracts/files/library";
+import type { WorkspaceLabel } from "@substrate/contracts/labels";
 
 import type { ReactNode } from "react";
 
@@ -56,7 +57,7 @@ await mock.module("./files-breadcrumbs", () => ({ FilesBreadcrumbs: () => null }
 const { FilesWorkspace } = await import("./files-workspace");
 
 test("label filters search nested files and show the matching label on a result", async () => {
-  const label = { id: crypto.randomUUID(), name: "Approved", color: "#008800" };
+  const label: WorkspaceLabel = { id: crypto.randomUUID(), name: "Approved", color: "#008800" };
   reads.mockResolvedValueOnce({ items: [{ ...item, labels: [label] }], nextCursor: item.entityId });
   const Providers = await appProviders({ scope: { userId: "user", organizationId: "org" } });
   const view = render(

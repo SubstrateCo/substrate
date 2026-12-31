@@ -1,3 +1,8 @@
+import type {
+  FinalObjectKey,
+  StorageObjectKey,
+  TemporaryObjectKey,
+} from "@substrate/contracts/files/object-keys";
 import { pictureObjectKey } from "@substrate/contracts/files/pictures";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
@@ -29,7 +34,7 @@ export interface OrganizationPurge {
    * Delete these objects and everything under these prefixes. `keys` are also recorded as
    * storage candidates, so the storage cleanup deletes them if the caller fails to.
    */
-  objects: { keys: string[]; prefixes: string[] };
+  objects: { keys: StorageObjectKey[]; prefixes: string[] };
 }
 
 /** The organization's own object prefixes; user-owned objects live under `users/`. */
@@ -143,7 +148,11 @@ export async function endOrganizationMeetings(
  */
 async function recordObjects(db: DatabaseExecutor, organizationId: string) {
   return db.transaction(async (tx) => {
-    const [row] = await tx.execute<{ files: string[]; uploads: string[]; projects: string[] }>(sql`
+    const [row] = await tx.execute<{
+      files: FinalObjectKey[];
+      uploads: TemporaryObjectKey[];
+      projects: string[];
+    }>(sql`
       SELECT
         ARRAY(SELECT object_key FROM stored_files WHERE organization_id = ${organizationId}) AS files,
         ARRAY(SELECT temporary_key FROM file_uploads WHERE organization_id = ${organizationId})

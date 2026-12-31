@@ -1,3 +1,4 @@
+import type { StorageObjectKey, TemporaryObjectKey } from "@substrate/contracts/files/object-keys";
 import { previewObjectKey, type StorageRepository } from "@substrate/database/storage";
 
 import type { ObjectStorage } from "../../storage/types";
@@ -36,9 +37,9 @@ function fixture() {
     organizationId: "org",
     purpose: "file" as const,
     filename: "a.txt",
-    contentType: "text/plain",
+    contentType: "text/plain" as const,
     size: 5,
-    temporaryKey: `temporary/${id}`,
+    temporaryKey: `temporary/${id}` as const,
     expiresAt: new Date(Date.now() + 60_000),
     deletedAt: null,
     createdAt: new Date(),
@@ -47,11 +48,11 @@ function fixture() {
   const objects = new Map<string, Uint8Array>([
     [upload.temporaryKey, new TextEncoder().encode("hello")],
   ]);
-  const candidates = new Set(["orphan"]);
+  const candidates = new Set<StorageObjectKey>(["objects/orphan"]);
   const forgottenCandidates: string[][] = [];
   const forgottenUploads: string[][] = [];
   const removedBatches: string[][] = [];
-  const expiredUploads = new Map<string, { id: string; temporaryKey: string }>([
+  const expiredUploads = new Map<string, { id: string; temporaryKey: TemporaryObjectKey }>([
     [id, { id, temporaryKey: upload.temporaryKey }],
   ]);
   const repository: StorageRepository = {
@@ -204,19 +205,22 @@ describe("file workflow", () => {
   });
   test("cleanup acknowledges each successful storage batch with one database write", async () => {
     const f = fixture();
-    f.candidates.add("another");
-    f.candidates.add("third");
-    f.expiredUploads.set("old-upload", { id: "old-upload", temporaryKey: "old-temporary" });
+    f.candidates.add("objects/another");
+    f.candidates.add("objects/third");
+    f.expiredUploads.set("old-upload", { id: "old-upload", temporaryKey: "temporary/old" });
     const candidates = spyOn(f.repository, "cleanupCandidates");
     const uploads = spyOn(f.repository, "expiredUploads");
     await f.service.cleanup();
     expect(candidates).toHaveBeenCalledTimes(1);
     expect(uploads).toHaveBeenCalledTimes(1);
-    expect(f.forgottenCandidates).toEqual([["orphan", "another", "third"]]);
+    expect(f.forgottenCandidates).toEqual([["objects/orphan", "objects/another", "objects/third"]]);
     expect(f.forgottenUploads).toEqual([[f.id, "old-upload"]]);
     expect(f.removedBatches).toEqual([
-      ["orphan", "another", "third"].flatMap((key) => [key, previewObjectKey(key)]),
-      [f.upload.temporaryKey, "old-temporary"],
+      (["objects/orphan", "objects/another", "objects/third"] as const).flatMap((key) => [
+        key,
+        previewObjectKey(key),
+      ]),
+      [f.upload.temporaryKey, "temporary/old"],
     ]);
     expect(f.candidates.size).toBe(0);
     expect(f.expiredUploads.size).toBe(0);
@@ -224,11 +228,11 @@ describe("file workflow", () => {
 
   test("cleanup deletes an image preview with its object, also when the file row is gone", async () => {
     const f = fixture();
-    f.objects.set("orphan", new Uint8Array([1]));
-    f.objects.set(previewObjectKey("orphan"), new Uint8Array([2]));
+    f.objects.set("objects/orphan", new Uint8Array([1]));
+    f.objects.set(previewObjectKey("objects/orphan"), new Uint8Array([2]));
     await f.service.cleanup();
-    expect(f.objects.has("orphan")).toBe(false);
-    expect(f.objects.has(previewObjectKey("orphan"))).toBe(false);
+    expect(f.objects.has("objects/orphan")).toBe(false);
+    expect(f.objects.has(previewObjectKey("objects/orphan"))).toBe(false);
     expect(f.candidates.size).toBe(0);
   });
 
@@ -237,10 +241,10 @@ describe("file workflow", () => {
     f.candidates.clear();
     f.expiredUploads.clear();
     for (let index = 0; index < 2001; index++) {
-      f.candidates.add(`orphan-${index}`);
+      f.candidates.add(`objects/orphan-${index}`);
       f.expiredUploads.set(`upload-${index}`, {
         id: `upload-${index}`,
-        temporaryKey: `temporary-${index}`,
+        temporaryKey: `temporary/${index}`,
       });
     }
     f.repository.cleanupCandidates = async () =>
@@ -249,7 +253,7 @@ describe("file workflow", () => {
     await f.service.cleanup();
     expect(f.forgottenCandidates).toHaveLength(20);
     expect(f.forgottenUploads).toHaveLength(20);
-    expect([...f.candidates]).toEqual(["orphan-2000"]);
+    expect([...f.candidates]).toEqual(["objects/orphan-2000"]);
     expect([...f.expiredUploads.keys()]).toEqual(["upload-2000"]);
     await f.service.cleanup();
     expect(f.candidates.size).toBe(0);
@@ -258,13 +262,15 @@ describe("file workflow", () => {
 
   test("a failed storage deletion keeps failed keys but acknowledges completed deletions", async () => {
     const f = fixture();
-    f.candidates.add("failed");
-    f.candidates.add("unprocessed");
+    f.candidates.add("objects/failed");
+    f.candidates.add("objects/unprocessed");
     f.storage.removeMany = async (keys) =>
-      keys.includes("orphan") ? ["orphan", previewObjectKey("orphan"), "failed"] : keys;
+      keys.includes("objects/orphan")
+        ? ["objects/orphan", previewObjectKey("objects/orphan"), "objects/failed"]
+        : keys;
     await rejects(f.service.cleanup(), { message: "Storage cleanup did not remove every orphan." });
-    expect([...f.candidates]).toEqual(["failed", "unprocessed"]);
-    expect(f.forgottenCandidates).toEqual([["orphan"]]);
+    expect([...f.candidates]).toEqual(["objects/failed", "objects/unprocessed"]);
+    expect(f.forgottenCandidates).toEqual([["objects/orphan"]]);
     expect(f.forgottenUploads).toEqual([[f.id]]);
   });
   test("a failed prune leaves both object queues able to make progress", async () => {
@@ -273,13 +279,16 @@ describe("file workflow", () => {
       throw new Error("Prune failed");
     };
     await rejects(f.service.cleanup(), { message: "Prune failed" });
-    expect(f.forgottenCandidates).toEqual([["orphan"]]);
+    expect(f.forgottenCandidates).toEqual([["objects/orphan"]]);
     expect(f.forgottenUploads).toEqual([[f.id]]);
   });
   test("partial temporary cleanup acknowledges upload IDs only for deleted keys", async () => {
     const f = fixture();
     f.candidates.clear();
-    f.expiredUploads.set("failed-upload", { id: "failed-upload", temporaryKey: "failed-key" });
+    f.expiredUploads.set("failed-upload", {
+      id: "failed-upload",
+      temporaryKey: "temporary/failed",
+    });
     f.storage.removeMany = async () => [f.upload.temporaryKey];
     await rejects(f.service.cleanup(), {
       message: "Storage cleanup did not remove every temporary object.",
@@ -385,8 +394,8 @@ describe("file workflow", () => {
     "cleanup retains failed %s deletion intent and retries it",
     async (kind) => {
       const f = fixture();
-      const key = kind === "orphan" ? "orphan" : f.upload.temporaryKey;
-      f.objects.set("orphan", new Uint8Array([1]));
+      const key = kind === "orphan" ? "objects/orphan" : f.upload.temporaryKey;
+      f.objects.set("objects/orphan", new Uint8Array([1]));
       const remove = f.storage.removeMany.bind(f.storage);
       f.storage.removeMany = async (keys) => {
         if (keys.includes(key)) throw new Error("Storage unavailable");
@@ -397,7 +406,7 @@ describe("file workflow", () => {
       expect(kind === "orphan" ? f.candidates.has(key) : f.expiredUploads.has(f.id)).toBe(true);
       f.storage.removeMany = remove;
       await f.service.cleanup();
-      expect(f.objects.has("orphan")).toBe(false);
+      expect(f.objects.has("objects/orphan")).toBe(false);
       expect(f.objects.has(f.upload.temporaryKey)).toBe(false);
       expect(f.candidates.size).toBe(0);
       expect(f.expiredUploads.size).toBe(0);

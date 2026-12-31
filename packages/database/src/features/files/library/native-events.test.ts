@@ -29,7 +29,7 @@ for (const overwrite of [false, true])
         filename: "before.txt",
         contentType: "text/plain",
         size: 4,
-        objectKey: `test/${fileId}`,
+        objectKey: `objects/test/${fileId}`,
         sha256: "a".repeat(64),
       });
     const record = overwrite

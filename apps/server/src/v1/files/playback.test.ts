@@ -15,7 +15,7 @@ function fixture(
   contentType = "application/octet-stream",
   denied = false,
 ) {
-  const storage = memoryStorage(new Map([["private", new TextEncoder().encode("0123456789")]]));
+  const storage = memoryStorage(new Map([["objects/private", new TextEncoder().encode("0123456789")]]));
   let reads = 0;
   const stream = storage.stream.bind(storage);
   storage.stream = async (...args) => {
@@ -26,7 +26,7 @@ function fixture(
   const content = async () => {
     if (denied) throw new AccessDeniedError();
     return {
-      objectKey: "private",
+      objectKey: "objects/private",
       contentType,
       size: 10,
       ...(source === "library" ? { name: "clip.mp4" } : { filename: "clip.mp4" }),

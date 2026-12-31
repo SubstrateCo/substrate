@@ -77,6 +77,8 @@
     "./agent-work/desktop": "./src/agent-work/desktop.ts",
     "./agent-work/ipc": "./src/agent-work/ipc.ts",
     "./files/input": "./src/files/input.ts",
+    "./files/mime": "./src/files/mime.ts",
+    "./files/object-keys": "./src/files/object-keys.ts",
     "./files/library": "./src/files/library.ts",
     "./files/media": "./src/files/media.ts",
     "./files/markdown": "./src/files/markdown.ts",

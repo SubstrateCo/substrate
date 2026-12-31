@@ -89,7 +89,7 @@ test("file content names the record with one access check and one read", async (
     filename: "upload.txt",
     contentType: "text/plain",
     size: 10,
-    objectKey: `test/${id}`,
+    objectKey: `objects/test/${id}`,
     sha256: "test",
   });
   const saved = await libraryRepository(alice).save(
@@ -104,7 +104,7 @@ test("file content names the record with one access check and one read", async (
   );
   expect(measured.result).toMatchObject({
     id,
-    objectKey: `test/${id}`,
+    objectKey: `objects/test/${id}`,
     name: "Board notes.txt",
   });
   expect(measured.statements).toBeLessThanOrEqual(2);

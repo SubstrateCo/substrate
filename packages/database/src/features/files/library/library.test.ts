@@ -46,7 +46,7 @@ async function savedFile(parentFolderId?: string) {
     contentType: "text/plain",
     size: 12,
     sha256: "abc",
-    objectKey: `test/${id}`,
+    objectKey: `objects/test/${id}`,
   });
   return repo().save(
     saveFile.parse({
@@ -404,7 +404,7 @@ test("a saved upload retains the same bytes and rename keeps its location", asyn
     contentType: "text/plain",
     size: 12,
     sha256: "abc",
-    objectKey: `test/${id}`,
+    objectKey: `objects/test/${id}`,
   });
   const input = saveFile.parse({
     requestId: crypto.randomUUID(),
@@ -511,7 +511,7 @@ test("invalid saves and caller rollback leave no records or published uploads", 
     contentType: "text/plain",
     size: 12,
     sha256: "abc",
-    objectKey: `test/${id}`,
+    objectKey: `objects/test/${id}`,
   });
   expect(
     await rejection(
@@ -661,7 +661,7 @@ test("an overwrite replaces the content of the file with the same name and keeps
       contentType: "text/plain",
       size: 12,
       sha256: "abc",
-      objectKey: `test/${id}`,
+      objectKey: `objects/test/${id}`,
     });
     return id;
   };
@@ -733,7 +733,7 @@ test("an overwrite leaves a file that the caller cannot edit and saves a new one
     contentType: "text/plain",
     size: 12,
     sha256: "abc",
-    objectKey: `test/${id}`,
+    objectKey: `objects/test/${id}`,
   });
   const saved = await libraryRepository(ctx(f.bob)).save(
     saveFile.parse({

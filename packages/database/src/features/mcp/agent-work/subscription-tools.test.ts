@@ -70,7 +70,7 @@ test("a weekly review can ask its owner a question without gaining broader tools
     filename: "watch-evidence.txt",
     contentType: "text/plain",
     size: 6,
-    objectKey: crypto.randomUUID(),
+    objectKey: `objects/${crypto.randomUUID()}`,
     sha256: "a".repeat(64),
   });
   const question = await call("reply", {

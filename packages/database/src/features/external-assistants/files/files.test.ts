@@ -60,12 +60,12 @@ async function dmItem(assistant: Assistant) {
   return (await inboxOf(f, assistant.id)).at(-1)!.id;
 }
 
-const declared = { fileName: "notes.csv", contentType: "text/csv", byteSize: 12 };
+const declared = { fileName: "notes.csv", contentType: "text/csv", byteSize: 12 } as const;
 
 /** The bytes the server verified and stored for an upload, as its completion hands them over. */
 const bytesOf = (uploadId: string): StoredUploadBytes => ({
   uploadId,
-  objectKey: `files/${uploadId}/final`,
+  objectKey: `objects/${uploadId}/final`,
   contentType: declared.contentType,
   size: declared.byteSize,
   sha256: "a".repeat(64),

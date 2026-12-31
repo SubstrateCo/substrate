@@ -3,6 +3,8 @@ import {
   type McpInput,
   type McpOutput,
 } from "@substrate/contracts/agent-tools/tools";
+import type { MimeType } from "@substrate/contracts/files/mime";
+import type { FinalObjectKey } from "@substrate/contracts/files/object-keys";
 
 import type { DatabaseExecutor } from "../../core/executor";
 import type { RepositoryContext } from "../../core/repository-context";
@@ -36,14 +38,14 @@ export interface FileContentReader {
   upload?: {
     id: string;
     filename: string;
-    contentType: string;
+    contentType: MimeType;
     size: number;
-    objectKey: string;
+    objectKey: FinalObjectKey;
     sha256: string;
   }[];
   /** A decoded and re-encoded WebP preview. Never the untrusted source bytes. */
-  preview(objectKey: string): Promise<Uint8Array | null>;
-  bytes(objectKey: string): Promise<Uint8Array | null>;
+  preview(objectKey: FinalObjectKey): Promise<Uint8Array | null>;
+  bytes(objectKey: FinalObjectKey): Promise<Uint8Array | null>;
 }
 
 const previewTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
@@ -68,7 +70,7 @@ function isTextType(contentType: string) {
   );
 }
 
-type Metadata = { id: string; filename: string; contentType: string; size: number };
+type Metadata = { id: string; filename: string; contentType: MimeType; size: number };
 const describe = (row: Metadata, file: Locator): FileRef => ({
   file,
   filename: row.filename,

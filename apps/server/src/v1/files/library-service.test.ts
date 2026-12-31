@@ -1,3 +1,5 @@
+import type { MimeType } from "@substrate/contracts/files/mime";
+
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { scopeFixture } from "../../test-support";
 import { memoryStorage } from "../mcp/test-support";
@@ -7,8 +9,8 @@ import { expect, test } from "bun:test";
 
 type Library = WorkspaceScope["repositories"]["library"];
 
-function fixture(text: string, name = "notes.txt", contentType = "text/plain") {
-  const storage = memoryStorage(new Map([["files/notes", new TextEncoder().encode(text)]]));
+function fixture(text: string, name = "notes.txt", contentType: MimeType = "text/plain") {
+  const storage = memoryStorage(new Map([["objects/notes", new TextEncoder().encode(text)]]));
   let bytesRead = 0;
   const read = storage.read.bind(storage);
   const readHead = storage.readHead.bind(storage);
@@ -23,10 +25,22 @@ function fixture(text: string, name = "notes.txt", contentType = "text/plain") {
     return head;
   };
   const scope = scopeFixture();
-  // SAFETY: Only the metadata used for preview and playback is needed.
-  const file = { objectKey: "files/notes", contentType, name, size: text.length } as Awaited<
-    ReturnType<Library["content"]>
-  >;
+  const file: Awaited<ReturnType<Library["content"]>> = {
+    id: crypto.randomUUID(),
+    ownerUserId: null,
+    organizationId: "org",
+    uploadedByActorEntityId: null,
+    uploadedBy: "alice",
+    purpose: "file",
+    filename: name,
+    objectKey: "objects/notes",
+    contentType,
+    name,
+    size: text.length,
+    sha256: "a".repeat(64),
+    publishedAt: null,
+    createdAt: new Date(),
+  };
   // SAFETY: The preview calls only `content` of the library repository.
   scope.repositories = { library: { content: async () => file } } as never;
   const service = createLibraryService({

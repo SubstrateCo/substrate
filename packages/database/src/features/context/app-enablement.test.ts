@@ -53,7 +53,7 @@ test("disabling Tasks hides direct IDs, discussion messages, search, backlinks, 
       filename: "secret.txt",
       contentType: "text/plain",
       size: 6,
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       sha256: "a".repeat(64),
     })
     .returning();

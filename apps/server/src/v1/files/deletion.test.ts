@@ -12,10 +12,10 @@ test("deletion acknowledges only originals whose preview was also removed", asyn
       removeMany: async (keys) => {
         requested.push(keys);
         return [
-          "done",
-          previewObjectKey("done"),
-          "original-only",
-          previewObjectKey("preview-only"),
+          "objects/done",
+          previewObjectKey("objects/done"),
+          "objects/original-only",
+          previewObjectKey("objects/preview-only"),
         ];
       },
     },
@@ -25,15 +25,20 @@ test("deletion acknowledges only originals whose preview was also removed", asyn
       },
     },
   });
-  expect(await deletion.remove(["done", "original-only", "preview-only"])).toEqual(["done"]);
-  expect(forgotten).toEqual([["done"]]);
+  expect(
+    await deletion.remove(["objects/done", "objects/original-only", "objects/preview-only"]),
+  ).toEqual(["objects/done"]);
+  expect(forgotten).toEqual([["objects/done"]]);
   expect(requested).toEqual([
-    ["done", "original-only", "preview-only"].flatMap((key) => [key, previewObjectKey(key)]),
+    (["objects/done", "objects/original-only", "objects/preview-only"] as const).flatMap((key) => [
+      key,
+      previewObjectKey(key),
+    ]),
   ]);
 });
 
 test("a failed deletion retains candidates for retry", async () => {
-  const candidates = new Set(["file"]);
+  const candidates = new Set(["objects/file"]);
   let fail = true;
   const deletion = createFileDeletionService({
     storage: {
@@ -48,9 +53,9 @@ test("a failed deletion retains candidates for retry", async () => {
       },
     },
   });
-  await rejects(deletion.remove(["file"]), { message: "Storage unavailable." });
-  expect([...candidates]).toEqual(["file"]);
+  await rejects(deletion.remove(["objects/file"]), { message: "Storage unavailable." });
+  expect([...candidates]).toEqual(["objects/file"]);
   fail = false;
-  expect(await deletion.remove(["file"])).toEqual(["file"]);
+  expect(await deletion.remove(["objects/file"])).toEqual(["objects/file"]);
   expect(candidates.size).toBe(0);
 });

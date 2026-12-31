@@ -46,7 +46,7 @@ const storage = host<Awaited<ReturnType<typeof open>>, Action, string, Snapshot>
         await repo.complete(scope, id, {
           size,
           contentType,
-          objectKey: id,
+          objectKey: `objects/${id}`,
           sha256: "a".repeat(64),
         });
       return "ok";

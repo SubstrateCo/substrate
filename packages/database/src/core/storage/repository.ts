@@ -5,6 +5,8 @@ import {
   type FilePurpose,
   type StorageScope,
 } from "@substrate/contracts/files/input";
+import type { MimeType } from "@substrate/contracts/files/mime";
+import type { FinalObjectKey } from "@substrate/contracts/files/object-keys";
 import type { PictureKind } from "@substrate/contracts/files/pictures";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
@@ -188,13 +190,13 @@ export function createStorageRepository(
     requireStorage(organizationId: string, bytes: number) {
       return requireStorage(db, organizationId, bytes);
     },
-    async addCandidate(key: string) {
+    async addCandidate(key: FinalObjectKey) {
       await db.insert(storageCandidates).values({ objectKey: key }).onConflictDoNothing();
     },
     complete(
       scope: StorageScope,
       id: string,
-      verified: { objectKey: string; contentType: string; size: number; sha256: string },
+      verified: { objectKey: FinalObjectKey; contentType: MimeType; size: number; sha256: string },
     ) {
       return db.transaction(async (tx) => {
         const [upload] = await tx.select().from(fileUploads).where(eq(fileUploads.id, id));

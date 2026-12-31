@@ -1,3 +1,4 @@
+import type { MimeType } from "@substrate/contracts/files/mime";
 import type { TaskPriority, TaskStatus } from "@substrate/contracts/tasks";
 import { createRepositories } from "@substrate/database";
 import {
@@ -439,11 +440,11 @@ export async function seedWorld(db: Database) {
     author: PersonKey,
     conversation: string,
     body: string,
-    file: { name: string; type: string; bytes: Uint8Array },
+    file: { name: string; type: MimeType; bytes: Uint8Array },
     replyTo?: string,
   ) => {
     const id = crypto.randomUUID();
-    const objectKey = `evals/${run}/${id}`;
+    const objectKey = `objects/evals/${run}/${id}` as const;
     files.set(objectKey, file.bytes);
     await db.insert(storedFiles).values({
       id,

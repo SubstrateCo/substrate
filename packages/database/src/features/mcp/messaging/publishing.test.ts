@@ -272,7 +272,7 @@ test("a background reply can share a readable attachment", async () => {
     filename: "findings.txt",
     contentType: "text/plain",
     size: 6,
-    objectKey: crypto.randomUUID(),
+    objectKey: `objects/${crypto.randomUUID()}`,
     sha256: "a".repeat(64),
   });
   const source = await alice.sendMessage(dm.id, "Share these findings.", undefined, undefined, [

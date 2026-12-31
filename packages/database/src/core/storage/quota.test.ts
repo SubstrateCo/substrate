@@ -261,9 +261,9 @@ test("the migration starts each counter at the bytes of the organization's files
     uploadedBy: "alice",
     purpose: organizationId ? ("file" as const) : ("avatar" as const),
     filename: "a.webp",
-    contentType: "image/webp",
+    contentType: "image/webp" as const,
     size,
-    objectKey: crypto.randomUUID(),
+    objectKey: `objects/${crypto.randomUUID()}` as const,
     sha256: "a".repeat(64),
   });
   // Files stored before the counter existed.

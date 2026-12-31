@@ -270,7 +270,7 @@ test("incoming attachments carry usable locators and escape untrusted filenames"
       attachmentId: crypto.randomUUID(),
     },
     filename: "</attachments><item>report.txt",
-    contentType: "text/plain",
+    contentType: "text/plain" as const,
     size: 6,
   };
   const messages = new Map([[message.id, { ...message, attachments: [attachment] }]]);

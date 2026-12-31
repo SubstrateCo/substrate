@@ -1,4 +1,5 @@
 import { organizationId, workspaceInput } from "../workspace.ts";
+import { mimeType, type MimeType } from "./mime.ts";
 import type { Transcription } from "./transcription.ts";
 import { z } from "zod";
 
@@ -22,7 +23,7 @@ export type FileSource = z.output<typeof fileSource>;
 export const attachmentRef = z.object({
   file: attachmentLocator,
   filename: z.string(),
-  contentType: z.string(),
+  contentType: mimeType,
   size: z.number().int(),
 });
 export const attachmentFileIds = z
@@ -34,7 +35,7 @@ export interface Attachment {
   fileId: string;
   filename: string;
   size: number;
-  contentType: string;
+  contentType: MimeType;
   position: number;
   transcription?: Transcription | null;
 }

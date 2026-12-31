@@ -32,7 +32,7 @@ async function uploaded() {
     contentType: "text/plain",
     size: 5,
     sha256: "abc",
-    objectKey: `test/${id}`,
+    objectKey: `objects/test/${id}`,
   });
   return id;
 }

@@ -25,10 +25,10 @@ test("an attachment removal racing a message's channel move rejects and rolls ba
       uploadedBy: "alice",
       purpose: "file" as const,
       filename: "notes.txt",
-      contentType: "text/plain",
+      contentType: "text/plain" as const,
       size: 5,
       sha256: "abc",
-      objectKey: `test/${id}`,
+      objectKey: `objects/test/${id}` as const,
     })),
   );
   const first = await alice.sendMessage(source.id, "Keep this attachment", undefined, undefined, [

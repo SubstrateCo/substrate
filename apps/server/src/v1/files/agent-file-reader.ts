@@ -1,4 +1,5 @@
 import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
+import type { FinalObjectKey } from "@substrate/contracts/files/object-keys";
 import type { FileContentReader } from "@substrate/database/mcp";
 import { previewObjectKey } from "@substrate/database/storage";
 
@@ -13,7 +14,11 @@ import { previewAttachmentImage } from "./images/policy";
  * change. Callers check access on every request. Throws ObjectNotFoundError when the original is
  * gone.
  */
-export async function imagePreview(storage: ObjectStorage, images: ImageCodec, objectKey: string) {
+export async function imagePreview(
+  storage: ObjectStorage,
+  images: ImageCodec,
+  objectKey: FinalObjectKey,
+) {
   const key = previewObjectKey(objectKey);
   try {
     const stored = await storage.read(key, MAX_FILE_BYTES);
@@ -32,7 +37,7 @@ export async function imagePreview(storage: ObjectStorage, images: ImageCodec, o
 }
 
 export function storageFileReader(storage: ObjectStorage, images: ImageCodec): FileContentReader {
-  async function bytes(objectKey: string) {
+  async function bytes(objectKey: FinalObjectKey) {
     try {
       return await storage.read(objectKey, MAX_FILE_BYTES);
     } catch (error) {

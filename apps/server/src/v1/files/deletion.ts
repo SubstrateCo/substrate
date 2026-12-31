@@ -1,13 +1,14 @@
+import type { StorageObjectKey } from "@substrate/contracts/files/object-keys";
 import { previewObjectKey } from "@substrate/database/storage";
 
 import type { ObjectStorage } from "../../storage/types";
 
 export function createFileDeletionService(deps: {
   storage: Pick<ObjectStorage, "removeMany">;
-  repository: { forgetCandidates(keys: string[]): Promise<void> };
+  repository: { forgetCandidates(keys: StorageObjectKey[]): Promise<void> };
 }) {
   return {
-    async remove(keys: string[]) {
+    async remove(keys: StorageObjectKey[]) {
       if (!keys.length) return [];
       const removed = new Set(
         await deps.storage.removeMany(keys.flatMap((key) => [key, previewObjectKey(key)])),

@@ -90,7 +90,7 @@ test("a task's record reads its attachments once and shows them in both places",
       filename: "plan.txt",
       contentType: "text/plain",
       size: 4,
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       sha256: "a".repeat(64),
     })
     .returning();

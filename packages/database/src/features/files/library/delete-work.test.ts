@@ -64,7 +64,7 @@ test("folder deletion checks file children and permits an empty folder", async (
     filename: "notes.txt",
     contentType: "text/plain",
     size: 10,
-    objectKey: `test/${id}`,
+    objectKey: `objects/test/${id}`,
     sha256: "test",
   });
   const file = await repo.save(

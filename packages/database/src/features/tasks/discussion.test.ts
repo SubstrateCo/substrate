@@ -86,7 +86,7 @@ test("moving a task revokes historical authors across messages, search, metadata
       filename: "evidence.txt",
       contentType: "text/plain",
       size: 6,
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       sha256: "a".repeat(64),
     })
     .returning();

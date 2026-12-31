@@ -1,3 +1,5 @@
+import type { StorageObjectKey } from "@substrate/contracts/files/object-keys";
+
 import type { Database } from "../executor";
 import { releaseStorage } from "./quota";
 import { fileUploads, storedFiles, storageCandidates } from "./schema";
@@ -73,7 +75,7 @@ export function createStorageCleanup(db: Database, fileReferences: SQL) {
       for (let batch = 0; batch < maxPruneBatches; batch++)
         if ((await pruneBatch(before)) < storageCleanupBatchSize) return;
     },
-    async forgetCandidates(objectKeys: string[]) {
+    async forgetCandidates(objectKeys: StorageObjectKey[]) {
       if (objectKeys.length)
         await db.delete(storageCandidates).where(inArray(storageCandidates.objectKey, objectKeys));
     },

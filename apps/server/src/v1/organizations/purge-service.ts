@@ -1,3 +1,4 @@
+import type { StorageObjectKey } from "@substrate/contracts/files/object-keys";
 import {
   checkScheduledPurge,
   endOrganizationMeetings,
@@ -31,7 +32,7 @@ export function createOrganizationPurgeService(deps: {
   publish: CommittedPublisher;
   storage: Pick<ObjectStorage, "removePrefix">;
   deletion: FileDeletionService;
-  candidates: { forgetCandidates(objectKeys: string[]): Promise<void> };
+  candidates: { forgetCandidates(objectKeys: StorageObjectKey[]): Promise<void> };
   sfu: MeetingSfu;
   ice: MeetingIce;
   /**
@@ -66,8 +67,8 @@ export function createOrganizationPurgeService(deps: {
     );
     for (const result of results) if (result.status === "rejected") throw result.reason;
 
-    const outside: string[] = [];
-    const done: string[] = [];
+    const outside: StorageObjectKey[] = [];
+    const done: StorageObjectKey[] = [];
     for (const key of keys) {
       if (prefixes.some((prefix) => key.startsWith(prefix))) done.push(key);
       else outside.push(key);

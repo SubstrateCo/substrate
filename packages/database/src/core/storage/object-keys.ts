@@ -1,4 +1,10 @@
 import type { FilePurpose } from "@substrate/contracts/files/input";
+import type {
+  FinalObjectKey,
+  PreviewObjectKey,
+  StorageObjectKey,
+  TemporaryObjectKey,
+} from "@substrate/contracts/files/object-keys";
 
 export interface UploadObjectKeyInput {
   id: string;
@@ -14,15 +20,15 @@ function uploadObjectPath(upload: UploadObjectKeyInput): string {
   return `${personal ? "users" : "organizations"}/${encodeURIComponent(owner)}/${encodeURIComponent(upload.purpose)}/${encodeURIComponent(upload.id)}`;
 }
 
-export function temporaryObjectKey(upload: UploadObjectKeyInput): string {
+export function temporaryObjectKey(upload: UploadObjectKeyInput): TemporaryObjectKey {
   return `temporary/${uploadObjectPath(upload)}`;
 }
 
-export function finalObjectKey(upload: UploadObjectKeyInput, sha256: string): string {
+export function finalObjectKey(upload: UploadObjectKeyInput, sha256: string): FinalObjectKey {
   return `objects/${uploadObjectPath(upload)}/${sha256}${upload.purpose === "file" ? "" : ".webp"}`;
 }
 
 /** The WebP preview made from an image object. Candidate cleanup deletes it with the object. */
-export function previewObjectKey(objectKey: string): string {
+export function previewObjectKey(objectKey: StorageObjectKey): PreviewObjectKey {
   return `previews/${objectKey}.webp`;
 }

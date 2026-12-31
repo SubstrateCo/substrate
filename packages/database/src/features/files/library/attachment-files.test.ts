@@ -31,7 +31,7 @@ async function upload(filename = "Launch brief.txt") {
     filename,
     contentType: "text/plain",
     size: 12,
-    objectKey: `test/${id}`,
+    objectKey: `objects/test/${id}`,
     sha256: "test",
   });
   return id;

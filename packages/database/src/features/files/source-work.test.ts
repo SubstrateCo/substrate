@@ -51,7 +51,7 @@ test("task source files do not hydrate descriptions or count unrelated subtasks"
     filename: "report.txt",
     contentType: "text/plain",
     size: 10,
-    objectKey: `test/${fileId}`,
+    objectKey: `objects/test/${fileId}`,
     sha256: "test",
   });
   const message = await chat.sendMessage(channel.id, "Report", undefined, undefined, [fileId]);

@@ -23,7 +23,7 @@ async function fixture() {
     filename: "checks.csv",
     contentType: "text/csv",
     size: 6,
-    objectKey: crypto.randomUUID(),
+    objectKey: `objects/${crypto.randomUUID()}`,
     sha256: "a".repeat(64),
   });
   const propose = (id: string) =>

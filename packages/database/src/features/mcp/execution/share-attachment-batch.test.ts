@@ -180,7 +180,7 @@ test("attachment batches roll back on a later source failure and bind every dest
     filename: "checks.csv",
     contentType: "text/csv",
     size: 6,
-    objectKey: crypto.randomUUID(),
+    objectKey: `objects/${crypto.randomUUID()}`,
     sha256: "a".repeat(64),
   });
   const input = {

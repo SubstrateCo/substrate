@@ -1,3 +1,4 @@
+import type { ImageMimeType } from "../../files/mime.ts";
 import type { DiscoveryCatalog } from "./discovery.ts";
 import { z } from "zod";
 
@@ -111,7 +112,7 @@ export type ToolCallResult =
       success: true;
       data: JsonObject;
       /** An image the model sees as an image block after data. The result stays inline. */
-      image?: { data: string; mimeType: string };
+      image?: { data: string; mimeType: ImageMimeType };
       /**
        * File bytes the runtime writes to the session folder instead of the model's context. The
        * agent receives data with the file's relative path.

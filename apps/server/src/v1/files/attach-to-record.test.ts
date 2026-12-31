@@ -20,7 +20,7 @@ test("attaching a library file requires source read and destination edit indepen
     filename: "launch.txt",
     contentType: "text/plain",
     size: 6,
-    objectKey: crypto.randomUUID(),
+    objectKey: `objects/${crypto.randomUUID()}`,
     sha256: "a".repeat(64),
   });
   const alice = await f.forSession("alice");

@@ -19,6 +19,6 @@ test.each([
         size: bytes.length,
       }),
     } as ObjectStorage;
-    expect(await textPreview(storage, "notes")).toEqual({ text, truncated, image: false });
+    expect(await textPreview(storage, "objects/notes")).toEqual({ text, truncated, image: false });
   },
 );

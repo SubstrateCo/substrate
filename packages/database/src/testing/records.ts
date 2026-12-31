@@ -148,7 +148,7 @@ export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Pro
         filename: "Transcript.txt",
         contentType: "text/plain",
         size: 10,
-        objectKey: `test/${id}`,
+        objectKey: `objects/test/${id}`,
         sha256: "test",
       });
       const row = await libraryRepository(ctx).save(

@@ -429,9 +429,9 @@ test("page attachments, reactions and replies aggregate without multiplying each
         uploadedBy: "alice",
         purpose: "file" as const,
         filename,
-        contentType: "text/plain",
+        contentType: "text/plain" as const,
         size: 6,
-        objectKey: crypto.randomUUID(),
+        objectKey: `objects/${crypto.randomUUID()}` as const,
         sha256: "a".repeat(64),
       })),
     )

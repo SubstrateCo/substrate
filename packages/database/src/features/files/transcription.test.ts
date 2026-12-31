@@ -32,7 +32,7 @@ async function audio() {
       filename: "note.webm",
       contentType: "audio/webm",
       size: 100,
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       sha256: "a".repeat(64),
     })
     .returning();

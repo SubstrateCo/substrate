@@ -15,7 +15,10 @@ const storageAt = (endpoint = "https://s3.test") =>
 test("signed downloads preserve attachment filenames and serve pictures inline", async () => {
   const storage = storageAt();
   const attachment = new URL(
-    await storage.signDownload("file", { kind: "attachment", filename: "résumé (final).txt" }),
+    await storage.signDownload("objects/file", {
+      kind: "attachment",
+      filename: "résumé (final).txt",
+    }),
   );
   expect(attachment.searchParams.get("response-content-disposition")).toBe(
     "attachment; filename=\"download\"; filename*=UTF-8''r%C3%A9sum%C3%A9%20%28final%29.txt",
@@ -23,7 +26,9 @@ test("signed downloads preserve attachment filenames and serve pictures inline",
   expect(attachment.searchParams.get("response-content-type")).toBe("application/octet-stream");
   expect(attachment.searchParams.get("response-cache-control")).toBe("private, no-store");
 
-  const inline = new URL(await storage.signDownload("picture", { kind: "inline" }));
+  const inline = new URL(
+    await storage.signDownload("pictures/avatar/picture.webp", { kind: "inline" }),
+  );
   expect(inline.searchParams.get("response-content-disposition")).toBe("inline");
   expect(inline.searchParams.has("response-content-type")).toBe(false);
   expect(inline.searchParams.get("response-cache-control")).toBe("private, no-store");
@@ -45,13 +50,13 @@ test("read enforces byte limits", async () => {
   });
   try {
     const storage = storageAt(server.url.href);
-    expect(await storage.read("empty", 0)).toEqual(new Uint8Array());
-    expect(await storage.read("key", 6)).toEqual(new TextEncoder().encode("object"));
-    await rejects(storage.read("key", 5), {
+    expect(await storage.read("objects/empty", 0)).toEqual(new Uint8Array());
+    expect(await storage.read("objects/key", 6)).toEqual(new TextEncoder().encode("object"));
+    await rejects(storage.read("objects/key", 5), {
       name: "RangeError",
       message: "Object exceeds size limit.",
     });
-    await rejects(storage.read("missing", 5), ObjectNotFoundError);
+    await rejects(storage.read("objects/missing", 5), ObjectNotFoundError);
   } finally {
     await server.stop(true);
   }
@@ -73,7 +78,7 @@ test("a seek streams only its requested storage bytes, not the complete object",
   });
   try {
     const storage = storageAt(server.url.href);
-    const body = await storage.stream("video", { start: 3, end: 5 });
+    const body = await storage.stream("objects/video", { start: 3, end: 5 });
     expect(await new Response(body).text()).toBe("345");
     expect(ranges).toEqual(["bytes=3-5"]);
   } finally {
@@ -104,16 +109,19 @@ test("readHead asks for a byte range and reports the whole object's size", async
   });
   try {
     const storage = storageAt(server.url.href);
-    expect(await storage.readHead("key", 3)).toEqual({
+    expect(await storage.readHead("objects/key", 3)).toEqual({
       bytes: new TextEncoder().encode("obj"),
       size: 6,
     });
-    expect(await storage.readHead("whole", 5)).toEqual({
+    expect(await storage.readHead("objects/whole", 5)).toEqual({
       bytes: new TextEncoder().encode("whole"),
       size: 12,
     });
-    expect(await storage.readHead("empty", 3)).toEqual({ bytes: new Uint8Array(), size: 0 });
-    expect(await storage.readHead("key", 0)).toEqual({ bytes: new Uint8Array(), size: 6 });
+    expect(await storage.readHead("objects/empty", 3)).toEqual({
+      bytes: new Uint8Array(),
+      size: 0,
+    });
+    expect(await storage.readHead("objects/key", 0)).toEqual({ bytes: new Uint8Array(), size: 6 });
     expect(ranges).toEqual(["bytes=0-2", "bytes=0-4", "bytes=0-2", "bytes=0-0"]);
   } finally {
     await server.stop(true);
@@ -139,7 +147,7 @@ test("readHead stops and cancels when a server ignores the range and keeps sendi
     },
   });
   try {
-    const { bytes } = await storageAt(server.url.href).readHead("key", 3);
+    const { bytes } = await storageAt(server.url.href).readHead("objects/key", 3);
     expect(bytes).toEqual(new TextEncoder().encode("abc"));
     await cancelled.promise;
   } finally {

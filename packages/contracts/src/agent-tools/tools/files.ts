@@ -6,6 +6,7 @@ import {
   uploadedFileLocator,
 } from "../../files/attachments.ts";
 import { MAX_AGENT_UPLOAD_FILES, MAX_FILE_BYTES, createUploadInput } from "../../files/input.ts";
+import { mimeType } from "../../files/mime.ts";
 import { attachmentTypes } from "../../records/registry.ts";
 import { recordBatch } from "./record-batch.ts";
 import { id, page, pageInput, requestId, timestamp } from "./shared.ts";
@@ -25,7 +26,7 @@ const fileLocator = attachmentLocator.describe(
 const fileRef = z.object({
   file: fileLocator,
   filename: z.string(),
-  contentType: z.string(),
+  contentType: mimeType,
   size: z.number().int().describe("Bytes."),
 });
 const fileRefs = z

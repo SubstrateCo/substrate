@@ -1,4 +1,6 @@
 import { fileMediaKind, videoContentType } from "@substrate/contracts/files/media";
+import type { MimeType } from "@substrate/contracts/files/mime";
+import type { FinalObjectKey } from "@substrate/contracts/files/object-keys";
 
 import { ServiceError } from "../../shared/service-result";
 import { ObjectNotFoundError, type ByteRange, type ObjectStorage } from "../../storage/types";
@@ -13,7 +15,7 @@ export interface PlaybackRequest {
 export interface MediaContent {
   body: ReadableStream<Uint8Array> | null;
   status: 200 | 206 | 416;
-  contentType: string;
+  contentType: MimeType;
   length: number;
   contentRange?: string;
 }
@@ -37,7 +39,7 @@ export function byteRange(
 /** Call only with metadata resolved by the source record's access check. */
 export async function mediaContent(
   storage: ObjectStorage,
-  file: { objectKey: string; contentType: string; filename?: string; size: number },
+  file: { objectKey: FinalObjectKey; contentType: MimeType; filename?: string; size: number },
   request: PlaybackRequest,
 ): Promise<MediaContent> {
   const contentType = videoContentType(file.contentType, file.filename) ?? file.contentType;
@@ -48,7 +50,7 @@ export async function mediaContent(
 
 export async function streamContent(
   storage: ObjectStorage,
-  file: { objectKey: string; contentType: string; size: number },
+  file: { objectKey: FinalObjectKey; contentType: MimeType; size: number },
   request: PlaybackRequest,
 ): Promise<MediaContent> {
   // HEAD describes the complete representation and must not read its body.

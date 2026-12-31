@@ -98,7 +98,7 @@ test("cachedLibraryRecord seeds detail and folder views from cached library list
     accessEntityId: "file-1",
     level: "view" as const,
     archived: false,
-    contentType: "image/png",
+    contentType: "image/png" as const,
     size: 1024,
     file: { type: "file_record" as const, recordId: "file-1" },
     createdAt: "2026-12-10T09:00:00.000Z",

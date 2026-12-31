@@ -3,6 +3,8 @@ import type {
   ExternalToolOutput,
 } from "@substrate/contracts/external-assistants/tools";
 import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
+import type { MimeType } from "@substrate/contracts/files/mime";
+import type { FinalObjectKey, TemporaryObjectKey } from "@substrate/contracts/files/object-keys";
 import { newId } from "@substrate/contracts/ids";
 
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -26,19 +28,22 @@ export interface ExternalFileStorage {
   /** How long a declared upload may wait for its completion, as for people's uploads. */
   uploadTtlMs: number;
   signUpload(
-    temporaryKey: string,
-    contentType: string,
+    temporaryKey: TemporaryObjectKey,
+    contentType: MimeType,
     size: number,
   ): Promise<{ url: string; headers: Record<string, string>; expiresAt: Date }>;
-  signDownload(objectKey: string, filename: string): Promise<{ url: string; expiresAt: Date }>;
+  signDownload(
+    objectKey: FinalObjectKey,
+    filename: string,
+  ): Promise<{ url: string; expiresAt: Date }>;
   /** complete_upload only: the verified bytes, stored under their final key by the server. */
   completed?: StoredUploadBytes;
 }
 
 export interface StoredUploadBytes {
   uploadId: string;
-  objectKey: string;
-  contentType: string;
+  objectKey: FinalObjectKey;
+  contentType: MimeType;
   size: number;
   sha256: string;
 }

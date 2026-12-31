@@ -27,7 +27,7 @@ async function attachTextFile(x: Awaited<ReturnType<typeof mcpFixture>>, filenam
       filename,
       contentType: "text/plain",
       size: 5,
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       sha256: "b".repeat(64),
     })
     .returning();
@@ -236,7 +236,7 @@ test("exhausted collaboration budget fails fast without running reader", async (
       filename: "brief.txt",
       contentType: "text/plain",
       size: 5,
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       sha256: "c".repeat(64),
     })
     .returning();

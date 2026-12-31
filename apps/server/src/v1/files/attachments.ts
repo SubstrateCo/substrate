@@ -3,6 +3,8 @@ import type {
   messageAttachmentRequest,
 } from "@substrate/contracts/files/attachments";
 import { isMarkdownFile } from "@substrate/contracts/files/markdown";
+import type { MimeType } from "@substrate/contracts/files/mime";
+import type { FinalObjectKey } from "@substrate/contracts/files/object-keys";
 
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
@@ -20,7 +22,11 @@ export function createAttachmentService({
   storage: ObjectStorage;
   images: ImageCodec;
 }) {
-  const markdownPreview = (file: { objectKey: string; contentType: string; filename: string }) => {
+  const markdownPreview = (file: {
+    objectKey: FinalObjectKey;
+    contentType: MimeType;
+    filename: string;
+  }) => {
     if (!isMarkdownFile(file.contentType, file.filename))
       throw new ServiceError("INVALID_INPUT", "This file is not Markdown.");
     return textPreview(storage, file.objectKey);

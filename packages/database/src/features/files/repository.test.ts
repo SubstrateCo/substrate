@@ -40,7 +40,7 @@ async function staged(userId = "alice", organizationId = f.orgA) {
       filename: "launch.txt",
       contentType: "text/plain",
       size: 6,
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       sha256: "a".repeat(64),
     })
     .returning();

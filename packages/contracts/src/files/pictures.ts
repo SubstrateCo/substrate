@@ -1,3 +1,4 @@
+import type { PictureObjectKey } from "./object-keys.ts";
 import { z } from "zod";
 
 const pictureKind = z.enum(["avatar", "organization-logo", "project-icon"]);
@@ -23,7 +24,7 @@ export const projectIcon = z
   .nullable();
 
 /** Where object storage keeps a picture. Each owner has one picture of each kind. */
-export function pictureObjectKey(purpose: PictureKind, owner: string) {
+export function pictureObjectKey(purpose: PictureKind, owner: string): PictureObjectKey {
   return `pictures/${purpose}/${encodeURIComponent(owner)}.webp`;
 }
 

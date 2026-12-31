@@ -75,7 +75,7 @@ function DraftPreview({ file, compact, video }: { file: File; compact: boolean; 
             attachment={{
               id: `${file.name}:${file.lastModified}`,
               filename: file.name,
-              contentType: file.type,
+              contentType: image,
             }}
             src={src}
             href={src}

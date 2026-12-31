@@ -35,7 +35,7 @@ test("each library write hints the readers of what it changes", async () => {
     filename: "plan.txt",
     contentType: "text/plain",
     size: 4,
-    objectKey: `test/${id}`,
+    objectKey: `objects/test/${id}`,
     sha256: "a".repeat(64),
   });
   const saved = await library.save(

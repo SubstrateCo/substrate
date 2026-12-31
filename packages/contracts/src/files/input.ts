@@ -1,4 +1,5 @@
 import type { BillingState } from "../billing/billing.ts";
+import { mimeType } from "./mime.ts";
 import { z } from "zod";
 
 /** In-memory operations (pictures, previews and agent transfers). */
@@ -45,10 +46,7 @@ export const createUploadInput = z
               character !== "\\",
           ),
       ),
-    contentType: z
-      .string()
-      .max(127)
-      .regex(/^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/),
+    contentType: mimeType,
     size: z.number().int().positive().max(MAX_UPLOAD_BYTES),
   })
   .strict()

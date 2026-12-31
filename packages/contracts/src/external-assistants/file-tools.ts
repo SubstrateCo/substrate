@@ -2,6 +2,7 @@ import { uploadedFileRef } from "../agent-tools/tools/files.ts";
 import { id, requestId, timestamp, type ToolDefinition } from "../agent-tools/tools/shared.ts";
 import { fileSource } from "../files/attachments.ts";
 import { MAX_FILE_BYTES, createUploadInput } from "../files/input.ts";
+import { mimeType } from "../files/mime.ts";
 import { z } from "zod";
 
 /**
@@ -57,7 +58,7 @@ export const externalFileTools = {
     output: z.object({
       url: z.string(),
       expiresAt: timestamp,
-      contentType: z.string(),
+      contentType: mimeType,
       byteSize: z.number().int(),
       fileName: z.string(),
     }),

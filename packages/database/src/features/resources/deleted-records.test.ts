@@ -23,7 +23,7 @@ async function storedFile() {
       filename: "plan.txt",
       contentType: "text/plain",
       size: 4,
-      objectKey: crypto.randomUUID(),
+      objectKey: `objects/${crypto.randomUUID()}`,
       sha256: "a".repeat(64),
     })
     .returning();

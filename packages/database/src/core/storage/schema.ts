@@ -1,4 +1,10 @@
 import type { FilePurpose } from "@substrate/contracts/files/input";
+import type { MimeType } from "@substrate/contracts/files/mime";
+import type {
+  FinalObjectKey,
+  StorageObjectKey,
+  TemporaryObjectKey,
+} from "@substrate/contracts/files/object-keys";
 
 import { actors } from "../actors/schema";
 import { user } from "../authentication/schema";
@@ -34,9 +40,9 @@ export const fileUploads = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     purpose: text("purpose").$type<FilePurpose>().notNull(),
     filename: text("filename").notNull(),
-    contentType: text("content_type").notNull(),
+    contentType: text("content_type").$type<MimeType>().notNull(),
     size: integer("size").notNull(),
-    temporaryKey: text("temporary_key").notNull().unique(),
+    temporaryKey: text("temporary_key").$type<TemporaryObjectKey>().notNull().unique(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -66,9 +72,9 @@ export const storedFiles = pgTable(
     uploadedBy: text("uploaded_by").references(() => user.id, { onDelete: "set null" }),
     purpose: text("purpose").$type<FilePurpose>().notNull(),
     filename: text("filename").notNull(),
-    contentType: text("content_type").notNull(),
+    contentType: text("content_type").$type<MimeType>().notNull(),
     size: integer("size").notNull(),
-    objectKey: text("object_key").notNull().unique(),
+    objectKey: text("object_key").$type<FinalObjectKey>().notNull().unique(),
     sha256: text("sha256").notNull(),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -105,6 +111,6 @@ export const organizationStorage = pgTable("organization_storage", {
 });
 
 export const storageCandidates = pgTable("storage_candidates", {
-  objectKey: text("object_key").primaryKey(),
+  objectKey: text("object_key").$type<StorageObjectKey>().primaryKey(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
