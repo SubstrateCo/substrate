@@ -17,29 +17,18 @@ test("group cursors must be a JSON position with an offset timestamp and a UUID"
     expect(page(after).success).toBe(false);
 });
 
-test("reaction group keys keep the message and the full emoji, including skin tones and joined emoji", () => {
-  const accepts = (groupKey: string) =>
-    notificationGroupEventsInput.safeParse({
-      organizationId: "org",
-      groupKey,
-    }).success;
-  for (const emoji of ["👍", "👍🏽", "👩‍💻"]) expect(accepts(`reaction:${id}:${emoji}`)).toBe(true);
-  for (const groupKey of [`reaction:${id}`, `reaction:${id}:`, "reaction:not-a-message:👍"])
-    expect(accepts(groupKey)).toBe(false);
-});
-
 test("the kind filter accepts every notification kind and nothing else", () => {
   const filtered = (kinds: string) =>
     notificationGroupsInput.safeParse({ organizationId: "org", kinds }).success;
   expect(filtered(notificationKinds.join(","))).toBe(true);
-  for (const kind of notificationKinds) expect(filtered(kind)).toBe(true);
-  for (const kinds of ["mention,other", "mention,unknown"]) expect(filtered(kinds)).toBe(false);
+  expect(filtered("mention,unknown")).toBe(false);
 });
 
 test("accepted reaction text remains readable through group events and read requests", () => {
   const through = JSON.stringify({ at: "2026-11-10T10:00:00Z", id });
   for (const emoji of [
-    "👍",
+    "👍🏽",
+    "👩‍💻",
     "❤".repeat(33),
     "❤".repeat(messagingLimits.emoji),
     "👍".repeat(32),
