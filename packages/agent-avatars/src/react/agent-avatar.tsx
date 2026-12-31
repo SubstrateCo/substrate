@@ -3,7 +3,6 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
-  useMemo,
   useRef,
   useSyncExternalStore,
   type CSSProperties,
@@ -84,37 +83,30 @@ export interface AgentAvatarProps extends Partial<AvatarConfig> {
   ref?: Ref<AgentAvatarHandle>;
 }
 
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-
 let reducedMotionQuery: MediaQueryList | null = null;
 const reducedMotionListeners = new Set<() => void>();
-const reducedMotionList = () => (reducedMotionQuery ??= window.matchMedia(REDUCED_MOTION));
-
-function notifyReducedMotion() {
-  for (const listener of reducedMotionListeners) listener();
-}
+const notifyReducedMotion = () => reducedMotionListeners.forEach((fn) => fn());
+const reducedMotionList = () =>
+  (reducedMotionQuery ??= window.matchMedia("(prefers-reduced-motion: reduce)"));
 
 function subscribeReducedMotion(onChange: () => void) {
-  if (reducedMotionListeners.size === 0) {
+  if (!reducedMotionListeners.size)
     reducedMotionList().addEventListener("change", notifyReducedMotion);
-  }
   reducedMotionListeners.add(onChange);
   return () => {
     reducedMotionListeners.delete(onChange);
-    if (reducedMotionListeners.size === 0 && reducedMotionQuery) {
+    if (!reducedMotionListeners.size && reducedMotionQuery) {
       reducedMotionQuery.removeEventListener("change", notifyReducedMotion);
       reducedMotionQuery = null;
     }
   };
 }
 
-const prefersReducedMotion = () => reducedMotionList().matches;
-const noReducedMotion = () => false;
-
-const MOOD_SET: ReadonlySet<Mood> = new Set(MOODS);
-const WORLD_SET: ReadonlySet<World> = new Set(WORLDS);
-const AMBIENT_LEVEL_SET: ReadonlySet<AmbientLevel> = new Set(AMBIENT_LEVELS);
-const OUTLINE_WIDTH = 1.2;
+const DEFAULT_OUTLINE = "var(--agent-avatar-outline, rgba(255, 255, 255, 0.32))";
+const pick = <T,>(value: T | undefined, valid: readonly T[], fallback: T) =>
+  value !== undefined && valid.includes(value) ? value : fallback;
+const inputKey = (i: ControllerInput) =>
+  `${i.mood}|${i.body}|${i.eyes}|${i.world}|${i.ambient}|${i.sleepAfter}|${i.drowsyFor}|${i.speaking}|${i.level}`;
 
 interface LiveOptions extends LookOptions {
   input: ControllerInput;
@@ -125,58 +117,67 @@ interface LiveOptions extends LookOptions {
   seed: string | number;
 }
 
-function createRuntime(svg: SVGSVGElement, options: () => LiveOptions) {
-  const seed = hashSeed(options().seed);
-  const now = performance.now();
-  let current = options().input;
-  const controller = new AvatarController(seed, current, now);
-  const writer = new FrameWriter(collectNodes(svg));
-  const env: Environment = { lastActivity: now, look: null };
+function mountAvatar(svg: SVGSVGElement, options: () => LiveOptions) {
+  let visibility: Visibility = "hidden";
+  let controller: AvatarController | undefined;
+  let writer: FrameWriter | undefined;
+  let env: Environment;
+  let current: ControllerInput;
+  let currentKey = "";
+  let task: FrameTask;
   const lookOut = { x: 0, y: 0 };
+  const read = (t: number) => {
+    env.look = readLook(svg, options(), t, lookOut);
+  };
   let unsubscribe: (() => void) | undefined;
   let releaseSignals: (() => void) | undefined;
   let dirty = false;
 
-  const read = (time: number) => {
-    env.look = readLook(svg, options(), time, lookOut);
-  };
-
-  const task: FrameTask = {
-    due: webFrameSchedule(seed, () => options().size),
-    write: (time) => {
-      if (releaseSignals) env.lastActivity = pageSignals().lastActivity;
-      const { palette, outline, size } = options();
-      writer.write(controller.frame(time, env, size), palette, outline);
-      dirty = false;
-    },
-  };
-
-  function dispose() {
+  const stop = (freeze: boolean) => {
+    if (freeze && !unsubscribe) return;
     unsubscribe?.();
     unsubscribe = undefined;
     svg.removeAttribute("data-avatar-running");
     releaseSignals?.();
     releaseSignals = undefined;
-  }
+    if (freeze && controller) {
+      // Freeze animation time without rewriting the SVG on blur or minimize.
+      controller.pause(performance.now());
+      env.look = null;
+    }
+  };
 
-  function pause() {
-    if (!unsubscribe) return;
-    dispose();
-    // Freeze animation time without rewriting the SVG on blur or minimize.
-    controller.pause(performance.now());
-    env.look = null;
-  }
-
-  function refresh(focused: boolean) {
+  const refresh = () => {
+    if (visibility === "hidden") return stop(true);
     const o = options();
-    const running = focused && o.live;
-    const wasRunning = unsubscribe !== undefined;
-    if (!running) pause();
     const time = performance.now();
-    if (current !== o.input) {
+    if (!controller) {
+      const seed = hashSeed(o.seed);
       current = o.input;
-      controller.update(current, time);
-      dirty = true;
+      currentKey = inputKey(current);
+      const ctrl = (controller = new AvatarController(seed, current, time));
+      const draw = (writer = new FrameWriter(collectNodes(svg)));
+      env = { lastActivity: time, look: null };
+      task = {
+        due: webFrameSchedule(seed, () => options().size),
+        write: (t) => {
+          if (releaseSignals) env.lastActivity = pageSignals().lastActivity;
+          const { palette, outline, size } = options();
+          draw.write(ctrl.frame(t, env, size), palette, outline);
+          dirty = false;
+        },
+      };
+    }
+    const running = visibility === "live" && o.live;
+    if (!running) stop(true);
+    if (o.input !== current) {
+      current = o.input;
+      const nextKey = inputKey(current);
+      if (nextKey !== currentKey) {
+        currentKey = nextKey;
+        controller.update(current, time);
+        dirty = true;
+      }
     }
     const tracksLook = hasLookTarget(o);
     task.read = tracksLook ? read : undefined;
@@ -188,167 +189,111 @@ function createRuntime(svg: SVGSVGElement, options: () => LiveOptions) {
       releaseSignals?.();
       releaseSignals = undefined;
     }
-    if (!unsubscribe && (!wasRunning || dirty || !writer.matchesAppearance(o.palette, o.outline))) {
-      writer.write(controller.still(time, env), o.palette, o.outline);
+    if (!unsubscribe && (dirty || !writer!.matchesAppearance(o.palette, o.outline))) {
+      writer!.write(controller.still(time, env), o.palette, o.outline);
       dirty = false;
     }
-    if (running) {
-      if (!unsubscribe) {
-        unsubscribe = subscribeFrames(task);
-        // Script-driven SVG motion is invisible to document.getAnimations().
-        svg.setAttribute("data-avatar-running", "");
-      } else {
-        syncFrameSchedule(task);
-      }
+    if (running && !unsubscribe) {
+      unsubscribe = subscribeFrames(task);
+      // Script-driven SVG motion is invisible to document.getAnimations().
+      svg.setAttribute("data-avatar-running", "");
+    } else if (running) {
+      syncFrameSchedule(task);
     }
-  }
+  };
 
-  return { controller, refresh, pause, dispose };
-}
+  const unobserve = observeVisibility(svg, (next) => {
+    if (visibility === next) return;
+    visibility = next;
+    refresh();
+  });
 
-function localPoint(event: PointerEvent<HTMLElement>) {
-  const rect = event.currentTarget.getBoundingClientRect();
   return {
-    x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
-    y: ((event.clientY - rect.top) / rect.height) * 2 - 1,
+    get controller() {
+      return controller;
+    },
+    refresh,
+    dispose: () => {
+      unobserve();
+      stop(false);
+    },
   };
 }
 
-const DEFAULT_OUTLINE = "var(--agent-avatar-outline, rgba(255, 255, 255, 0.32))";
-const NO_POINTER_HANDLERS = {};
-
 function AgentAvatarView(props: AgentAvatarProps) {
-  const {
-    body,
-    color,
-    eyes,
-    eyeColor,
-    mood = "waiting",
-    world = "floor",
-    ambient = "lively",
-    size = 32,
-    animated = true,
-    interactive = false,
-    sleepAfter = 0,
-    drowsyFor = 8000,
-    followPointer = false,
-    followFocus = false,
-    lookAt = null,
-    speaking = false,
-    level,
-    outline = false,
-    label,
-    seed,
-    className,
-    style,
-    ref,
-  } = props;
+  const { size = 32, interactive = false, label, className, style, ref } = props;
   const reducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
-    prefersReducedMotion,
-    noReducedMotion,
+    () => reducedMotionList().matches,
+    () => false,
   );
-  const config = useMemo(
-    () => resolveConfig({ body, color, eyes, eyeColor }),
-    [body, color, eyes, eyeColor],
-  );
-  const { color: resolvedColor, eyeColor: resolvedEyeColor } = config;
-  const palette = useMemo(
-    () => resolvePalette({ color: resolvedColor, eyeColor: resolvedEyeColor }),
-    [resolvedColor, resolvedEyeColor],
-  );
-  const input = useMemo<ControllerInput>(
-    () => ({
-      mood: MOOD_SET.has(mood) ? mood : "waiting",
+  const config = resolveConfig(props);
+  const palette = resolvePalette(config);
+  const defaultSeed = useId();
+  const liveOptions: LiveOptions = {
+    input: {
+      mood: pick(props.mood, MOODS, "waiting"),
       body: config.body,
       eyes: config.eyes,
-      world: WORLD_SET.has(world) ? world : "floor",
-      ambient: AMBIENT_LEVEL_SET.has(ambient) ? ambient : "lively",
-      sleepAfter,
-      drowsyFor,
-      speaking,
-      level: level ?? null,
-    }),
-    [mood, config.body, config.eyes, world, ambient, sleepAfter, drowsyFor, speaking, level],
-  );
-  const defaultSeed = useId();
-  const resolvedSeed = seed ?? `agent-avatar-${defaultSeed.replace(/[^\w-]/g, "")}`;
-  const live = animated && !reducedMotion;
-  const outlineColor = outline === true ? DEFAULT_OUTLINE : outline || null;
-  const liveOptions = useMemo<LiveOptions>(
-    () => ({
-      input,
-      palette,
-      outline: outlineColor,
-      live,
-      size,
-      seed: resolvedSeed,
-      lookAt,
-      followPointer,
-      followFocus,
-    }),
-    [input, palette, outlineColor, live, size, resolvedSeed, lookAt, followPointer, followFocus],
-  );
+      world: pick(props.world, WORLDS, "floor"),
+      ambient: pick(props.ambient, AMBIENT_LEVELS, "lively"),
+      sleepAfter: props.sleepAfter ?? 0,
+      drowsyFor: props.drowsyFor ?? 8000,
+      speaking: props.speaking ?? false,
+      level: props.level ?? null,
+    },
+    palette,
+    outline: props.outline === true ? DEFAULT_OUTLINE : props.outline || null,
+    live: (props.animated ?? true) && !reducedMotion,
+    size,
+    seed: props.seed ?? `agent-avatar-${defaultSeed.replace(/[^\w-]/g, "")}`,
+    lookAt: props.lookAt ?? null,
+    followPointer: props.followPointer ?? false,
+    followFocus: props.followFocus ?? false,
+  };
 
   const svgRef = useRef<SVGSVGElement>(null);
-  const controllerRef = useRef<AvatarController | null>(null);
-  const refreshRef = useRef<(() => void) | null>(null);
-  const optionsRef = useRef(liveOptions);
+  const runtimeRef = useRef<{ options: LiveOptions; mounted?: ReturnType<typeof mountAvatar> }>({
+    options: liveOptions,
+  });
 
   useLayoutEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
-    let visibility: Visibility = "hidden";
-    let runtime: ReturnType<typeof createRuntime> | undefined;
-    const refresh = () => {
-      if (visibility === "hidden") {
-        runtime?.pause();
-        return;
-      }
-      runtime ??= createRuntime(svg, () => optionsRef.current);
-      controllerRef.current = runtime.controller;
-      runtime.refresh(visibility === "live");
-    };
-    refreshRef.current = refresh;
-
-    const unobserve = observeVisibility(svg, (next) => {
-      if (visibility === next) return;
-      visibility = next;
-      refresh();
-    });
+    const state = runtimeRef.current;
+    const mounted = mountAvatar(svg, () => state.options);
+    state.mounted = mounted;
     return () => {
-      unobserve();
-      runtime?.dispose();
-      controllerRef.current = null;
-      refreshRef.current = null;
+      mounted.dispose();
+      state.mounted = undefined;
     };
   }, []);
 
   useImperativeHandle(
     ref,
     () => ({
-      play: (gesture) => controllerRef.current?.play(gesture, performance.now()),
-      poke: () => controllerRef.current?.poke(0, 0, performance.now()),
+      play: (gesture) => runtimeRef.current.mounted?.controller?.play(gesture, performance.now()),
+      poke: () => runtimeRef.current.mounted?.controller?.poke(0, 0, performance.now()),
     }),
     [],
   );
 
   useLayoutEffect(() => {
-    optionsRef.current = liveOptions;
-    refreshRef.current?.();
-  }, [liveOptions]);
+    if (runtimeRef.current.options === liveOptions) return;
+    runtimeRef.current.options = liveOptions;
+    runtimeRef.current.mounted?.refresh();
+  });
 
-  const pointerHandlers = interactive
-    ? {
-        onPointerMove: (event: PointerEvent<HTMLSpanElement>) =>
-          controllerRef.current?.setHover(localPoint(event), performance.now()),
-        onPointerLeave: () => controllerRef.current?.setHover(null, performance.now()),
-        onPointerDown: (event: PointerEvent<HTMLSpanElement>) => {
-          const point = localPoint(event);
-          controllerRef.current?.poke(point.x, point.y, performance.now());
-        },
-      }
-    : NO_POINTER_HANDLERS;
+  const onPointer = (e: PointerEvent<HTMLSpanElement>) => {
+    const ctrl = runtimeRef.current.mounted?.controller;
+    if (!ctrl) return;
+    if (e.type === "pointerleave") return ctrl.setHover(null, performance.now());
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    const y = ((e.clientY - r.top) / r.height) * 2 - 1;
+    if (e.type === "pointerdown") ctrl.poke(x, y, performance.now());
+    else ctrl.setHover({ x, y }, performance.now());
+  };
 
   return (
     <span
@@ -368,7 +313,9 @@ function AgentAvatarView(props: AgentAvatarProps) {
         userSelect: "none",
         ...style,
       }}
-      {...pointerHandlers}
+      onPointerMove={interactive ? onPointer : undefined}
+      onPointerLeave={interactive ? onPointer : undefined}
+      onPointerDown={interactive ? onPointer : undefined}
     >
       <svg
         ref={svgRef}
@@ -381,7 +328,7 @@ function AgentAvatarView(props: AgentAvatarProps) {
           <path
             data-part="body"
             fill={palette.body}
-            strokeWidth={OUTLINE_WIDTH}
+            strokeWidth={1.2}
             vectorEffect="non-scaling-stroke"
           />
           <path data-part="eye" strokeLinecap="round" strokeLinejoin="round" />
