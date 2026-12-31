@@ -33,7 +33,7 @@ export function FileVideoLink({
       aria-label={`Play ${item.name}`}
       className={cn(
         "relative z-10 flex shrink-0 items-center justify-center rounded-lg bg-inset text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-        tile && "size-full",
+        tile && "size-full rounded-b-none focus-visible:ring-inset",
         !tile && (compact ? "size-6" : "size-8"),
       )}
     >

@@ -28,6 +28,7 @@ function FileTile({ item, props }: { item: LibraryRecord; props: FilesViewProps 
       {...interaction.handlers}
       className={cn(
         "group/row relative min-w-0 rounded-lg border bg-surface hover:bg-row-hover",
+        item.entityType !== "file_folder" && "flex flex-col",
         props.selected.has(item.entityId) &&
           "border-primary bg-row-selected text-row-selected-foreground",
         interaction.over && "bg-row-highlight ring-2 ring-ring",
@@ -39,8 +40,8 @@ function FileTile({ item, props }: { item: LibraryRecord; props: FilesViewProps 
         <>
           <div
             className={cn(
-              "relative flex items-center justify-center overflow-hidden rounded-t-lg bg-inset",
-              thumbnail ? "aspect-4/3" : "aspect-video max-h-32",
+              "relative flex w-full grow items-center justify-center overflow-hidden rounded-t-lg bg-inset",
+              thumbnail ? "aspect-4/3" : "aspect-video",
             )}
           >
             {thumbnail ? (
