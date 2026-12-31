@@ -1,14 +1,9 @@
-import {
-  pokeRecoil,
-  settleBlink,
-  wakeEyes,
-  type Motion,
-  type MotionSpec,
-} from "../gestures/gestures.ts";
+import { pokeRecoil, settleBlink, wakeEyes } from "../gestures/gestures.ts";
 import { bump, clamp, shortAngle, smoothstep, TAU } from "../math.ts";
+import { HAPPY_PERIOD, surprisedPulse } from "../moods.ts";
 import type { PoseDelta } from "../pose.ts";
-import type { BodyCharacter } from "./character.ts";
-import { lazy, profile } from "./profile.ts";
+import { defineCharacter, totalSeconds, whenLively } from "./kit.ts";
+import { lazy, outlineTarget, profile } from "./profile.ts";
 
 const TIP = -Math.PI / 2;
 
@@ -39,130 +34,16 @@ function splash(r: number, size: number): PoseDelta {
   return { squashY: -0.24 * size * ripple, squashX: 0.2 * size * ripple, flex: -size * ripple };
 }
 
-function jump(p: number): PoseDelta {
-  if (p < 0.15) {
-    const s = Math.sin(((p / 0.15) * Math.PI) / 2);
-    return { squashY: -0.15 * s, squashX: 0.12 * s, flex: -0.4 * s };
-  }
-  if (p < 0.65) {
-    const q = (p - 0.15) / 0.5;
-    const air = Math.sin(q * Math.PI);
-    const release = smoothstep(0, 0.2, q);
-    // Fast near the ground it pulls long; at the top it falls round.
-    const long = (1 - air) * release * (1 - smoothstep(0.85, 1, q));
-    return {
-      hop: 16 * air,
-      squashY: -0.15 * (1 - release) + 0.1 * long,
-      squashX: 0.12 * (1 - release) - 0.07 * long,
-      flex: -0.4 * (1 - release) + 0.8 * long,
-      gazeY: -0.3 * air,
-    };
-  }
-  return splash((p - 0.65) / 0.35, 1);
-}
-
 const FIRST_HOP = 14;
 const HOPS = [
   { height: FIRST_HOP, seconds: 0.5 },
   { height: 5, seconds: 0.3 },
 ];
 const RIPPLE_SECONDS = 0.7;
-const BOUNCE_SECONDS = HOPS.reduce((sum, hop) => sum + hop.seconds, RIPPLE_SECONDS);
+const BOUNCE_SECONDS = totalSeconds(HOPS, RIPPLE_SECONDS);
 
-/** Two hops, then the last landing ripples out instead of bouncing again. */
-function bounce(p: number): PoseDelta {
-  let t = p * BOUNCE_SECONDS;
-  for (const [index, { height, seconds }] of HOPS.entries()) {
-    if (t < seconds) {
-      const phase = t / seconds;
-      const k = height / FIRST_HOP;
-      const takeoff = index > 0 ? bump(phase, 0, 0.12) : 0;
-      const contact = takeoff + (index < HOPS.length - 1 ? bump(phase, 1, 0.12) : 0);
-      return {
-        hop: 4 * height * phase * (1 - phase),
-        squashY: -0.2 * k * contact,
-        squashX: 0.16 * k * contact,
-        flex: k * (0.3 * Math.sin(phase * Math.PI) - 0.9 * contact),
-      };
-    }
-    t -= seconds;
-  }
-  return splash(t / RIPPLE_SECONDS, 0.6);
-}
-
-const MOTIONS: Partial<Record<Motion, MotionSpec>> = {
-  jump: { duration: 1.2, delta: jump },
-  bounce: { duration: BOUNCE_SECONDS, delta: bounce },
-  // A water-balloon jiggle: the body barely tips, the surface ripples, the tip lags behind.
-  wiggle: {
-    duration: 1.1,
-    delta: (p) => {
-      const fade = smoothstep(0, 0.08, p) * (1 - p) ** 1.5;
-      const ripple = Math.sin(p * TAU * 4) * fade;
-      return {
-        squashX: 0.07 * ripple,
-        squashY: -0.07 * ripple,
-        flex: 0.6 * Math.sin(p * TAU * 4 - 1) * fade,
-        roll: 0.06 * Math.sin(p * TAU * 2) * (1 - p),
-      };
-    },
-  },
-  poke: {
-    duration: 0.8,
-    delta: (p, params) => {
-      const decay = (1 - p) ** 2;
-      const jelly = Math.cos(p * TAU * 3) * decay;
-      return {
-        squashY: -0.16 * jelly,
-        squashX: 0.12 * jelly,
-        flex: -0.7 * Math.cos(p * TAU * 3 - 0.8) * decay,
-        ...pokeRecoil(p, params),
-      };
-    },
-  },
-  // Every calm mood change lands as a small plop.
-  settle: {
-    duration: 0.6,
-    delta: (p) => {
-      const dip = Math.sin(clamp(p / 0.4, 0, 1) * Math.PI);
-      const rebound = p > 0.4 ? Math.sin(((p - 0.4) / 0.6) * TAU) * (1 - p) : 0;
-      return {
-        squashY: -0.08 * dip + 0.05 * rebound,
-        squashX: 0.07 * dip - 0.04 * rebound,
-        flex: -0.3 * dip + 0.2 * rebound,
-        ...settleBlink(p),
-      };
-    },
-  },
-  // The weight sinks into the belly and spreads; the drop does not tip.
-  slump: {
-    duration: 1,
-    delta: (p) => {
-      const sag = Math.sin(p * Math.PI) * (1 - p);
-      return { squashY: -0.14 * sag, squashX: 0.11 * sag, flex: -0.7 * sag };
-    },
-  },
-  // It pulls up long, then drops back and wobbles round.
-  wake: {
-    duration: 0.9,
-    delta: (p) => {
-      const up = p < 0.5 ? Math.sin((p / 0.5) * Math.PI) : 0;
-      const land = p >= 0.5 ? splash((p - 0.5) / 0.5, 0.4) : {};
-      return {
-        ...land,
-        hop: up * 7,
-        squashY: up * 0.08 + (land.squashY ?? 0),
-        flex: up * 0.7 + (land.flex ?? 0),
-        ...wakeEyes(p),
-      };
-    },
-  },
-};
-
-const HAPPY_BEAT = 0.95;
-
-export const drop: BodyCharacter = {
-  outline(base, { clock, flex }) {
+export const drop = defineCharacter({
+  outline(base, { clock, flex }, out) {
     if (flex === 0) return base;
     const { tip: tipWeight, side: sideWeight, lean: leanWeight } = weights();
     const f = clamp(flex, -1, 1);
@@ -170,17 +51,16 @@ export const drop: BodyCharacter = {
     const lean = TIP_LEAN * Math.min(1, 2 * Math.abs(f)) * sway(clock);
     const tipScale = TIP_STRETCH * f;
     const sideScale = SIDE_SPREAD * f;
-    // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
-    const out = new Array<number>(base.length);
+    const target = outlineTarget(base.length, out);
     for (let i = 0; i < base.length; i++) {
-      out[i] =
+      target[i] =
         (base[i] ?? 0) *
         (1 +
           tipScale * (tipWeight[i] ?? 0) -
           sideScale * (sideWeight[i] ?? 0) +
           lean * (leanWeight[i] ?? 0));
     }
-    return out;
+    return target;
   },
   tempo: {
     waiting: 0.6,
@@ -191,32 +71,141 @@ export const drop: BodyCharacter = {
     surprised: 1.5,
     dizzy: 2.5,
   },
-  motions: MOTIONS,
+  motions: {
+    jump: {
+      duration: 1.2,
+      delta(p) {
+        if (p < 0.15) {
+          const s = Math.sin(((p / 0.15) * Math.PI) / 2);
+          return { squashY: -0.15 * s, squashX: 0.12 * s, flex: -0.4 * s };
+        }
+        if (p < 0.65) {
+          const q = (p - 0.15) / 0.5;
+          const air = Math.sin(q * Math.PI);
+          const release = smoothstep(0, 0.2, q);
+          // Fast near the ground it pulls long; at the top it falls round.
+          const long = (1 - air) * release * (1 - smoothstep(0.85, 1, q));
+          return {
+            hop: 16 * air,
+            squashY: -0.15 * (1 - release) + 0.1 * long,
+            squashX: 0.12 * (1 - release) - 0.07 * long,
+            flex: -0.4 * (1 - release) + 0.8 * long,
+            gazeY: -0.3 * air,
+          };
+        }
+        return splash((p - 0.65) / 0.35, 1);
+      },
+    },
+    // Two hops, then the last landing ripples out instead of bouncing again.
+    bounce: {
+      duration: BOUNCE_SECONDS,
+      delta(p) {
+        let t = p * BOUNCE_SECONDS;
+        for (const [index, { height, seconds }] of HOPS.entries()) {
+          if (t < seconds) {
+            const phase = t / seconds;
+            const k = height / FIRST_HOP;
+            const takeoff = index > 0 ? bump(phase, 0, 0.12) : 0;
+            const contact = takeoff + (index < HOPS.length - 1 ? bump(phase, 1, 0.12) : 0);
+            return {
+              hop: 4 * height * phase * (1 - phase),
+              squashY: -0.2 * k * contact,
+              squashX: 0.16 * k * contact,
+              flex: k * (0.3 * Math.sin(phase * Math.PI) - 0.9 * contact),
+            };
+          }
+          t -= seconds;
+        }
+        return splash(t / RIPPLE_SECONDS, 0.6);
+      },
+    },
+    // A water-balloon jiggle: the body barely tips, the surface ripples, the tip lags behind.
+    wiggle: {
+      duration: 1.1,
+      delta: (p) => {
+        const fade = smoothstep(0, 0.08, p) * (1 - p) ** 1.5;
+        const ripple = Math.sin(p * TAU * 4) * fade;
+        return {
+          squashX: 0.07 * ripple,
+          squashY: -0.07 * ripple,
+          flex: 0.6 * Math.sin(p * TAU * 4 - 1) * fade,
+          roll: 0.06 * Math.sin(p * TAU * 2) * (1 - p),
+        };
+      },
+    },
+    poke: {
+      duration: 0.8,
+      delta: (p, params) => {
+        const decay = (1 - p) ** 2;
+        const jelly = Math.cos(p * TAU * 3) * decay;
+        return {
+          squashY: -0.16 * jelly,
+          squashX: 0.12 * jelly,
+          flex: -0.7 * Math.cos(p * TAU * 3 - 0.8) * decay,
+          ...pokeRecoil(p, params),
+        };
+      },
+    },
+    // Every calm mood change lands as a small plop.
+    settle: {
+      duration: 0.6,
+      delta: (p) => {
+        const dip = Math.sin(clamp(p / 0.4, 0, 1) * Math.PI);
+        const rebound = p > 0.4 ? Math.sin(((p - 0.4) / 0.6) * TAU) * (1 - p) : 0;
+        return {
+          squashY: -0.08 * dip + 0.05 * rebound,
+          squashX: 0.07 * dip - 0.04 * rebound,
+          flex: -0.3 * dip + 0.2 * rebound,
+          ...settleBlink(p),
+        };
+      },
+    },
+    // The weight sinks into the belly and spreads; the drop does not tip.
+    slump: {
+      duration: 1,
+      delta: (p) => {
+        const sag = Math.sin(p * Math.PI) * (1 - p);
+        return { squashY: -0.14 * sag, squashX: 0.11 * sag, flex: -0.7 * sag };
+      },
+    },
+    // It pulls up long, then drops back and wobbles round.
+    wake: {
+      duration: 0.9,
+      delta: (p) => {
+        const up = p < 0.5 ? Math.sin((p / 0.5) * Math.PI) : 0;
+        const land = p >= 0.5 ? splash((p - 0.5) / 0.5, 0.4) : {};
+        return {
+          ...land,
+          hop: up * 7,
+          squashY: up * 0.08 + (land.squashY ?? 0),
+          flex: up * 0.7 + (land.flex ?? 0),
+          ...wakeEyes(p),
+        };
+      },
+    },
+  },
   moods: {
     // A drip gathers: the tip draws out over seconds, lets go, and springs round.
-    waiting: (shared, t, _noise, ambient) => {
-      if (ambient !== "lively") return shared;
+    waiting: whenLively((shared, t) => {
       const cycle = (t % 8) / 8;
       const gather = cycle < 0.88 ? smoothstep(0, 0.88, cycle) : 1 - smoothstep(0.88, 1, cycle);
       return { ...shared, flex: 0.3 * gather };
-    },
-    happy: (shared, t, _noise, ambient) => {
-      if (ambient !== "lively") return shared;
-      const phase = (t % HAPPY_BEAT) / HAPPY_BEAT;
+    }),
+    happy: whenLively((shared, t) => {
+      const phase = (t % HAPPY_PERIOD) / HAPPY_PERIOD;
       const air = phase < 0.55 ? Math.sin((phase / 0.55) * Math.PI) : 0;
       const land = phase >= 0.55 && phase < 0.75 ? Math.sin(((phase - 0.55) / 0.2) * Math.PI) : 0;
       return { ...shared, flex: 0.4 * air - 0.8 * land };
-    },
+    }),
     // Plump and round with feeling.
-    love: (shared, t, _noise, ambient) =>
-      ambient === "lively" ? { ...shared, flex: -0.3 - 0.1 * Math.sin(t * 2.2) } : shared,
+    love: whenLively((shared, t) => ({ ...shared, flex: -0.3 - 0.1 * Math.sin(t * 2.2) })),
     // It shoots up long, then lands in a splat.
     surprised: (shared, t) => {
-      const up = t < 0.45 ? Math.sin((t / 0.45) * Math.PI) : 0;
+      const up = surprisedPulse(t);
       const land = t >= 0.45 && t < 0.8 ? Math.sin(((t - 0.45) / 0.35) * Math.PI) : 0;
       return { ...shared, flex: 0.8 * up - 0.6 * land };
     },
-    sorry: (shared) => ({ ...shared, flex: -0.4, squashY: 0.93, squashX: 1.06 }),
+    sorry: { flex: -0.4, squashY: 0.93, squashX: 1.06 },
     dizzy: (shared, t) => ({ ...shared, flex: 0.35 * Math.sin(t * 6.4) }),
     drowsy: (shared, t) => {
       const p = (t % 3.6) / 3.6;
@@ -224,12 +213,11 @@ export const drop: BodyCharacter = {
       return { ...shared, flex: -0.4 * droop };
     },
     // Asleep it pools a little on the floor.
-    asleep: (shared) => ({ ...shared, flex: -0.5, squashY: 0.95, squashX: 1.04 }),
+    asleep: { flex: -0.5, squashY: 0.95, squashX: 1.04 },
   },
   // Water: the squash rings a little longer than the shared body, and the tip lags and wobbles.
   springs: {
-    squashX: { stiffness: 300, damping: 11 },
-    squashY: { stiffness: 300, damping: 11 },
-    flex: { stiffness: 160, damping: 9 },
+    squash: [300, 11],
+    flex: [160, 9],
   },
-};
+});

@@ -1,14 +1,11 @@
-import type { AmbientLevel } from "../../config/presets.ts";
-import { PROFILE_SAMPLES } from "../../geometry/bodies.ts";
 import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
 import { clamp, shortAngle, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
-import type { BodyCharacter, OutlineState } from "./character.ts";
-import { lazy, profile } from "./profile.ts";
+import type { OutlineState } from "./character.ts";
+import { ambient, defineCharacter, peekMotion, spinThen, whenLively } from "./kit.ts";
+import { lazy, outlineTarget, profile } from "./profile.ts";
 
 const DEG = Math.PI / 180;
-
-const lively = (ambient: AmbientLevel) => ambient === "lively";
 
 /** Seconds for the billow to pass once along the top. */
 export const BILLOW_PERIOD = 6;
@@ -40,24 +37,28 @@ const bumpWeights = lazy(() => {
       weights.reduce((sum, w) => sum + (w[i] ?? 0), 0),
     ),
   );
-  const out = Array.from<number>({ length: PROFILE_SAMPLES });
-  return { w0: weights[0]!, w1: weights[1]!, w2: weights[2]!, puffed, out };
+  return { w0: weights[0]!, w1: weights[1]!, w2: weights[2]!, puffed };
 });
 
 /** A slow wave swells the bumps from left to right; flex puffs or flattens them all. */
-function outline(base: readonly number[], { clock, flex }: OutlineState): readonly number[] {
-  const { w0, w1, w2, puffed, out } = bumpWeights();
+function outline(
+  base: readonly number[],
+  { clock, flex }: OutlineState,
+  out?: number[],
+): readonly number[] {
+  const { w0, w1, w2, puffed } = bumpWeights();
   const phase = (clock / BILLOW_PERIOD) * TAU;
   const s0 = BILLOW * Math.sin(phase - BUMPS[0].lag);
   const s1 = BILLOW * Math.sin(phase - BUMPS[1].lag);
   const s2 = BILLOW * Math.sin(phase - BUMPS[2].lag);
   const puff = PUFF * clamp(flex, -1, 1);
-  for (let i = 0; i < PROFILE_SAMPLES; i++) {
+  const target = outlineTarget(base.length, out);
+  for (let i = 0; i < base.length; i++) {
     const lift =
       (puffed[i] ?? 0) * puff + (w0[i] ?? 0) * s0 + (w1[i] ?? 0) * s1 + (w2[i] ?? 0) * s2;
-    out[i] = (base[i] ?? 0) * (1 + lift);
+    target[i] = (base[i] ?? 0) * (1 + lift);
   }
-  return out;
+  return target;
 }
 
 /** Soft rises that ease up and down with no contact, puffing as they rise. */
@@ -66,10 +67,7 @@ function bob(p: number, height: number, cycles: number): PoseDelta {
   return { hop: height * rise, flex: 0.35 * rise };
 }
 
-const SPIN_SECONDS = 0.7;
-const SPIN_BOB_SECONDS = 1.1;
-
-export const cloud: BodyCharacter = {
+export const cloud = defineCharacter({
   outline,
   tempo: {
     focused: 0.4,
@@ -88,13 +86,12 @@ export const cloud: BodyCharacter = {
   },
   // Vapour: the softest body. Everything eases in slowly and settles without ringing.
   springs: {
-    x: { stiffness: 60, damping: 14 },
-    hop: { stiffness: 70, damping: 14 },
-    roll: { stiffness: 50, damping: 12 },
-    squashX: { stiffness: 120, damping: 16 },
-    squashY: { stiffness: 120, damping: 16 },
-    scale: { stiffness: 80, damping: 15 },
-    flex: { stiffness: 40, damping: 10 },
+    x: [60, 14],
+    hop: [70, 14],
+    roll: [50, 12],
+    squash: [120, 16],
+    scale: [80, 15],
+    flex: [40, 10],
   },
   motions: {
     // It does not crouch or land: it puffs, rises, hangs, and drifts back down.
@@ -106,24 +103,14 @@ export const cloud: BodyCharacter = {
       },
     },
     bounce: { duration: 2, delta: (p) => bob(p, 8, 2) },
-    spinBounce: {
-      duration: SPIN_SECONDS + SPIN_BOB_SECONDS,
-      delta: (p) => {
-        const t = p * (SPIN_SECONDS + SPIN_BOB_SECONDS);
-        if (t >= SPIN_SECONDS)
-          return { yaw: TAU, ...bob((t - SPIN_SECONDS) / SPIN_BOB_SECONDS, 5, 1) };
-        const s = t / SPIN_SECONDS;
-        return { yaw: TAU * smoothstep(0, 1, s), hop: 3 * Math.sin(s * Math.PI) };
-      },
-    },
+    spinBounce: spinThen({
+      spin: 0.7,
+      after: 1.1,
+      spinDelta: (s) => ({ yaw: TAU * smoothstep(0, 1, s), hop: 3 * Math.sin(s * Math.PI) }),
+      follow: (_s, phase) => ({ yaw: TAU, ...bob(phase, 5, 1) }),
+    }),
     // Drifts aside and thins out, with no tilt.
-    peek: {
-      duration: 1.8,
-      delta: (p) => {
-        const e = smoothstep(0, 0.25, p) * (1 - smoothstep(0.75, 1, p));
-        return { x: -12 * e, yaw: -0.5 * e, gazeX: -0.7 * e, hop: -2 * e, flex: -0.4 * e };
-      },
-    },
+    peek: peekMotion((e) => ({ x: -12 * e, hop: -2 * e, flex: -0.4 * e })),
     // Three puffs while it sways a little.
     wiggle: {
       duration: 1.6,
@@ -171,45 +158,37 @@ export const cloud: BodyCharacter = {
   },
   moods: {
     // Drifts side to side in place of rocking.
-    thinking: (shared, t, _noise, ambient) => {
-      if (!lively(ambient)) return { ...shared, flex: 0.15 };
+    thinking: whenLively((shared, t) => {
       const drift = Math.sin(t * 1.1);
       return { ...shared, x: 2.5 * drift, roll: (shared.roll ?? 0) - 0.1 * drift, flex: 0.15 };
-    },
-    focused: (shared) => ({ ...shared, flex: -0.2 }),
+    }, 0.15),
+    focused: -0.2,
     // Floats up and stays aloft, puffed, drifting slowly. It never lands.
-    happy: (shared, t, _noise, ambient) =>
-      lively(ambient)
-        ? {
-            ...shared,
-            hop: 4 + 2 * Math.sin((t * TAU) / 2.2),
-            x: 3 * Math.sin((t * TAU) / 4.4),
-            roll: 0.4 * (shared.roll ?? 0),
-            squashX: 1,
-            squashY: 1,
-            flex: 0.5,
-          }
-        : { ...shared, flex: 0.5 },
-    love: (shared) => ({ ...shared, flex: 0.7 }),
+    happy: whenLively(
+      (shared, t) => ({
+        ...shared,
+        hop: 4 + 2 * Math.sin((t * TAU) / 2.2),
+        x: 3 * Math.sin((t * TAU) / 4.4),
+        roll: 0.4 * (shared.roll ?? 0),
+        squashX: 1,
+        squashY: 1,
+        flex: 0.5,
+      }),
+      0.5,
+    ),
+    love: 0.7,
     // Puffs up at the fright, then eases back to half puffed.
     surprised: (shared, t) => ({ ...shared, flex: 0.4 + 0.6 * Math.exp(-1.5 * t) }),
     // Gathers low: sinks, flattens and spreads.
-    sorry: (shared, _t, _noise, ambient) => ({
-      ...shared,
-      hop: lively(ambient) ? -3.5 : shared.hop,
-      squashX: 1.08,
-      squashY: 0.92,
-      flex: -0.8,
-    }),
+    sorry: whenLively(
+      (shared) => ({ ...shared, hop: -3.5, squashX: 1.08, squashY: 0.92, flex: -0.8 }),
+      { squashX: 1.08, squashY: 0.92, flex: -0.8 },
+    ),
     dizzy: (shared, t) => ({ ...shared, flex: 0.5 * Math.sin(t * 2.1) }),
-    asleep: (shared) => ({ ...shared, squashX: 1.04, squashY: 0.96, flex: -0.4 }),
+    asleep: { squashX: 1.04, squashY: 0.96, flex: -0.4 },
   },
   ambient: {
     // Now and then it billows, beside the shared glances.
-    waiting: {
-      every: [6, 12],
-      picks: [{ motion: "wink" }, { motion: "lookAround" }, { motion: "wiggle" }],
-      space: [{ motion: "swoop" }, { motion: "flip" }],
-    },
+    waiting: ambient([6, 12], ["wink", "lookAround", "wiggle"], ["swoop", "flip"]),
   },
-};
+});

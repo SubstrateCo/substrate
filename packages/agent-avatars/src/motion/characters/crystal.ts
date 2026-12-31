@@ -1,7 +1,8 @@
-import { pokeRecoil, settleBlink, type MotionSpec } from "../gestures/gestures.ts";
-import { bump, clamp01, easeInOutCubic, easeInOutSine, TAU } from "../math.ts";
-import type { BodyCharacter } from "./character.ts";
-import { lazy, profile } from "./profile.ts";
+import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
+import { clamp01, easeInOutCubic, easeInOutSine, TAU } from "../math.ts";
+import { HAPPY_PERIOD, loveBeat } from "../moods.ts";
+import { ambient, defineCharacter, scaleSquash, totalSeconds, whenLively } from "./kit.ts";
+import { lazy, outlineTarget, profile } from "./profile.ts";
 
 /** The top shoulder of the gem in `bodies.ts`, where the two upper facets meet the sides. */
 const SHOULDER_X = 0.65;
@@ -17,7 +18,6 @@ const ring = (seconds: number) =>
 
 /** Glass hardly gives: it keeps a quarter of the shared squash. */
 const RIGID = 0.25;
-const rigid = (value: number | undefined) => 1 + ((value ?? 1) - 1) * RIGID;
 
 // The samples whose ray meets one of the two upper facets, with their ray direction.
 const spire = lazy(() =>
@@ -31,22 +31,25 @@ const spire = lazy(() =>
 );
 
 /** The top point moves up or down; the upper facets stay straight lines to the shoulders. */
-function outline(base: readonly number[], { flex }: { flex: number }): readonly number[] {
+function outline(
+  base: readonly number[],
+  { flex }: { flex: number },
+  out?: number[],
+): readonly number[] {
   if (flex === 0) return base;
   const rays = spire();
   const apex = 1 + SPIRE_GROWTH * flex;
   const ex = -SHOULDER_X;
   const ey = SHOULDER_Y + apex;
-  // oxlint-disable-next-line unicorn/no-new-array -- Each slot is written below; avoid a separate fill pass.
-  const out = new Array<number>(base.length);
+  const target = outlineTarget(base.length, out);
   for (let i = 0; i < base.length; i++) {
     const ray = rays[i];
     // Intersect the ray with the facet from the shoulder (0.65, -0.38) to the apex (0, -apex).
-    out[i] = ray
+    target[i] = ray
       ? (SHOULDER_X * -ey - SHOULDER_Y * ex) / (ray.dx * -ey - ray.dy * ex)
       : (base[i] ?? 0);
   }
-  return out;
+  return target;
 }
 
 const BOUNCES = [
@@ -54,7 +57,7 @@ const BOUNCES = [
   { height: 5, seconds: 0.28 },
   { height: 1.8, seconds: 0.17 },
 ];
-const BOUNCE_SECONDS = BOUNCES.reduce((sum, b) => sum + b.seconds, 0);
+const BOUNCE_SECONDS = totalSeconds(BOUNCES);
 const RING_TAIL = 0.25;
 
 /** Hard bounces with no give: each landing rings instead of squashing. */
@@ -71,39 +74,16 @@ function bounceAt(seconds: number, scale = 1) {
   return { hop, roll };
 }
 
-const bounce: MotionSpec = {
-  duration: BOUNCE_SECONDS + RING_TAIL,
-  delta: (p) => bounceAt(p * (BOUNCE_SECONDS + RING_TAIL)),
-};
-
 const JUMP_SECONDS = 1;
-const jump: MotionSpec = {
-  duration: JUMP_SECONDS,
-  delta: (p) => {
-    if (p < 0.12) return { squashY: -0.03 * Math.sin((p / 0.12) * Math.PI) };
-    if (p < 0.72) {
-      const phase = (p - 0.12) / 0.6;
-      const air = Math.sin(phase * Math.PI);
-      // A jewel shows every face in the air and lands facing front again.
-      return { hop: 16 * air, yaw: easeInOutSine(phase) * TAU, flex: 0.5 * air, gazeY: -0.3 * air };
-    }
-    const landed = (p - 0.72) * JUMP_SECONDS;
-    return {
-      roll: 0.04 * ring(landed) * (1 - p),
-      squashY: -0.03 * Math.sin(clamp01(landed / 0.1) * Math.PI),
-    };
-  },
-};
 
-export const crystal: BodyCharacter = {
+export const crystal = defineCharacter({
   outline,
   springs: {
-    roll: { stiffness: 220, damping: 28 },
-    x: { stiffness: 200, damping: 26 },
-    yaw: { stiffness: 140, damping: 20 },
-    squashX: { stiffness: 600, damping: 44 },
-    squashY: { stiffness: 600, damping: 44 },
-    flex: { stiffness: 200, damping: 24 },
+    roll: [220, 28],
+    x: [200, 26],
+    yaw: [140, 20],
+    squash: [600, 44],
+    flex: [200, 24],
   },
   motions: {
     poke: {
@@ -117,8 +97,32 @@ export const crystal: BodyCharacter = {
         };
       },
     },
-    jump,
-    bounce,
+    jump: {
+      duration: JUMP_SECONDS,
+      delta: (p) => {
+        if (p < 0.12) return { squashY: -0.03 * Math.sin((p / 0.12) * Math.PI) };
+        if (p < 0.72) {
+          const phase = (p - 0.12) / 0.6;
+          const air = Math.sin(phase * Math.PI);
+          // A jewel shows every face in the air and lands facing front again.
+          return {
+            hop: 16 * air,
+            yaw: easeInOutSine(phase) * TAU,
+            flex: 0.5 * air,
+            gazeY: -0.3 * air,
+          };
+        }
+        const landed = (p - 0.72) * JUMP_SECONDS;
+        return {
+          roll: 0.04 * ring(landed) * (1 - p),
+          squashY: -0.03 * Math.sin(clamp01(landed / 0.1) * Math.PI),
+        };
+      },
+    },
+    bounce: {
+      duration: BOUNCE_SECONDS + RING_TAIL,
+      delta: (p) => bounceAt(p * (BOUNCE_SECONDS + RING_TAIL)),
+    },
     spin: {
       duration: 1.4,
       delta: (p) => {
@@ -169,20 +173,16 @@ export const crystal: BodyCharacter = {
   },
   moods: {
     happy: (shared, t, _noise, ambient) => {
-      const pose = { ...shared, squashX: rigid(shared.squashX), squashY: rigid(shared.squashY) };
+      const pose = scaleSquash(shared, RIGID);
       // Quiet avatars keep the rest outline.
       if (ambient === "lively") {
         pose.flex = 0.35;
         // Each landing of the shared happy hop (at 0.55 of its 0.95 s cycle) rings once.
-        pose.roll = (shared.roll ?? 0) + 0.03 * ring((t % 0.95) - 0.55 * 0.95);
+        pose.roll = (shared.roll ?? 0) + 0.03 * ring((t % HAPPY_PERIOD) - 0.55 * HAPPY_PERIOD);
       }
       return pose;
     },
-    love: (shared, t, _noise, ambient) => {
-      const p = (t % 1.1) / 1.1;
-      const beat = bump(p, 0.08, 0.06) + 0.6 * bump(p, 0.28, 0.06);
-      return ambient === "lively" ? { ...shared, flex: 0.15 + 0.4 * beat } : shared;
-    },
+    love: whenLively((shared, t) => ({ ...shared, flex: 0.15 + 0.4 * loveBeat(t) })),
     surprised: (shared, t, _noise, ambient) => {
       // The point shoots up instead of the body stretching.
       const flex = 0.5 + 0.5 * Math.exp(-t * 3);
@@ -199,16 +199,7 @@ export const crystal: BodyCharacter = {
     }),
   },
   ambient: {
-    waiting: {
-      every: [8, 14],
-      // A rare display turn; quiet avatars drop it, as `spin` is a big motion.
-      picks: [
-        { motion: "wink" },
-        { motion: "lookAround" },
-        { motion: "lookAround" },
-        { motion: "spin" },
-      ],
-      space: [{ motion: "swoop" }, { motion: "flip" }],
-    },
+    // A rare display turn; quiet avatars drop it, as `spin` is a big motion.
+    waiting: ambient([8, 14], ["wink", "lookAround", "lookAround", "spin"], ["swoop", "flip"]),
   },
-};
+});
