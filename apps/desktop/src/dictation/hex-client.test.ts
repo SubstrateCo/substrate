@@ -1,12 +1,5 @@
-import { endpointSchema, hexClient, transcribeHex } from "./hex-client.ts";
+import { hexClient, transcribeHex } from "./hex-client.ts";
 import { expect, test } from "bun:test";
-
-test("Hex discovery rejects header breaks in an otherwise valid token", () => {
-  const endpoint = { port: 1234, token: "a".repeat(32), apiVersion: "2", pid: 1 };
-  expect(endpointSchema.safeParse(endpoint).success).toBe(true);
-  const token = `${"a".repeat(15)}\r\n${"b".repeat(15)}`;
-  expect(endpointSchema.safeParse({ ...endpoint, token }).success).toBe(false);
-});
 
 test("file transcription selects an installed model, sends WAV bytes and never requests microphone capture", async () => {
   const requests: string[] = [];

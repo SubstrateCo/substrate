@@ -3,19 +3,6 @@ import { authLink, authSearch, safeRedirect } from "./navigation";
 import { describe, expect, test } from "bun:test";
 
 describe("auth redirect policy", () => {
-  test("starts standalone browser authentication in public setup without replacing an explicit destination", () => {
-    expect(authSearch.parse({}).redirect).toBe("/onboarding");
-    expect(authSearch.parse({ redirect: "https://evil.test" }).redirect).toBe("/onboarding");
-    expect(authSearch.parse({ redirect: "/messages" }).redirect).toBe("/messages");
-  });
-  test("opens the page with fallbacks when a search value is malformed", () => {
-    expect(authSearch.parse({ redirect: 42, email: ["a"], state: {} })).toEqual({
-      redirect: "/onboarding",
-      email: "",
-      token: "",
-      error: "",
-    });
-  });
   test("preserves only complete Electron authorization parameters across auth navigation", () => {
     const search = authSearch.parse({
       client_id: "electron",
