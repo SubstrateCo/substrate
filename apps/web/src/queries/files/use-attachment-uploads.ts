@@ -1,3 +1,4 @@
+import type { BillingState } from "@substrate/contracts/billing";
 import { MAX_ATTACHMENTS } from "@substrate/contracts/files/attachments";
 import { uploadLimit } from "@substrate/contracts/files/input";
 import { ApiError } from "@substrate/contracts/http-result";
@@ -43,12 +44,17 @@ function createUploads() {
   };
 }
 
+function selectUploadLimit(organization: { billing?: { state: BillingState } | null }) {
+  return uploadLimit(organization.billing?.state ?? "trial");
+}
+
 export function useUploadLimit(organizationId: string) {
   const organization = useQuery({
     ...currentOrganizationQueryOptions(organizationId),
     enabled: false,
+    select: selectUploadLimit,
   });
-  return uploadLimit(organization.data?.billing?.state ?? "trial");
+  return organization.data ?? uploadLimit("trial");
 }
 
 export function useAttachmentUploads(limit: ReturnType<typeof uploadLimit>, existingCount = 0) {
