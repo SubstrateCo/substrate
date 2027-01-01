@@ -155,7 +155,9 @@ function useMessageHistory({
     : ended;
   const newer =
     settled && !live && last
-      ? edge(last, !!last.data?.length, () => move(withNewer(current.pages, rows.at(-1))))
+      ? edge(latest.data === undefined ? latest : last, !!last.data?.length, () =>
+          move(withNewer(current.pages, rows.at(-1))),
+        )
       : ended;
 
   return {
