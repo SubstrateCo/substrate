@@ -167,6 +167,10 @@ export function WorkspaceFrame({
   const [agentPresence, setAgentPresence] = useState<readonly HeaderAgentActivity[]>([]);
   const desktop = useMinWidth("md");
   const WorkspaceNav = desktop ? DesktopWorkspaceNav : MobileWorkspaceNav;
+  const otherWorkspaceCount = organizations.reduce(
+    (sum, row) => (row.organizationId === organizationId ? sum : sum + row.count),
+    0,
+  );
   useEffect(() => setBrowserChromeSurface(desktop ? "background" : "surface"), [desktop]);
   const [chatPosition] = useState(createChatPositions);
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null);
@@ -180,6 +184,7 @@ export function WorkspaceFrame({
       userId={userId}
       organizationId={organizationId}
       attention={organizations}
+      otherWorkspaceCount={otherWorkspaceCount}
     />
   ) : (
     <Link to="/organizations" aria-label="Workspaces">
@@ -227,6 +232,7 @@ export function WorkspaceFrame({
                   apps={visibleApps}
                   badges={badges}
                   inboxBadge={inboxBadge}
+                  otherWorkspaceCount={otherWorkspaceCount}
                   switcher={switcher}
                   userMenu={userMenu}
                   searchable={hasWorkspaceAccess}

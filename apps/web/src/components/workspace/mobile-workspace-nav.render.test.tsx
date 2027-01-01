@@ -57,13 +57,20 @@ const { PageSidebarHeader } = await import("@/components/layout/page-layout/page
 const { workspaceApps } = await import("./apps/workspace-apps");
 const Providers = await appProviders();
 
-function Navigation({ searchable = false }: { searchable?: boolean }) {
+function Navigation({
+  searchable = false,
+  otherWorkspaceCount = 0,
+}: {
+  searchable?: boolean;
+  otherWorkspaceCount?: number;
+}) {
   return (
     <Providers>
       <MobileWorkspaceNav
         apps={workspaceApps}
         badges={{}}
         inboxBadge={{ unread: false }}
+        otherWorkspaceCount={otherWorkspaceCount}
         switcher={<Button>Switch workspace</Button>}
         userMenu={null}
         searchable={searchable}
@@ -71,6 +78,18 @@ function Navigation({ searchable = false }: { searchable?: boolean }) {
     </Providers>
   );
 }
+
+test("the Apps tab signals background workspace activity until the count clears", () => {
+  const view = render(<Navigation otherWorkspaceCount={2} />);
+  try {
+    const apps = view.getByRole("button", { name: /^All apps/ });
+    expect(apps.getAttribute("aria-label")).toBe("All apps, activity in other workspaces");
+    view.rerender(<Navigation />);
+    expect(apps.getAttribute("aria-label")).toBe("All apps");
+  } finally {
+    view.unmount();
+  }
+});
 
 test("mobile app return destinations stay within their workspace and reselecting the current app clears detail", () => {
   location = {

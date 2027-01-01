@@ -34,26 +34,32 @@ import { useSwitchOrganization } from "@/queries/organizations/selection-mutatio
 import { cn } from "cn";
 import { Check, ChevronDown, LockKeyhole, Settings } from "lucide-react";
 
+function attentionLabel(count: number) {
+  return count === 1 ? "1 item needs attention" : `${count} items need attention`;
+}
+
 function SwitcherTrigger({
   organizationId,
   pending,
   mobile,
-  hasOtherAttention,
+  otherWorkspaceCount,
 }: {
   organizationId: string;
   pending: boolean;
   mobile: boolean;
-  hasOtherAttention: boolean;
+  otherWorkspaceCount: number;
 }) {
   const current = useQuery(currentOrganizationQueryOptions(organizationId));
   const workspace = current.isSuccess ? current.data : undefined;
   const name = workspace?.name || "Workspace";
+  const activity =
+    otherWorkspaceCount > 0 ? `Other workspaces: ${attentionLabel(otherWorkspaceCount)}` : "";
   const trigger = (
     <DropdownMenuTrigger asChild>
       <Button
         variant={mobile ? "ghost" : "rail"}
         size={mobile ? "selection" : "icon"}
-        aria-label={`Switch workspace, current: ${name}${hasOtherAttention ? ", unread activity in other workspaces" : ""}`}
+        aria-label={`Switch workspace, current: ${name}${activity ? `, ${activity}` : ""}`}
         disabled={pending}
         aria-busy={pending}
       >
@@ -67,28 +73,27 @@ function SwitcherTrigger({
             <Image src={workspace?.logo} layout="fill" fit="contain" fallback={initials(name)} />
           )}
         </span>
-        {mobile && (
-          <>
-            <span className="min-w-0 flex-1 truncate text-left">{name}</span>
-            <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
-          </>
-        )}
-        {hasOtherAttention && (
+        {mobile && <span className="min-w-0 flex-1 truncate text-left">{name}</span>}
+        {otherWorkspaceCount > 0 && (
           <span
             data-slot="button-badge"
             aria-hidden="true"
-            className="absolute top-2 right-2 size-2 rounded-full bg-primary ring-2 ring-rail"
-          />
+            className={
+              mobile ? "inline-flex" : "pointer-events-none absolute -top-1 -right-0.5 inline-flex"
+            }
+          >
+            <CountBadge className={mobile ? undefined : "h-4 min-w-4 px-1 ring-2 ring-rail"}>
+              {badgeCount(otherWorkspaceCount)}
+            </CountBadge>
+          </span>
         )}
+        {mobile && <ChevronDown aria-hidden="true" className="size-4 shrink-0" />}
       </Button>
     </DropdownMenuTrigger>
   );
   if (mobile) return trigger;
   return (
-    <ActionTooltip
-      label={`${name}${hasOtherAttention ? " · Unread activity in other workspaces" : ""}`}
-      side="right"
-    >
+    <ActionTooltip label={`${name}${activity ? ` · ${activity}` : ""}`} side="right">
       {trigger}
     </ActionTooltip>
   );
@@ -98,10 +103,12 @@ export function OrganizationSwitcher({
   userId,
   organizationId,
   attention,
+  otherWorkspaceCount,
 }: {
   userId: string;
   organizationId: string;
   attention: AttentionSummary["organizations"];
+  otherWorkspaceCount: number;
 }) {
   const [open, setOpen] = useState(false);
   const organizationsQuery = useQuery({ ...organizationsQueryOptions(), enabled: open });
@@ -111,9 +118,6 @@ export function OrganizationSwitcher({
   const switchOrganization = useSwitchOrganization(userId, organizationId, !mobile);
   const meetingOpen = Boolean(useMeetingWorkspace()?.selection);
   const pending = switchOrganization.isPending;
-  const hasOtherAttention = attention.some(
-    (row) => row.organizationId !== organizationId && row.count > 0,
-  );
   return (
     <div className="relative min-w-0 md:shrink-0">
       <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -122,7 +126,7 @@ export function OrganizationSwitcher({
             organizationId={organizationId}
             pending={pending}
             mobile={mobile}
-            hasOtherAttention={hasOtherAttention}
+            otherWorkspaceCount={otherWorkspaceCount}
           />
         </span>
         <DropdownMenuContent
@@ -174,7 +178,7 @@ export function OrganizationSwitcher({
                 disabled={isCurrent || meetingOpen || pending}
                 aria-current={isCurrent ? "true" : undefined}
                 aria-describedby={meetingOpen ? "workspace-meeting-restriction" : undefined}
-                aria-label={`${organization.name}${isCurrent ? " (current)" : ""}${attentionCount > 0 ? `, ${attentionCount} unread ${attentionCount === 1 ? "item" : "items"}` : ""}`}
+                aria-label={`${organization.name}${isCurrent ? " (current)" : ""}${attentionCount > 0 ? `, ${attentionLabel(attentionCount)}` : ""}`}
                 variant="workspace"
                 onSelect={() => switchOrganization.mutate(organization.id)}
               >
@@ -212,16 +216,12 @@ function SwitcherItemContent({
     <>
       <WorkspaceTile name={organization?.name} logo={organization?.logo} />
       <span className="min-w-0 flex-1" title={organization?.name}>
-        <span className="block truncate">
+        <span className={cn("block truncate", attentionCount > 0 && !current && "font-semibold")}>
           {organization?.name ?? <SkeletonText width="8rem" />}
         </span>
         {current && <span className="block text-xs text-muted-foreground">Current workspace</span>}
       </span>
-      {attentionCount > 0 && (
-        <CountBadge aria-label={`${attentionCount} unread items`}>
-          {badgeCount(attentionCount)}
-        </CountBadge>
-      )}
+      {attentionCount > 0 && <CountBadge aria-hidden>{badgeCount(attentionCount)}</CountBadge>}
       {current && <Check aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
     </>
   );

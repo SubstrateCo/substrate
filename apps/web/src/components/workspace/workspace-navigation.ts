@@ -8,6 +8,7 @@ export type WorkspaceNavigationProps = {
   apps: readonly (typeof workspaceApps)[number][];
   badges: Partial<Record<WorkspaceAppId, AppBadge>>;
   inboxBadge: AppBadge;
+  otherWorkspaceCount: number;
   switcher: ReactNode;
   userMenu: ReactNode;
   searchable: boolean;

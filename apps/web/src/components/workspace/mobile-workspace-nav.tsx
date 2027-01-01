@@ -72,6 +72,7 @@ export function MobileWorkspaceNav({
   apps,
   badges,
   inboxBadge,
+  otherWorkspaceCount,
   switcher,
   userMenu,
   searchable,
@@ -149,11 +150,21 @@ export function MobileWorkspaceNav({
             <Button
               variant="rail"
               size="selection"
-              aria-label="All apps"
+              aria-label={
+                otherWorkspaceCount ? "All apps, activity in other workspaces" : "All apps"
+              }
               aria-current={secondaryActive ? "page" : undefined}
             >
               <ButtonContent orientation="column">
-                <LayoutGrid aria-hidden="true" className="size-5" />
+                <span className="relative">
+                  <LayoutGrid aria-hidden="true" className="size-5" />
+                  {otherWorkspaceCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-1 size-1.5 rounded-full bg-primary ring-1 ring-rail"
+                    />
+                  )}
+                </span>
                 <span className="mt-1 text-xs">Apps</span>
               </ButtonContent>
             </Button>

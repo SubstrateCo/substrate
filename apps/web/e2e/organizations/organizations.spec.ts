@@ -289,15 +289,22 @@ test("a background DM updates the switcher and opens only in its own workspace",
   await visit(user);
   const body = `Background DM ${crypto.randomUUID()}`;
   await post(sender, "messaging/messages", { conversationId: dm.id, body });
-  const switcher = user.page.getByRole("button", { name: /unread activity in other workspaces/ });
-  await expect(switcher).toBeVisible();
+  const switcher = user.page.getByRole("button", { name: /Switch workspace, current:/ });
+  await expect(switcher).toHaveAccessibleName(/Other workspaces: 1 item needs attention/);
+  await expect(switcher.getByText("1", { exact: true })).toBeVisible();
   await expect(user.page.getByText(body, { exact: true })).toHaveCount(0);
   await switcher.click();
   await user.page
-    .getByRole("menuitem", { name: `${member.organizationName}, 1 unread item`, exact: true })
+    .getByRole("menuitem", {
+      name: `${member.organizationName}, 1 item needs attention`,
+      exact: true,
+    })
     .click();
   await expect(user.page.getByText(body, { exact: true })).toBeVisible();
   await expect(user.page).toHaveURL(new RegExp(`workspaceId=${member.organizationId}`));
+  await expect(switcher).toHaveAccessibleName(
+    `Switch workspace, current: ${member.organizationName}`,
+  );
 });
 
 test("returning to a workspace cannot restore a private conversation revoked while away", async ({
