@@ -1,21 +1,31 @@
-import type { Query, QueryClient } from "@tanstack/react-query";
-
-import { conversationsQueryOptions } from "../../messaging/options";
+import type {
+  DefaultError,
+  Query,
+  QueryClient,
+  QueryExecuteOptions,
+  QueryKey,
+} from "@tanstack/react-query";
 
 const reads = new WeakMap<Query, { state: Query["state"]; startedAt: number }>();
 
-export function messagesDirectoryReadStart(query: Query) {
+export function queryLoaderReadStart(query: Query) {
   const read = reads.get(query);
   return read?.state === query.state ? read.startedAt : undefined;
 }
 
 /** Proves only a new, clean loader read, including before the realtime cache subscribes. */
-export async function loadMessagesDirectory(
+export async function loadQueryBeforeRealtime<
+  TQueryFnData,
+  TError = DefaultError,
+  TData = TQueryFnData,
+  TQueryData = TQueryFnData,
+  TQueryKey extends QueryKey = QueryKey,
+  TPageParam = never,
+>(
   client: QueryClient,
-  organizationId: string,
+  options: QueryExecuteOptions<TQueryFnData, TError, TData, TQueryData, TQueryKey, TPageParam>,
   now = () => performance.now(),
-) {
-  const options = conversationsQueryOptions(organizationId);
+): Promise<TData> {
   const { queryHash } = client.defaultQueryOptions(options);
   const cache = client.getQueryCache();
   let query = cache.get(queryHash);
@@ -49,11 +59,11 @@ export async function loadMessagesDirectory(
   try {
     const operation = client.query(options);
     fetch = query?.promise;
-    const conversations = await operation;
-    if (uncertain || startedAt === undefined || !committed) return conversations;
+    const result = await operation;
+    if (uncertain || startedAt === undefined || !committed) return result;
     if (query && query.state === committed && cache.get(queryHash) === query)
       reads.set(query, { state: committed, startedAt });
-    return conversations;
+    return result;
   } finally {
     unsubscribe();
   }

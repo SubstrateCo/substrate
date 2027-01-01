@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { singularLabels } from "@/components/contacts/records/record-kinds";
 import { MessagingWorkspace } from "@/components/messaging/workspace/messaging-workspace";
-import { loadMessagesDirectory } from "@/queries/realtime/sync/messages-directory";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
+import { loadQueryBeforeRealtime } from "@/queries/realtime/sync/query-loader";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/messages")({
@@ -17,7 +18,10 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/messages
     sheet: z.boolean().optional(),
   }),
   loader: ({ context }) => {
-    void loadMessagesDirectory(context.queryClient, context.organizationId).catch(() => {
+    void loadQueryBeforeRealtime(
+      context.queryClient,
+      conversationsQueryOptions(context.organizationId),
+    ).catch(() => {
       // The workspace owns directory errors and retry; keep them out of the route error screen.
     });
   },
