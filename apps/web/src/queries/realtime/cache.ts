@@ -57,6 +57,7 @@ import { createChangeBatch, type BatchedChanges } from "./refresh/change-batch";
 import { createOptimisticHolds } from "./refresh/optimistic-holds";
 import { createRefresh, everything, keepsHarnessRead } from "./refresh/refresh";
 import { attempt, createWorkQueue, type WorkJob } from "./refresh/work-queue";
+import { messagesDirectoryReadStart } from "./sync/messages-directory";
 import {
   realtimeSyncMachine,
   type RealtimeSyncEvent,
@@ -292,7 +293,7 @@ export function createRealtimeCache({
   const fetchStarts = new WeakMap<Query, number>();
   const successfulStarts = new WeakMap<Query, number>();
   const readStarts = new WeakMap<Query, number>();
-  const readStart = (query: Query) => readStarts.get(query) ?? 0;
+  const readStart = (query: Query) => readStarts.get(query) ?? messagesDirectoryReadStart(query) ?? 0;
   const isPrivate = privateQueries(organizationId, userId);
   const holds = createOptimisticHolds(queryClient);
   const refresh = createRefresh({ queryClient, userId, fetchStarts, holds, tick: () => ++clock });
