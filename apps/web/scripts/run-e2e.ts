@@ -12,6 +12,7 @@ import {
   wholeSpecRun,
   type SpecRunResult,
 } from "./e2e-cache";
+import { networkCaptureOptions } from "./e2e-network-options";
 import { e2eDistDir, ensureBuiltBundle } from "./start-e2e";
 import { Glob } from "bun";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -21,7 +22,26 @@ import { join, relative, resolve } from "node:path";
 const webDir = resolve(import.meta.dir, "..");
 const repoRoot = resolve(import.meta.dir, "../../..");
 const rawArgs = process.argv.slice(2);
-const args = rawArgs[0] === "--" ? rawArgs.slice(1) : rawArgs;
+const capture = networkCaptureOptions(
+  rawArgs[0] === "--" ? rawArgs.slice(1) : rawArgs,
+  process.env,
+);
+const args = capture.args;
+
+// Diagnostics must execute, even when CI or either test cache has a passing result.
+if (capture.enabled) {
+  process.exit(
+    await Bun.spawn(
+      ["bun", "run", "test:e2e", ...args.filter((arg) => !["--force", "-f"].includes(arg))],
+      {
+        cwd: webDir,
+        env: { ...process.env, E2E_CAPTURE_NETWORK: "1", E2E_HTML_REPORT: "1" },
+        stdout: "inherit",
+        stderr: "inherit",
+      },
+    ).exited,
+  );
+}
 
 const turboCommand = ["turbo", "run", "test:e2e", "--filter=@substrate/web"];
 

@@ -8,6 +8,7 @@ import type { TasksWrite } from "@substrate/contracts/tasks/input";
 
 import { provisionAuthRequest } from "../../../server/integration/test-support/auth";
 import { testClientHeaders } from "../../../server/integration/test-support/client-ip";
+import { createNetworkCapture } from "../../scripts/e2e-network-capture";
 import { finishSpecTrace, recordTracedUrl, startSpecTrace } from "./dep-trace";
 import { protocolRequest } from "./protocol-request";
 import { expectTimeout } from "./timeouts";
@@ -137,6 +138,7 @@ async function provisionActor(
 export const test = base.extend<
   {
     depTrace: void;
+    network: ReturnType<typeof createNetworkCapture>;
     client: (actor: Actor) => Promise<Client>;
     account: Actor;
     historyActors: Actors;
@@ -147,6 +149,27 @@ export const test = base.extend<
   },
   { contextPool: ContextPool }
 >({
+  network: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright requires an object pattern for auto fixtures.
+    async ({}, use, testInfo) => {
+      const network = createNetworkCapture(testInfo);
+      try {
+        await use(network);
+      } finally {
+        await network.finish();
+      }
+    },
+    { auto: true },
+  ],
+  context: async ({ context, network }, use) => {
+    const capture =
+      process.env.E2E_CAPTURE_NETWORK === "1" ? await network.start({ context }) : undefined;
+    try {
+      await use(context);
+    } finally {
+      await capture?.save();
+    }
+  },
   depTrace: [
     // oxlint-disable-next-line no-empty-pattern -- Playwright requires an object pattern for auto fixtures.
     async ({}, use, testInfo) => {
@@ -308,7 +331,7 @@ export const test = base.extend<
   ],
 
   client: async (
-    { browser, viewport, hasTouch, isMobile, video, reducedMotion, contextPool },
+    { browser, viewport, hasTouch, isMobile, video, reducedMotion, contextPool, network },
     use,
     testInfo,
   ) => {
@@ -316,6 +339,7 @@ export const test = base.extend<
     const recorded: BrowserContext[] = [];
     const pages: Page[] = [];
     const recordings: Page[] = [];
+    const captures: Awaited<ReturnType<typeof network.start>>[] = [];
     try {
       await use(async (actor) => {
         const record = videoMode.parse(video) !== "off";
@@ -342,6 +366,9 @@ export const test = base.extend<
           taken.push(context);
           if (reused) await context.clearCookies();
           await context.addCookies(actor.state.cookies);
+        }
+        if (process.env.E2E_CAPTURE_NETWORK === "1") {
+          captures.push(await network.start({ context }));
         }
         const page = await context.newPage();
         pages.push(page);
@@ -401,16 +428,20 @@ export const test = base.extend<
         return { page, actor, events, waitForEvent };
       });
     } finally {
-      await Promise.all(pages.map((page) => page.close()));
-      const changed = taken.filter(
-        (context) => changedContexts.has(context) || context.pages().length > 0,
-      );
-      contextPool.release(taken.filter((context) => !changed.includes(context)));
-      await Promise.all([...changed, ...recorded].map((context) => context.close()));
-      for (const [index, page] of recordings.entries()) {
-        const path = await page.video()?.path();
-        if (path)
-          await testInfo.attach(`workflow-${index + 1}`, { path, contentType: "video/webm" });
+      try {
+        await Promise.all(captures.map((capture) => capture.save()));
+      } finally {
+        await Promise.all(pages.map((page) => page.close()));
+        const changed = taken.filter(
+          (context) => changedContexts.has(context) || context.pages().length > 0,
+        );
+        contextPool.release(taken.filter((context) => !changed.includes(context)));
+        await Promise.all([...changed, ...recorded].map((context) => context.close()));
+        for (const [index, page] of recordings.entries()) {
+          const path = await page.video()?.path();
+          if (path)
+            await testInfo.attach(`workflow-${index + 1}`, { path, contentType: "video/webm" });
+        }
       }
     }
   },

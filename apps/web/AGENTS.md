@@ -21,7 +21,7 @@
 - Unit-test state, cache invalidation and input variants. Skip HTML snapshots and markup substring checks.
 - Add Playwright coverage only for a specific failure requiring a browser and backend: races, recovery, private data resurfacing, lost work or a measured work budget. Skip routine CRUD, button visibility and viewport matrices.
 - Reuse one representative case per failure. Seed through fixtures or API. Exercise the failing interaction in the UI. Wait for observable results; use the browser clock for timers.
-- Check layout and accessibility manually in Electron. Keep screenshot specs temporary and untracked.
+- Check layout and accessibility manually in Electron. See `e2e/AGENTS.md` for screenshot specs and request captures.
 
 ## Agent work
 
