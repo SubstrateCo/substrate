@@ -77,18 +77,22 @@ export async function loadAgentPushDelivery(
  * waiting item is never pushed twice. A row that still waits to be sent stays too.
  */
 export async function deleteSettledAgentPushes(db: DatabaseExecutor) {
-  const users = await db
-    .selectDistinct({ userId: agentPushes.userId })
+  const candidates = await db
+    .select({ id: agentPushes.id, userId: agentPushes.userId })
     .from(agentPushes)
     .where(isNull(agentPushes.pushDueAt));
   let deleted = 0;
-  for (const { userId } of users) {
+  for (const [userId, rows] of Map.groupBy(candidates, (row) => row.userId)) {
     const present = (await agentWorkAlerts(db, userId)).map((row) => row.key);
     const removed = await db
       .delete(agentPushes)
       .where(
         and(
           eq(agentPushes.userId, userId),
+          inArray(
+            agentPushes.id,
+            rows.map((row) => row.id),
+          ),
           isNull(agentPushes.pushDueAt),
           present.length ? notInArray(agentPushes.key, present) : undefined,
         ),
