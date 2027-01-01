@@ -52,16 +52,15 @@ export async function patchListedConversation(
     patch.stop();
     return false;
   }
-  const settled = patch.settle(shouldApply);
-  if (settled !== "write") return settled === "newer";
-  const next = rows.find((row) => row.id === conversationId && !row.subject && !row.archived);
-  client.setQueryData<Conversation[]>(query.queryKey, (current) => {
-    if (!current) return current;
-    const index = current.findIndex((row) => row.id === conversationId);
-    if (index >= 0) return next ? current.with(index, next) : current.toSpliced(index, 1);
-    if (!next) return current;
-    const at = current.findIndex((row) => before(next, row));
-    return at < 0 ? [...current, next] : current.toSpliced(at, 0, next);
+  return patch.commit(shouldApply, () => {
+    const next = rows.find((row) => row.id === conversationId && !row.subject && !row.archived);
+    client.setQueryData<Conversation[]>(query.queryKey, (current) => {
+      if (!current) return current;
+      const index = current.findIndex((row) => row.id === conversationId);
+      if (index >= 0) return next ? current.with(index, next) : current.toSpliced(index, 1);
+      if (!next) return current;
+      const at = current.findIndex((row) => before(next, row));
+      return at < 0 ? [...current, next] : current.toSpliced(at, 0, next);
+    });
   });
-  return true;
 }

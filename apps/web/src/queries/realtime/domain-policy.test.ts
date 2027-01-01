@@ -4,7 +4,8 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { changePolicy } from "./domain-policy";
+import { attentionTargets, changePolicy, reconcileLocalChanges } from "./domain-policy";
+import { realtimeHealth } from "./health";
 import { testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
@@ -189,3 +190,77 @@ test.each(["org", "other", undefined])(
     ]);
   },
 );
+
+test("workspace attention targets isolate Focus to that workspace", async () => {
+  expect(attentionTargets("user", "org")).toEqual([
+    { queryKey: queryKeys.attention("user"), exact: true },
+    { queryKey: queryKeys.attentionFocus("user", "org"), exact: true },
+  ]);
+  expect(attentionTargets("user", null)).toEqual([{ queryKey: queryKeys.attention("user") }]);
+
+  const client = new QueryClient();
+  const count = queryKeys.attention("user");
+  const here = queryKeys.attentionFocus("user", "org");
+  const elsewhere = queryKeys.attentionFocus("user", "other");
+  for (const key of [count, here, elsewhere]) client.setQueryData(key, {});
+  const cache = testRealtimeCache(client, { batchMs: 5 });
+  try {
+    await cache.receive(change("notifications", "org"));
+    await advanceTimersAsync(25);
+    expect(client.getQueryState(count)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(here)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(elsewhere)?.isInvalidated).toBe(false);
+  } finally {
+    cache.dispose();
+    client.clear();
+  }
+});
+
+test("reconcileLocalChanges skips while live, scopes attention to the viewer and includes extra targets", async () => {
+  const client = new QueryClient();
+  const connection = realtimeHealth.open("org");
+  const notifications = queryKeys.notifications("org");
+  const attention = queryKeys.attention("user");
+  const focus = queryKeys.attentionFocus("user", "org");
+  const otherFocus = queryKeys.attentionFocus("user", "other");
+  const extra = queryKeys.sidebarSections("org");
+  const reset = () => {
+    client.setQueryData(queryKeys.session, { user: { id: "user" } });
+    for (const key of [notifications, attention, focus, otherFocus, extra])
+      client.setQueryData(key, {});
+  };
+  try {
+    // Live realtime defers local reconciliation to incoming hints.
+    connection.update({ socket: "connected", health: "fresh" });
+    reset();
+    await reconcileLocalChanges(client, "org", [{ domain: "notifications", scope: "read" }], {
+      extraTargets: [{ queryKey: extra }],
+    });
+    for (const key of [notifications, attention, focus, otherFocus, extra])
+      expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+
+    // Explicit `live: false` with `userId: undefined` reconciles workspace queries without attention.
+    await reconcileLocalChanges(client, "org", [{ domain: "notifications", scope: "read" }], {
+      live: false,
+      userId: undefined,
+      extraTargets: [{ queryKey: extra }],
+    });
+    expect(client.getQueryState(notifications)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(extra)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(attention)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(focus)?.isInvalidated).toBe(false);
+
+    // When not live, reads the cached viewer ID and isolates Focus to the workspace.
+    connection.close();
+    reset();
+    await reconcileLocalChanges(client, "org", [{ domain: "notifications", scope: "read" }]);
+    expect(client.getQueryState(notifications)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(attention)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(focus)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(otherFocus)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(extra)?.isInvalidated).toBe(false);
+  } finally {
+    connection.close();
+    client.clear();
+  }
+});

@@ -1,20 +1,27 @@
 import type { RealtimeDomain, RealtimeEvent } from "@substrate/contracts/realtime";
 
-import type { QueryFilters } from "@tanstack/react-query";
+import type { QueryClient, QueryFilters } from "@tanstack/react-query";
 
+import { sessionQueryOptions } from "../auth/session";
 import { isPresencePreferencesKey, queryKeys } from "../keys";
 import { fieldAvailabilityTargets } from "../objects/targets";
 import { recordTargets } from "../records/targets";
 import { tablePeopleKey } from "../tables/options";
 import {
   domainTargets,
+  invalidateTargets,
   labelTargets,
   searchTargets,
   tableLookupTargets,
   type QueryTarget,
 } from "../targets";
+import { realtimeHealth } from "./health";
 
 export type Change = Extract<RealtimeEvent, { type: "change" }>;
+
+export type LocalChange = Partial<
+  Omit<Change, "version" | "type" | "id" | "organizationId" | "cursor">
+> & { domain: Change["domain"] };
 
 export interface RealtimeQueryTarget extends QueryTarget {
   exceptHarness?: true;
@@ -298,4 +305,45 @@ export function readsRoute(policy: DomainPolicy, event: Change) {
 
 export function changePolicy(event: Change): DomainPolicy {
   return domainPolicy[event.domain];
+}
+
+export function attentionTargets(
+  userId: string,
+  organizationId: string | null | undefined,
+): RealtimeQueryTarget[] {
+  return organizationId
+    ? [
+        { queryKey: queryKeys.attention(userId), exact: true },
+        { queryKey: queryKeys.attentionFocus(userId, organizationId), exact: true },
+      ]
+    : [{ queryKey: queryKeys.attention(userId) }];
+}
+
+function policyTargets(event: Change, userId?: string): RealtimeQueryTarget[] {
+  const policy = changePolicy(event);
+  return [
+    ...policy.targets(event, userId ?? ""),
+    ...(userId && policy.attention(event) ? attentionTargets(userId, event.organizationId) : []),
+  ];
+}
+
+export function currentViewerId(client: QueryClient): string | undefined {
+  return client.getQueryData(sessionQueryOptions().queryKey)?.user.id;
+}
+
+export function reconcileLocalChanges(
+  client: QueryClient,
+  organizationId: string,
+  changes: readonly LocalChange[],
+  options?: { userId?: string; live?: boolean; extraTargets?: readonly QueryTarget[] },
+): Promise<void> {
+  if (options?.live ?? realtimeHealth.isLive(organizationId)) return Promise.resolve();
+  const userId = options && "userId" in options ? options.userId : currentViewerId(client);
+  const targets: QueryTarget[] = [
+    ...changes.flatMap((change) =>
+      policyTargets({ version: 1, type: "change", id: "", organizationId, ...change }, userId),
+    ),
+    ...(options?.extraTargets ?? []),
+  ];
+  return invalidateTargets(client, targets);
 }

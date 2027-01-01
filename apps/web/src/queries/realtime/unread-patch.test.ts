@@ -88,9 +88,13 @@ function fixture(
 }
 
 for (const live of [true, false])
-  test(`a thread read superseded by a reply recount reconciles via ${live ? "its echo" : "a list refresh"}`, async () => {
+  test(`a thread read overlapping a reply recount converges via ${live ? "leading and trailing row recounts" : "a list refresh"}`, async () => {
     const stored: Row[] = [];
-    const f = fixture(stored);
+    const first = Promise.withResolvers<Row[]>();
+    let reads = 0;
+    const f = fixture(stored, {
+      load: async () => (++reads === 1 ? first.promise : stored.map((item) => ({ ...item }))),
+    });
     const commit = Promise.withResolvers<void>();
     try {
       await f.loaded();
@@ -102,13 +106,7 @@ for (const live of [true, false])
         f.client,
         conversationReadOptions(f.client, "org", live, async () => {
           await commit.promise;
-          return {
-            read: true as const,
-            moved: true,
-            cleared: true,
-            unread: null,
-            readChangeId: hint.id,
-          };
+          return { read: true as const, moved: true, cleared: true };
         }),
       ).mutate({ conversationId: "b", messageId, threadId });
       await advanceTimersAsync(0);
@@ -121,17 +119,19 @@ for (const live of [true, false])
           threadId,
         }),
       );
-      await advanceTimersAsync(10);
-      expect(f.observer.getCurrentResult().data).toEqual(stored);
+      expect(f.oneReads).toEqual(["b"]);
+      const snapshot = stored.map((item) => ({ ...item }));
       stored.pop();
       commit.resolve();
-      expect((await read).patched).toBe(false);
+      await read;
       if (live) await f.cache.receive(hint);
-      await advanceTimersAsync(10);
+      first.resolve(snapshot);
+      await advanceTimersAsync(20);
       expect(f.oneReads).toEqual(live ? ["b", "b"] : ["b"]);
       expect(f.fullReads).toHaveLength(live ? 0 : 1);
       expect(f.observer.getCurrentResult().data).toEqual([]);
     } finally {
+      first.resolve([]);
       commit.resolve();
       f.close();
     }
@@ -351,7 +351,7 @@ test("a read on any device recounts only the conversation it read", async () => 
 
 for (const outcome of ["no-op", "failed"] as const)
   for (const order of ["before", "after"] as const)
-    test(`a ${outcome} thread read finishing ${order} a pending recount preserves timeline unread`, async () => {
+    test(`a ${outcome} thread read finishing ${order} a pending recount does not disturb it`, async () => {
       const recount = Promise.withResolvers<Row[]>();
       const response = Promise.withResolvers<void>();
       const stored: Row[] = [];
@@ -384,8 +384,10 @@ for (const outcome of ["no-op", "failed"] as const)
         await advanceTimersAsync(10);
         expect(f.observer.getCurrentResult().data).toEqual(stored);
         expect(f.oneReads).toEqual(["b"]);
-        expect(f.fullReads).toHaveLength(1);
+        expect(f.fullReads).toEqual([]);
       } finally {
+        recount.resolve([]);
+        response.resolve();
         f.close();
       }
     });
@@ -431,10 +433,9 @@ test("an edited or deleted message recounts only its conversation's unread row",
   }
 });
 
-test("a different device's read can arrive before the echo of a successful local read", async () => {
+test("a remote device's read hint always recounts after a local read", async () => {
   const stored = [row("b", 2)];
   const f = fixture(stored);
-  const local = testChange({ domain: "messaging", scope: "read", conversationId: "b" });
   try {
     await f.loaded();
     stored[0] = row("b", 1);
@@ -444,17 +445,16 @@ test("a different device's read can arrive before the echo of a successful local
         read: true as const,
         moved: true,
         cleared: true,
-        unread: stored[0]!,
-        readChangeId: local.id,
       })),
     ).mutate({ conversationId: "b", messageId: crypto.randomUUID() });
+    await f.readHint("b");
+    await advanceTimersAsync(10);
+    expect(f.observer.getCurrentResult().data).toEqual([row("b", 1)]);
     stored.pop();
     await f.readHint("b");
     await advanceTimersAsync(10);
     expect(f.observer.getCurrentResult().data).toEqual([]);
-    await f.cache.receive(local);
-    await advanceTimersAsync(10);
-    expect(f.oneReads).toEqual(["b"]);
+    expect(f.oneReads).toEqual(["b", "b"]);
     expect(f.fullReads).toEqual([]);
   } finally {
     f.close();
@@ -462,7 +462,7 @@ test("a different device's read can arrive before the echo of a successful local
 });
 
 for (const echo of ["before", "after"] as const)
-  test(`while realtime is live, a read whose echo arrives ${echo} its response reads the unread row at most once`, async () => {
+  test(`while realtime is live, a read whose echo arrives ${echo} its response recounts the unread row once`, async () => {
     const stored = [row("a", 1), row("b", 2)];
     const f = fixture(stored);
     const notifications = vi.fn(async () => 0);
@@ -480,13 +480,7 @@ for (const echo of ["before", "after"] as const)
         f.client,
         conversationReadOptions(f.client, "org", true, async () => {
           await commit.promise;
-          return {
-            read: true as const,
-            moved: true,
-            cleared: true,
-            unread: null,
-            readChangeId: hint.id,
-          };
+          return { read: true as const, moved: true, cleared: true };
         }),
       ).mutate({ conversationId: "b", messageId: crypto.randomUUID() });
       await advanceTimersAsync(0);
@@ -496,8 +490,7 @@ for (const echo of ["before", "after"] as const)
       await read;
       if (echo === "after") await f.cache.receive(hint);
       await advanceTimersAsync(10);
-      // The response carries the row; an echo that arrives first reads it, a later one does not.
-      expect(f.oneReads).toEqual(echo === "before" ? ["b"] : []);
+      expect(f.oneReads).toEqual(["b"]);
       expect(f.fullReads).toEqual([]);
       // The notifications hint, not the read, refreshes notifications.
       expect(notifications).not.toHaveBeenCalled();
@@ -508,31 +501,32 @@ for (const echo of ["before", "after"] as const)
     }
   });
 
-test("without live realtime, a read writes the unread row its response carries and reads nothing", async () => {
-  const stored = [row("a", 1), row("b", 2)];
-  const f = fixture(stored);
-  try {
-    await f.loaded();
-    await new MutationObserver(
-      f.client,
-      conversationReadOptions(f.client, "org", false, async () => ({
-        read: true as const,
-        moved: true,
-        cleared: false,
-        unread: { ...row("b", 1), firstUnreadMessageId: null, unreadReplyThreadIds: ["root"] },
-      })),
-    ).mutate({ conversationId: "b", messageId: crypto.randomUUID() });
-    await advanceTimersAsync(10);
-    expect(f.oneReads).toEqual([]);
-    expect(f.fullReads).toEqual([]);
-    expect(f.observer.getCurrentResult().data).toEqual([
-      row("a", 1),
-      { ...row("b", 1), firstUnreadMessageId: null, unreadReplyThreadIds: ["root"] },
-    ]);
-  } finally {
-    f.close();
-  }
-});
+for (const moved of [true, false])
+  test(`without live realtime, a read reconciles the unread list ${moved ? "once when moved" : "never when unchanged"}`, async () => {
+    const updated = { ...row("b", 1), firstUnreadMessageId: null, unreadReplyThreadIds: ["root"] };
+    const stored = [row("a", 1), row("b", 2)];
+    const f = fixture(stored);
+    try {
+      await f.loaded();
+      if (moved) stored[1] = updated;
+      await new MutationObserver(
+        f.client,
+        conversationReadOptions(f.client, "org", false, async () => ({
+          read: true as const,
+          moved,
+          cleared: false,
+        })),
+      ).mutate({ conversationId: "b", messageId: crypto.randomUUID() });
+      await advanceTimersAsync(10);
+      expect(f.oneReads).toEqual([]);
+      expect(f.fullReads).toEqual(moved ? [1] : []);
+      expect(f.observer.getCurrentResult().data).toEqual(
+        moved ? [row("a", 1), updated] : [row("a", 1), row("b", 2)],
+      );
+    } finally {
+      f.close();
+    }
+  });
 test("a failed recount reads the whole list instead", async () => {
   const stored = [row("a", 1)];
   const f = fixture(stored, { fail: true });
@@ -629,7 +623,6 @@ for (const trigger of ["hint", "read"] as const)
             read: true as const,
             moved: true,
             cleared: false,
-            unread: null,
           })),
         ).mutate({ conversationId: "a", messageId: crypto.randomUUID() });
       await advanceTimersAsync(10);

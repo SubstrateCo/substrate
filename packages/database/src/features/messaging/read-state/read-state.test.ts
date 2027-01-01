@@ -308,7 +308,12 @@ test("reads report position and notice changes, and unchanged or older positions
       scope: "read",
       conversationId: conversation.id,
     },
-    { audience: realtimeKeys.user("bob"), domain: "notifications" },
+    {
+      audience: realtimeKeys.user("bob"),
+      domain: "notifications",
+      scope: "read",
+      conversationId: conversation.id,
+    },
   ]);
   for (const messageId of [last.id, first.id]) {
     const unchanged = await mark(conversation.id, messageId);

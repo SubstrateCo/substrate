@@ -11,7 +11,7 @@ import type { FocusAccessRequest } from "./inbox-model";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { request } from "@/lib/agent-work/test-support";
-import type { GroupRead } from "@/queries/context/notifications/groups";
+import type { GroupRead, NotificationGroup } from "@/queries/context/notifications/groups";
 import { queryKeys } from "@/queries/keys";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, spyOn, test } from "bun:test";
@@ -64,9 +64,7 @@ const updatesQuery = {
 };
 const unreadQuery = { queryKey: ["unread"], queryFn: async () => unread };
 type NotificationReadTarget = NonNullable<GroupRead> & { read: boolean };
-const mutate = mock((_input: NotificationReadTarget, callbacks?: { onSuccess?: () => void }) =>
-  callbacks?.onSuccess?.(),
-);
+const mutateAsync = mock(async (_input: NotificationReadTarget) => null);
 const success = mock(
   (_message: string, _options?: { action: { label: string; onClick: () => void } }) => {},
 );
@@ -97,15 +95,18 @@ await mock.module("@/queries/attention/options", () => ({
   focusOptions: () => focusQuery,
 }));
 await mock.module("@/queries/context/notifications/groups", () => ({
+  applyPendingNotificationReads: (groups: readonly NotificationGroup[]) => groups,
+  applyPendingNotificationUnread: (unread: boolean) => unread,
   notificationGroupsOptions: () => updatesQuery,
   notificationUnreadOptions: () => unreadQuery,
 }));
 await mock.module("@/queries/context/notifications/mutations", () => ({
   useSetNotificationRead: () => {
     const mutation = useMutation({ mutationFn: saveRead });
-    return saveRead ? mutation : { mutate, isPending: false };
+    return saveRead ? mutation : { mutateAsync, isPending: false };
   },
-  useReadNotifications: () => readAllMutation,
+  useMarkAllNotificationsRead: () => readAllMutation,
+  usePendingNotificationReads: () => [],
 }));
 await mock.module("@/queries/attention/access-requests", () => ({
   useAccessRequestDecision: () => accessMutation,
@@ -247,7 +248,7 @@ const { NotificationList } = await import("./notification-list");
 
 function setup(props: ComponentProps<typeof NotificationList> = {}) {
   focusResponse = focus;
-  mutate.mockClear();
+  mutateAsync.mockClear();
   success.mockClear();
   accessMutation.mutate.mockClear();
   const client = new QueryClient({
@@ -401,23 +402,25 @@ for (const section of ["Focus", "Updates"] as const)
         });
         await view.findByText("2 unread");
         fireEvent.click(view.getByRole("button", { name: "Unread update" }));
-        expect(mutate).not.toHaveBeenCalled();
+        expect(mutateAsync).not.toHaveBeenCalled();
         expect(success).not.toHaveBeenCalled();
       }
       fireEvent.click(view.getByRole("button", { name: "Open source" }));
-      expect(mutate.mock.calls[0]?.[0]).toEqual({
-        groupKey: "thread:root",
-        through,
-        read: true,
-      });
+      await waitFor(() =>
+        expect(mutateAsync.mock.calls[0]?.[0]).toEqual({
+          groupKey: "thread:root",
+          through,
+          read: true,
+        }),
+      );
       expect(success).not.toHaveBeenCalled();
       fireEvent.click(view.getByRole("button", { name: "Read update" }));
-      expect(mutate.mock.calls[1]?.[0]).toEqual({
+      await waitFor(() => expect(success).toHaveBeenCalledTimes(1));
+      expect(mutateAsync.mock.calls[1]?.[0]).toEqual({
         groupKey: "thread:root",
         through,
         read: true,
       });
-      expect(success).toHaveBeenCalledTimes(1);
       expect(success.mock.calls[0]![1]!.action.label).toBe("Undo");
       act(() => {
         focusResponse = {
@@ -431,11 +434,13 @@ for (const section of ["Focus", "Updates"] as const)
         });
       });
       act(() => success.mock.calls[0]![1]!.action.onClick());
-      expect(mutate.mock.calls.at(-1)?.[0]).toEqual({
-        groupKey: "thread:root",
-        through,
-        read: false,
-      });
+      await waitFor(() =>
+        expect(mutateAsync.mock.calls.at(-1)?.[0]).toEqual({
+          groupKey: "thread:root",
+          through,
+          read: false,
+        }),
+      );
     } finally {
       view.unmount();
       client.clear();

@@ -38,7 +38,6 @@ import {
 import { createReplyCountPatcher } from "../messaging/messages/reply-count-patcher";
 import {
   canPatchUnread,
-  conversationReadKey,
   patchConversationUnread,
   unreadCounts,
 } from "../messaging/unread/read-state";
@@ -47,7 +46,13 @@ import { partitionTargets, queryTargetFilter } from "../targets";
 import { canPatchProject, createProjectPatcher } from "../tasks/realtime-patch";
 import { forgetWorkspaceCache } from "../workspace-cache";
 import { privateQueries, recheckPrivate, resetPrivate } from "./access/private-access";
-import { changePolicy, readsRoute, type Change, type RealtimeQueryTarget } from "./domain-policy";
+import {
+  attentionTargets,
+  changePolicy,
+  readsRoute,
+  type Change,
+  type RealtimeQueryTarget,
+} from "./domain-policy";
 import { createChangeBatch, type BatchedChanges } from "./refresh/change-batch";
 import { createOptimisticHolds } from "./refresh/optimistic-holds";
 import { createRefresh, everything, keepsHarnessRead } from "./refresh/refresh";
@@ -225,21 +230,6 @@ function ownReaction(client: QueryClient, echoed: WeakSet<Mutation>, event: Chan
   return mutation?.state.status === "success";
 }
 
-/** Another device can advance the same conversation before our own read hint arrives. */
-function ownRead(client: QueryClient, event: Change) {
-  if (event.domain !== "messaging" || event.scope !== "read" || !event.organizationId) return false;
-  return !!client.getMutationCache().find({
-    mutationKey: conversationReadKey(event.organizationId),
-    exact: true,
-    status: "success",
-    predicate: ({ state }) => {
-      // SAFETY: only conversationReadOptions writes results under this key.
-      const result = state.data as { patched: boolean; readChangeId?: string };
-      return result.patched && result.readChangeId === event.id;
-    },
-  });
-}
-
 export function createRealtimeCache({
   queryClient,
   organizationId,
@@ -319,6 +309,12 @@ export function createRealtimeCache({
       if (holds.holders().has(hashKey(queryKeys.messageUnread(row.organizationId)))) return false;
       return patchConversationUnread(queryClient, row, { load: loadUnread, shouldApply });
     },
+  );
+  const listPatcher = createBurstPatcher<NonNullable<ReturnType<typeof membershipChange>>>(
+    batchMs,
+    (row) => hashKey([row.organizationId, row.conversationId]),
+    (row, shouldApply) =>
+      patchListedConversation(queryClient, row, { load: loadConversations, shouldApply }),
   );
   const projects =
     organizationId === null
@@ -426,6 +422,7 @@ export function createRealtimeCache({
     const epoch = ++trust;
     if (discard) void forgetWorkspaceCache(organizationId);
     unreadPatcher.clear();
+    listPatcher.clear();
     replyPatcher.clear();
     contextPatcher.clear();
     // Link titles stay: no access change alters a third-party page, and revocation clears them.
@@ -470,6 +467,7 @@ export function createRealtimeCache({
     trust++;
     void forgetWorkspaceCache(organizationId);
     unreadPatcher.clear();
+    listPatcher.clear();
     replyPatcher.clear();
     contextPatcher.clear();
     takeBatch();
@@ -565,7 +563,7 @@ export function createRealtimeCache({
       if (event.organizationId !== organizationId) continue;
       const targets = [
         ...policy.targets(event, userId),
-        ...(policy.attention(event) ? [{ queryKey: queryKeys.attention(userId) }] : []),
+        ...(policy.attention(event) ? attentionTargets(userId, event.organizationId) : []),
       ];
       const filters = targets.map((target) => queryTargetFilter(target));
       marks.push({
@@ -713,15 +711,12 @@ export function createRealtimeCache({
     if (event.organizationId !== organizationId || !firstChange(event.id)) return;
     if (event.domain === "context" || (event.domain === "messaging" && event.scope === "edits"))
       messageContextChanged(queryClient, event.messageId);
-    const attention = policy.attention(event) ? [{ queryKey: queryKeys.attention(userId) }] : [];
+    const attention = policy.attention(event) ? attentionTargets(userId, event.organizationId) : [];
     if (lane.kind === "access") {
       for (const target of attention) void queryClient.invalidateQueries(target);
       return accessChange();
     }
-    const refreshed = [
-      ...refreshedBySender(queryClient, event),
-      ...(ownRead(queryClient, event) ? [queryKeys.messageUnread(event.organizationId ?? "")] : []),
-    ];
+    const refreshed = refreshedBySender(queryClient, event);
     const own =
       ownMessageChange(queryClient, echoed, event) || ownReaction(queryClient, echoed, event);
     let targets: RealtimeQueryTarget[] = own
@@ -800,9 +795,10 @@ export function createRealtimeCache({
       const list = byKey(queryKeys.conversationList(member.organizationId));
       patch(
         (target) => !!target.exact && list(target),
-        () =>
-          canPatchConversationList(queryClient, member.organizationId) &&
-          patchListedConversation(queryClient, member, { load: loadConversations, shouldApply }),
+        (_, fallback) => {
+          if (!canPatchConversationList(queryClient, member.organizationId)) return false;
+          listPatcher.patch(member, { shouldApply, fallback });
+        },
       );
     }
     const work = changedWork(event);
@@ -834,6 +830,7 @@ export function createRealtimeCache({
       transition("dispose");
       trust++;
       unreadPatcher.clear();
+      listPatcher.clear();
       replyPatcher.clear();
       contextPatcher.clear();
       queue.clear();

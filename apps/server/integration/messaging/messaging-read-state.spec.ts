@@ -61,7 +61,7 @@ test("conversation read positions are persistent, monotonic, and scoped to the r
       headers: { origin: appOrigin },
       data: { organizationId, conversationId, messageId },
     });
-    return result<{ moved: boolean; readChangeId?: string }>(response);
+    return result<{ moved: boolean }>(response);
   };
   const { cookies } = await member.request.storageState();
   const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
@@ -75,9 +75,8 @@ test("conversation read positions are persistent, monotonic, and scoped to the r
   socket.onmessage = ({ data }) => events.push(JSON.parse(data));
   try {
     await expect.poll(() => events.some((event) => event.type === "ready")).toBe(true);
-    const { moved, readChangeId } = await read(last);
+    const { moved } = await read(last);
     expect(moved).toBe(true);
-    expect(readChangeId).toBeDefined();
     await expect
       .poll(() => events)
       .toContainEqual(
@@ -86,7 +85,6 @@ test("conversation read positions are persistent, monotonic, and scoped to the r
           domain: "messaging",
           scope: "read",
           conversationId,
-          id: readChangeId,
         }),
       );
   } finally {
@@ -94,7 +92,6 @@ test("conversation read positions are persistent, monotonic, and scoped to the r
   }
   const stale = await read(first);
   expect(stale.moved).toBe(false);
-  expect(stale).not.toHaveProperty("readChangeId");
   expect(await counts()).toEqual([]);
   const next = await send("new unread");
   expect(await counts()).toEqual([

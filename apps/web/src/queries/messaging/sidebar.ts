@@ -3,9 +3,9 @@ import { compareSidebarOrder, placeInSidebarOrder } from "@substrate/contracts/m
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { currentViewerId, reconcileLocalChanges } from "../realtime/domain-policy";
 import { realtimeHealth } from "../realtime/health";
-import { domainTargets, invalidateTargets } from "../targets";
-import { invalidateReadState, type UnreadRows } from "./unread/read-state";
+import type { UnreadRows } from "./unread/read-state";
 import {
   createSidebarSection,
   deleteSidebarSection,
@@ -91,9 +91,9 @@ type Placement = {
  */
 export function settleSidebarWrite(client: QueryClient, organizationId: string) {
   return (error: Error | null) =>
-    !error && realtimeHealth.isLive(organizationId)
-      ? undefined
-      : invalidateTargets(client, domainTargets("messaging", organizationId, undefined, "sidebar"));
+    reconcileLocalChanges(client, organizationId, [{ domain: "messaging", scope: "sidebar" }], {
+      live: error ? false : undefined,
+    });
 }
 
 export function useSidebarSectionActions(organizationId: string, errors?: { move?: string }) {
@@ -170,6 +170,7 @@ export function useSidebarSectionActions(organizationId: string, errors?: { move
     mutationFn: (input: { conversationId: string; hidden: boolean }) =>
       hideConversation({ data: { organizationId, ...input } }),
     onMutate: ({ conversationId, hidden }) => {
+      const userId = currentViewerId(client);
       client.setQueryData<Conversation[]>(queryKeys.conversationList(organizationId), (list) =>
         list?.map((conversation) =>
           conversation.id === conversationId
@@ -182,15 +183,25 @@ export function useSidebarSectionActions(organizationId: string, errors?: { move
         client.setQueryData<UnreadRows>(queryKeys.messageUnread(organizationId), (rows) =>
           rows?.filter((row) => row.conversationId !== conversationId),
         );
+      return userId;
     },
     // Hiding reads the conversation, whose read and notification hints refresh the rest.
-    onSettled: (_result, error) =>
-      !error && realtimeHealth.isLive(organizationId)
-        ? undefined
-        : Promise.all([
-            settle(error),
-            invalidateReadState(client, organizationId, { moved: true, cleared: true }),
-          ]),
+    onSettled: (_result, error, _input, userId) => {
+      if (!error && realtimeHealth.isLive(organizationId)) return undefined;
+      return reconcileLocalChanges(
+        client,
+        organizationId,
+        [
+          { domain: "messaging", scope: "sidebar" },
+          { domain: "messaging", scope: "read" },
+          { domain: "notifications", scope: "read" },
+        ],
+        {
+          live: false,
+          userId: realtimeHealth.isLive(organizationId) ? undefined : userId,
+        },
+      );
+    },
   });
   return { create, rename, remove, reorder, move, place, hide };
 }

@@ -9,11 +9,11 @@ import { expectInvalidates } from "../../test-support";
 import {
   conversationReadOptions,
   invalidateReadState,
+  isPaneUnread,
   patchConversationUnread,
   unreadCountsOptions,
   viewConversation,
   watchPaneUnread,
-  type ConversationReader,
   type UnreadRows,
 } from "./read-state";
 import { viewingClock } from "./test-support";
@@ -257,6 +257,21 @@ test("clearing sidebar notifications refreshes the viewer's attention without un
     [unread, ...unrelated],
   ));
 
+test("an offline conversation read refreshes unread counts without touching thread following", () =>
+  expectInvalidates(
+    (client) =>
+      new MutationObserver(
+        client,
+        conversationReadOptions(client, "org", false, async () => ({
+          read: true as const,
+          moved: true,
+          cleared: false,
+        })),
+      ).mutate({ conversationId: "conversation", messageId: "message" }),
+    [unread],
+    [queryKeys.threadFollowing("org"), notifications, ...unrelated],
+  ));
+
 async function readWithEchoFirst(response: "ok" | "lost") {
   vi.useFakeTimers();
   const client = new QueryClient();
@@ -280,10 +295,10 @@ async function readWithEchoFirst(response: "ok" | "lost") {
   try {
     const marked = new MutationObserver(
       client,
-      conversationReadOptions(client, "org", false, async () => {
+      conversationReadOptions(client, "org", true, async () => {
         await commit.promise;
         if (response === "lost") throw new Error("The response was lost after the commit");
-        return { read: true as const, moved: true, cleared: false, unread: null };
+        return { read: true as const, moved: true, cleared: false };
       }),
     )
       .mutate({ conversationId: "conversation", messageId: "message", viewing: true })
@@ -349,27 +364,35 @@ test("an offline first read fails instead of waiting to resume when connectivity
 });
 
 async function paneReads(fail: (call: number) => boolean = () => false) {
-  const reader: ConversationReader = {};
   const sent: {
     messageId: string;
     viewing: boolean;
-    first: boolean;
     renewal: boolean;
     at: number;
   }[] = [];
   const time = await viewingClock();
-  let stop: (() => void) | undefined;
+  let active: ReturnType<typeof viewConversation> | undefined;
+  let activeKey: string | undefined;
   let onUnread: (() => void) | undefined;
-  const show = (messageId: string, key = "org:conversation:") => {
-    stop?.();
-    stop = viewConversation(
-      reader,
-      key,
-      async (viewing, first = false, renewal = false) => {
-        sent.push({ messageId, viewing, first, renewal, at: time.clock.currentTimeMillisUnsafe() });
+  const show = (messageId: string | undefined, key = "org:conversation:") => {
+    if (active && activeKey === key) {
+      active.update(messageId);
+      return;
+    }
+    active?.stop();
+    activeKey = key;
+    active = viewConversation(
+      async (targetMessageId, viewing, renewal = false) => {
+        sent.push({
+          messageId: targetMessageId,
+          viewing,
+          renewal,
+          at: time.clock.currentTimeMillisUnsafe(),
+        });
         if (fail(sent.length)) throw new Error("Unavailable");
       },
       {
+        initialMessageId: messageId,
         clock: time.clock,
         isForeground: () => true,
         listen: () => () => {},
@@ -382,7 +405,17 @@ async function paneReads(fail: (call: number) => boolean = () => false) {
       },
     );
   };
-  return { ...time, sent, show, stop: () => stop?.(), unreadArrives: () => onUnread?.() };
+  return {
+    ...time,
+    sent,
+    show,
+    stop: () => {
+      active?.stop();
+      active = undefined;
+      activeKey = undefined;
+    },
+    unreadArrives: () => onUnread?.(),
+  };
 }
 
 test("switching to another timeline ends the old lease and reads the new timeline", async () => {
@@ -395,13 +428,13 @@ test("switching to another timeline ends the old lease and reads the new timelin
     expect(
       pane.sent
         .filter(({ messageId }) => messageId === "first")
-        .map(({ viewing, first }) => [viewing, first]),
+        .map(({ viewing, renewal }) => [viewing, renewal]),
     ).toEqual([
-      [true, true],
+      [true, false],
       [false, false],
     ]);
     expect(pane.sent.filter(({ messageId }) => messageId === "reply")).toMatchObject([
-      { messageId: "reply", viewing: true, first: true, renewal: false },
+      { messageId: "reply", viewing: true, renewal: false },
     ]);
   } finally {
     pane.stop();
@@ -425,7 +458,9 @@ test("a message that arrives under a fresh viewing lease sends no read; the next
     await pane.advance(5_000);
     pane.show("second");
     await pane.advance(0);
-    expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([["first", true]]);
+    expect(pane.sent.map(({ messageId, renewal }) => [messageId, renewal])).toEqual([
+      ["first", false],
+    ]);
     await pane.advance(25_000);
     expect(pane.sent.map(({ messageId, viewing, at }) => [messageId, viewing, at])).toEqual([
       ["first", true, 0],
@@ -446,9 +481,9 @@ test("a message still unread under a lease that another device ended is read at 
     await pane.advance(0);
     pane.unreadArrives();
     await pane.advance(0);
-    expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
-      ["first", true],
-      ["second", true],
+    expect(pane.sent.map(({ messageId, renewal }) => [messageId, renewal])).toEqual([
+      ["first", false],
+      ["second", false],
     ]);
     expect(pane.sent[1]!.at).toBeLessThan(6_000);
   } finally {
@@ -462,11 +497,11 @@ test("only the periodic lease renewal of a read already sent says it is a renewa
   await pane.advance(60_000);
   pane.stop();
   await pane.advance(0);
-  expect(pane.sent.map(({ viewing, first, renewal }) => [viewing, first, renewal])).toEqual([
-    [true, true, false],
-    [true, false, true],
-    [true, false, true],
-    [false, false, false],
+  expect(pane.sent.map(({ viewing, renewal }) => [viewing, renewal])).toEqual([
+    [true, false],
+    [true, true],
+    [true, true],
+    [false, false],
   ]);
 });
 
@@ -478,10 +513,10 @@ test("a message read after its lease failed to renew is sent at once", async () 
     await pane.advance(5_000);
     pane.show("late");
     await pane.advance(0);
-    expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
-      ["first", true],
+    expect(pane.sent.map(({ messageId, renewal }) => [messageId, renewal])).toEqual([
       ["first", false],
-      ["late", true],
+      ["first", true],
+      ["late", false],
     ]);
   } finally {
     pane.stop();
@@ -498,28 +533,25 @@ test("a read that changes nothing refreshes nothing", () =>
 for (const threadId of [undefined, "thread"]) {
   test(`an unread update before the visible ${threadId ?? "timeline"} message still marks it read`, async () => {
     const client = new QueryClient();
-    const reader: ConversationReader = {};
     const sent: string[] = [];
-    const show = (id: string) =>
-      viewConversation(
-        reader,
-        threadId ?? "timeline",
-        async (_, first) => {
-          if (first) sent.push(id);
+    const viewer = viewConversation(
+      async (messageId) => {
+        sent.push(messageId);
+      },
+      {
+        initialMessageId: "initial",
+        isForeground: () => true,
+        listen: () => () => {},
+        watchUnread: watchPaneUnread(client, "org", "conversation", threadId),
+        isUnread: () => isPaneUnread(client, "org", "conversation", threadId),
+        connection: {
+          isLive: () => true,
+          isOpen: () => true,
+          watchLive: () => () => {},
+          hold: () => {},
         },
-        {
-          isForeground: () => true,
-          listen: () => () => {},
-          watchUnread: watchPaneUnread(client, "org", "conversation", threadId),
-          connection: {
-            isLive: () => true,
-            isOpen: () => true,
-            watchLive: () => () => {},
-            hold: () => {},
-          },
-        },
-      );
-    let stop = show("initial");
+      },
+    );
     try {
       await new Promise<void>((resolve) => setImmediate(resolve));
       const row = unreadRow("conversation", 1);
@@ -537,16 +569,14 @@ for (const threadId of [undefined, "thread"]) {
           unreadReplyThreadIds: threadId ? [threadId] : [],
         },
       ]);
-      stop();
-      stop = show("new");
+      viewer.update("new");
       expect(sent).toEqual(["initial", "new"]);
       await new Promise<void>((resolve) => setImmediate(resolve));
       client.setQueryData(unread, elsewhere);
-      stop();
-      stop = show("already-read");
+      viewer.update("already-read");
       expect(sent).toEqual(["initial", "new"]);
     } finally {
-      stop();
+      viewer.stop();
       client.clear();
     }
   });
@@ -554,41 +584,57 @@ for (const threadId of [undefined, "thread"]) {
 
 /** A pane whose realtime connection holds its lease while `live`. */
 async function livePane(fail: (call: number) => boolean = () => false) {
-  const reader: ConversationReader = {};
-  const sent: { messageId: string; viewing: boolean; first: boolean; at: number }[] = [];
+  const sent: { messageId: string; viewing: boolean; renewal: boolean; at: number }[] = [];
   const holds: boolean[] = [];
   const time = await viewingClock();
   const state = { live: true, foreground: true, open: true };
   let liveChanged: (() => void) | undefined;
   let sync: (() => void) | undefined;
   let onUnread: (() => void) | undefined;
-  let stop: (() => void) | undefined;
-  const show = (messageId: string) => {
-    stop?.();
-    stop = viewConversation(
-      reader,
-      "org:conversation:",
-      async (viewing, first = false) => {
-        sent.push({ messageId, viewing, first, at: time.clock.currentTimeMillisUnsafe() });
+  let active: ReturnType<typeof viewConversation> | undefined;
+  let listenAttachments = 0;
+  let listenDetachments = 0;
+  const show = (messageId: string | undefined) => {
+    if (active) {
+      active.update(messageId);
+      return;
+    }
+    active = viewConversation(
+      async (targetMessageId, viewing, renewal = false) => {
+        sent.push({
+          messageId: targetMessageId,
+          viewing,
+          renewal,
+          at: time.clock.currentTimeMillisUnsafe(),
+        });
         if (fail(sent.length)) throw new Error("Unavailable");
       },
       {
+        initialMessageId: messageId,
         clock: time.clock,
         isForeground: () => state.foreground,
         listen: (changed) => {
+          listenAttachments++;
           sync = changed;
-          return () => {};
+          return () => {
+            listenDetachments++;
+            sync = undefined;
+          };
         },
         watchUnread: (unread) => {
           onUnread = unread;
-          return () => {};
+          return () => {
+            onUnread = undefined;
+          };
         },
         connection: {
           isLive: () => state.live,
           isOpen: () => state.open,
           watchLive: (changed) => {
             liveChanged = changed;
-            return () => {};
+            return () => {
+              liveChanged = undefined;
+            };
           },
           hold: (held) => {
             if (holds.at(-1) !== held) holds.push(held);
@@ -602,7 +648,11 @@ async function livePane(fail: (call: number) => boolean = () => false) {
     sent,
     holds,
     show,
-    stop: () => stop?.(),
+    listeners: () => ({ attached: listenAttachments, detached: listenDetachments }),
+    stop: () => {
+      active?.stop();
+      active = undefined;
+    },
     setForeground(foreground: boolean) {
       state.foreground = foreground;
       sync?.();
@@ -621,6 +671,28 @@ async function livePane(fail: (call: number) => boolean = () => false) {
   };
 }
 
+test("updating the newest message on one pane keeps listeners and the held lease intact", async () => {
+  await using pane = await livePane();
+  try {
+    pane.show("first");
+    await pane.advance(5_000);
+    pane.show("second");
+    pane.show("third");
+    await pane.advance(0);
+    expect(pane.listeners()).toEqual({ attached: 1, detached: 0 });
+    expect(pane.holds).toEqual([true]);
+    expect(pane.sent.map(({ messageId }) => messageId)).toEqual(["first"]);
+    pane.show(undefined);
+    expect(pane.holds).toEqual([true, false]);
+    pane.show("fourth");
+    await pane.advance(0);
+    expect(pane.holds).toEqual([true, false, true]);
+    expect(pane.sent.map(({ messageId }) => messageId)).toEqual(["first", "fourth"]);
+  } finally {
+    pane.stop();
+  }
+});
+
 test("a live socket cannot carry a failed first read over to the next message", async () => {
   await using pane = await livePane((call) => call === 1);
   try {
@@ -628,16 +700,16 @@ test("a live socket cannot carry a failed first read over to the next message", 
     await pane.advance(0);
     pane.show("second");
     await pane.advance(30_000);
-    expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
-      ["first", true],
-      ["second", true],
+    expect(pane.sent.map(({ messageId, renewal }) => [messageId, renewal])).toEqual([
+      ["first", false],
+      ["second", false],
     ]);
   } finally {
     pane.stop();
   }
 });
 
-test("a failed unread correction retries through the cache mutation even on a live socket", async () => {
+test("a failed unread correction retries even on a live socket", async () => {
   await using pane = await livePane((call) => call === 2);
   try {
     pane.show("first");
@@ -645,10 +717,10 @@ test("a failed unread correction retries through the cache mutation even on a li
     pane.show("second");
     pane.unreadArrives();
     await pane.advance(60_000);
-    expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
-      ["first", true],
-      ["second", true],
-      ["second", true],
+    expect(pane.sent.map(({ messageId, renewal }) => [messageId, renewal])).toEqual([
+      ["first", false],
+      ["second", false],
+      ["second", false],
     ]);
   } finally {
     pane.stop();
@@ -661,7 +733,7 @@ test("while realtime is live, a focused pane sends one read and nothing for a qu
   await pane.advance(60_000);
   pane.stop();
   await pane.advance(0);
-  expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([[true, true]]);
+  expect(pane.sent.map(({ viewing, renewal }) => [viewing, renewal])).toEqual([[true, false]]);
   expect(pane.holds).toEqual([true, false]);
 });
 
@@ -677,9 +749,9 @@ test("while realtime is live, messages arriving after the first 30 s still send 
     expect(pane.sent.map(({ messageId }) => messageId)).toEqual(["first"]);
     pane.unreadArrives();
     await pane.advance(0);
-    expect(pane.sent.map(({ messageId, first }) => [messageId, first])).toEqual([
-      ["first", true],
-      ["third", true],
+    expect(pane.sent.map(({ messageId, renewal }) => [messageId, renewal])).toEqual([
+      ["first", false],
+      ["third", false],
     ]);
   } finally {
     pane.stop();
@@ -698,7 +770,7 @@ test("a failed refocus read is retried only while the pane is visible", async ()
     await pane.advance(30_000);
     expect(pane.sent).toHaveLength(2);
     pane.setForeground(true);
-    expect(pane.sent[2]).toMatchObject({ first: true, viewing: true });
+    expect(pane.sent[2]).toMatchObject({ viewing: true, renewal: false });
   } finally {
     pane.stop();
   }
@@ -713,8 +785,8 @@ test("blur lets the connection go at once without a request; focus reads and hol
     expect(pane.holds).toEqual([true, false]);
     pane.setForeground(true);
     await pane.advance(0);
-    expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([
-      [true, true],
+    expect(pane.sent.map(({ viewing, renewal }) => [viewing, renewal])).toEqual([
+      [true, false],
       [true, false],
     ]);
     expect(pane.holds).toEqual([true, false, true]);
@@ -746,6 +818,6 @@ test("signing out sends no read: neither a renewal as the socket ends nor one to
   await pane.advance(40_000);
   pane.stop();
   await pane.advance(0);
-  expect(pane.sent.map(({ viewing, first }) => [viewing, first])).toEqual([[true, true]]);
+  expect(pane.sent.map(({ viewing, renewal }) => [viewing, renewal])).toEqual([[true, false]]);
   expect(pane.holds).toEqual([true, false]);
 });

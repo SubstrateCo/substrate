@@ -1,123 +1,273 @@
-import { MutationObserver, QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
+import {
+  InfiniteQueryObserver,
+  MutationObserver,
+  QueryClient,
+  QueryObserver,
+} from "@tanstack/react-query";
 
 import { realtimeHealth } from "../../realtime/health";
-import { notificationGroupsOptions, notificationUnreadOptions } from "./groups";
-import { readNotificationsOptions, setNotificationReadOptions } from "./mutations";
+import {
+  applyPendingNotificationReads,
+  applyPendingNotificationUnread,
+  notificationGroupsOptions,
+  notificationUnreadOptions,
+  type NotificationGroup,
+  type PendingNotificationRead,
+} from "./groups";
+import {
+  markAllNotificationsReadOptions,
+  pendingNotificationReads,
+  setNotificationReadOptions,
+} from "./mutations";
 import { assert, choice, host, test } from "@anomaly/tear/mbt";
 
 type Action = {
-  op: "toggle" | "fail" | "arrival" | "clear" | "markUnread" | "liveRead" | "liveToggle";
+  op:
+    | "toggle"
+    | "markUnread"
+    | "markAll"
+    | "succeed"
+    | "fail"
+    | "arrival"
+    | "clear"
+    | "liveRefresh";
 };
-const dot = notificationUnreadOptions("org").queryKey;
-const groupKey = "thread:00000000-0000-4000-8000-000000000001";
-const key: QueryKey = notificationGroupsOptions("org", "all").queryKey;
 
-function feed(version: number) {
-  const newestCursor = JSON.stringify({
+const dotKey = notificationUnreadOptions("org").queryKey;
+const listKey = notificationGroupsOptions("org", "all").queryKey;
+const groupKey = "thread:00000000-0000-4000-8000-000000000001";
+
+function cursorFor(version: number) {
+  return JSON.stringify({
     at: new Date(1700000000000 + version).toISOString(),
     id: "00000000-0000-4000-8000-000000000002",
   });
-  const group = { groupKey, newestCursor, count: version, unreadCount: version, readAt: null };
-  return { pages: [{ items: [group], nextCursor: null }], pageParams: [undefined] };
 }
+
+function groupFor(
+  version: number,
+  unreadCount = version,
+  readAt: string | null = null,
+): NotificationGroup {
+  return {
+    id: `event-${version}`,
+    kind: "reply",
+    readAt,
+    createdAt: "2026-11-10T10:00:00.000Z",
+    actorName: "Maya",
+    actorImage: null,
+    actorAvatar: null,
+    actorProvider: null,
+    alert: true,
+    title: "New thread reply",
+    entityId: null,
+    entityType: null,
+    location: null,
+    conversationId: "conversation",
+    messageId: "message",
+    threadId: "root",
+    source: { kind: "channel", name: "Launch", private: true },
+    excerpt: "Ready to go",
+    change: null,
+    groupKey,
+    count: version,
+    unreadCount,
+    otherActorCount: 0,
+    mixedKinds: false,
+    newestCursor: cursorFor(version),
+  };
+}
+
+function feed(version: number, unreadCount = version, readAt: string | null = null) {
+  return {
+    pages: [{ items: [groupFor(version, unreadCount, readAt)], nextCursor: null }],
+    pageParams: [undefined],
+  };
+}
+
+type PendingOp = {
+  entry: PendingNotificationRead;
+  versionAtSend: number;
+  succeed: () => Promise<void>;
+  fail: () => Promise<void>;
+};
 
 function open() {
   const client = new QueryClient();
   let version = 1;
   let visible = true;
-  let expected = version;
-  let previous = version;
-  let expectedDot: boolean | null = null;
-  let previousDot: boolean | null = null;
-  let fail: (() => Promise<void>) | undefined;
-  client.setQueryData(key, feed(version));
+  let cachedUnread = version;
+  let cachedDot: boolean | null = null;
+  let liveRefreshAborted = false;
+  const pendingOps: PendingOp[] = [];
+  client.setQueryData(listKey, feed(version));
+
   return {
     async act({ op }: Action) {
-      const through = feed(version).pages[0]!.items[0]!.newestCursor;
-      if (op === "liveRead" || op === "liveToggle") {
-        // Another device cleared the last group. Our redundant read sends no second hint.
+      const through = cursorFor(version);
+      if (op === "liveRefresh") {
+        // Another device cleared the last group while our list and dot refreshes are in flight.
         const connection = realtimeHealth.open("org");
         connection.update({ socket: "connected", health: "fresh" });
-        const response = Promise.withResolvers<{ unread: boolean }>();
-        const observer = new QueryObserver(client, {
+        const dotResponse = Promise.withResolvers<{ unread: boolean }>();
+        const listResponse = Promise.withResolvers<{
+          items: NotificationGroup[];
+          nextCursor: string | null;
+        }>();
+        let dotSignal: AbortSignal | undefined;
+        let listSignal: AbortSignal | undefined;
+        const dotObserver = new QueryObserver(client, {
           ...notificationUnreadOptions("org"),
-          queryFn: () => response.promise,
-        });
-        const refresh = observer.refetch();
-        try {
-          if (op === "liveRead") {
-            await new MutationObserver(client, {
-              ...readNotificationsOptions(client, "org"),
-              mutationFn: async () => null,
-            }).mutate({ groupKey, through });
-          } else {
-            await new MutationObserver(client, {
-              ...setNotificationReadOptions(client, "org"),
-              mutationFn: async () => null,
-            }).mutate({ groupKey, through, read: true });
-          }
-        } finally {
-          response.resolve({ unread: false });
-          await refresh;
-          connection.close();
-        }
-        expected = 0;
-        expectedDot = false;
-      } else if (op === "toggle" || op === "markUnread") {
-        const started = Promise.withResolvers<void>();
-        const response = Promise.withResolvers<null>();
-        const mutation = new MutationObserver(client, {
-          ...setNotificationReadOptions(client, "org"),
-          mutationFn: () => {
-            started.resolve();
-            return response.promise;
+          queryFn: ({ signal }) => {
+            dotSignal = signal;
+            return dotResponse.promise;
           },
         });
+        const listObserver = new InfiniteQueryObserver(client, {
+          ...notificationGroupsOptions("org", "all"),
+          queryFn: ({ signal }) => {
+            listSignal = signal;
+            return listResponse.promise;
+          },
+        });
+        const stopDot = dotObserver.subscribe(() => {});
+        const stopList = listObserver.subscribe(() => {});
+        const dotRefresh = dotObserver.refetch();
+        const listRefresh = listObserver.refetch();
+        try {
+          await new MutationObserver(
+            client,
+            setNotificationReadOptions(client, "org", async () => null),
+          ).mutate({ groupKey, through, read: true });
+          if (dotSignal?.aborted || listSignal?.aborted) liveRefreshAborted = true;
+        } finally {
+          dotResponse.resolve({ unread: false });
+          listResponse.resolve({
+            items: [groupFor(version, 0, "2026-11-10T10:05:00.000Z")],
+            nextCursor: null,
+          });
+          await Promise.all([dotRefresh, listRefresh]);
+          stopDot();
+          stopList();
+          connection.close();
+        }
+        visible = true;
+        cachedUnread = 0;
+        cachedDot = false;
+      } else if (op === "toggle" || op === "markUnread") {
         const read = op === "toggle";
+        const started = Promise.withResolvers<void>();
+        const response = Promise.withResolvers<null>();
+        const mutation = new MutationObserver(
+          client,
+          setNotificationReadOptions(client, "org", () => {
+            started.resolve();
+            return response.promise;
+          }),
+        );
         const write = mutation.mutate({ groupKey, through, read });
         await started.promise;
-        previousDot = expectedDot;
-        previous = expected;
-        expected = read ? 0 : version;
-        if (!read) expectedDot = true;
-        fail = async () => {
-          response.reject(new Error("Offline"));
-          await write.catch(() => {});
-        };
+        pendingOps.push({
+          entry: { groupKey, through, read },
+          versionAtSend: version,
+          succeed: async () => {
+            response.resolve(null);
+            await write;
+          },
+          fail: async () => {
+            response.reject(new Error("Offline"));
+            await write.catch(() => {});
+          },
+        });
+      } else if (op === "markAll") {
+        const started = Promise.withResolvers<void>();
+        const response = Promise.withResolvers<null>();
+        const mutation = new MutationObserver(
+          client,
+          markAllNotificationsReadOptions(client, "org", () => {
+            started.resolve();
+            return response.promise;
+          }),
+        );
+        const write = mutation.mutate();
+        await started.promise;
+        pendingOps.push({
+          entry: { all: true },
+          versionAtSend: version,
+          succeed: async () => {
+            response.resolve(null);
+            await write;
+          },
+          fail: async () => {
+            response.reject(new Error("Offline"));
+            await write.catch(() => {});
+          },
+        });
+      } else if (op === "succeed") {
+        const next = pendingOps.shift()!;
+        await next.succeed();
+        if ("all" in next.entry) {
+          if (visible) cachedUnread = 0;
+          cachedDot = false;
+        } else {
+          if (visible && version <= next.versionAtSend)
+            cachedUnread = next.entry.read ? 0 : version;
+          if (!next.entry.read) cachedDot = true;
+        }
+      } else if (op === "fail") {
+        const next = pendingOps.shift()!;
+        await next.fail();
       } else if (op === "arrival") {
-        client.setQueryData(dot, { unread: true });
-        expectedDot = previousDot = true;
-        client.setQueryData(key, feed(++version));
-        expected = previous = version;
+        client.setQueryData(dotKey, { unread: true });
+        cachedDot = true;
+        client.setQueryData(listKey, feed(++version));
+        cachedUnread = version;
         visible = true;
-      } else if (op === "clear") {
-        client.removeQueries({ queryKey: dot });
-        expectedDot = previousDot = null;
-        client.removeQueries({ queryKey: key });
-        visible = false;
       } else {
-        await fail!();
-        expectedDot = previousDot;
-        fail = undefined;
-        expected = previous;
+        client.removeQueries({ queryKey: dotKey });
+        cachedDot = null;
+        client.removeQueries({ queryKey: listKey });
+        visible = false;
       }
       return null;
     },
     observe() {
-      const row = client.getQueryData<ReturnType<typeof feed>>(key)?.pages[0]?.items[0];
+      const rawRow = client.getQueryData(listKey)?.pages[0]?.items[0];
+      const rawDot = client.getQueryData(dotKey)?.unread ?? null;
+      const pending = pendingNotificationReads(client, "org");
+      const displayedRow = rawRow
+        ? applyPendingNotificationReads([rawRow], pending, "all")[0]
+        : undefined;
+      const displayedDot = applyPendingNotificationUnread(Boolean(rawDot), pending);
+      let expectedDisplayedUnread = cachedUnread;
+      let expectedDisplayedDot = Boolean(cachedDot);
+      for (const op of pendingOps) {
+        if ("all" in op.entry) {
+          expectedDisplayedUnread = 0;
+          expectedDisplayedDot = false;
+        } else {
+          if (version <= op.versionAtSend) expectedDisplayedUnread = op.entry.read ? 0 : version;
+          if (!op.entry.read) expectedDisplayedDot = true;
+        }
+      }
       return {
-        pending: !!fail,
-        expectedDot,
-        dot: client.getQueryData(dot)?.unread ?? null,
+        pendingCount: pendingOps.length,
         visible,
         version,
-        expected,
-        count: row?.count ?? null,
-        unread: row?.unreadCount ?? null,
+        expectedCachedDot: cachedDot,
+        rawDot,
+        expectedCachedUnread: cachedUnread,
+        rawCount: rawRow?.count ?? null,
+        rawUnread: rawRow?.unreadCount ?? null,
+        expectedDisplayedUnread,
+        displayedUnread: displayedRow?.unreadCount ?? null,
+        expectedDisplayedDot,
+        displayedDot,
+        liveRefreshAborted,
       };
     },
     async close() {
-      await fail?.();
+      while (pendingOps.length) await pendingOps.shift()!.fail();
       client.clear();
     },
   };
@@ -132,40 +282,62 @@ const inbox = host({
 });
 
 export default test<Action, null, { inbox: typeof inbox }>({
-  id: "notification-read-rollback",
+  id: "notification-read-overlay",
   hosts: { inbox },
   state: () => null,
-  maxSteps: 12,
+  maxSteps: 14,
   choices(w) {
-    const { visible, pending } = w.snapshots.inbox;
+    const { visible, pendingCount } = w.snapshots.inbox;
     const actions = [choice<Action>({ op: "arrival" })];
     if (visible) actions.push(choice<Action>({ op: "clear" }));
-    if (visible && !pending) actions.push(choice<Action>({ op: "markUnread" }, 3));
-    if (visible && !pending && w.snapshots.inbox.expectedDot) {
-      actions.push(choice<Action>({ op: "liveRead" }), choice<Action>({ op: "liveToggle" }));
+    if (pendingCount < 2) {
+      actions.push(choice<Action>({ op: "markAll" }, 2));
+      if (visible) {
+        actions.push(choice<Action>({ op: "toggle" }, 3), choice<Action>({ op: "markUnread" }, 3));
+      }
     }
-    if (pending || visible) actions.push(choice<Action>({ op: pending ? "fail" : "toggle" }, 3));
+    if (pendingCount > 0) {
+      actions.push(choice<Action>({ op: "succeed" }, 3), choice<Action>({ op: "fail" }, 3));
+    }
+    if (visible && pendingCount === 0) {
+      actions.push(choice<Action>({ op: "liveRefresh" }, 2));
+    }
     return actions;
   },
   act(w, action) {
     w.hosts.inbox.send(action);
   },
   check(w) {
-    const { visible, version, expected, count, unread } = w.snapshots.inbox;
+    const snap = w.snapshots.inbox;
     assert(
-      w.snapshots.inbox.dot === w.snapshots.inbox.expectedDot,
-      "unread-dot",
-      `Expected unread dot ${w.snapshots.inbox.expectedDot}, got ${w.snapshots.inbox.dot}`,
+      snap.rawDot === snap.expectedCachedDot,
+      "cached-dot",
+      `Expected cached dot ${snap.expectedCachedDot}, got ${snap.rawDot}`,
     );
     assert(
-      count === (visible ? version : null),
+      snap.rawCount === (snap.visible ? snap.version : null),
       "latest-feed",
-      `Expected ${visible ? version : "removed"}, got ${count}`,
+      `Expected ${snap.visible ? snap.version : "removed"}, got ${snap.rawCount}`,
     );
     assert(
-      unread === (visible ? expected : null),
-      "unread-count",
-      `Expected ${expected}, got ${unread}`,
+      snap.rawUnread === (snap.visible ? snap.expectedCachedUnread : null),
+      "cached-unread",
+      `Expected cached unread ${snap.expectedCachedUnread}, got ${snap.rawUnread}`,
+    );
+    assert(
+      snap.displayedUnread === (snap.visible ? snap.expectedDisplayedUnread : null),
+      "displayed-unread",
+      `Expected displayed unread ${snap.expectedDisplayedUnread}, got ${snap.displayedUnread}`,
+    );
+    assert(
+      snap.displayedDot === snap.expectedDisplayedDot,
+      "displayed-dot",
+      `Expected displayed dot ${snap.expectedDisplayedDot}, got ${snap.displayedDot}`,
+    );
+    assert(
+      !snap.liveRefreshAborted,
+      "live-refresh-preserved",
+      "Expected in-flight live refreshes not to be canceled by redundant reads",
     );
   },
 });

@@ -321,6 +321,8 @@ export function readOperations(
           effectsFor(tx).hint({
             audience: realtimeKeys.user(scope.userId),
             domain: "notifications",
+            scope: "read",
+            conversationId,
           });
         return { read: true, moved, cleared: cleared.length > 0 };
       };

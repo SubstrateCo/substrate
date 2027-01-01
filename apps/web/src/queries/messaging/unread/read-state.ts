@@ -12,16 +12,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { createReadQueue } from "./read-queue";
 import { api, get, jsonRequest } from "@/api/client";
-import {
-  notificationReaderId,
-  notificationReadTargets,
-} from "@/queries/context/notifications/read-targets";
 import { queryKeys } from "@/queries/keys";
 import { startRowPatch } from "@/queries/messaging/row-patch";
 import { unreadRepliesByThread } from "@/queries/messaging/unread/unread-replies";
+import {
+  currentViewerId,
+  reconcileLocalChanges,
+  type LocalChange,
+} from "@/queries/realtime/domain-policy";
 import { realtimeHealth } from "@/queries/realtime/health";
 import { realtimeViewing } from "@/queries/realtime/viewing";
-import { domainTargets, invalidateTargets } from "@/queries/targets";
 import { Clock, Effect, Exit, Fiber, Schedule, Scope } from "effect";
 
 export const unreadCounts = get(api.messaging.unread.$get);
@@ -61,10 +61,11 @@ export function canPatchUnread(client: QueryClient, organizationId: string) {
 export async function patchConversationUnread(
   client: QueryClient,
   conversation: { organizationId: string; conversationId: string },
-  { load, shouldApply }: { load: typeof unreadCounts; shouldApply?: () => boolean },
+  { load, shouldApply = () => true }: { load: typeof unreadCounts; shouldApply?: () => boolean },
 ): Promise<boolean> {
-  const patch = unreadPatch(client, conversation);
-  if (!patch) return false;
+  const query = settledUnreadQuery(client, conversation.organizationId);
+  if (!query) return false;
+  const patch = startRowPatch(client, query, conversation.conversationId);
   let rows: UnreadRows;
   try {
     rows = await load({ data: conversation });
@@ -72,35 +73,18 @@ export async function patchConversationUnread(
     patch.stop();
     return false;
   }
-  return patch.apply(rows, shouldApply) !== "skip";
-}
-
-/**
- * Starts an unread-row patch before its read. `apply` returns the row patch disposition.
- */
-function unreadPatch(
-  client: QueryClient,
-  { organizationId, conversationId }: { organizationId: string; conversationId: string },
-) {
-  const query = settledUnreadQuery(client, organizationId);
-  if (!query) return undefined;
-  const patch = startRowPatch(client, query, conversationId);
-  return {
-    stop: patch.stop,
-    apply(rows: UnreadRows, shouldApply: () => boolean = () => true) {
-      const settled = patch.settle(shouldApply);
-      if (settled !== "write") return settled;
-      const next = rows.find((row) => row.conversationId === conversationId && row.unreadCount);
-      client.setQueryData<UnreadRows>(query.queryKey, (current) => {
-        if (!current) return current;
-        const index = current.findIndex((row) => row.conversationId === conversationId);
-        if (index < 0) return next ? [...current, next] : undefined;
-        if (next && replaceEqualDeep(current[index], next) === current[index]) return undefined;
-        return next ? current.with(index, next) : current.toSpliced(index, 1);
-      });
-      return settled;
-    },
-  };
+  return patch.commit(shouldApply, () => {
+    const next = rows.find(
+      (row) => row.conversationId === conversation.conversationId && row.unreadCount,
+    );
+    client.setQueryData<UnreadRows>(query.queryKey, (current) => {
+      if (!current) return current;
+      const index = current.findIndex((row) => row.conversationId === conversation.conversationId);
+      if (index < 0) return next ? [...current, next] : undefined;
+      if (next && replaceEqualDeep(current[index], next) === current[index]) return undefined;
+      return next ? current.with(index, next) : current.toSpliced(index, 1);
+    });
+  });
 }
 
 export function useOpeningUnread(
@@ -144,33 +128,39 @@ export function useOpeningUnread(
   };
 }
 
+function readChanges(
+  { moved, cleared }: { moved: boolean; cleared: boolean },
+  conversationId?: string,
+): LocalChange[] {
+  const scope = conversationId
+    ? { scope: "read" as const, conversationId }
+    : { scope: "read" as const };
+  return [
+    ...(moved ? [{ domain: "messaging" as const, ...scope }] : []),
+    ...(cleared ? [{ domain: "notifications" as const, ...scope }] : []),
+  ];
+}
+
 /** A read moved the unread marker or cleared notifications. */
 export function invalidateReadState(
   client: QueryClient,
   organizationId: string,
   { moved, cleared }: { moved: boolean; cleared: boolean },
 ) {
+  const changes = readChanges({ moved, cleared });
+  if (!changes.length) return Promise.resolve();
   // Sidebar failures also reconcile their optimistic changes while live.
   const userId =
-    cleared && !realtimeHealth.isLive(organizationId) ? notificationReaderId(client) : undefined;
-  return invalidateTargets(client, [
-    ...(moved ? domainTargets("messaging", organizationId, undefined, "read") : []),
-    ...(cleared ? notificationReadTargets(organizationId, userId) : []),
-  ]);
+    cleared && !realtimeHealth.isLive(organizationId) ? currentViewerId(client) : undefined;
+  return reconcileLocalChanges(client, organizationId, changes, { live: false, userId });
 }
 
 type ReadInput = Omit<Parameters<typeof markConversationRead>[0]["data"], "organizationId">;
 
-/** The mutation key of a pane's first read, which its realtime echo matches. */
-export const conversationReadKey = (organizationId: string) =>
-  [...queryKeys.messageUnread(organizationId), "read"] as const;
-
 /**
- * The first read of a pane. A read that moves the position returns the conversation's unread row
- * after its commit, which is written into the loaded list, so patched reads nothing more and its
- * echo skips the unread row. Without a loaded, settled list the read refreshes the list once it
- * commits, or lets its echo do that while realtime is live. The notifications hint refreshes
- * notifications while realtime is live; otherwise the read does.
+ * Marks a conversation or thread read. While realtime is live, the server's realtime hints
+ * reconcile unread counts and notifications; otherwise this reconciles the affected queries once
+ * the write commits.
  */
 export function conversationReadOptions(
   client: QueryClient,
@@ -179,41 +169,14 @@ export function conversationReadOptions(
   read = markConversationRead,
 ) {
   return mutationOptions({
-    mutationKey: conversationReadKey(organizationId),
     networkMode: "always",
-    onMutate: () => notificationReaderId(client),
-    mutationFn: async (data: ReadInput) => {
-      const patch = unreadPatch(client, { organizationId, conversationId: data.conversationId });
-      let result: Awaited<ReturnType<typeof markConversationRead>>;
-      try {
-        result = await read({ data: { ...data, organizationId } });
-      } catch (error) {
-        patch?.stop();
-        throw error;
-      }
-      if (!("unread" in result)) {
-        patch?.stop();
-        return { ...result, patched: false, refresh: result.moved };
-      }
-      const rows = result.unread ? [result.unread] : [];
-      // A newer recount may have sampled the row before this read committed.
-      const disposition = patch?.apply(rows);
-      const patched = disposition === "write";
-      // An early echo can already have reconciled the row while realtime was reconnecting.
-      if (disposition === "newer" && !(live ?? realtimeHealth.isLive(organizationId))) {
-        const current = client
-          .getQueryData(unreadCountsOptions(organizationId).queryKey)
-          ?.find((row) => row.conversationId === data.conversationId);
-        return { ...result, patched, refresh: replaceEqualDeep(current, rows[0]) !== current };
-      }
-      return { ...result, patched, refresh: !patched };
-    },
-    onSuccess: (result, _data, userId) => {
-      if (live ?? realtimeHealth.isLive(organizationId)) return;
-      void invalidateTargets(client, [
-        ...(result.refresh ? [{ queryKey: queryKeys.messageUnread(organizationId) }] : []),
-        ...(result.cleared ? notificationReadTargets(organizationId, userId) : []),
-      ]);
+    onMutate: () => currentViewerId(client),
+    mutationFn: (data: ReadInput) => read({ data: { ...data, organizationId } }),
+    onSuccess: (result, data, userId) => {
+      void reconcileLocalChanges(client, organizationId, readChanges(result, data.conversationId), {
+        userId,
+        live,
+      });
     },
   });
 }
@@ -232,32 +195,25 @@ function listenForeground(sync: () => void) {
   };
 }
 
-/** What a pane's reads share across its newest messages. */
-export interface ConversationReader {
-  handover?: { key: string; keep: () => void };
-  /** When a viewing lease on `key` last succeeded, on this device's clock. */
-  lease?: { key: string; at: number };
-}
-
 /**
  * Reads the newest message of one timeline or thread while the pane is in the foreground, and
- * holds a viewing lease on it. The server reads each message that arrives under a fresh lease for
- * the viewer, so a new message read under the lease sends nothing. While realtime is live, the
- * connection holds the lease: the server keeps it alive while it hears from the socket and ends
- * it when the pane lets go or the socket closes, so the pane sends no renewal. Otherwise the pane
- * renews it every 30 s, and the next renewal carries a skipped read. The lease is per person, so
- * another device can end it; when the unread row then shows this pane's timeline or thread
- * unread, the skipped read is sent at once. Returns a function that stops viewing.
+ * holds a viewing lease on it for the lifetime of the pane. The server reads each message that
+ * arrives under a fresh lease for the viewer, so a new message read under the lease sends nothing.
+ * While realtime is live, the connection holds the lease: the server keeps it alive while it hears
+ * from the socket and ends it when the pane lets go or the socket closes, so the pane sends no
+ * renewal. Otherwise the pane renews it every 30 s, and the next renewal carries a skipped read.
+ * The lease is per person, so another device can end it; when the unread row then shows this
+ * pane's timeline or thread unread, the skipped read is sent at once.
  */
 export function viewConversation(
-  reader: ConversationReader,
-  key: string,
   /** `renewal` repeats a read of this message, only to renew its lease. */
-  send: (viewing: boolean, first?: boolean, renewal?: boolean) => Promise<void>,
+  send: (messageId: string, viewing: boolean, renewal?: boolean) => Promise<void>,
   {
+    initialMessageId,
     isForeground = foreground,
     listen = listenForeground,
     watchUnread,
+    isUnread = () => false,
     clock = Effect.runSync(Clock.Clock),
     connection = {
       isLive: () => false,
@@ -266,10 +222,13 @@ export function viewConversation(
       hold: () => {},
     },
   }: {
+    initialMessageId?: string;
     isForeground?: () => boolean;
     listen?: (sync: () => void) => () => void;
     /** Calls `unread` when the unread row shows this pane's timeline or thread unread. */
     watchUnread: (unread: () => void) => () => void;
+    /** Whether the unread row currently shows this pane's timeline or thread unread. */
+    isUnread?: () => boolean;
     clock?: Clock.Clock;
     /** The realtime connection, which holds the lease while it is live. */
     connection?: {
@@ -285,96 +244,131 @@ export function viewConversation(
 ) {
   const scope = Scope.makeUnsafe();
   const fork = Effect.forkIn(scope, { startImmediately: true });
+  let currentMessageId = initialMessageId;
   let holding = false;
-  if (reader.handover?.key === key) {
-    reader.handover.keep();
-    holding = true;
-  }
-  const age =
-    reader.lease?.key === key ? clock.currentTimeMillisUnsafe() - reader.lease.at : Infinity;
-  const fresh = holding && reader.lease?.key === key && (connection.isLive() || age < leaseRenewal);
-  let read = fresh;
-  let skipped = fresh;
+  let leaseAt: number | undefined;
+  let leaseVersion = 0;
+  let read = false;
+  let skipped = false;
+
+  const isFreshLease = () =>
+    holding &&
+    leaseAt !== undefined &&
+    (connection.isLive() || clock.currentTimeMillisUnsafe() - leaseAt < leaseRenewal);
+
   // The socket can maintain a confirmed lease, but cannot establish one on its own.
   const lease = (first = false, renewal = false) => {
-    if (!connection.isOpen()) return;
+    if (!currentMessageId || !connection.isOpen()) return;
+    const messageId = currentMessageId;
     if (first) {
       skipped = false;
       read = true;
-      reader.lease = undefined;
+      leaseAt = undefined;
+      leaseVersion++;
     }
+    const version = leaseVersion;
     const request = Effect.tryPromise({
-      try: () => send(true, first, renewal),
+      try: () => send(messageId, true, renewal),
       catch: (cause) => ({ _tag: "ConversationReadFailed" as const, cause, renewal }),
     }).pipe(
       Effect.match({
         onSuccess: () => {
-          if (holding) reader.lease = { key, at: clock.currentTimeMillisUnsafe() };
+          if (holding && version === leaseVersion) leaseAt = clock.currentTimeMillisUnsafe();
         },
         onFailure: (failure) => {
-          if (!failure.renewal) read = false;
+          if (!failure.renewal && currentMessageId === messageId) read = false;
         },
       }),
     );
     Effect.runSync(fork(request));
   };
+
   /**
    * Ends the lease: the connection lets go, and without a live one, a read says so. A closed
    * workspace sends nothing: its socket's close ended the lease, and its session may be gone.
    */
   const release = () => {
-    if (reader.lease?.key === key) reader.lease = undefined;
+    const messageId = currentMessageId;
+    leaseVersion++;
+    leaseAt = undefined;
     connection.hold(false);
-    if (!connection.isLive() && connection.isOpen()) void send(false).catch(() => {});
+    if (messageId && !connection.isLive() && connection.isOpen())
+      void send(messageId, false, false).catch(() => {});
   };
+
   const sync = () => {
-    if (!isForeground()) {
-      if (holding) release();
-      holding = false;
+    if (!currentMessageId || !isForeground()) {
+      if (holding) {
+        release();
+        holding = false;
+      }
       return;
     }
     if (!connection.isOpen()) return;
-    if (!read || !holding) lease(!read || skipped);
+    if (!read || !holding) lease(!read || skipped, false);
     if (holding) return;
     holding = true;
     connection.hold(true);
   };
+
   sync();
+
+  const isViewing = () => !!currentMessageId && holding && isForeground();
+
   const tick = () => {
-    if (!holding || !isForeground() || !read) return sync();
+    if (!isViewing() || !read) return sync();
     if (!connection.isLive()) lease(false, true);
   };
+
   const cleanup = (stop: () => void) =>
     Effect.runSync(Scope.addFinalizer(scope, Effect.sync(stop)));
   cleanup(
     connection.watchLive(() => {
-      if (holding && isForeground()) lease(!read, read);
+      if (isViewing()) lease(!read, read);
     }),
   );
   cleanup(listen(sync));
   cleanup(
     watchUnread(() => {
-      if (skipped && holding && isForeground()) lease(true);
+      if (skipped && isViewing()) lease(true, false);
     }),
   );
   Effect.runSync(
     fork(
       Effect.sync(tick).pipe(
         Effect.repeat(Schedule.spaced(leaseRenewal)),
-        Effect.delay(fresh && age < leaseRenewal ? leaseRenewal - age : leaseRenewal),
+        Effect.delay(leaseRenewal),
         Effect.provideService(Clock.Clock, clock),
       ),
     ),
   );
-  return () => {
-    Effect.runFork(Scope.close(scope, Exit.void));
-    if (!holding) return;
-    let kept = false;
-    reader.handover = { key, keep: () => (kept = true) };
-    queueMicrotask(() => {
-      if (reader.handover?.key === key) reader.handover = undefined;
-      if (!kept) release();
-    });
+
+  return {
+    update(nextMessageId: string | undefined) {
+      if (nextMessageId === currentMessageId) return;
+      if (!nextMessageId) {
+        if (holding) {
+          release();
+          holding = false;
+        }
+        currentMessageId = undefined;
+        read = false;
+        skipped = false;
+        return;
+      }
+      currentMessageId = nextMessageId;
+      const fresh = isFreshLease() && !isUnread();
+      read = fresh;
+      skipped = fresh;
+      sync();
+    },
+    stop() {
+      Effect.runFork(Scope.close(scope, Exit.void));
+      if (holding) {
+        release();
+        holding = false;
+      }
+    },
   };
 }
 
@@ -437,6 +431,25 @@ export function viewingConnection(
   };
 }
 
+function hasPaneUnread(rows: UnreadRows | undefined, conversationId: string, threadId?: string) {
+  const row = rows?.find((item) => item.conversationId === conversationId);
+  return threadId ? !!row?.unreadReplyThreadIds.includes(threadId) : !!row?.firstUnreadMessageId;
+}
+
+export function isPaneUnread(
+  client: QueryClient,
+  organizationId: string,
+  conversationId: string,
+  threadId?: string,
+) {
+  const { queryHash } = client.defaultQueryOptions(unreadCountsOptions(organizationId));
+  return hasPaneUnread(
+    client.getQueryCache().get<UnreadRows>(queryHash)?.state.data,
+    conversationId,
+    threadId,
+  );
+}
+
 export function watchPaneUnread(
   client: QueryClient,
   organizationId: string,
@@ -445,11 +458,7 @@ export function watchPaneUnread(
 ) {
   return (unread: () => void) => {
     const check = (rows?: UnreadRows) => {
-      const row = rows?.find((item) => item.conversationId === conversationId);
-      const here = threadId
-        ? row?.unreadReplyThreadIds.includes(threadId)
-        : !!row?.firstUnreadMessageId;
-      if (here) unread();
+      if (hasPaneUnread(rows, conversationId, threadId)) unread();
     };
     // The unread update can arrive before the pane renders the new message.
     const cache = client.getQueryCache();
@@ -479,27 +488,43 @@ export function useConversationRead(
     () => createReadQueue(() => realtimeHealth.isOpen(organizationId)),
     [organizationId],
   );
-  const reader = useRef<ConversationReader>({});
+  const messageIdRef = useRef(messageId);
+  const viewerRef = useRef<ReturnType<typeof viewConversation> | null>(null);
+
   useEffect(() => {
-    if (!messageId) return;
+    messageIdRef.current = messageId;
+    viewerRef.current?.update(messageId);
+  }, [messageId]);
+
+  useEffect(() => {
     const key = `${organizationId}:${conversationId}:${threadId ?? ""}`;
-    const send = (viewing: boolean, first = false, renewal = false) => {
-      const data = { conversationId, threadId, messageId, viewing, ...(renewal && { renewal }) };
-      return queue("read", async () => {
-        if (first)
-          return client
-            .getMutationCache()
-            .build(client, conversationReadOptions(client, organizationId))
-            .execute(data);
-        const userId = notificationReaderId(client);
-        const result = await markConversationRead({ data: { ...data, organizationId } });
-        if (result.cleared && !realtimeHealth.isLive(organizationId))
-          void invalidateTargets(client, notificationReadTargets(organizationId, userId));
+    const send = (targetMessageId: string, viewing: boolean, renewal = false) =>
+      queue("read", async () => {
+        const userId = currentViewerId(client);
+        const result = await markConversationRead({
+          data: {
+            organizationId,
+            conversationId,
+            threadId,
+            messageId: targetMessageId,
+            viewing,
+            ...(renewal && { renewal }),
+          },
+        });
+        await reconcileLocalChanges(client, organizationId, readChanges(result, conversationId), {
+          userId,
+        });
       });
-    };
-    return viewConversation(reader.current, key, send, {
+    const viewer = viewConversation(send, {
+      initialMessageId: messageIdRef.current,
       watchUnread: watchPaneUnread(client, organizationId, conversationId, threadId),
+      isUnread: () => isPaneUnread(client, organizationId, conversationId, threadId),
       connection: viewingConnection(organizationId, key, { conversationId, threadId }, queue),
     });
-  }, [client, organizationId, conversationId, threadId, messageId, queue]);
+    viewerRef.current = viewer;
+    return () => {
+      viewerRef.current = null;
+      viewer.stop();
+    };
+  }, [client, organizationId, conversationId, threadId, queue]);
 }

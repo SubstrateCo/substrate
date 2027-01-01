@@ -1,90 +1,141 @@
 import {
   mutationOptions,
   useMutation,
+  useMutationState,
   useQueryClient,
+  type Mutation,
   type QueryClient,
-  type QueryKey,
 } from "@tanstack/react-query";
 
 import { useEffect } from "react";
 
 import { queryKeys } from "../../keys";
-import { realtimeHealth } from "../../realtime/health";
-import { domainTargets, invalidateTargets } from "../../targets";
-import { markNotificationGroupsRead, type GroupRead } from "./groups";
-import { notificationReaderId, notificationReadTargets } from "./read-targets";
+import {
+  currentViewerId,
+  reconcileLocalChanges,
+  type LocalChange,
+} from "../../realtime/domain-policy";
+import { markNotificationGroupsRead, type GroupRead, type PendingNotificationRead } from "./groups";
 import { api, jsonRequest } from "@/api/client";
 
 const markGroupRead = jsonRequest(api.context.notifications["read-group"].$post);
 const markAllRead = jsonRequest(api.context.notifications["read-all"].$post);
 const markEntityRead = jsonRequest(api.context.notifications["read-entity"].$post);
-const notificationApi = { markGroupRead, markAllRead };
 
-type ReadTarget = (NonNullable<GroupRead> & { read?: boolean }) | null;
+export type ReadToggle = NonNullable<GroupRead> & { read: boolean };
 
-function notificationReadPolicy(
-  client: QueryClient,
-  organizationId: string,
-  userId = notificationReaderId(client),
-) {
+const notificationReadAllKey = (organizationId: string) =>
+  [...queryKeys.notifications(organizationId), "read-all"] as const;
+
+const notificationReadGroupKey = (organizationId: string) =>
+  [...queryKeys.notifications(organizationId), "read-group"] as const;
+
+function pendingReadFilter(organizationId: string) {
+  const prefixLength = queryKeys.notifications(organizationId).length;
   return {
-    async onMutate(target: ReadTarget) {
-      const read = target?.read ?? true;
-      const keys: QueryKey[] = [
-        queryKeys.notificationGroupLists(organizationId),
-        queryKeys.notificationEvents(organizationId, target?.groupKey),
-      ];
-      // A redundant group read sends no hint. Leave any in-flight dot refresh alone.
-      if (!read || !target) keys.push(queryKeys.notificationUnread(organizationId));
-      await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey })));
-      return markNotificationGroupsRead(client, organizationId, target, read);
-    },
-    onError(_error: Error, _target: ReadTarget, rollback: (() => void) | undefined) {
-      rollback?.();
-      return invalidateTargets(client, domainTargets("notifications", organizationId));
-    },
-    onSuccess(_result: null, target: ReadTarget) {
-      // While live, the reader receives the same refresh hint as their other devices.
-      if (realtimeHealth.isLive(organizationId)) return;
-      const targets = notificationReadTargets(organizationId, userId);
-      // Bulk reads and thread group reads can also advance message read positions.
-      if (!target || (target.read !== false && target.groupKey.startsWith("thread:")))
-        targets.push({ queryKey: queryKeys.messageUnread(organizationId) });
-      return invalidateTargets(client, targets);
+    mutationKey: queryKeys.notifications(organizationId),
+    status: "pending" as const,
+    predicate: (mutation: Mutation) => {
+      const key = mutation.options.mutationKey;
+      if (!key || key.length !== prefixLength + 1) return false;
+      const kind = key[prefixLength];
+      return kind === "read-all" || (kind === "read-group" && mutation.state.variables != null);
     },
   };
 }
 
-export function readNotificationsOptions(
+function pendingReadEntry(mutation: Mutation): PendingNotificationRead {
+  if (mutation.options.mutationKey?.at(-1) === "read-all") return { all: true };
+  // SAFETY: pendingReadFilter accepts only read-all and read-group mutations with ReadToggle variables.
+  return mutation.state.variables as ReadToggle;
+}
+
+export function pendingNotificationReads(
   client: QueryClient,
   organizationId: string,
-  api = notificationApi,
-  userId?: string,
-) {
-  return mutationOptions({
-    meta: { errorMessage: "Couldn’t mark updates as read." },
-    mutationFn: (target: GroupRead) =>
-      target
-        ? api.markGroupRead({ data: { organizationId, ...target } })
-        : api.markAllRead({ data: { organizationId } }),
-    ...notificationReadPolicy(client, organizationId, userId),
+): PendingNotificationRead[] {
+  return client.getMutationCache().findAll(pendingReadFilter(organizationId)).map(pendingReadEntry);
+}
+
+export function usePendingNotificationReads(organizationId: string): PendingNotificationRead[] {
+  return useMutationState({
+    filters: pendingReadFilter(organizationId),
+    select: pendingReadEntry,
   });
 }
 
-export function useReadNotifications(organizationId: string, userId?: string) {
+export function markAllNotificationsReadOptions(
+  client: QueryClient,
+  organizationId: string,
+  api = markAllRead,
+  userId?: string,
+) {
+  return mutationOptions({
+    mutationKey: notificationReadAllKey(organizationId),
+    meta: { errorMessage: "Couldn’t mark updates as read." },
+    mutationFn: () => api({ data: { organizationId } }),
+    onMutate: () => userId ?? currentViewerId(client),
+    onSuccess(_result, _vars, viewerId) {
+      markNotificationGroupsRead(client, organizationId, null, true);
+      return reconcileLocalChanges(
+        client,
+        organizationId,
+        [{ domain: "notifications", scope: "read" }],
+        {
+          userId: viewerId,
+          extraTargets: [{ queryKey: queryKeys.messageUnread(organizationId) }],
+        },
+      );
+    },
+  });
+}
+
+export function useMarkAllNotificationsRead(organizationId: string, userId?: string) {
   const client = useQueryClient();
-  return useMutation(readNotificationsOptions(client, organizationId, notificationApi, userId));
+  return useMutation(markAllNotificationsReadOptions(client, organizationId, markAllRead, userId));
+}
+
+export function setNotificationReadOptions(
+  client: QueryClient,
+  organizationId: string,
+  api = markGroupRead,
+  userId?: string,
+) {
+  return mutationOptions({
+    mutationKey: notificationReadGroupKey(organizationId),
+    mutationFn: (target: ReadToggle) => api({ data: { organizationId, ...target } }),
+    onMutate: () => userId ?? currentViewerId(client),
+    onSuccess(_result, target, viewerId) {
+      markNotificationGroupsRead(client, organizationId, target, target.read);
+      const extraTargets =
+        target.read && target.groupKey.startsWith("thread:")
+          ? [{ queryKey: queryKeys.messageUnread(organizationId) }]
+          : undefined;
+      const change: LocalChange = target.read
+        ? { domain: "notifications", scope: "read" }
+        : { domain: "notifications" };
+      return reconcileLocalChanges(client, organizationId, [change], {
+        userId: viewerId,
+        extraTargets,
+      });
+    },
+  });
+}
+
+export function useSetNotificationRead(organizationId: string, userId?: string) {
+  const client = useQueryClient();
+  return useMutation(setNotificationReadOptions(client, organizationId, markGroupRead, userId));
 }
 
 export function readRecordNotificationsOptions(client: QueryClient) {
   return mutationOptions({
     mutationFn: (target: { organizationId: string; entityId: string }) =>
       markEntityRead({ data: target }),
-    onMutate: () => notificationReaderId(client),
-    onSuccess: (_result, { organizationId }, userId) => {
-      if (!realtimeHealth.isLive(organizationId))
-        return invalidateTargets(client, notificationReadTargets(organizationId, userId));
-    },
+    onMutate: () => currentViewerId(client),
+    onSuccess: (_result, { organizationId }, userId) =>
+      reconcileLocalChanges(client, organizationId, [{ domain: "notifications", scope: "read" }], {
+        userId,
+      }),
   });
 }
 
@@ -98,25 +149,4 @@ export function useReadRecordNotifications(
   useEffect(() => {
     if (opened) mutate({ organizationId, entityId });
   }, [opened, organizationId, entityId, mutate]);
-}
-
-type ReadToggle = NonNullable<GroupRead> & { read: boolean };
-
-/**
- * The read toggle flips the group at once and restores it if the write fails. A successful
- * toggle refreshes nothing while realtime is live: its hint reads the notifications.
- */
-export function setNotificationReadOptions(
-  client: QueryClient,
-  organizationId: string,
-  userId?: string,
-) {
-  return mutationOptions({
-    mutationFn: (target: ReadToggle) => markGroupRead({ data: { organizationId, ...target } }),
-    ...notificationReadPolicy(client, organizationId, userId),
-  });
-}
-
-export function useSetNotificationRead(organizationId: string, userId?: string) {
-  return useMutation(setNotificationReadOptions(useQueryClient(), organizationId, userId));
 }

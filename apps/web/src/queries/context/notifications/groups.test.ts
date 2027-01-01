@@ -1,12 +1,14 @@
 import { QueryClient } from "@tanstack/react-query";
 
 import {
+  applyPendingNotificationReads,
+  applyPendingNotificationUnread,
   markNotificationGroupsRead,
   notificationGroupEventsOptions,
   notificationGroupsOptions,
   notificationUnreadOptions,
-  type NotificationGroup,
   type NotificationEvent,
+  type NotificationGroup,
 } from "./groups";
 import { expect, test } from "bun:test";
 
@@ -14,7 +16,11 @@ const cursor = (at: string, id = "00000000-0000-4000-8000-000000000001") =>
   JSON.stringify({ at, id });
 const earlier = cursor("2026-11-10T10:00:00.000001Z");
 const later = cursor("2026-11-10T10:00:00.000002Z");
-function group(groupKey: NotificationGroup["groupKey"], newestCursor = earlier): NotificationGroup {
+function group(
+  groupKey: NotificationGroup["groupKey"],
+  newestCursor = earlier,
+  overrides: Partial<Pick<NotificationGroup, "unreadCount" | "readAt" | "count">> = {},
+): NotificationGroup {
   return {
     id: "event",
     kind: "reply",
@@ -41,6 +47,7 @@ function group(groupKey: NotificationGroup["groupKey"], newestCursor = earlier):
     otherActorCount: 1,
     mixedKinds: false,
     newestCursor,
+    ...overrides,
   };
 }
 
@@ -126,20 +133,6 @@ test("an older read cutoff does not clear a group that has received a newer even
   client.clear();
 });
 
-test("rolling back mark-all removes a newly created dot and preserves a newer read", () => {
-  const client = new QueryClient();
-  const key = notificationUnreadOptions("org").queryKey;
-  const rollback = markNotificationGroupsRead(client, "org", null);
-  expect(client.getQueryData(key)).toEqual({ unread: false });
-  rollback();
-  expect(client.getQueryState(key)).toBeUndefined();
-  const retry = markNotificationGroupsRead(client, "org", null);
-  client.setQueryData(key, { unread: true });
-  retry();
-  expect(client.getQueryData(key)).toEqual({ unread: true });
-  client.clear();
-});
-
 test("bulk reads clear all type-filtered pages without changing another workspace", () => {
   const client = new QueryClient();
   const all = notificationGroupsOptions("org", "all", "reply").queryKey;
@@ -162,4 +155,90 @@ test("bulk reads clear all type-filtered pages without changing another workspac
   expect(client.getQueryData(unread)!.pages.flatMap((page) => page.items)).toEqual([]);
   expect(client.getQueryData(other)).toEqual(data);
   client.clear();
+});
+
+test("pending read overlay preserves array reference when empty or unmatched", () => {
+  const items = [group("thread:mine")];
+  expect(applyPendingNotificationReads(items, [])).toBe(items);
+  expect(
+    applyPendingNotificationReads(items, [
+      { groupKey: "thread:other", through: earlier, read: true },
+    ]),
+  ).toBe(items);
+});
+
+test("pending read overlay applies read/unread toggles per filter and preserves newer arrivals", () => {
+  const mine = group("thread:mine", earlier);
+  const newer = group("thread:newer", later);
+  const alreadyRead = group("thread:done", earlier, {
+    unreadCount: 0,
+    readAt: "2026-11-10T11:00:00.000Z",
+  });
+
+  const readOp = [{ groupKey: mine.groupKey, through: earlier, read: true }] as const;
+  const allAfterRead = applyPendingNotificationReads([mine, newer], readOp, "all");
+  expect(allAfterRead[0]!.unreadCount).toBe(0);
+  expect(!!allAfterRead[0]!.readAt).toBe(true);
+  expect(allAfterRead[1]).toBe(newer);
+  expect(applyPendingNotificationReads([mine, newer], readOp, "unread")).toEqual([newer]);
+
+  // A pending read with an older cutoff never hides or clears a group with a newer cursor.
+  const staleCutoff = [{ groupKey: newer.groupKey, through: earlier, read: true }] as const;
+  const newerList = [newer];
+  expect(applyPendingNotificationReads(newerList, staleCutoff, "unread")).toBe(newerList);
+  expect(applyPendingNotificationReads(newerList, staleCutoff, "all")[0]!.unreadCount).toBe(3);
+
+  // Marking a read group unread restores its unread count and hides it from the read filter.
+  const unreadOp = [{ groupKey: alreadyRead.groupKey, through: earlier, read: false }] as const;
+  const allAfterUnread = applyPendingNotificationReads([alreadyRead], unreadOp, "all");
+  expect(allAfterUnread[0]!.unreadCount).toBe(alreadyRead.count);
+  expect(allAfterUnread[0]!.readAt).toBeNull();
+  expect(applyPendingNotificationReads([alreadyRead], unreadOp, "read")).toEqual([]);
+});
+
+test("pending bulk mark-all clears every group and composes in submission order", () => {
+  const first = group("thread:first", earlier);
+  const second = group("thread:second", later);
+  const allCleared = applyPendingNotificationReads([first, second], [{ all: true }], "all");
+  expect(allCleared.map((item) => item.unreadCount)).toEqual([0, 0]);
+  expect(allCleared.every((item) => !!item.readAt)).toBe(true);
+  expect(applyPendingNotificationReads([first, second], [{ all: true }], "unread")).toEqual([]);
+
+  // Mark-all followed by mark-unread keeps the unread group visible.
+  const composed = applyPendingNotificationReads(
+    [first, second],
+    [{ all: true }, { groupKey: first.groupKey, through: earlier, read: false }],
+    "unread",
+  );
+  expect(composed.map((item) => ({ key: item.groupKey, unread: item.unreadCount }))).toEqual([
+    { key: first.groupKey, unread: first.count },
+  ]);
+});
+
+test("pending unread overlay flips the dot for mark-all and mark-unread without guessing on group read", () => {
+  expect(applyPendingNotificationUnread(true, [])).toBe(true);
+  expect(applyPendingNotificationUnread(false, [])).toBe(false);
+  expect(
+    applyPendingNotificationUnread(true, [
+      { groupKey: "thread:mine", through: earlier, read: true },
+    ]),
+  ).toBe(true);
+  expect(applyPendingNotificationUnread(true, [{ all: true }])).toBe(false);
+  expect(
+    applyPendingNotificationUnread(false, [
+      { groupKey: "thread:mine", through: earlier, read: false },
+    ]),
+  ).toBe(true);
+  expect(
+    applyPendingNotificationUnread(true, [
+      { all: true },
+      { groupKey: "thread:mine", through: earlier, read: false },
+    ]),
+  ).toBe(true);
+  expect(
+    applyPendingNotificationUnread(false, [
+      { groupKey: "thread:mine", through: earlier, read: false },
+      { all: true },
+    ]),
+  ).toBe(false);
 });

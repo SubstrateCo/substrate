@@ -2,7 +2,7 @@ import type { NotificationGroupKey } from "@substrate/contracts/context/notifica
 
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { FocusDetail, InboxFocus } from "./inbox-focus";
 import {
@@ -37,12 +37,16 @@ import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server
 import { useAccessRequestDecision } from "@/queries/attention/access-requests";
 import { attentionOptions, focusOptions } from "@/queries/attention/options";
 import {
+  applyPendingNotificationReads,
+  applyPendingNotificationUnread,
   notificationGroupsOptions,
   notificationUnreadOptions,
   type NotificationGroup,
+  type PendingNotificationRead,
 } from "@/queries/context/notifications/groups";
 import {
-  useReadNotifications,
+  useMarkAllNotificationsRead,
+  usePendingNotificationReads,
   useSetNotificationRead,
 } from "@/queries/context/notifications/mutations";
 import { useConfigureInboxZero, useInboxZero } from "@/queries/inbox-zero";
@@ -253,36 +257,45 @@ function useNotificationRead(
       activeGroups.set(item.groupKey, item);
   }
   const change = useSetNotificationRead(organizationId, userId);
-  const opened = useSetNotificationRead(organizationId, userId);
-  const pending = change.isPending || opened.isPending;
+  const inFlightRef = useRef(new Set<string>());
+  const [inFlight, setInFlight] = useState<ReadonlySet<string>>(() => new Set());
+  const workspacePrefix = `${organizationId}:`;
+  const pending = change.isPending || [...inFlight].some((key) => key.startsWith(workspacePrefix));
   const mark = (id: NotificationGroupKey, read: boolean, quiet = false) => {
     const group = activeGroups.get(id);
     if (!group || read === (group.unreadCount === 0)) return;
-    if (pending && !quiet) return;
-    if (change.isPending && change.variables.groupKey === id) return;
-    if (opened.isPending && opened.variables.groupKey === id) return;
+    const flightKey = `${workspacePrefix}${id}`;
+    const workspaceBusy =
+      change.isPending || [...inFlightRef.current].some((key) => key.startsWith(workspacePrefix));
+    if (workspaceBusy && !quiet) return;
+    if (inFlightRef.current.has(flightKey)) return;
+    inFlightRef.current.add(flightKey);
+    setInFlight((current) => new Set(current).add(flightKey));
     const target = { groupKey: id, through: group.newestCursor, read };
-    const mutation = quiet ? opened : change;
-    mutation.mutate(target, {
-      onSuccess: () => {
+    const undo = () => {
+      void change.mutateAsync({ ...target, read: !read }).catch((error: Error) => {
+        toast.error(actionErrorMessage(error, "Couldn’t undo. Try again."));
+      });
+    };
+    void change
+      .mutateAsync(target)
+      .then(() => {
         if (quiet) return;
         toast.success(read ? "Marked as read" : "Marked as unread", {
-          action: {
-            label: "Undo",
-            onClick: () =>
-              change.mutate(
-                { ...target, read: !read },
-                {
-                  onError: (error) =>
-                    toast.error(actionErrorMessage(error, "Couldn’t undo. Try again.")),
-                },
-              ),
-          },
+          action: { label: "Undo", onClick: undo },
         });
-      },
-      onError: (error) =>
-        toast.error(actionErrorMessage(error, "Couldn’t update this notification. Try again.")),
-    });
+      })
+      .catch((error: Error) => {
+        toast.error(actionErrorMessage(error, "Couldn’t update this notification. Try again."));
+      })
+      .finally(() => {
+        inFlightRef.current.delete(flightKey);
+        setInFlight((current) => {
+          const next = new Set(current);
+          next.delete(flightKey);
+          return next;
+        });
+      });
   };
   const open = (id: NotificationGroupKey) => {
     if (activeGroups.get(id)?.unreadCount) mark(id, true, true);
@@ -298,7 +311,11 @@ function useNotificationRead(
   };
 }
 
-function useUpdatesFeed(organizationId: string, enabled: boolean) {
+function useUpdatesFeed(
+  organizationId: string,
+  enabled: boolean,
+  pendingReads: readonly PendingNotificationRead[],
+) {
   const [filters, setFilters] = useState<NotificationFilters>(unreadFilters);
   const { filter, kinds } = notificationFilterInput(filters);
   const options = notificationGroupsOptions(organizationId, filter, kinds);
@@ -306,10 +323,11 @@ function useUpdatesFeed(organizationId: string, enabled: boolean) {
   useFirstPageOnLeave(options.queryKey);
   const { data, status } = resourceState(feed);
   const filterMode = kinds || filter === "read" ? "filtered" : filter;
+  const loaded = data?.pages.flatMap((page) => page.items) ?? [];
   return {
     filters,
     setFilters,
-    groups: data?.pages.flatMap((page) => page.items) ?? [],
+    groups: applyPendingNotificationReads(loaded, pendingReads, filter),
     props: {
       kinds,
       filterMode,
@@ -332,6 +350,7 @@ function useInboxSections(
   userId: string,
   organizationId: string,
   live: boolean,
+  pendingReads: readonly PendingNotificationRead[],
   tab?: InboxSection,
 ) {
   const attention = useQuery(attentionOptions(userId, organizationId, live));
@@ -342,7 +361,7 @@ function useInboxSections(
   const zeroPage = resourceState(zero).data?.pages[0];
   const chosen = tab ?? chosenSection;
   const section: InboxSection = chosen ?? (zeroPage?.config.defaultView ? "zero" : "focus");
-  const canReadAll = !!unread.data?.unread;
+  const canReadAll = applyPendingNotificationUnread(!!unread.data?.unread, pendingReads);
   return {
     section,
     setChosenSection,
@@ -370,16 +389,17 @@ export function NotificationList({
   const { userId, organizationId } = useWorkspaceScope();
   const client = useQueryClient();
   const live = useRealtimeLive(organizationId);
+  const pendingReads = usePendingNotificationReads(organizationId);
   const { section, setChosenSection, zero, zeroConfig, loading, views, canReadAll } =
-    useInboxSections(userId, organizationId, live, tab);
+    useInboxSections(userId, organizationId, live, pendingReads, tab);
   const configureZero = useConfigureInboxZero(organizationId);
   const [selectedId, setSelectedId] = useState<string>();
-  const feed = useUpdatesFeed(organizationId, section === "updates");
+  const feed = useUpdatesFeed(organizationId, section === "updates", pendingReads);
   const accessDecision = useAccessRequestDecision(userId, organizationId);
   const today = formatDateOnly(new Date(useChangeClock().now));
   const { canComplete, queue, updates } = useFocusQueue(userId, organizationId, live);
   const focused = selectedFocusItem(queue, section === "focus" ? selectedId : undefined);
-  const readAll = useReadNotifications(organizationId, userId);
+  const readAll = useMarkAllNotificationsRead(organizationId, userId);
   const refreshFocus = () => client.invalidateQueries({ queryKey: queryKeys.attention(userId) });
   const groups = section === "updates" ? feed.groups : updates;
   const { items, pending, open, mark } = useNotificationRead(userId, organizationId, groups);
@@ -455,7 +475,7 @@ export function NotificationList({
                   aria-label="Mark all as read"
                   pending={readAll.isPending}
                   disabled={!canReadAll}
-                  onClick={() => readAll.mutate(null)}
+                  onClick={() => readAll.mutate()}
                 >
                   <CheckCheck aria-hidden="true" />
                   <span className="hidden sm:inline">Mark all as read</span>

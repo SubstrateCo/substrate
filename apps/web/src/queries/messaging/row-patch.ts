@@ -4,9 +4,9 @@ type RowReads = { started: number; written: number; pending: number };
 const reads = new WeakMap<object, Map<string, RowReads>>();
 
 /**
- * Only the latest read can write. A superseded read returns `newer` only once a newer
- * patch has written the row. Otherwise it returns `skip` to request reconciliation,
- * as it does when application is blocked or the list was replaced or refetched.
+ * Only the latest read can write. A superseded read commits without writing only once a newer
+ * patch has written the row; otherwise `commit` returns `false` to request reconciliation, as it
+ * does when application is blocked or the list was replaced or refetched.
  */
 export function startRowPatch<T>(client: QueryClient, query: Query<T>, conversationId: string) {
   const byConversation = reads.get(query) ?? new Map<string, RowReads>();
@@ -26,14 +26,15 @@ export function startRowPatch<T>(client: QueryClient, query: Query<T>, conversat
   };
   return {
     stop,
-    settle(shouldApply: () => boolean): "skip" | "newer" | "write" {
+    commit(shouldApply: () => boolean, write: () => void): boolean {
       stop();
       const replaced = client.getQueryCache().get(query.queryHash) !== query;
-      if (replaced || fetched || query.state.isInvalidated) return "skip";
-      if (!shouldApply()) return "skip";
-      if (row.started !== read) return row.written > read ? "newer" : "skip";
+      if (replaced || fetched || query.state.isInvalidated) return false;
+      if (!shouldApply()) return false;
+      if (row.started !== read) return row.written > read;
       row.written = read;
-      return "write";
+      write();
+      return true;
     },
   };
 }
