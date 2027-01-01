@@ -6,7 +6,8 @@ import {
   type SidebarSection,
 } from "@substrate/contracts/messaging/sidebar";
 
-import type { DatabaseExecutor } from "../../../core/executor";
+import { actors } from "../../../core/actors/schema";
+import { inTransaction, type DatabaseExecutor } from "../../../core/executor";
 import {
   AccessDeniedError,
   ConflictError,
@@ -88,21 +89,33 @@ export async function createSection(
   person: SidebarOwner,
   name: string,
 ): Promise<SidebarSection> {
-  const [existing] = await tx
-    .select({
-      total: count(),
-      next: sql<number>`coalesce(max(${messagingSidebarSections.position}) + 1, 0)::int`,
-    })
-    .from(messagingSidebarSections)
-    .where(ownedBy(person));
-  if ((existing?.total ?? 0) >= sidebarSectionLimits.sections)
-    throw new ValidationError(`You can have up to ${sidebarSectionLimits.sections} sections.`);
-  const [section] = await tx
-    .insert(messagingSidebarSections)
-    .values({ ...person, name, position: existing?.next ?? 0 })
-    .returning({ id: messagingSidebarSections.id, name: messagingSidebarSections.name })
-    .catch((error: Error) => mapPostgresError(error, duplicateName));
-  return section!;
+  return inTransaction(tx, async (db) => {
+    // Serialize this owner's creates before counting, including when they have no sections yet.
+    await db
+      .update(actors)
+      .set({ disabledAt: sql`${actors.disabledAt}` })
+      .where(
+        and(
+          eq(actors.organizationId, person.organizationId),
+          eq(actors.entityId, person.actorEntityId),
+        ),
+      );
+    const [existing] = await db
+      .select({
+        total: count(),
+        next: sql<number>`coalesce(max(${messagingSidebarSections.position}) + 1, 0)::int`,
+      })
+      .from(messagingSidebarSections)
+      .where(ownedBy(person));
+    if ((existing?.total ?? 0) >= sidebarSectionLimits.sections)
+      throw new ValidationError(`You can have up to ${sidebarSectionLimits.sections} sections.`);
+    const [section] = await db
+      .insert(messagingSidebarSections)
+      .values({ ...person, name, position: existing?.next ?? 0 })
+      .returning({ id: messagingSidebarSections.id, name: messagingSidebarSections.name })
+      .catch((error: Error) => mapPostgresError(error, duplicateName));
+    return section!;
+  });
 }
 
 export async function renameSection(
