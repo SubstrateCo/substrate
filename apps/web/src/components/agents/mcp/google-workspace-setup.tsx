@@ -87,7 +87,7 @@ export function GoogleWorkspaceSetup({
   const account = initial?.googleAccount;
   const limit = initial?.googleLimit;
   const [services, setServices] = useState<GoogleWorkspaceService[]>(
-    account?.services ?? limit?.services ?? ["drive"],
+    account?.services ?? limit?.services ?? [...googleWorkspaceServices],
   );
   const [access, setAccess] = useState<GoogleSelection["access"]>(account?.access ?? "read");
   const steps: ("apps" | "client" | "review")[] = initial

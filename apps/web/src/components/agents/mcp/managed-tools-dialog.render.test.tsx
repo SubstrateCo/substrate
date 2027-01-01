@@ -6,6 +6,7 @@ import {
 } from "@substrate/contracts/mcp-connections";
 import {
   GOOGLE_WORKSPACE_ENDPOINT,
+  googleWorkspaceServices,
   type GoogleConsent,
 } from "@substrate/contracts/mcp-connections/google";
 
@@ -53,6 +54,29 @@ afterEach(() => {
   google.mockClear();
   canManage = false;
 });
+
+test.each(["personal", "workspace"] as const)(
+  "new Google connections select all apps by default (%s)",
+  async (tier) => {
+    const { Providers, client } = await appProviders({
+      scope: { organizationId: "org", userId: "user" },
+    });
+    const view = render(
+      <Providers>
+        <GoogleWorkspaceSetup tier={tier} onClose={() => {}} />
+      </Providers>,
+    );
+    const checkboxes = view.getAllByRole("checkbox");
+    expect(checkboxes).toHaveLength(googleWorkspaceServices.length);
+    for (const checkbox of checkboxes) {
+      expect(checkbox.getAttribute("aria-checked")).toBe("true");
+    }
+    const gmail = view.getByRole("checkbox", { name: "Gmail" });
+    fireEvent.click(gmail);
+    expect(gmail.getAttribute("aria-checked")).toBe("false");
+    client.clear();
+  },
+);
 
 test("Google workspace expansion keeps published tools and requires attached-agent consent", async () => {
   const { Providers, client } = await appProviders({
