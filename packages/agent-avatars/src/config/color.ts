@@ -1,4 +1,4 @@
-export const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 export type HexColor = `#${string}`;
 
 export function isHexColor(value: string): value is HexColor {

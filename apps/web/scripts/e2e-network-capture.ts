@@ -17,7 +17,7 @@ interface CapturedRequest {
   dbStatements: number | null;
 }
 
-export interface NetworkCaptureData {
+interface NetworkCaptureData {
   name: string;
   durationMs: number;
   markers: { name: string; atMs: number }[];
@@ -62,7 +62,7 @@ function escapeHtml(value: string) {
     .replaceAll("'", "&#39;");
 }
 
-export function renderNetworkWaterfall(data: NetworkCaptureData) {
+function renderNetworkWaterfall(data: NetworkCaptureData) {
   const duration = Math.max(1, data.durationMs);
   const rows = data.requests
     .map((request) => {
