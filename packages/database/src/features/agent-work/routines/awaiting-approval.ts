@@ -1,7 +1,7 @@
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { agentRoutines } from "./routines.schema";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 
 /**
@@ -11,8 +11,8 @@ import type { SelectedFields } from "drizzle-orm/pg-core";
  */
 export function routinesAwaitingApproval<T extends SelectedFields>(
   db: DatabaseExecutor,
-  ownerUserId: string,
-  organizationIds: string[],
+  ownerUserId: string | SQLWrapper,
+  organizationIds: string[] | SQLWrapper,
   fields: T,
 ) {
   return db
@@ -25,7 +25,7 @@ export function routinesAwaitingApproval<T extends SelectedFields>(
     .where(
       and(
         eq(agentRoutines.ownerUserId, ownerUserId),
-        sql`${agentRoutines.organizationId} = ANY(${sql.param(organizationIds)}::text[])`,
+        sql`${agentRoutines.organizationId} = ANY(${Array.isArray(organizationIds) ? sql.param(organizationIds) : organizationIds}::text[])`,
         sql`${agentRoutines.approvedRevision} IS DISTINCT FROM ${agentRoutines.revision}`,
         sql`NOT (coalesce(${agentRoutines.expiresAt} <= now(), false)
           OR coalesce(${agentRoutines.runsStarted} >= ${agentRoutines.maxRuns}, false))`,

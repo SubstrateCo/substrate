@@ -38,7 +38,12 @@ export async function refreshLimitWarnings(db: DatabaseExecutor, agentId: string
   hintPresence(db, pending);
 }
 
-export function pendingReply(identity?: SessionIdentity) {
+type LimitIdentity = {
+  userId: string | SQLWrapper;
+  organizationId: string | SQLWrapper;
+};
+
+export function pendingReply(identity?: LimitIdentity) {
   return and(
     sql`${agentWorkItems.status} = 'pending'`,
     identity ? eq(agentWorkItems.ownerUserId, identity.userId) : undefined,
@@ -53,7 +58,7 @@ export function pendingReply(identity?: SessionIdentity) {
 // other work must never reveal their existence to a conversation reader.
 type HeldReplyScope =
   | { kind: "conversation"; conversationId: string }
-  | { kind: "owner"; identity: SessionIdentity }
+  | { kind: "owner"; identity: LimitIdentity }
   | {
       kind: "visible";
       conversationVisible: (conversation: typeof messagingConversations) => SQLWrapper;

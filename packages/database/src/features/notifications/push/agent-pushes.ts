@@ -4,9 +4,10 @@ import { session } from "../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { agentWorkAlerts } from "../../attention/agent-alerts";
 import { accountNotificationRepository } from "../preferences/preferences";
+import { agentPushCleanupKeys } from "./agent-push-cleanup-keys";
 import { liveSession, liveSubscriptions, pushLifetimeMs } from "./delivery";
 import { agentPushes, pushSubscriptions } from "./push.schema";
-import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 
 /**
  * Queues a push for each new agent item that alerts now, for each of these users with a live
@@ -77,24 +78,48 @@ export async function loadAgentPushDelivery(
  * waiting item is never pushed twice. A row that still waits to be sent stays too.
  */
 export async function deleteSettledAgentPushes(db: DatabaseExecutor) {
-  const candidates = await db
-    .select({ id: agentPushes.id, userId: agentPushes.userId })
+  const [last] = await db
+    .select({ id: agentPushes.id })
     .from(agentPushes)
-    .where(isNull(agentPushes.pushDueAt));
+    .where(isNull(agentPushes.pushDueAt))
+    .orderBy(desc(agentPushes.id))
+    .limit(1);
+  if (!last) return 0;
   let deleted = 0;
-  for (const [userId, rows] of Map.groupBy(candidates, (row) => row.userId)) {
-    const present = (await agentWorkAlerts(db, userId)).map((row) => row.key);
+  let after: string | undefined;
+  for (;;) {
+    const candidates = await db
+      .select({ id: agentPushes.id, userId: agentPushes.userId, key: agentPushes.key })
+      .from(agentPushes)
+      .where(
+        and(
+          isNull(agentPushes.pushDueAt),
+          after ? gt(agentPushes.id, after) : undefined,
+          lte(agentPushes.id, last.id),
+        ),
+      )
+      .orderBy(asc(agentPushes.id))
+      .limit(100);
+    if (!candidates.length) break;
+    after = candidates[candidates.length - 1]!.id;
+    const present = await agentPushCleanupKeys(db, candidates);
+    const waiting = new Map(
+      [...Map.groupBy(present, (row) => row.userId)].map(([userId, rows]) => [
+        userId,
+        new Set(rows.map((row) => row.key)),
+      ]),
+    );
+    const settled = candidates.filter((row) => !waiting.get(row.userId)?.has(row.key));
+    if (!settled.length) continue;
     const removed = await db
       .delete(agentPushes)
       .where(
         and(
-          eq(agentPushes.userId, userId),
           inArray(
             agentPushes.id,
-            rows.map((row) => row.id),
+            settled.map((row) => row.id),
           ),
           isNull(agentPushes.pushDueAt),
-          present.length ? notInArray(agentPushes.key, present) : undefined,
         ),
       )
       .returning({ id: agentPushes.id });

@@ -22,7 +22,7 @@ import { routineView } from "../routines/routines";
 import { agentRoutines } from "../routines/routines.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { visibleAmong, workPlace } from "./status";
-import { and, desc, eq, exists, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNotNull, sql, type SQLWrapper } from "drizzle-orm";
 
 /** The Needs you list shows at most this many requests, turns and uncertain items. */
 const listLimit = sql.raw("100");
@@ -133,8 +133,11 @@ function uncertainItems(db: DatabaseExecutor, identity: SessionIdentity) {
  * It repeats the rules of `queryNeedsYou` and `needsYouItems`; `needs-you.test.ts` checks that
  * both give the same keys, so change them together.
  */
-export function needsYouKeys(ownerUserId: string, organizationIds: string[]) {
-  const organizations = sql`${sql.param(organizationIds)}::text[]`;
+export function needsYouKeys(
+  ownerUserId: string | SQLWrapper,
+  organizationIds: string[] | SQLWrapper,
+) {
+  const organizations = sql`${Array.isArray(organizationIds) ? sql.param(organizationIds) : organizationIds}::text[]`;
   const owned = (table: typeof agentRequests | typeof agentTurns | typeof agentWorkItems) =>
     sql`${table.ownerUserId} = ${ownerUserId} AND ${table.organizationId} = ANY(${organizations})`;
   const position = (table: typeof agentRequests | typeof agentTurns | typeof agentWorkItems) =>
