@@ -1,11 +1,14 @@
+import { defaultInboxConfig, type InboxPage } from "@substrate/contracts/inbox-zero";
 import type { RealtimeEvent } from "@substrate/contracts/realtime";
+
+import { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { invalidateTargets } from "../targets";
 import { expectInvalidates } from "../test-support";
 import { changePolicy } from "./domain-policy";
 import { testChange } from "./test-support";
-import { test } from "bun:test";
+import { expect, test } from "bun:test";
 
 type Change = Extract<RealtimeEvent, { type: "change" }>;
 
@@ -79,4 +82,64 @@ for (const scope of ["invitations", "feature-flags"] as const)
       [],
       [queryKeys.inboxZero("org")],
     );
+  });
+
+function inboxZeroData(sources: InboxPage["config"]["sources"]) {
+  const page: InboxPage = {
+    config: { ...defaultInboxConfig, sources },
+    total: 0,
+    counts: {},
+    items: [],
+    nextCursor: null,
+  };
+  return { pages: [page], pageParams: [undefined] };
+}
+
+for (const scope of ["messages", "edits", "settles", "members", "removed"] as const)
+  test(`loaded Inbox Zero refreshes on messaging/${scope} only for enabled channel sources`, async () => {
+    const watched = "00000000-0000-4000-8000-000000000001";
+    const disabled = "00000000-0000-4000-8000-000000000002";
+    const unrelated = "00000000-0000-4000-8000-000000000003";
+    const key = queryKeys.inboxZero("org");
+    const sources: InboxPage["config"]["sources"] = [
+      ...defaultInboxConfig.sources,
+      {
+        id: "10000000-0000-4000-8000-000000000001",
+        name: "Watched",
+        kind: "channel",
+        conversationId: watched,
+        enabled: true,
+      },
+      {
+        id: "10000000-0000-4000-8000-000000000002",
+        name: "Paused",
+        kind: "channel",
+        conversationId: disabled,
+        enabled: false,
+      },
+    ];
+    for (const [conversationId, expected] of [
+      [watched, true],
+      [disabled, false],
+      [unrelated, false],
+    ] as const) {
+      const client = new QueryClient();
+      client.setQueryData(key, inboxZeroData(sources));
+      try {
+        const detail: Omit<Change, "version" | "type" | "id" | "organizationId"> = {
+          domain: "messaging",
+          conversationId,
+          scope,
+        };
+        if (scope === "messages" || scope === "edits" || scope === "settles") {
+          detail.messageId = "root";
+          detail.threadId = null;
+        }
+        const event = testChange(detail);
+        await invalidateTargets(client, changePolicy(event).targets(event, "user"));
+        expect(client.getQueryState(key)?.isInvalidated).toBe(expected);
+      } finally {
+        client.clear();
+      }
+    }
   });

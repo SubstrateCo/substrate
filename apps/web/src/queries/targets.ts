@@ -19,6 +19,7 @@ import {
   relatedContextCache,
 } from "./context/links";
 import type { SearchInput } from "./context/search";
+import { inboxZeroCache } from "./inbox-zero";
 import { queryKeys } from "./keys";
 import { conversationListCache, messageHistoryCache } from "./messaging/options";
 import { relationValuesCache } from "./objects/relation-values";
@@ -38,6 +39,8 @@ export interface QueryTarget {
   inConversation?: string;
   /** Narrows `inConversation` to rows of this thread or its root. */
   inThread?: string;
+  /** Only Inbox Zero queries that include this conversation as an enabled channel source. */
+  inInboxChannel?: string;
   withId?: string;
   /** Skip one subfamily directly under the target prefix. */
   exceptChild?: string;
@@ -163,6 +166,17 @@ function observedInCall(query: Query) {
   return query.observers.some((observer) => !!observer.options.meta?.meetingParticipant);
 }
 
+function showsInboxChannel(query: Query, conversationId: string) {
+  const data = inboxZeroCache.read(query);
+  if (!data || !Array.isArray(data.pages)) return true;
+  const page = data.pages[0];
+  if (!page) return true;
+  return page.config.sources.some(
+    (source) =>
+      source.kind === "channel" && source.enabled && source.conversationId === conversationId,
+  );
+}
+
 function showsRows(query: Query, matchesRow: (id: string) => boolean) {
   const detail = tableRowCache.read(query);
   if (detail) return matchesRow(detail.entityId);
@@ -186,6 +200,7 @@ export function queryTargetFilter(
     withReactionMessage,
     inConversation,
     inThread,
+    inInboxChannel,
     withId,
     exceptChild,
     recordIds,
@@ -221,6 +236,7 @@ export function queryTargetFilter(
       if (withLinks && !cachedShows(query).links?.length) return false;
       if (withReactionMessage && !showsReactionMessage(query, withReactionMessage)) return false;
       if (inConversation && !showsConversation(query, inConversation, inThread)) return false;
+      if (inInboxChannel && !showsInboxChannel(query, inInboxChannel)) return false;
       if (inTable && tableRowCache.read(query)?.tableEntityId !== inTable) return false;
       if (matchesRow && !showsRows(query, matchesRow)) return false;
       if (matchesLookup && !cachedShows(query).lookups?.some(matchesLookup)) return false;
@@ -554,7 +570,7 @@ function membershipTargets(organizationId: string, conversationId?: string): Que
       ...searchTargets(organizationId),
     ];
   return [
-    { queryKey: queryKeys.inboxZero(organizationId) },
+    { queryKey: queryKeys.inboxZero(organizationId), inInboxChannel: conversationId },
     { queryKey: queryKeys.conversationList(organizationId), exact: true },
     { queryKey: queryKeys.conversationList(organizationId, conversationId) },
     { queryKey: queryKeys.conversationMembers(organizationId, conversationId) },
@@ -574,7 +590,7 @@ function membershipTargets(organizationId: string, conversationId?: string): Que
  */
 function removedTargets(organizationId: string, conversationId: string): QueryTarget[] {
   return [
-    { queryKey: queryKeys.inboxZero(organizationId) },
+    { queryKey: queryKeys.inboxZero(organizationId), inInboxChannel: conversationId },
     ...[
       queryKeys.conversationMessages(organizationId, conversationId),
       queryKeys.conversationLinks(organizationId, conversationId),
@@ -627,10 +643,12 @@ export function domainTargets(
       if (scope === "reactions" && conversationId)
         return reactionTargets(organizationId, conversationId, detail);
       if (scope === "agent-presence") return [];
-      const inbox =
-        scope !== "reactions" && !detail.threadId
-          ? [{ queryKey: queryKeys.inboxZero(organizationId) }]
-          : [];
+      const inbox: QueryTarget[] = [];
+      if (scope !== "reactions" && !detail.threadId) {
+        const target: QueryTarget = { queryKey: queryKeys.inboxZero(organizationId) };
+        if (conversationId) target.inInboxChannel = conversationId;
+        inbox.push(target);
+      }
       const changed = changedMessageTargets(organizationId, conversationId, scope, detail);
       if (changed) return [...inbox, ...changed];
       return [

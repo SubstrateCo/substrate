@@ -526,7 +526,7 @@ test("messaging targets all thread variants of one conversation, not another", (
     "user",
   );
   expect(targets).toEqual([
-    { queryKey: queryKeys.inboxZero("org") },
+    { queryKey: queryKeys.inboxZero("org"), inInboxChannel: "conversation" },
     { queryKey: queryKeys.messageUnread("org") },
     { queryKey: queryKeys.threadFollowing("org") },
     { queryKey: queryKeys.conversations("org") },

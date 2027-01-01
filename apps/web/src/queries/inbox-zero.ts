@@ -2,6 +2,7 @@ import type { InboxConfig } from "@substrate/contracts/inbox-zero";
 
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
+import { cachedQuery, startsInAnyOrganization } from "./cached-data";
 import { useInvalidatingMutation } from "./invalidation";
 import { queryKeys } from "./keys";
 import { configureInboxZero, listInboxZero } from "@/api/inbox-zero";
@@ -15,6 +16,10 @@ export const inboxZeroOptions = (organizationId: string) =>
       listInboxZero({ data: { organizationId, cursor: pageParam, limit: "30" }, signal }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
+
+export const inboxZeroCache = cachedQuery<typeof inboxZeroOptions>({
+  owns: (queryKey) => startsInAnyOrganization(queryKey, queryKeys.inboxZero("")),
+});
 
 export function useInboxZero(organizationId: string, enabled: boolean) {
   return useInfiniteQuery({ ...inboxZeroOptions(organizationId), enabled });

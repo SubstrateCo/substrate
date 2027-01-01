@@ -26,6 +26,8 @@ const shell = [
   "GET /api/v1/attention",
   // The Calendar rail badge shows sync failures across apps.
   "GET /api/v1/calendar/settings",
+  // The Inbox rail dot stays on while Inbox Zero has items.
+  "GET /api/v1/inbox-zero",
   "GET /api/v1/meetings/rings/inbox",
   "GET /api/v1/messaging/unread",
   // Task previews use workspace-wide field permissions.
@@ -176,6 +178,7 @@ test("tasks read each list once", async ({ account, client }) => {
   expect(await requests.take("tasks-cold-load")).toEqual(
     [
       ...shell,
+      "GET /api/v1/labels",
       "GET /api/v1/objects/field-availability?objectKey=project",
       "GET /api/v1/objects/field-availability?objectKey=task&projectEntityId=:id",
       "GET /api/v1/record-sidebar",
