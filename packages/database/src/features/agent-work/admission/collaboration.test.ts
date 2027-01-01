@@ -338,6 +338,32 @@ test("Jev can invite another owner's agent without a mention, previous exchange 
   });
 });
 
+for (const state of ["stopped", "active"] as const) {
+  test(`an unrelated ${state === "active" ? "exhausted" : "stopped"} chain does not block a cross-owner handoff`, async () => {
+    const x = await fixture();
+    const elsewhere = await x.alice.sendMessage(x.channel.id, "Unrelated collaboration");
+    const unrelated = await insertTurn(f.db, x.peer, threadTurn(x.channel.id, elsewhere.id));
+    await f.db
+      .update(agentTurns)
+      .set({ status: "completed", collaborationState: state, collaborationSteps: 10 })
+      .where(eq(agentTurns.id, unrelated.id));
+    await f.db
+      .update(agentTurns)
+      .set({ collaborationSteps: 1 })
+      .where(eq(agentTurns.id, x.turnId));
+    const chief = await ownedAgent(f, "bob", "Security");
+    await x.bob.addAgent(x.channel.id, chief.agentId);
+    const message = await x.send(x.agent.actorId, x.turnId, "We need a security review.");
+    const decision = await claimThreadReply(f.db);
+    expect(decision?.candidateIds).toEqual([chief.actorId]);
+    await decision!.complete(0);
+    const [claim] = await x.claim({}, undefined, { ...chief.identity, deviceId: chief.device.id });
+    expect(claim?.items).toMatchObject([
+      { source: "subscription_event", sourceRef: { messageIds: [message.id] } },
+    ]);
+  });
+}
+
 test("a peer can clarify a received request without a new mention", async () => {
   const x = await followedPeer();
   await x.ask();

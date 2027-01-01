@@ -76,7 +76,11 @@ export async function delegationOrigin(
   if (!sender) return null;
   const rootId = sender.root ?? sender.goal ?? turnId;
   const [root] = await db
-    .select({ ownerUserId: agentTurns.ownerUserId, held: collaborationHeld(agentTurns.id) })
+    .select({
+      ownerUserId: agentTurns.ownerUserId,
+      // Keep the outer reference qualified in Drizzle's single-table selection.
+      held: collaborationHeld(sql`${agentTurns}.${sql.identifier(agentTurns.id.name)}`),
+    })
     .from(agentTurns)
     .where(
       and(
