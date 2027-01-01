@@ -1,10 +1,11 @@
+import type { AgentStatusView } from "@substrate/contracts/agent-work";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 
 import { useQuery } from "@tanstack/react-query";
 import type { LinkProps } from "@tanstack/react-router";
 
-import { memo, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useCallback, type KeyboardEvent, type ReactNode } from "react";
 
 import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
@@ -66,6 +67,7 @@ import type { Conversation } from "@/lib/messaging/conversations";
 import { recentConversations } from "@/lib/messaging/recent-conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { agentStatusOptions } from "@/queries/agent-work/server";
+import { agentStatusFor } from "@/queries/agent-work/status-lookup";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import { Archive, ArrowLeft, Globe, Pencil, Plus, Trash2 } from "lucide-react";
@@ -717,13 +719,17 @@ function AgentSidebarAvatar({
   const { agentId, avatar, name, provider } = agent;
   const { userId, organizationId } = useWorkspaceScope();
   const realtimeLive = useRealtimeLive(organizationId);
+  const selectWorking = useCallback(
+    (statuses: AgentStatusView[]) => {
+      const status = agentStatusFor(statuses, agentId ?? "");
+      return !!status && agentStatus(status).tone === "working";
+    },
+    [agentId],
+  );
   const { data: working } = useQuery({
     ...agentStatusOptions(userId, organizationId, realtimeLive),
     enabled: !provider,
-    select: (statuses) => {
-      const status = statuses.find((entry) => entry.userAgentId === agentId);
-      return !!status && agentStatus(status).tone === "working";
-    },
+    select: selectWorking,
   });
   return (
     <span className="relative -mx-0.5 inline-flex shrink-0">

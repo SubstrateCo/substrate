@@ -27,6 +27,7 @@ import {
 } from "@/lib/agent-work/conversation/placement";
 import { presenceStatus } from "@/lib/agent-work/conversation/presence";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
+import { firstById } from "@/lib/agent-work/first-by-id";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import {
   agentHeaderStatus,
@@ -45,15 +46,6 @@ import { useRealtimeLive } from "@/queries/realtime/health";
 import { Hash, MessageCircle, MessagesSquare } from "lucide-react";
 
 type MessageRenderer = Omit<AgentWorkRenderer, "forMessages">;
-
-function firstById<T>(rows: readonly T[], idFor: (row: T) => string | null) {
-  const first = new Map<string, T>();
-  for (const row of rows) {
-    const id = idFor(row);
-    if (id && !first.has(id)) first.set(id, row);
-  }
-  return first;
-}
 
 /**
  * Adds `forMessages`, which narrows the renderer to a message set. It lives outside the component

@@ -32,6 +32,7 @@ import { agentLink, assistantLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
+import { agentStatusFor } from "@/queries/agent-work/status-lookup";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { Unlink } from "lucide-react";
@@ -57,7 +58,7 @@ export function AgentsWorkspace(
   const catalogState = resourceState(catalog);
   const realtimeLive = useRealtimeLive(organizationId);
   const statuses = useQuery(agentStatusOptions(userId, organizationId, realtimeLive));
-  const status = (id: string) => statuses.data?.find((entry) => entry.userAgentId === id);
+  const status = (id: string) => agentStatusFor(statuses.data, id);
   const listed = catalogState.data?.agents ?? [];
   const agents = listed.filter((agent) => agent.kind === "harness");
   const assistants = listed.filter((agent) => agent.kind === "external");
