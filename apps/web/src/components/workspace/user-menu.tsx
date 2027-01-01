@@ -219,32 +219,34 @@ function PresenceControls({ organizationId }: { organizationId: string }) {
   const preferences = useQuery(presencePreferencesOptions(organizationId));
   const update = useUpdatePresencePreferences(organizationId);
   return (
-    <div className="space-y-2 px-1">
-      <p className="px-2 text-xs font-medium text-muted-foreground">Your availability</p>
-      {preferences.data ? (
-        <Select
-          value={availabilityChoice(preferences.data)}
-          disabled={update.isPending}
-          onValueChange={(value) =>
-            update.mutate(availabilityChange(availabilityChoiceSchema.parse(value)))
-          }
-        >
-          <SelectTrigger aria-label="Availability" variant="ghost" width="fill">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="automatic">Based on activity</SelectItem>
-            <SelectItem value="hour">Away for 1 hour</SelectItem>
-            <SelectItem value="today">Away for today</SelectItem>
-            <SelectItem value="away">Away until cleared</SelectItem>
-            <SelectItem value="offline">Appear offline</SelectItem>
-          </SelectContent>
-        </Select>
-      ) : (
-        <p role="status" className="px-2 text-sm text-muted-foreground">
-          {preferences.isError ? "Availability unavailable" : "Loading availability…"}
-        </p>
-      )}
+    <div data-user-menu-navigation="">
+      <div className="flex items-center justify-between gap-2 py-1 pr-1 pl-2">
+        <span className="text-sm text-muted-foreground">Availability</span>
+        {preferences.data ? (
+          <Select
+            value={availabilityChoice(preferences.data)}
+            disabled={update.isPending}
+            onValueChange={(value) =>
+              update.mutate(availabilityChange(availabilityChoiceSchema.parse(value)))
+            }
+          >
+            <SelectTrigger aria-label="Availability" variant="ghost" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="automatic">Automatic</SelectItem>
+              <SelectItem value="hour">Away for 1 hour</SelectItem>
+              <SelectItem value="today">Away for today</SelectItem>
+              <SelectItem value="away">Away until cleared</SelectItem>
+              <SelectItem value="offline">Appear offline</SelectItem>
+            </SelectContent>
+          </Select>
+        ) : (
+          <p role="status" className="text-xs text-muted-foreground">
+            {preferences.isError ? "Unavailable" : "Loading…"}
+          </p>
+        )}
+      </div>
       <FormMessage error={update.error} errorDescription="Could not save availability." />
     </div>
   );
