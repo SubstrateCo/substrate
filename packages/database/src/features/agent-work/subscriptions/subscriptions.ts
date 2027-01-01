@@ -21,8 +21,9 @@ import type { EntityType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
-import type { DatabaseExecutor } from "../../../core/executor";
+import { inTransaction, type DatabaseExecutor } from "../../../core/executor";
 import { RepositoryContext } from "../../../core/repository-context";
 import { sameStringSet } from "../../../core/values";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
@@ -274,6 +275,34 @@ export async function createSubscription(
       target.scopeEntityId,
       !!input.actions?.length,
     );
+  const existing = await existingSubscription(db, agent, input.scope, target);
+  if (existing?.automaticSlot === null) return { subscription: existing, created: false };
+  return inTransaction(db, async (tx) => {
+    // All manual inserts and promotions update the same agent before reading its budget.
+    const [claimed] = await tx
+      .update(userAgents)
+      .set({ instructions: sql`${userAgents.instructions}` })
+      .where(
+        and(
+          eq(userAgents.id, agent.userAgentId),
+          eq(userAgents.organizationId, agent.organizationId),
+        ),
+      )
+      .returning({ id: userAgents.id });
+    if (!claimed) throw new AccessDeniedError();
+    return createTargetSubscription(tx, agent, input, caller, now, target, inbox);
+  });
+}
+
+async function createTargetSubscription(
+  db: DatabaseExecutor,
+  agent: SubscribingAgent,
+  input: NewSubscription,
+  caller: AgentWorkCaller,
+  now: Date,
+  target: Target,
+  inbox: boolean,
+): Promise<{ subscription: SubscriptionRow; created: boolean }> {
   const existing = await existingSubscription(db, agent, input.scope, target);
   if (existing?.automaticSlot === null) return { subscription: existing, created: false };
   const [held] = await db
