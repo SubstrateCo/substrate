@@ -472,6 +472,10 @@ test("a live turn without a place keeps its activity", async () => {
   const latestSessionUpdate = new Date("2027-01-01T00:00:00Z");
   await f.db
     .update(agentSessions)
+    .set({ updatedAt: new Date("2026-01-02T00:00:00Z") })
+    .where(eq(agentSessions.id, turn.sessionId));
+  await f.db
+    .update(agentSessions)
     .set({ updatedAt: latestSessionUpdate })
     .where(eq(agentSessions.id, older.sessionId));
   expect((await work.listStatus())[0]).toMatchObject({
