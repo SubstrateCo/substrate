@@ -364,7 +364,7 @@ export function FocusDetail({
   onAccessDecision,
 }: FocusDetailProps) {
   const { organizationId } = useWorkspaceScope();
-  const display = useTaskPreviewFields();
+  const display = useTaskPreviewFields(item.kind === "work");
   let spec: DetailSpec;
   if (item.kind === "access") {
     const { request } = item;
