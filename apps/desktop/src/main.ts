@@ -53,6 +53,7 @@ import { trustedSender } from "./shell/trusted-sender.ts";
 import { createShellWindow, configurePermissions } from "./shell/window.ts";
 import { desktopAPITransport } from "./transport/api-transport.ts";
 import { createDesktopCompatibility } from "./transport/compatibility.ts";
+import { canShowNativeAlert } from "./transport/notices/native-alerts.ts";
 import { configureProtocols } from "./transport/protocols/protocols.ts";
 import { publicConfigSchema, resolvePublicConfig } from "./transport/protocols/public-config.ts";
 import { emitToRenderer } from "./transport/realtime/events.ts";
@@ -577,8 +578,15 @@ function main() {
           installationId: installation,
           device: { name: hostname(), platform: process.platform },
           emit: (channel, value) => emitToRenderer(mainWindow, channel, value, rendererURL),
-          showNotification: ({ title, body, silent, flash }, onClick) => {
-            if (!Notification.isSupported() || mainWindow?.isFocused()) return undefined;
+          showNotification: ({ title, body, silent, flash }, onClick, backgroundWorkspace) => {
+            if (
+              !canShowNativeAlert(
+                Notification.isSupported(),
+                !!mainWindow?.isFocused(),
+                backgroundWorkspace,
+              )
+            )
+              return undefined;
             const notification = new Notification({ title, body, silent });
             notification.on("click", () => {
               void onClick().catch(() => {});

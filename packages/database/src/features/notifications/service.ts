@@ -1,7 +1,7 @@
 import { permissionLevels } from "@substrate/contracts/access/levels";
 import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
 import { shouldAlert } from "@substrate/contracts/notifications/alerts";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
@@ -333,12 +333,14 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           newest.thread_id AS "threadId"
         FROM (SELECT 1) anchor LEFT JOIN newest ON true
       `);
-      if (results[0]?.changed)
+      if (results[0]?.changed) {
         effects.hint({
           audience: realtimeKeys.user(scope.userId),
           domain: "notifications",
           scope: "read",
         });
+        effects.hint(attentionHint(scope.userId, scope.organizationId));
+      }
       let moved = false;
       for (const row of results) {
         if (!row.conversationId || !row.messageId) continue;
@@ -374,12 +376,14 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           ),
         )
         .returning({ id: notifications.id });
-      if (updated.length)
+      if (updated.length) {
         effects.hint({
           audience: realtimeKeys.user(scope.userId),
           domain: "notifications",
           scope: "read",
         });
+        effects.hint(attentionHint(scope.userId, scope.organizationId));
+      }
     },
   };
   return {

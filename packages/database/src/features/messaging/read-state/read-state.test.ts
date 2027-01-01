@@ -1,4 +1,4 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
 
 import { commit } from "../../../core/effects";
 import { workspaceContext } from "../../../core/session/workspace";
@@ -314,6 +314,7 @@ test("reads report position and notice changes, and unchanged or older positions
       scope: "read",
       conversationId: conversation.id,
     },
+    attentionHint("bob", f.orgA),
   ]);
   for (const messageId of [last.id, first.id]) {
     const unchanged = await mark(conversation.id, messageId);

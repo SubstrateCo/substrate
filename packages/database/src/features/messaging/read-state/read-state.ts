@@ -1,5 +1,5 @@
 import { defaultWorkspaceNotificationPreferences } from "@substrate/contracts/notifications/preferences";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
 
 import { actors } from "../../../core/actors/schema";
 import { effectsFor } from "../../../core/effects";
@@ -317,13 +317,15 @@ export function readOperations(
             ),
           )
           .returning({ id: notifications.id });
-        if (cleared.length)
+        if (cleared.length) {
           effectsFor(tx).hint({
             audience: realtimeKeys.user(scope.userId),
             domain: "notifications",
             scope: "read",
             conversationId,
           });
+          effectsFor(tx).hint(attentionHint(scope.userId, scope.organizationId));
+        }
         return { read: true, moved, cleared: cleared.length > 0 };
       };
       return is(db, PgTransaction) ? work(db) : db.transaction(work);

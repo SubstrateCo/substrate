@@ -604,9 +604,17 @@ export function createRealtimeCache({
       },
     });
     const session = queryClient.getQueryCache().find({ queryKey: queryKeys.session, exact: true });
-    const sessionRead = session
-      ? queryClient.query({ ...session.options, queryKey: session.queryKey, staleTime: Infinity })
-      : Promise.resolve();
+    // A missed route change forces a session read during revalidation. Still join in-flight reads
+    // and preserve observed or failed session handling before routing.
+    const forcedSessionRead =
+      missed.route &&
+      session?.state.status === "success" &&
+      session.state.fetchStatus === "idle" &&
+      session.getObserversCount() === 0;
+    const sessionRead =
+      session && !forcedSessionRead
+        ? queryClient.query({ ...session.options, queryKey: session.queryKey, staleTime: Infinity })
+        : Promise.resolve();
     yield* attempt(() => Promise.all([refreshing, sessionRead, loaded(current)]));
     if (current()) yield* attempt(() => revalidate(missed.route));
   });

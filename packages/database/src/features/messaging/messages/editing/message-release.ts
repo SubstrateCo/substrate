@@ -1,5 +1,6 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
 
+import { actors } from "../../../../core/actors/schema";
 import { effectsFor } from "../../../../core/effects";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
@@ -8,7 +9,7 @@ import { messageEntityReferences } from "../../../context/schema";
 import { messageAttachments } from "../../../files/schema";
 import { notifications } from "../../../notifications/schema";
 import { messagingReactions } from "../../schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 /**
  * Removes the mentions of messages whose body changed or went, and returns every record the
@@ -60,8 +61,14 @@ export async function releaseDeletedMessages(db: DatabaseExecutor, messageIds: s
   const removed = await db
     .delete(notifications)
     .where(inArray(notifications.messageId, messageIds))
-    .returning();
-  for (const notification of removed)
+    .returning({
+      organizationId: notifications.organizationId,
+      recipientActorEntityId: notifications.recipientActorEntityId,
+      userId: sql<string | null>`(SELECT ${actors.userId} FROM ${actors}
+        WHERE ${actors.organizationId} = ${notifications.organizationId}
+          AND ${actors.entityId} = ${notifications.recipientActorEntityId})`,
+    });
+  for (const notification of removed) {
     effectsFor(db).hint({
       audience: realtimeKeys.actor(
         notification.organizationId,
@@ -69,4 +76,7 @@ export async function releaseDeletedMessages(db: DatabaseExecutor, messageIds: s
       ),
       domain: "notifications",
     });
+    if (notification.userId)
+      effectsFor(db).hint(attentionHint(notification.userId, notification.organizationId));
+  }
 }

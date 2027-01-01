@@ -48,17 +48,12 @@ export function RealtimeConnection({
   relayed?: boolean;
   children: ReactNode;
 }) {
-  const content = (
-    <RealtimeConnectionContent userId={userId} organizationId={organizationId} relayed={relayed}>
-      {children}
-    </RealtimeConnectionContent>
-  );
-  return organizationId ? (
-    <PresenceProvider key={`${userId}:${organizationId}`} organizationId={organizationId}>
-      {content}
+  return (
+    <PresenceProvider key={userId} organizationId={organizationId}>
+      <RealtimeConnectionContent userId={userId} organizationId={organizationId} relayed={relayed}>
+        {children}
+      </RealtimeConnectionContent>
     </PresenceProvider>
-  ) : (
-    content
   );
 }
 
@@ -66,18 +61,21 @@ function PresenceProvider({
   organizationId,
   children,
 }: {
-  organizationId: string;
+  organizationId: string | null;
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const value = useMemo(
-    () => ({
-      organizationId,
-      subscription: createPresenceSubscription({ queryClient, organizationId }),
-    }),
+    () =>
+      organizationId
+        ? {
+            organizationId,
+            subscription: createPresenceSubscription({ queryClient, organizationId }),
+          }
+        : null,
     [organizationId, queryClient],
   );
-  useEffect(() => () => value.subscription.dispose(), [value]);
+  useEffect(() => () => value?.subscription.dispose(), [value]);
   return <PresenceContext value={value}>{children}</PresenceContext>;
 }
 
@@ -102,6 +100,7 @@ function RealtimeConnectionContent({
   const leaving = useIsMutating({ mutationKey: workspaceSwitchKey(userId, organizationId) }) > 0;
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
+    dispatch({ socket: "connecting", health: "fresh" });
     const nativeBridge = relayed ? undefined : realtimeBridge();
     const tray = !nativeBridge && !relayed ? watchNotificationTray() : undefined;
     const bridge = relayed ? createRelayedRealtime() : (nativeBridge ?? createBrowserRealtime());

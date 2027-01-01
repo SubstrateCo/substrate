@@ -11,6 +11,133 @@ afterEach(() => vi.useRealTimers());
 
 const loadedEarlier = () => Date.now() - 60_000;
 
+test("a missed route change uses one forced session read for an idle unobserved session", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  let normalReads = 0;
+  let forcedReads = 0;
+  const readSession = async () => {
+    normalReads++;
+    return ["normal session"];
+  };
+  new QueryObserver(client, {
+    queryKey: queryKeys.session,
+    initialData: ["old session"],
+    queryFn: () => readSession(),
+  });
+  const health: string[] = [];
+  const cache = testRealtimeCache(client, {
+    now: () => 200,
+    onHealth: (value) => health.push(value),
+    revalidate: async (forced) => {
+      if (forced) {
+        forcedReads++;
+        client.setQueryData(queryKeys.session, ["verified session"]);
+      }
+    },
+  });
+  try {
+    await cache.receive(
+      coveredReady({ changes: [{ ...testChange({ domain: "session" }), ageMs: 50 }] }),
+    );
+    expect(normalReads).toBe(0);
+    expect(forcedReads).toBe(1);
+    expect(client.getQueryData(queryKeys.session)).toEqual(["verified session"]);
+    expect(health).toEqual(["syncing", "fresh"]);
+  } finally {
+    cache.dispose();
+    client.clear();
+  }
+});
+
+test("a missed route change still propagates an in-flight session failure before revalidation", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const pending = Promise.withResolvers<string[]>();
+  const failure = new Error("Session unavailable");
+  const readSession = () => pending.promise;
+  const opts = {
+    queryKey: queryKeys.session,
+    initialData: ["old session"],
+    queryFn: () => readSession(),
+  };
+  const original = client.query({ ...opts, staleTime: 0 }).catch((error: Error) => error);
+  const revalidate = vi.fn(async () => {});
+  const cache = testRealtimeCache(client, { now: () => 200, revalidate });
+  try {
+    const ready = cache
+      .receive(coveredReady({ changes: [{ ...testChange({ domain: "session" }), ageMs: 50 }] }))
+      .catch((error: Error) => error);
+    await advanceTimersAsync(0);
+    pending.reject(failure);
+    expect(await original).toBe(failure);
+    expect(await ready).toBe(failure);
+    expect(revalidate).not.toHaveBeenCalled();
+  } finally {
+    pending.resolve([]);
+    cache.dispose();
+    client.clear();
+  }
+});
+
+test("a missed route change waits for an observed session replacement", async () => {
+  const client = new QueryClient();
+  const pending = Promise.withResolvers<string[]>();
+  const readSession = () => pending.promise;
+  const observer = new QueryObserver(client, {
+    queryKey: queryKeys.session,
+    initialData: ["old session"],
+    staleTime: Infinity,
+    queryFn: () => readSession(),
+  });
+  const stop = observer.subscribe(() => {});
+  const revalidate = vi.fn(async (_forced?: boolean) => {});
+  const cache = testRealtimeCache(client, { now: () => 200, revalidate });
+  try {
+    const ready = cache.receive(
+      coveredReady({ changes: [{ ...testChange({ domain: "session" }), ageMs: 50 }] }),
+    );
+    await advanceTimersAsync(0);
+    expect(observer.getCurrentResult().fetchStatus).toBe("fetching");
+    expect(revalidate).not.toHaveBeenCalled();
+    pending.resolve(["replacement"]);
+    await ready;
+    expect(revalidate).toHaveBeenCalledWith(true);
+    expect(client.getQueryData(queryKeys.session)).toEqual(["replacement"]);
+  } finally {
+    pending.resolve([]);
+    cache.dispose();
+    stop();
+    client.clear();
+  }
+});
+
+test("a failed forced session revalidation keeps the sync unhealthy", async () => {
+  const client = new QueryClient();
+  new QueryObserver(client, {
+    queryKey: queryKeys.session,
+    initialData: ["old session"],
+    queryFn: async () => ["normal session"],
+  });
+  const failure = new Error("Session unavailable");
+  const health: string[] = [];
+  const cache = testRealtimeCache(client, {
+    now: () => 200,
+    onHealth: (value) => health.push(value),
+    revalidate: async (forced) => {
+      if (forced) throw failure;
+    },
+  });
+  try {
+    const result = await cache
+      .receive(coveredReady({ changes: [{ ...testChange({ domain: "session" }), ageMs: 50 }] }))
+      .catch((error: Error) => error);
+    expect(result).toBe(failure);
+    expect(health).toEqual(["syncing", "stale"]);
+  } finally {
+    cache.dispose();
+    client.clear();
+  }
+});
+
 test("ready checks a burst of old access hints without scanning the cache per hint", async () => {
   const client = new QueryClient();
   const key = queryKeys.projects("org");

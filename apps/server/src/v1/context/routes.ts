@@ -142,6 +142,12 @@ export function createContextRoutes(ep: Endpoints) {
       ),
     )
     .get(
+      "/notifications/alerts",
+      ...ep.member("query", notificationGroupsInput, (s, input) =>
+        s.repositories.feed.groups({ ...input, filter: "unread" }),
+      ),
+    )
+    .get(
       "/notifications/events",
       ...ep.workspace("query", notificationGroupEventsInput, (s, input) =>
         s.repositories.feed.groupEvents(input),

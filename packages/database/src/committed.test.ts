@@ -1,4 +1,4 @@
-import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { commit } from "./core/effects";
 import { workspaceContext } from "./core/session/workspace";
@@ -257,10 +257,12 @@ test("feed read hints reflect changed rows and repeated reads cause no echo", as
   const read = await bob.feed.markEntityRead(task.entityId);
   expect(read.hints).toEqual([
     { audience: realtimeKeys.user("bob"), domain: "notifications", scope: "read" },
+    attentionHint("bob", f.orgA),
   ]);
   expect((await bob.feed.markEntityRead(task.entityId)).hints).toEqual([]);
   expect((await bob.feed.markAllRead()).hints).toEqual([
     { audience: realtimeKeys.user("bob"), domain: "notifications", scope: "read" },
+    attentionHint("bob", f.orgA),
   ]);
   expect((await bob.feed.markAllRead()).hints).toEqual([]);
 });

@@ -25,6 +25,7 @@ export function watchNotificationTray() {
         event.type === "ready" ||
         (event.type === "change" &&
           (event.domain === "notifications" ||
+            event.domain === "attention" ||
             event.domain === "notification-preferences" ||
             event.domain === "access" ||
             (event.domain === "agent-work" && event.scope !== "activity")))

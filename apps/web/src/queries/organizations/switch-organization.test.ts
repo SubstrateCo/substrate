@@ -4,7 +4,8 @@ import { switchOrganizationInApp } from "./switch-organization";
 import type { getSession } from "@/api/auth/session";
 import { registerUnsavedDraft } from "@/lib/navigation/unsaved-drafts";
 import { queryKeys } from "@/queries/keys";
-import { afterEach, expect, mock, test } from "bun:test";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 
 const messages = {
   to: "/messages",
@@ -22,7 +23,7 @@ async function failedSwitch(
   router: ReturnType<typeof testRouter>,
   actions: ReturnType<typeof authActions>,
 ) {
-  return switchOrganizationInApp("target", "user", client, router, actions).catch(
+  return switchOrganizationInApp("target", "user", client, router, true, actions).catch(
     (error: Error) => error.message,
   );
 }
@@ -74,7 +75,9 @@ test("keeping a draft does not change the server session or navigate", async () 
   const unregister = registerUnsavedDraft(async () => false, "Task");
   const router = testRouter();
   try {
-    expect(await switchOrganizationInApp("target", "user", client, router, actions)).toBe(false);
+    expect(await switchOrganizationInApp("target", "user", client, router, true, actions)).toBe(
+      false,
+    );
     expect(actions.setActiveOrganization).not.toHaveBeenCalled();
     expect(actions.refreshSession).not.toHaveBeenCalled();
     expect(router.navigate).not.toHaveBeenCalled();
@@ -107,13 +110,14 @@ test("switching after session cache eviction verifies the destination and drops 
     expect(client.getQueryData(queryKeys.organizationSummary("target"))).toBeUndefined();
     expect(client.getQueryData(queryKeys.organizationApps("target", "user"))).toBeUndefined();
   });
-  expect(await switchOrganizationInApp("target", "user", client, router, actions)).toBe(true);
+  expect(await switchOrganizationInApp("target", "user", client, router, true, actions)).toBe(true);
   expect(router.navigate.mock.calls).toEqual([[messages]]);
   expect(actions.setActiveOrganization).toHaveBeenCalledWith("target");
 });
 
 test("a changed user cannot resume the destination's private cache", async () => {
   const actions = authActions({ userId: "different-user" });
+  const directory = spyOn(client, "query");
   client.setQueryData(queryKeys.organizationSummary("target"), { name: "Cached" });
   client.setQueryData(queryKeys.organizations, [{ name: "Previous user's private workspace" }]);
   const router = testRouter();
@@ -121,6 +125,49 @@ test("a changed user cannot resume the destination's private cache", async () =>
   expect(router.navigate.mock.calls).toEqual([[picker]]);
   expect(client.getQueryData(queryKeys.organizationSummary("target"))).toBeUndefined();
   expect(client.getQueryData(queryKeys.organizations)).toBeUndefined();
+  expect(directory).not.toHaveBeenCalled();
+});
+
+test("an unverified or different active workspace never starts the destination directory", async () => {
+  for (const invalid of [
+    { ...session("target"), user: { ...session("target").user, emailVerified: false } },
+    session("other"),
+  ]) {
+    const actions = authActions();
+    actions.refreshSession.mockImplementation(async (queryClient) => {
+      queryClient.setQueryData(queryKeys.session, invalid);
+      return invalid;
+    });
+    const directory = spyOn(client, "query");
+    const router = testRouter();
+    expect(await failedSwitch(router, actions)).toContain("Your session changed");
+    expect(router.navigate.mock.calls).toEqual([[picker]]);
+    expect(directory).not.toHaveBeenCalled();
+    directory.mockRestore();
+  }
+});
+
+test("a directory failure does not prevent navigation and remains available for retry", async () => {
+  const actions = authActions();
+  const query = client.query.bind(client);
+  const failure = new Error("Directory unavailable");
+  let read: Promise<unknown> | undefined;
+  spyOn(client, "query").mockImplementation((options) => {
+    const result = query({
+      ...options,
+      queryFn: async () => {
+        throw failure;
+      },
+    });
+    read = result;
+    return result;
+  });
+  const router = testRouter();
+  expect(await switchOrganizationInApp("target", "user", client, router, true, actions)).toBe(true);
+  expect(router.navigate.mock.calls).toEqual([[messages]]);
+  await read?.catch(() => {});
+  const key = conversationsQueryOptions("target").queryKey;
+  expect(client.getQueryState(key)?.error).toBe(failure);
 });
 
 test("a failed session refresh after activation recovers without retaining the old record route", async () => {

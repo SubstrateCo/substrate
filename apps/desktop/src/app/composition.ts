@@ -17,13 +17,14 @@ import {
 } from "../notifications/meetings/meeting-reminders.ts";
 import type { ScreenNotifications } from "../notifications/screen-notifications.ts";
 import { readCalendarFeed } from "../transport/calendar-feed.ts";
+import { createAccountMessageNotifications } from "../transport/notices/account-message-notifications.ts";
 import { createAgentNotifications } from "../transport/notices/agent-notifications.ts";
-import { createMessageNotifications } from "../transport/notices/message-notifications.ts";
-import type { NativeAlert } from "../transport/notices/native-alerts.ts";
+import { backgroundWorkspaceAlert, type NativeAlert } from "../transport/notices/native-alerts.ts";
 import {
   readAgentAlerts,
   readAlertPreferences,
   readNotificationFeed,
+  readNotificationWorkspaces,
   sharedRead,
 } from "../transport/notices/notification-feed.ts";
 import { createRealtimeController } from "../transport/realtime/controller.ts";
@@ -42,7 +43,11 @@ export function composeDesktop(options: {
   device: { name: string; platform: string };
   daemonEntry: string;
   emit(channel: string, value: DaemonEvent | RealtimeUpdate): void;
-  showNotification?: (alert: NativeAlert, onClick: () => Promise<void>) => (() => void) | undefined;
+  showNotification?: (
+    alert: NativeAlert,
+    onClick: () => Promise<void>,
+    backgroundWorkspace: boolean,
+  ) => (() => void) | undefined;
   openNotification?: (target: NoticeTarget) => void;
   screenNotifications?: Pick<ScreenNotifications, "center" | "store" | "deactivate">;
   openExternal?: (url: string) => void;
@@ -60,16 +65,22 @@ export function composeDesktop(options: {
     executable: process.execPath,
     cipher: safeStorageCipher(safeStorage),
   });
-  let notificationOrganization: string | null = null;
   const alertPreferences = sharedRead(() => readAlertPreferences(options));
+  let activeOrganizationId: string | null = null;
   const alerts = {
     readPreferences: () => alertPreferences.read(),
     sessionKey: () => sessionTokenCookie(options.getCookie()),
-    show: options.showNotification ?? (() => undefined),
+    show: (alert: NativeAlert, click: () => Promise<void>, organizationId?: string) =>
+      options.showNotification?.(
+        alert,
+        click,
+        backgroundWorkspaceAlert(organizationId, activeOrganizationId),
+      ),
     open: options.openNotification ?? (() => {}),
   };
-  const notifications = createMessageNotifications({
+  const notifications = createAccountMessageNotifications({
     ...alerts,
+    workspaces: () => readNotificationWorkspaces(options),
     read: (organizationId, signal) => readNotificationFeed(options, organizationId, signal),
   });
   const agentNotifications = createAgentNotifications({
@@ -89,6 +100,7 @@ export function composeDesktop(options: {
       openEvent: options.openCalendarEvent ?? (() => {}),
     });
   let realtimeChanges = 0;
+  let switching = false;
   const socket = createRealtimeController({
     backend: options.backend,
     getCookie: () => options.getCookie(),
@@ -104,8 +116,10 @@ export function composeDesktop(options: {
       void meetingReminders?.receive(event);
       if (event.type === "ready") void agentNotifications.reconcile();
       else void agentNotifications.receive(event);
-      if (event.type === "ready") void notifications.connect(notificationOrganization);
-      else if (event.type === "status" && event.status !== "connected") notifications.disconnect();
+      if (event.type === "ready") void notifications.ready(event);
+      else if (event.type === "status" && event.status === "forbidden") notifications.reset();
+      else if (event.type === "status" && event.status === "disconnected" && !switching)
+        notifications.suspend();
       else void notifications.receive(event);
     },
   });
@@ -115,7 +129,7 @@ export function composeDesktop(options: {
   const realtime = {
     connect(input: { organizationId: string | null }) {
       if (options.blocked()) return;
-      notificationOrganization = input.organizationId;
+      activeOrganizationId = input.organizationId;
       notifications.disconnect();
       void meetingReminders?.connect(input.organizationId);
       stopPresence?.();
@@ -126,12 +140,13 @@ export function composeDesktop(options: {
       socket.connect(input);
     },
     disconnect() {
-      notificationOrganization = null;
       stopPresence?.();
       stopPresence = undefined;
       notifications.disconnect();
       agentNotifications.disconnect();
+      switching = true;
       socket.disconnect();
+      switching = false;
     },
     watchPresence: (input: { actorIds: string[]; refresh?: boolean }) =>
       socket.watchPresence(input),
@@ -141,6 +156,8 @@ export function composeDesktop(options: {
     stopDaemon: daemon.shutdown,
     disconnectRealtime: () => {
       agentNotifications.reset();
+      notifications.reset();
+      activeOrganizationId = null;
       alertPreferences.restart();
       realtime.disconnect();
       meetingReminders?.disconnect();

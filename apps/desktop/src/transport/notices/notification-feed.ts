@@ -1,4 +1,4 @@
-import { agentAlert, type AgentAlert } from "@substrate/contracts/attention";
+import { agentAlert, attentionSummary, type AgentAlert } from "@substrate/contracts/attention";
 import { contextEntityTypes } from "@substrate/contracts/context/input";
 import { notificationCursor } from "@substrate/contracts/context/notification-groups";
 import { storedConversationKind } from "@substrate/contracts/messaging/input";
@@ -46,6 +46,15 @@ type FeedOptions = {
   fetchAPI: (url: string, init: RequestInit) => Promise<Response>;
 };
 
+const summary = z.object({ success: z.literal(true), data: attentionSummary });
+
+export async function readNotificationWorkspaces(options: FeedOptions): Promise<string[]> {
+  const url = new URL("/api/v1/attention", options.backend);
+  const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error" });
+  if (!response.ok) throw new Error("Notification workspaces unavailable.");
+  return summary.parse(await response.json()).data.organizations.map((item) => item.organizationId);
+}
+
 /** The server's largest page of notification groups. */
 const pageSize = 20;
 /** Native alerts consider at most this many unread notification groups, newest first. */
@@ -63,7 +72,7 @@ export async function readNotificationFeed(
   const rows: MessageNotice[] = [];
   let after: string | null = null;
   do {
-    const url = new URL("/api/v1/context/notifications/groups", options.backend);
+    const url = new URL("/api/v1/context/notifications/alerts", options.backend);
     url.searchParams.set("organizationId", organizationId);
     url.searchParams.set("filter", "unread");
     url.searchParams.set("limit", String(pageSize));

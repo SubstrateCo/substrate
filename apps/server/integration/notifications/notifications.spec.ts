@@ -63,6 +63,29 @@ test("grouped notifications enforce recipient, workspace, current access, authen
   const group = (await page.json()).data.items[0];
   expect(group).toMatchObject({ count: 2, unreadCount: 2, groupKey: `thread:${root.id}` });
   const read = { ...query, groupKey: group.groupKey, through: group.newestCursor };
+  // Desktop alerts read other memberships without changing the active workspace.
+  await workspace(recipient);
+  const background = await recipient.request.get("/api/v1/context/notifications/alerts", {
+    params: { ...query, filter: "unread" },
+  });
+  expect(background.ok()).toBe(true);
+  expect((await background.json()).data.items).toMatchObject([
+    { groupKey: group.groupKey, unreadCount: 2 },
+  ]);
+  const foreignAlerts = await owner.request.get("/api/v1/context/notifications/alerts", {
+    params: query,
+  });
+  expect(foreignAlerts.status()).toBe(404);
+  const inactiveWrite = await recipient.request.post("/api/v1/context/notifications/read-group", {
+    headers: { origin },
+    data: read,
+  });
+  expect(inactiveWrite.status()).toBe(403);
+  const restoredWorkspace = await recipient.request.post("/api/auth/organization/set-active", {
+    headers: { origin },
+    data: query,
+  });
+  expect(restoredWorkspace.ok()).toBe(true);
   await concurrently(
     async () =>
       expect(

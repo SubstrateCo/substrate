@@ -18,9 +18,28 @@ export interface NativeAlert {
 export interface NotifierOptions {
   readPreferences(): Promise<AlertPreferences>;
   sessionKey(): string;
-  show(alert: NativeAlert, onClick: () => Promise<void>): (() => void) | undefined;
+  show(
+    alert: NativeAlert,
+    onClick: () => Promise<void>,
+    organizationId?: string,
+  ): (() => void) | undefined;
   open(target: NoticeTarget): void;
   now?: () => number;
+}
+
+export function backgroundWorkspaceAlert(
+  organizationId: string | undefined,
+  active: string | null,
+) {
+  return Boolean(organizationId && active && organizationId !== active);
+}
+
+export function canShowNativeAlert(
+  supported: boolean,
+  focused: boolean,
+  backgroundWorkspace: boolean,
+) {
+  return supported && (!focused || backgroundWorkspace);
 }
 
 const defaultPreferences: AlertPreferences = { preview: "hidden", sound: true, flash: "idle" };

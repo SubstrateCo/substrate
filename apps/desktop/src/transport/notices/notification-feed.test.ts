@@ -1,7 +1,11 @@
 import { createAgentNotifications } from "./agent-notifications.ts";
 import { createMessageNotifications } from "./message-notifications.ts";
 import type { AlertPreferences } from "./native-alerts.ts";
-import { readNotificationFeed, sharedRead } from "./notification-feed.ts";
+import {
+  readNotificationFeed,
+  readNotificationWorkspaces,
+  sharedRead,
+} from "./notification-feed.ts";
 import { expect, test } from "bun:test";
 
 const cursorFor = (index: number) =>
@@ -33,6 +37,27 @@ const row = (index: number) => ({
   newestCursor: cursorFor(index),
 });
 
+test("workspace discovery uses the account summary, including workspaces with no attention", async () => {
+  const ids = await readNotificationWorkspaces({
+    backend: "https://api.example.com",
+    fetchAPI: async (url) => {
+      expect(new URL(url).pathname).toBe("/api/v1/attention");
+      return Response.json({
+        success: true,
+        data: {
+          count: 1,
+          organizations: [
+            { organizationId: "a", count: 1 },
+            { organizationId: "b", count: 0 },
+          ],
+          timeZone: null,
+        },
+      });
+    },
+  });
+  expect(ids).toEqual(["a", "b"]);
+});
+
 test("reads only unread notification groups, a page at a time, up to 100", async () => {
   const requests: URLSearchParams[] = [];
   const rows = await readNotificationFeed(
@@ -40,7 +65,7 @@ test("reads only unread notification groups, a page at a time, up to 100", async
       backend: "https://api.example.com",
       fetchAPI: async (url) => {
         const { pathname, searchParams } = new URL(url);
-        expect(pathname).toBe("/api/v1/context/notifications/groups");
+        expect(pathname).toBe("/api/v1/context/notifications/alerts");
         requests.push(searchParams);
         const start = requests.length * 20 - 20;
         const items = Array.from({ length: 20 }, (_, index) => row(start + index));

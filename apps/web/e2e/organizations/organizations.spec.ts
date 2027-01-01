@@ -134,7 +134,25 @@ test("switching A to B to A uses zero document reloads without leaking private m
   await user.page
     .getByRole("button", { name: `Switch workspace, current: ${firstName}`, exact: true })
     .click();
-  await user.page.getByRole("menuitem", { name, exact: true }).click();
+  // A slow workspace summary must not serialize the directory and restored message reads.
+  const releaseSummary = Promise.withResolvers<void>();
+  const destinationReads: string[] = [];
+  user.page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.searchParams.get("organizationId") === second.id) destinationReads.push(url.pathname);
+  });
+  await user.page.route("**/api/v1/organizations/current?*", async (route) => {
+    if (new URL(route.request().url()).searchParams.get("organizationId") === second.id)
+      await releaseSummary.promise;
+    await route.continue();
+  });
+  try {
+    await user.page.getByRole("menuitem", { name, exact: true }).click();
+    await expect.poll(() => destinationReads.includes("/api/v1/messaging/messages")).toBe(true);
+    await expect(user.page.getByText(secondBody, { exact: true })).toHaveCount(0);
+  } finally {
+    releaseSummary.resolve();
+  }
   await reconnect;
   await expect
     .poll(() => {
@@ -151,6 +169,9 @@ test("switching A to B to A uses zero document reloads without leaking private m
     "The WebSocket completes a new ready handshake in the selected organization",
   );
   expect(await activeOrganizationId()).toBe(second.id);
+  await expect(user.page.getByText(secondBody, { exact: true })).toBeVisible();
+  for (const path of ["/api/v1/messaging/conversations", "/api/v1/messaging/messages"])
+    expect(destinationReads.filter((read) => read === path)).toHaveLength(1);
   await user.page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(
     user.page.getByRole("combobox", { name: "Search workspace", exact: true }),
@@ -245,6 +266,38 @@ test("switching A to B to A uses zero document reloads without leaking private m
   ).toBe(0);
   await user.page.reload();
   await expect(user.page.getByText(liveFirstBody, { exact: true })).toBeVisible();
+});
+
+test("a background DM updates the switcher and opens only in its own workspace", async ({
+  actors: { sender, member },
+  client,
+}) => {
+  const dm = await post<{ id: string }>(sender, "messaging/conversations", {
+    kind: "dm",
+    emails: [member.email],
+  });
+  const second = await provisionWorkspaceSession(
+    member.request,
+    `Second ${crypto.randomUUID()}`,
+    `second-${crypto.randomUUID()}`,
+  );
+  const user = await client({
+    ...member,
+    organizationId: second.id,
+    state: await member.request.storageState(),
+  });
+  await visit(user);
+  const body = `Background DM ${crypto.randomUUID()}`;
+  await post(sender, "messaging/messages", { conversationId: dm.id, body });
+  const switcher = user.page.getByRole("button", { name: /unread activity in other workspaces/ });
+  await expect(switcher).toBeVisible();
+  await expect(user.page.getByText(body, { exact: true })).toHaveCount(0);
+  await switcher.click();
+  await user.page
+    .getByRole("menuitem", { name: `${member.organizationName}, 1 unread item`, exact: true })
+    .click();
+  await expect(user.page.getByText(body, { exact: true })).toBeVisible();
+  await expect(user.page).toHaveURL(new RegExp(`workspaceId=${member.organizationId}`));
 });
 
 test("returning to a workspace cannot restore a private conversation revoked while away", async ({

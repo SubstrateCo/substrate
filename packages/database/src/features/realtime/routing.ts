@@ -1,4 +1,5 @@
 import {
+  attentionHint,
   realtimeKeys,
   realtimeTaskLimit,
   recordHint,
@@ -317,8 +318,16 @@ export async function conversationRemovalHints(
         .selectDistinct({
           organizationId: notifications.organizationId,
           actorId: notifications.recipientActorEntityId,
+          userId: actors.userId,
         })
         .from(notifications)
+        .innerJoin(
+          actors,
+          and(
+            eq(actors.organizationId, notifications.organizationId),
+            eq(actors.entityId, notifications.recipientActorEntityId),
+          ),
+        )
         .innerJoin(messagingMessages, eq(messagingMessages.id, notifications.messageId))
         .where(inArray(messagingMessages.conversationId, ids));
   const requestOwners = await db
@@ -354,6 +363,9 @@ export async function conversationRemovalHints(
       audience: realtimeKeys.actor(organizationId, actorId),
       domain: "notifications" as const,
     })),
+    ...recipients.flatMap(({ organizationId, userId }) =>
+      userId ? [attentionHint(userId, organizationId)] : [],
+    ),
     ...requestOwners.map(({ userId, organizationId }) => ({
       audience: realtimeKeys.user(userId),
       domain: "agent-work" as const,

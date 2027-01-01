@@ -98,6 +98,23 @@ test("native alerts skip history, deduplicate hints, and recheck access before o
   }
 });
 
+test("summary clicks do not open a feed after its notices become inaccessible", async () => {
+  jest.useFakeTimers();
+  try {
+    const { state, notifications } = harness([]);
+    await notifications.connect("org");
+    state.rows = [notice("one"), notice("two", { conversationId: "another-conversation" })];
+    await receiveBatched(notifications);
+    expect(state.shown).toHaveLength(1);
+    state.rows = [];
+    await state.shown[0]!.click();
+    expect(state.opened).toEqual([]);
+    notifications.disconnect();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test("suppressed alerts cause no read-hint fetch and do not silence the first background alert", async () => {
   jest.useFakeTimers();
   const { state, notifications, open } = harness([]);

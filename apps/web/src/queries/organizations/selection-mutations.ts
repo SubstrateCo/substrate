@@ -59,14 +59,15 @@ export function useActivateOrganization(
 export const workspaceSwitchKey = (userId: string, from: string | null) =>
   ["switch-workspace", userId, from] as const;
 
-export function useSwitchOrganization(userId: string, from: string) {
+export function useSwitchOrganization(userId: string, from: string, restoreConversation: boolean) {
   const client = useQueryClient();
   const router = useRouter();
   const meetingOrganizationId = useContext(MeetingOrganizationContext);
   return useMutation({
     mutationKey: workspaceSwitchKey(userId, from),
     ...organizationActivationOptions(
-      (organizationId) => switchOrganizationInApp(organizationId, userId, client, router),
+      (organizationId) =>
+        switchOrganizationInApp(organizationId, userId, client, router, restoreConversation),
       meetingOrganizationId,
     ).switchTo(undefined, "We couldn’t switch workspaces. Select your workspace and try again."),
   });

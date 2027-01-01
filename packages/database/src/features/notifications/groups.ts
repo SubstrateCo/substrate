@@ -3,7 +3,7 @@ import {
   type NotificationGroupFilters,
   type NotificationGroupKey,
 } from "@substrate/contracts/context/notification-groups";
-import { realtimeKeys, type NotificationHint } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys, type NotificationHint } from "@substrate/contracts/realtime";
 
 import { disabledEntityTypesQuery } from "../../core/permissions/app-visibility";
 import { viewerAccessQuery } from "../../core/permissions/visibility";
@@ -383,6 +383,7 @@ export function createNotificationGroups(
         if (read) hint.scope = "read";
         if (result.conversationId) hint.conversationId = result.conversationId;
         effects.hint(hint);
+        effects.hint(attentionHint(scope.userId, scope.organizationId));
       }
       const threadId =
         read && groupKey.startsWith("thread:") ? groupKey.slice("thread:".length) : null;

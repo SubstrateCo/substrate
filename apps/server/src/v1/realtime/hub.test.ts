@@ -1,6 +1,6 @@
 import { compatibilityPolicy } from "@substrate/contracts/compatibility";
 import type { PresenceClientMessage } from "@substrate/contracts/presence";
-import { realtimeEvent, realtimeKeys } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeEvent, realtimeKeys } from "@substrate/contracts/realtime";
 import type { RealtimeEvent, RealtimeMessage } from "@substrate/contracts/realtime";
 import type { RealtimeReceiver } from "@substrate/database/realtime";
 
@@ -207,6 +207,41 @@ test("routes server-owned audiences and authorizes each viewer in their own work
   ]);
   expect(denied.events).toMatchObject([{ version: 1, type: "ready" }]);
   expect(account.events.slice(1)).toMatchObject([{ domain: "profile", organizationId: null }]);
+  await f.hub.stop();
+});
+
+test("notification attention reaches only the recipient across workspaces without forwarding workspace content", async () => {
+  const f = fixture();
+  const source = await f.connect("owner", "org-a");
+  const otherWorkspace = await f.connect("owner", "org-b");
+  const account = await f.connect("owner", null);
+  const otherPerson = await f.connect("other", "org-a");
+  await f.publish(realtimeKeys.actor("org-a", "owner-actor"), "notifications");
+  await f.hub.publish({
+    id: crypto.randomUUID(),
+    ...attentionHint("owner", "org-a"),
+  });
+  expect(source.events.slice(1)).toMatchObject([
+    { domain: "notifications", organizationId: "org-a" },
+    { domain: "attention", organizationId: "org-a", workOrganizationId: "org-a" },
+  ]);
+  for (const [viewer, organizationId] of [
+    [otherWorkspace, "org-b"],
+    [account, null],
+  ] as const) {
+    expect(viewer.events.slice(1)).toEqual([
+      {
+        version: 1,
+        type: "change",
+        id: expect.any(String),
+        organizationId,
+        domain: "attention",
+        workOrganizationId: "org-a",
+        cursor: expect.any(String),
+      },
+    ]);
+  }
+  expect(otherPerson.events.slice(1)).toEqual([]);
   await f.hub.stop();
 });
 

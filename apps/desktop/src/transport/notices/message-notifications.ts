@@ -62,7 +62,12 @@ export function createMessageNotifications(
   }
   function summary(id: string, epoch: typeof feed, ids: Set<string>, rows: MessageNotice[]) {
     alerts.display("summary", ids, preview(rows, ids), async () => {
-      if (current(epoch)) options.open({ kind: "feed", organizationId: id });
+      if (!current(epoch)) return;
+      await feed.refresh(async (signal) => {
+        const latest = await options.read(id, signal);
+        if (current(epoch) && latest.some((row) => ids.has(row.id) && !row.readAt && row.alert))
+          options.open({ kind: "feed", organizationId: id });
+      });
     });
   }
   function baseline(id: string, epoch: typeof feed, rows: MessageNotice[]) {
@@ -107,7 +112,12 @@ export function createMessageNotifications(
     }
     if (event.type === "change" && event.domain === "notification-preferences")
       return refreshPreferences(feed);
-    if (event.type !== "change" || event.domain !== "notifications") return Promise.resolve();
+    if (event.type !== "change") return Promise.resolve();
+    if (event.domain === "attention") {
+      if (organizationId && event.workOrganizationId === organizationId) return feed.schedule();
+      return Promise.resolve();
+    }
+    if (event.domain !== "notifications") return Promise.resolve();
     if (!organizationId || event.organizationId !== organizationId) return Promise.resolve();
     if (event.scope === "read" && !groups.size) {
       // An in-flight snapshot can still open the first alert after this hint.

@@ -1,4 +1,4 @@
-import { realtimeKeys, realtimeMessage } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys, realtimeMessage } from "@substrate/contracts/realtime";
 import type { RealtimeMessage, RealtimeReplay } from "@substrate/contracts/realtime";
 import type { RealtimeReceiver } from "@substrate/database/realtime";
 
@@ -131,6 +131,32 @@ test("a change from before the connection is replayed only to the audiences that
     changes: [expect.objectContaining({ id: tasks.id, organizationId: "org-a", ageMs: 2_000 })],
   });
   expect(outsider.replay).toEqual({ coveredMs: 2_400, changes: [] });
+  await f.hub.stop();
+});
+
+test("notification replay keeps actor changes in their workspace and replays attention only to the account owner", async () => {
+  const f = fixture();
+  f.advance(1);
+  const notification = f.change(realtimeKeys.actor("org-a", "owner-actor"), "notifications");
+  const attention = { id: crypto.randomUUID(), ...attentionHint("owner", "org-a") };
+  await f.hub.publish(notification, attention);
+  const source = await f.connect("owner", "org-a");
+  const otherWorkspace = await f.connect("owner", "org-b");
+  const account = await f.connect("owner", null);
+  const otherPerson = await f.connect("other", "org-a");
+  expect(ids(source.replay)).toEqual([notification.id, attention.id]);
+  for (const [viewer, organizationId] of [
+    [otherWorkspace, "org-b"],
+    [account, null],
+  ] as const) {
+    expect(ids(viewer.replay)).toEqual([attention.id]);
+    expect(viewer.replay?.changes[0]).toMatchObject({
+      domain: "attention",
+      organizationId,
+      workOrganizationId: "org-a",
+    });
+  }
+  expect(ids(otherPerson.replay)).toEqual([]);
   await f.hub.stop();
 });
 

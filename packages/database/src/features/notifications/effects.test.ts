@@ -1,4 +1,4 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
 
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { actors } from "../../core/actors/schema";
@@ -173,6 +173,20 @@ test("message alerts reach cross-organization participants and skip people who c
       .map(String)
       .sort(byText),
   );
+  expect(
+    hints
+      .filter((hint) => hint.domain === "attention")
+      .map((hint) => JSON.stringify(hint))
+      .sort(byText),
+  ).toEqual(
+    [
+      attentionHint("alice", f.orgA),
+      attentionHint("bob", f.orgA),
+      attentionHint("outsider", f.orgB),
+    ]
+      .map((hint) => JSON.stringify(hint))
+      .sort(byText),
+  );
 });
 
 test("a repeated event, an inaccessible target, or no eligible names inserts no rows or hints", async () => {
@@ -271,4 +285,51 @@ test("seen alerts are stored read without a push, while unseen alerts remain pen
   expect(unseen.pushDueAt).not.toBeNull();
   expect(result.map((row) => row.actorId)).toEqual([f.alice]);
   expect(notificationAudiences(hints)).toEqual([String(realtimeKeys.actor(f.orgA, f.alice))]);
+  expect(hints.filter((hint) => hint.domain === "attention")).toEqual([
+    attentionHint("alice", f.orgA),
+  ]);
+});
+
+test("message and conversation deletion refresh the recipients' attention in their own workspaces", async () => {
+  const alice = await f.forSession("alice");
+  const conversation = await f.messaging("alice").createConversation({
+    kind: "group",
+    emails: ["bob@example.com", "outside@example.com"],
+  });
+  const { result: message } = await alice.messaging.sendMessage(conversation.id, "Private message");
+  const deleted = await alice.messaging.deleteMessage(message.id);
+  await alice.messaging.sendMessage(conversation.id, "Another private message");
+  const removed = await alice.messaging.deleteConversation(conversation.id);
+  for (const hints of [deleted.hints, removed.hints]) {
+    expect(hints).toContainEqual(attentionHint("bob", f.orgA));
+    expect(hints).toContainEqual(attentionHint("outsider", f.orgB));
+  }
+});
+
+test("marking a notification group read or unread identifies the workspace to all owner connections", async () => {
+  const alice = await f.forSession("alice");
+  const bob = await f.forSession("bob");
+  const { result: conversation } = await alice.messaging.createConversation({
+    kind: "dm",
+    emails: ["bob@example.com"],
+  });
+  await alice.messaging.sendMessage(conversation.id, "Unread message");
+  const group = (await bob.feed.groups({ limit: 10, filter: "unread" })).items[0]!;
+  for (const read of [true, false]) {
+    const marked = await bob.feed.markGroupRead({
+      groupKey: group.groupKey,
+      through: group.newestCursor,
+      read,
+    });
+    expect(marked.hints).toContainEqual(attentionHint("bob", f.orgA));
+    expect(
+      (
+        await bob.feed.markGroupRead({
+          groupKey: group.groupKey,
+          through: group.newestCursor,
+          read,
+        })
+      ).hints,
+    ).toEqual([]);
+  }
 });

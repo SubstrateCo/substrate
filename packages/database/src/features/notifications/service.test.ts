@@ -1,4 +1,4 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
 
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { organizationApps } from "../../core/apps/schema";
@@ -249,6 +249,7 @@ test("marking a thread group read reads the thread through its newest marked rep
     scope: "read",
     conversationId: channel.id,
   });
+  expect(marked.hints).toContainEqual(attentionHint("bob", f.orgA));
   const after = await counts();
   expect(after).toMatchObject({
     unreadReplyThreadIds: [root.id],
@@ -1046,6 +1047,7 @@ test("marking a record read reads only the caller's notifications for that recor
     );
   expect((await mark()).hints).toEqual([
     { audience: realtimeKeys.user("bob"), domain: "notifications", scope: "read" },
+    attentionHint("bob", f.orgA),
   ]);
   const unread = (await f.db.select().from(notifications))
     .filter((row) => row.readAt === null)

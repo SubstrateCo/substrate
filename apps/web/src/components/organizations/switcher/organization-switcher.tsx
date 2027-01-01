@@ -107,10 +107,10 @@ export function OrganizationSwitcher({
   const organizationsQuery = useQuery({ ...organizationsQueryOptions(), enabled: open });
   const orgState = resourceState(organizationsQuery);
   const organizations = orgState.data ?? [];
-  const switchOrganization = useSwitchOrganization(userId, organizationId);
+  const mobile = !useMinWidth("md");
+  const switchOrganization = useSwitchOrganization(userId, organizationId, !mobile);
   const meetingOpen = Boolean(useMeetingWorkspace()?.selection);
   const pending = switchOrganization.isPending;
-  const mobile = !useMinWidth("md");
   const hasOtherAttention = attention.some(
     (row) => row.organizationId !== organizationId && row.count > 0,
   );
