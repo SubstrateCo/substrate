@@ -83,6 +83,19 @@ export async function sectionNamed(tx: DatabaseExecutor, person: SidebarOwner, n
   return section;
 }
 
+/** Serialize section creates and reorders for this owner, including an empty sidebar. */
+async function claimSectionOwner(db: DatabaseExecutor, person: SidebarOwner) {
+  await db
+    .update(actors)
+    .set({ disabledAt: sql`${actors.disabledAt}` })
+    .where(
+      and(
+        eq(actors.organizationId, person.organizationId),
+        eq(actors.entityId, person.actorEntityId),
+      ),
+    );
+}
+
 /** Adds a section after the person's last one. */
 export async function createSection(
   tx: DatabaseExecutor,
@@ -90,16 +103,7 @@ export async function createSection(
   name: string,
 ): Promise<SidebarSection> {
   return inTransaction(tx, async (db) => {
-    // Serialize this owner's creates before counting, including when they have no sections yet.
-    await db
-      .update(actors)
-      .set({ disabledAt: sql`${actors.disabledAt}` })
-      .where(
-        and(
-          eq(actors.organizationId, person.organizationId),
-          eq(actors.entityId, person.actorEntityId),
-        ),
-      );
+    await claimSectionOwner(db, person);
     const [existing] = await db
       .select({
         total: count(),
@@ -153,18 +157,27 @@ export async function deleteSection(tx: DatabaseExecutor, person: SidebarOwner, 
 
 /** Sets the order of every section. The list must name each of the person's sections once. */
 export async function orderSections(tx: DatabaseExecutor, person: SidebarOwner, ids: string[]) {
-  const current = await listSections(tx, person);
-  if (
-    new Set(ids).size !== ids.length ||
-    ids.length !== current.length ||
-    !current.every((section) => ids.includes(section.id))
-  )
-    throw new ValidationError("The order must list each of your sections once.");
-  for (const [position, id] of ids.entries())
-    await tx
+  return inTransaction(tx, async (db) => {
+    await claimSectionOwner(db, person);
+    const current = await listSections(db, person);
+    if (
+      new Set(ids).size !== ids.length ||
+      ids.length !== current.length ||
+      !current.every((section) => ids.includes(section.id))
+    )
+      throw new ValidationError("The order must list each of your sections once.");
+    if (!ids.length) return;
+    await db
       .update(messagingSidebarSections)
-      .set({ position })
-      .where(and(ownedBy(person), eq(messagingSidebarSections.id, id)));
+      .set({
+        position: sql`case ${messagingSidebarSections.id}
+          ${sql.join(
+            ids.map((id, position) => sql`when ${id}::uuid then ${position}::int`),
+            sql` `,
+          )} end`,
+      })
+      .where(ownedBy(person));
+  });
 }
 
 /**
