@@ -141,7 +141,6 @@ export function NeedsYou({
   const { userId, organizationId } = useWorkspaceScope();
   const realtimeLive = useRealtimeLive(organizationId);
   const needsYou = useQuery(needsYouOptions(userId, organizationId, realtimeLive));
-  const conversations = useQuery(conversationsQueryOptions(organizationId));
   const [search, setSearch] = useAgentsSearch();
   const listed = resourceState(needsYou).data;
   const needingAgents = useNeedsYouAgents(
@@ -149,6 +148,17 @@ export function NeedsYou({
     useQuery(agentStatusOptions(userId, organizationId, realtimeLive)),
   );
   const entries = attentionEntries(listed, needingAgents);
+  const needsDirectory = entries.some((entry) => {
+    if (entry.kind === "turn") return entry.turn.place !== null;
+    if (entry.kind === "item") return entry.item.place !== null;
+    if (entry.kind === "collaboration") return entry.collaboration.place !== null;
+    return false;
+  });
+  const conversations = useQuery({
+    ...conversationsQueryOptions(organizationId),
+    enabled: needsDirectory,
+    subscribed: needsDirectory,
+  });
   const labels = useQuery(
     recordLabelsOptions(
       organizationId,
@@ -178,7 +188,7 @@ export function NeedsYou({
     (entry) => filter === "all" || attentionAgent(entry).id === filter,
   );
   const selected = entries.find((entry) => entry.id === selectedId);
-  const convData = resourceState(conversations).data;
+  const convData = needsDirectory ? resourceState(conversations).data : undefined;
   const groups: WorkListGroup[] = (["Questions", "Approvals", "Recovery"] as const).map(
     (label) => ({
       label,
