@@ -1,6 +1,5 @@
-import { meetingDiagnostic, meetingDiagnosticPrefix } from "@substrate/contracts/meetings";
-
 import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
+import { meetingDiagnostic, meetingDiagnosticPrefix } from "@substrate/contracts/meetings";
 
 export function observeMeetingDiagnostics(
   window: {

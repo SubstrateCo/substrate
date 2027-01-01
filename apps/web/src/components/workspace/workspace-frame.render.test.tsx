@@ -102,7 +102,10 @@ await mock.module("@/components/workspace/apps/organization-apps-context", () =>
   useOrganizationApps: () => ({ enabled: (id: string) => id === "calendar" }),
 }));
 const media = { ...(await import("@/hooks/media/use-media-query")) };
-await mock.module("@/hooks/media/use-media-query", () => ({ ...media, useMinWidth: () => desktop }));
+await mock.module("@/hooks/media/use-media-query", () => ({
+  ...media,
+  useMinWidth: () => desktop,
+}));
 const bridges = { ...(await import("@/lib/desktop/bridges")) };
 await mock.module("@/lib/desktop/bridges", () => ({
   ...bridges,

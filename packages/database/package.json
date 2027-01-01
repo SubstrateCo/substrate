@@ -16,10 +16,10 @@
     "./development": "./src/development/seed.ts"
   },
   "scripts": {
-    "typecheck": "bun check",
-    "test": "bun --env-file=../../.env src/testing/database/run.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "bun --env-file=../../.env src/migrate.ts"
+    "db:migrate": "bun --env-file=../../.env src/migrate.ts",
+    "test": "bun --env-file=../../.env src/testing/database/run.ts",
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@substrate/agent-avatars": "workspace:*",

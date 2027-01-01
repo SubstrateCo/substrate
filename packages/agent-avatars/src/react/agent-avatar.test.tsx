@@ -74,9 +74,7 @@ test("shares one reduced-motion listener across mounted avatars and removes it o
   document.body.append(host);
   const root = createRoot(host);
   try {
-    flushSync(() =>
-      root.render(Array.from({ length: 20 }, (_, i) => <AgentAvatar key={i} />)),
-    );
+    flushSync(() => root.render(Array.from({ length: 20 }, (_, i) => <AgentAvatar key={i} />)));
     expect(adds).toBe(1);
     expect(active).toBe(1);
     const svgs = host.querySelectorAll("svg");
@@ -123,7 +121,9 @@ test("readLook skips SVG layout reads without a target and shares target rect re
     }
 
     for (const svg of svgs) {
-      expect(readLook(svg, { lookAt: null, followPointer: true, followFocus: true }, 100)).toBeNull();
+      expect(
+        readLook(svg, { lookAt: null, followPointer: true, followFocus: true }, 100),
+      ).toBeNull();
     }
     expect(svgRects).toBe(0);
 
@@ -149,7 +149,12 @@ test("readLook skips SVG layout reads without a target and shares target rect re
 
     const out = { x: 0, y: 0 };
     for (const svg of svgs) {
-      const point = readLook(svg, { lookAt: null, followPointer: false, followFocus: true }, 100, out);
+      const point = readLook(
+        svg,
+        { lookAt: null, followPointer: false, followFocus: true },
+        100,
+        out,
+      );
       expect(point).toBe(out);
       expect(point!.x).toBeGreaterThan(0);
     }

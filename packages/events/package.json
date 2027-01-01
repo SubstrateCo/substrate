@@ -6,7 +6,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "bun check",
-    "test": "bun test src"
+    "test": "bun test src",
+    "typecheck": "bun check"
   }
 }

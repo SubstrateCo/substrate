@@ -1,4 +1,5 @@
 import { bundleDaemon } from "@substrate/agent-daemon/build";
+
 import { fileURLToPath } from "node:url";
 
 const preloads = {

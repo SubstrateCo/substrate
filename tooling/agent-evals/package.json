@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "bun check",
-    "test": "bun test src"
+    "test": "bun test src",
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@substrate/agent-host": "workspace:*",

@@ -13,8 +13,8 @@
     "./skill-updates": "./src/agent-folder/skill-updates.ts"
   },
   "scripts": {
-    "typecheck": "bun check",
-    "test": "bun test src"
+    "test": "bun test src",
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@agentclientprotocol/claude-agent-acp": "0.117.1",

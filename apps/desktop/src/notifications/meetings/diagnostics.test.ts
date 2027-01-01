@@ -1,6 +1,6 @@
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { meetingDiagnosticPrefix } from "@substrate/contracts/meetings";
 
-import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { observeMeetingDiagnostics } from "./diagnostics.ts";
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";

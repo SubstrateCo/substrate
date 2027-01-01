@@ -13,7 +13,7 @@ const scope = {
   objectKey: configurationObjectKey,
   scopeId: id
     .refine((value) => value !== "00000000-0000-0000-0000-000000000000", {
-      message: "Use a nonzero project or table entity ID for task or table_row.",
+      error: "Use a nonzero project or table entity ID for task or table_row.",
     })
     .describe(
       "Existing variant scope: project entity ID for task or table entity ID for table_row.",

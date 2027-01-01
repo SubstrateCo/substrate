@@ -29,7 +29,8 @@ export function inboxZeroRepository(context: RepositoryContext) {
       const parsed = inboxConfigForStorage.safeParse(input);
       if (!parsed.success) throw new ValidationError("Invalid inbox settings.");
       input = parsed.data;
-      void context.effects;
+      // oxlint-disable-next-line no-unused-expressions -- The effects getter rejects read-only contexts.
+      context.effects;
       return context.transaction(async (ctx) => {
         const ownerId = await inboxOwner(ctx);
         const owned = { organizationId: ctx.scope.organizationId, actorEntityId: ownerId };

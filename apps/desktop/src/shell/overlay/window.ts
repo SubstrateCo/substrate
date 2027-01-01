@@ -1,9 +1,9 @@
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import {
   eventChannel,
   type ScreenNotificationEvent,
 } from "@substrate/contracts/desktop/screen-notifications-ipc";
 
-import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { schedule, systemClock, type CancelTimer } from "../../notifications/timers.ts";
 import { emitToRenderer } from "../../transport/realtime/events.ts";
 import { overlayBounds } from "./bounds.ts";

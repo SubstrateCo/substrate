@@ -103,9 +103,7 @@
       "indexes": {
         "attempts_trial": {
           "name": "attempts_trial",
-          "columns": [
-            "trial_id"
-          ],
+          "columns": ["trial_id"],
           "isUnique": false
         }
       },
@@ -114,12 +112,8 @@
           "name": "attempts_trial_id_trials_id_fk",
           "tableFrom": "attempts",
           "tableTo": "trials",
-          "columnsFrom": [
-            "trial_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trial_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -260,22 +254,15 @@
           "name": "measurement_checks_attempt_id_measurement_results_attempt_id_fk",
           "tableFrom": "measurement_checks",
           "tableTo": "measurement_results",
-          "columnsFrom": [
-            "attempt_id"
-          ],
-          "columnsTo": [
-            "attempt_id"
-          ],
+          "columnsFrom": ["attempt_id"],
+          "columnsTo": ["attempt_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "measurement_checks_attempt_id_position_pk": {
-          "columns": [
-            "attempt_id",
-            "position"
-          ],
+          "columns": ["attempt_id", "position"],
           "name": "measurement_checks_attempt_id_position_pk"
         }
       },
@@ -354,22 +341,15 @@
           "name": "measurement_dimensions_attempt_id_measurement_results_attempt_id_fk",
           "tableFrom": "measurement_dimensions",
           "tableTo": "measurement_results",
-          "columnsFrom": [
-            "attempt_id"
-          ],
-          "columnsTo": [
-            "attempt_id"
-          ],
+          "columnsFrom": ["attempt_id"],
+          "columnsTo": ["attempt_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "measurement_dimensions_attempt_id_name_pk": {
-          "columns": [
-            "attempt_id",
-            "name"
-          ],
+          "columns": ["attempt_id", "name"],
           "name": "measurement_dimensions_attempt_id_name_pk"
         }
       },
@@ -459,14 +439,8 @@
           "name": "measurement_events_attempt_id_turn_position_measurement_turns_attempt_id_position_fk",
           "tableFrom": "measurement_events",
           "tableTo": "measurement_turns",
-          "columnsFrom": [
-            "attempt_id",
-            "turn_position"
-          ],
-          "columnsTo": [
-            "attempt_id",
-            "position"
-          ],
+          "columnsFrom": ["attempt_id", "turn_position"],
+          "columnsTo": ["attempt_id", "position"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -474,27 +448,15 @@
           "name": "measurement_events_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk",
           "tableFrom": "measurement_events",
           "tableTo": "measurement_invocations",
-          "columnsFrom": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
-          "columnsTo": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
+          "columnsFrom": ["attempt_id", "turn_position", "invocation_index"],
+          "columnsTo": ["attempt_id", "turn_position", "invocation_index"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "measurement_events_attempt_id_turn_position_position_pk": {
-          "columns": [
-            "attempt_id",
-            "turn_position",
-            "position"
-          ],
+          "columns": ["attempt_id", "turn_position", "position"],
           "name": "measurement_events_attempt_id_turn_position_position_pk"
         }
       },
@@ -581,25 +543,15 @@
           "name": "measurement_invocations_attempt_id_turn_position_measurement_turns_attempt_id_position_fk",
           "tableFrom": "measurement_invocations",
           "tableTo": "measurement_turns",
-          "columnsFrom": [
-            "attempt_id",
-            "turn_position"
-          ],
-          "columnsTo": [
-            "attempt_id",
-            "position"
-          ],
+          "columnsFrom": ["attempt_id", "turn_position"],
+          "columnsTo": ["attempt_id", "position"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "measurement_invocations_attempt_id_turn_position_invocation_index_pk": {
-          "columns": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
+          "columns": ["attempt_id", "turn_position", "invocation_index"],
           "name": "measurement_invocations_attempt_id_turn_position_invocation_index_pk"
         }
       },
@@ -714,28 +666,15 @@
           "name": "measurement_model_usages_attempt_id_turn_position_invocation_index_measurement_usages_attempt_id_turn_position_invocation_index_fk",
           "tableFrom": "measurement_model_usages",
           "tableTo": "measurement_usages",
-          "columnsFrom": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
-          "columnsTo": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
+          "columnsFrom": ["attempt_id", "turn_position", "invocation_index"],
+          "columnsTo": ["attempt_id", "turn_position", "invocation_index"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "measurement_model_usages_attempt_id_turn_position_invocation_index_position_pk": {
-          "columns": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index",
-            "position"
-          ],
+          "columns": ["attempt_id", "turn_position", "invocation_index", "position"],
           "name": "measurement_model_usages_attempt_id_turn_position_invocation_index_position_pk"
         }
       },
@@ -994,12 +933,8 @@
           "name": "measurement_results_attempt_id_attempts_id_fk",
           "tableFrom": "measurement_results",
           "tableTo": "attempts",
-          "columnsFrom": [
-            "attempt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["attempt_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1228,11 +1163,7 @@
       "indexes": {
         "measurement_skills_attempt_id_turn_position_item_id_unique": {
           "name": "measurement_skills_attempt_id_turn_position_item_id_unique",
-          "columns": [
-            "attempt_id",
-            "turn_position",
-            "item_id"
-          ],
+          "columns": ["attempt_id", "turn_position", "item_id"],
           "isUnique": true
         }
       },
@@ -1241,14 +1172,8 @@
           "name": "measurement_skills_attempt_id_turn_position_measurement_turns_attempt_id_position_fk",
           "tableFrom": "measurement_skills",
           "tableTo": "measurement_turns",
-          "columnsFrom": [
-            "attempt_id",
-            "turn_position"
-          ],
-          "columnsTo": [
-            "attempt_id",
-            "position"
-          ],
+          "columnsFrom": ["attempt_id", "turn_position"],
+          "columnsTo": ["attempt_id", "position"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1256,27 +1181,15 @@
           "name": "measurement_skills_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk",
           "tableFrom": "measurement_skills",
           "tableTo": "measurement_invocations",
-          "columnsFrom": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
-          "columnsTo": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
+          "columnsFrom": ["attempt_id", "turn_position", "invocation_index"],
+          "columnsTo": ["attempt_id", "turn_position", "invocation_index"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "measurement_skills_attempt_id_turn_position_position_pk": {
-          "columns": [
-            "attempt_id",
-            "turn_position",
-            "position"
-          ],
+          "columns": ["attempt_id", "turn_position", "position"],
           "name": "measurement_skills_attempt_id_turn_position_position_pk"
         }
       },
@@ -1455,14 +1368,8 @@
           "name": "measurement_tool_calls_attempt_id_turn_position_measurement_turns_attempt_id_position_fk",
           "tableFrom": "measurement_tool_calls",
           "tableTo": "measurement_turns",
-          "columnsFrom": [
-            "attempt_id",
-            "turn_position"
-          ],
-          "columnsTo": [
-            "attempt_id",
-            "position"
-          ],
+          "columnsFrom": ["attempt_id", "turn_position"],
+          "columnsTo": ["attempt_id", "position"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1470,27 +1377,15 @@
           "name": "measurement_tool_calls_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk",
           "tableFrom": "measurement_tool_calls",
           "tableTo": "measurement_invocations",
-          "columnsFrom": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
-          "columnsTo": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
+          "columnsFrom": ["attempt_id", "turn_position", "invocation_index"],
+          "columnsTo": ["attempt_id", "turn_position", "invocation_index"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "measurement_tool_calls_attempt_id_turn_position_position_pk": {
-          "columns": [
-            "attempt_id",
-            "turn_position",
-            "position"
-          ],
+          "columns": ["attempt_id", "turn_position", "position"],
           "name": "measurement_tool_calls_attempt_id_turn_position_position_pk"
         }
       },
@@ -1747,22 +1642,15 @@
           "name": "measurement_turns_attempt_id_measurement_results_attempt_id_fk",
           "tableFrom": "measurement_turns",
           "tableTo": "measurement_results",
-          "columnsFrom": [
-            "attempt_id"
-          ],
-          "columnsTo": [
-            "attempt_id"
-          ],
+          "columnsFrom": ["attempt_id"],
+          "columnsTo": ["attempt_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "measurement_turns_attempt_id_position_pk": {
-          "columns": [
-            "attempt_id",
-            "position"
-          ],
+          "columns": ["attempt_id", "position"],
           "name": "measurement_turns_attempt_id_position_pk"
         }
       },
@@ -2013,27 +1901,15 @@
           "name": "measurement_usages_attempt_id_turn_position_invocation_index_measurement_invocations_attempt_id_turn_position_invocation_index_fk",
           "tableFrom": "measurement_usages",
           "tableTo": "measurement_invocations",
-          "columnsFrom": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
-          "columnsTo": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
+          "columnsFrom": ["attempt_id", "turn_position", "invocation_index"],
+          "columnsTo": ["attempt_id", "turn_position", "invocation_index"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "measurement_usages_attempt_id_turn_position_invocation_index_pk": {
-          "columns": [
-            "attempt_id",
-            "turn_position",
-            "invocation_index"
-          ],
+          "columns": ["attempt_id", "turn_position", "invocation_index"],
           "name": "measurement_usages_attempt_id_turn_position_invocation_index_pk"
         }
       },
@@ -2216,12 +2092,7 @@
       "indexes": {
         "trials_experiment_scenario_model_repeat_index_unique": {
           "name": "trials_experiment_scenario_model_repeat_index_unique",
-          "columns": [
-            "experiment",
-            "scenario",
-            "model",
-            "repeat_index"
-          ],
+          "columns": ["experiment", "scenario", "model", "repeat_index"],
           "isUnique": true
         }
       },
@@ -2230,12 +2101,8 @@
           "name": "trials_experiment_experiments_label_fk",
           "tableFrom": "trials",
           "tableTo": "experiments",
-          "columnsFrom": [
-            "experiment"
-          ],
-          "columnsTo": [
-            "label"
-          ],
+          "columnsFrom": ["experiment"],
+          "columnsTo": ["label"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }

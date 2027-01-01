@@ -1,7 +1,7 @@
 import type { NewTurnEvent } from "@substrate/client-storage/agent-work";
 
-import { agentId, organizationId, runtimeFixture } from "../test-support.ts";
 import type { AgentMetric } from "../metrics.ts";
+import { agentId, organizationId, runtimeFixture } from "../test-support.ts";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
 const minute = 60_000;

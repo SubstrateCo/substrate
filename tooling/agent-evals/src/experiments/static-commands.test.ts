@@ -84,7 +84,7 @@ test("Codex CLI planning persists canonical targets and results resolve model al
     );
     expect(plan.config.models).toEqual(["codex-terra"]);
     expect(plan.targets).toEqual([
-        { label: "codex-terra", harness: "codex", modelId: "gpt-6.1-terra" },
+      { label: "codex-terra", harness: "codex", modelId: "gpt-6.1-terra" },
     ]);
     expect(plan.counts).toEqual({ pending: 1, running: 0, completed: 0, infra_failed: 0 });
     const results = await cli(

@@ -250,6 +250,7 @@ export class SessionTurnsV1 extends DriverTurns<Turn> {
     },
   );
 
+  // oxlint-disable-next-line no-unused-private-class-members -- Called by an Effect generator bound with self: this.
   private steerSettled(turn: Turn, steering: PromptSteering, receipt: SteerReceipt) {
     steering.pending.delete(receipt);
     if (!steering.pending.size) steering.deadline = cancelTimer(steering.deadline);

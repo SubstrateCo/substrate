@@ -32,7 +32,8 @@ export function resolvePromptAgent(
   const { ownAgentId } = prompt;
   const agent = agents.find(
     (agent): agent is PromptAgent =>
-      agent.kind === "harness" && (ownAgentId === undefined ? agent.isDefault : agent.id === ownAgentId),
+      agent.kind === "harness" &&
+      (ownAgentId === undefined ? agent.isDefault : agent.id === ownAgentId),
   );
   if (!agent && ownAgentId !== undefined) throw new ActionPromptError("This agent is unavailable.");
   if (!agent) throw new ActionPromptError("Choose a default agent in Agents first.");

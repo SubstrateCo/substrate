@@ -1,7 +1,7 @@
 import { turnEventsPageSize } from "@substrate/contracts/agent-work/desktop";
 
-import { agentId, organizationId, runtimeFixture } from "../test-support.ts";
 import type { AgentMetric } from "../metrics.ts";
+import { agentId, organizationId, runtimeFixture } from "../test-support.ts";
 import { reflectionCheckMs, reflectionIdleMs, reflectionTranscriptChars } from "./reflection.ts";
 import { expect, test } from "bun:test";
 

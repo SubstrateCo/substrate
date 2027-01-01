@@ -45,7 +45,9 @@ test("a retry after a lost creation response keeps the same request ID and one r
   await save.click();
   const error = confirmation.getByRole("alert");
   await expect(error).toBeVisible();
-  await expect(error).toHaveText(/^Couldn['’]t reach the server\. Check your connection and try again\.$/);
+  await expect(error).toHaveText(
+    /^Couldn['’]t reach the server\. Check your connection and try again\.$/,
+  );
   await save.click();
   await expect(confirmation).toHaveCount(0);
   expect(requests).toHaveLength(2);

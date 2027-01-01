@@ -53,7 +53,10 @@ describe("resolvePalette", () => {
     const config = resolveConfig(
       JSON.parse('{"color":"#7c5cff","eyeColor":"javascript:alert(1)"}') as Partial<AvatarConfig>,
     );
-    expect(resolvePalette(config)).toEqual({ body: "#7c5cff", eye: resolvePalette(DEFAULT_CONFIG).eye });
+    expect(resolvePalette(config)).toEqual({
+      body: "#7c5cff",
+      eye: resolvePalette(DEFAULT_CONFIG).eye,
+    });
   });
 
   test("a solid fill uses one colour for the whole body", () => {

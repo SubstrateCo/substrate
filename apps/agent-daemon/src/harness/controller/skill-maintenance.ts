@@ -1,8 +1,8 @@
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import type { HarnessCatalog } from "@substrate/contracts/agents";
 import { skillPackagesSchema, type SkillPackages } from "@substrate/contracts/harness-runtime";
 import { nextSkillUpdateAt } from "@substrate/harness-runtime/skill-updates";
 
-import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import type { HarnessWorker } from "../worker/protocol.ts";
 import { homedAgents } from "./local-configuration.ts";
 import { Effect } from "effect";

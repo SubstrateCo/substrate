@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "check": "bun src/cli.ts",
-    "typecheck": "bun check",
-    "test": "bun test src && bun src/cli.ts"
+    "test": "bun test src && bun src/cli.ts",
+    "typecheck": "bun check"
   },
   "devDependencies": {
     "@types/bun": "catalog:tooling"

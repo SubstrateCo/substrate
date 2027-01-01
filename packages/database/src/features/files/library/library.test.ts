@@ -93,7 +93,9 @@ test("folder expansion metadata counts subfolders, not files, and updates after 
   expect((await repo().get(child.entityId)).hasChildFolders).toBe(false);
   await repo().delete(child.entityId);
   const updated = await repo().list(listLibrary.parse({ parentFolderId: null, kind: "folder" }));
-  expect(updated.items.find((item) => item.entityId === root.entityId)?.hasChildFolders).toBe(false);
+  expect(updated.items.find((item) => item.entityId === root.entityId)?.hasChildFolders).toBe(
+    false,
+  );
 });
 
 test("nested folders inherit root access and retry once", async () => {

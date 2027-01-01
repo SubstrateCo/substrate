@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-
 import { calendarSyncIntervalMs } from "@substrate/contracts/calendar";
 import type { MeetingNotification } from "@substrate/contracts/desktop/screen-notifications-ipc";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
@@ -10,6 +8,7 @@ import type { ScreenNotificationCenter } from "../screen-notification-center.ts"
 import { schedule, systemClock, type CancelTimer, type Clock } from "../timers.ts";
 import { createNotificationFeed } from "../work.ts";
 import { joinableConferenceURL } from "./conference-url.ts";
+import { isDeepStrictEqual } from "node:util";
 
 const minute = 60_000;
 const pastWindow = 15 * minute;

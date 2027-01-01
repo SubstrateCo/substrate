@@ -51,13 +51,13 @@ export const createUploadInput = z
   })
   .strict()
   .refine((input) => input.purpose === "file" || input.size <= MAX_FILE_BYTES, {
-    message: "Use a picture up to 5 MB.",
+    error: "Use a picture up to 5 MB.",
   })
   .refine(
     (input) =>
       input.purpose === "file" ||
       ["image/jpeg", "image/png", "image/webp"].includes(input.contentType),
-    { message: "Use a JPEG, PNG, or WebP image." },
+    { error: "Use a JPEG, PNG, or WebP image." },
   );
 export const uploadIdParam = z.object({ id: z.uuid() });
 export type FilePurpose = z.infer<typeof filePurpose>;

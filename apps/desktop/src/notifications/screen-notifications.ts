@@ -1,7 +1,7 @@
+import { createDiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import { channel, methods } from "@substrate/contracts/desktop/screen-notifications-ipc";
 
-import { createDiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { createOverlayWindow } from "../shell/overlay/window.ts";
 import { trustedSender } from "../shell/trusted-sender.ts";
 import { createReminderStore } from "./reminder-store.ts";

@@ -1,7 +1,7 @@
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { handleBridge, type IpcValue } from "@substrate/contracts/desktop/ipc";
 import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
 
-import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { trustedSender } from "../shell/trusted-sender.ts";
 import { emitToRenderer } from "../transport/realtime/events.ts";
 import { createInstallPreparation } from "./install-preparation.ts";

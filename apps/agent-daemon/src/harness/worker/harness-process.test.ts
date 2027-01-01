@@ -10,8 +10,8 @@ import {
 import { afterEach, expect, jest, test } from "bun:test";
 import { Effect, ManagedRuntime } from "effect";
 import { TestClock } from "effect/testing";
-import type { ForkOptions } from "node:child_process";
 import { rejects } from "node:assert/strict";
+import type { ForkOptions } from "node:child_process";
 import { EventEmitter } from "node:events";
 
 type Sent = { id: number; method: string; value?: unknown; resume?: unknown };

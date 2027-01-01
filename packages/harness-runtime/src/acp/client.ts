@@ -51,10 +51,12 @@ interface OpenSessionOptions {
 /** One native session and its negotiated connection. SDK payloads stay in the drivers. */
 export class AcpClient {
   readonly commands = new Set<string>();
+  // oxlint-disable-next-line no-unused-private-class-members -- Read by an Effect generator bound with self: this.
   private receivedCommands = false;
   private configOptions: AcpConfigOption[] = [];
   private readonly cursors = new Map<string, AcpSessionCursor>();
   private replaying = false;
+  // oxlint-disable-next-line no-unused-private-class-members -- Read by an Effect generator bound with self: this.
   private opening: string | undefined;
   private id: string | undefined;
   private live: AcpConnection | undefined;
@@ -183,6 +185,7 @@ export class AcpClient {
     },
   );
 
+  // oxlint-disable-next-line no-unused-private-class-members -- Called by an Effect generator bound with self: this.
   private update(update: AcpUpdate) {
     if (update.type === "commands") {
       this.commands.clear();
@@ -327,6 +330,7 @@ export class AcpClient {
     });
   }
 
+  // oxlint-disable-next-line no-unused-private-class-members -- Called by an Effect generator bound with self: this.
   private modelOption(options: AcpConfigOption[], model: string) {
     const option = options.find((entry) => entry.category === "model");
     if (!option)

@@ -1,3 +1,4 @@
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { toolBindingSchema } from "@substrate/contracts/agent-tools";
 import type { ManagedGatewayPort } from "@substrate/contracts/agent-tools/gateway";
 import {
@@ -44,7 +45,6 @@ import type {
 import type { PreviewCapture } from "@substrate/contracts/interfaces";
 import { workspaceDirectory } from "@substrate/harness-runtime/paths";
 
-import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import {
   DesktopSessionAuthority,
   HarnessAccessDenied,

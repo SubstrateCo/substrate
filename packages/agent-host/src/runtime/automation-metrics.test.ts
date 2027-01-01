@@ -1,6 +1,7 @@
 import type { HostItem, HostTurn } from "@substrate/contracts/agent-work/control";
-import { expect, test } from "bun:test";
+
 import { automationMetrics } from "./automation-metrics";
+import { expect, test } from "bun:test";
 
 const now = Date.parse("2026-12-30T12:00:00Z");
 

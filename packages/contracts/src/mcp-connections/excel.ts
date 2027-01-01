@@ -42,7 +42,7 @@ export const excelReadRangeArguments = z
     workbookId: segment,
     worksheetId: segment,
     address: address.refine((value) => Boolean(excelRangeBounds(value)), {
-      message: `Use one A1 range with at most ${EXCEL_MAX_CELLS} cells within worksheet limits.`,
+      error: `Use one A1 range with at most ${EXCEL_MAX_CELLS} cells within worksheet limits.`,
     }),
   })
   .strict();

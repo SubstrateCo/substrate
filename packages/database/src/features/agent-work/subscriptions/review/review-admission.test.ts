@@ -43,7 +43,9 @@ test("a new weekly review supersedes only the previous pending weekly review wit
   expect(statuses.get(previous!.id)).toBe("superseded");
   expect(statuses.get(current!.id)).toBe("pending");
   expect(statuses.get(setup!.id)).toBe("pending");
-  expect(recorded.queries.filter((query) => selectsFrom(query, "agent_work_items"))).toHaveLength(0);
+  expect(recorded.queries.filter((query) => selectsFrom(query, "agent_work_items"))).toHaveLength(
+    0,
+  );
 });
 
 test("a subscription review runs once per period in the owner's DM with current figures", async () => {

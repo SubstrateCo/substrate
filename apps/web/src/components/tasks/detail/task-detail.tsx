@@ -102,10 +102,7 @@ type TaskSelection = {
   visible: boolean;
 };
 
-type TaskInspectorDetail = Pick<
-  ProjectDetail,
-  "project" | "level" | "actors" | "tasks" | "links"
-> &
+type TaskInspectorDetail = Pick<ProjectDetail, "project" | "level" | "actors" | "tasks" | "links"> &
   Partial<Pick<ProjectDetail, "archivedParents">> & {
     currentActorEntityId: string;
   };

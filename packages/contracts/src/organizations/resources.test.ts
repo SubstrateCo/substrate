@@ -11,5 +11,8 @@ test.each(["interface", "table", "channel"] as const)(
 
 test("project resources require archiving before permanent deletion", () => {
   expect(managedResourceActions({ type: "project", archived: false })).toEqual(["archive"]);
-  expect(managedResourceActions({ type: "project", archived: true })).toEqual(["restore", "delete"]);
+  expect(managedResourceActions({ type: "project", archived: true })).toEqual([
+    "restore",
+    "delete",
+  ]);
 });

@@ -154,12 +154,14 @@ export function createPushNotifications(
     // A click or a swipe during the request must not bring the notification back.
     const byTag = Map.groupBy(await visible(), ({ notification }) => notification.tag);
     for (const { notification, members, updatedAt, url } of before) {
-      const live = byTag.get(notification.tag)?.find(
-        (item) =>
-          item.updatedAt === updatedAt &&
-          item.members.length === members.length &&
-          item.members.every(({ id }, index) => members[index]?.id === id),
-      );
+      const live = byTag
+        .get(notification.tag)
+        ?.find(
+          (item) =>
+            item.updatedAt === updatedAt &&
+            item.members.length === members.length &&
+            item.members.every(({ id }, index) => members[index]?.id === id),
+        );
       if (!live) continue;
       const rows = members.flatMap(({ id }) => remaining.get(id) ?? []);
       const latest = rows.at(-1);

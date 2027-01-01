@@ -5,7 +5,12 @@ import { Equivalence } from "effect";
 
 const sameKeys = Equivalence.Array(Equivalence.String);
 type Place = { node: HTMLElement; top: number; left: number; width: number };
-type Snapshot = { keys: string[]; membership: string[]; places: Map<string, Place>; height: number };
+type Snapshot = {
+  keys: string[];
+  membership: string[];
+  places: Map<string, Place>;
+  height: number;
+};
 
 /** Animate live membership changes, not the initial list or updates to a row's text. */
 export function useLiveListMotion(

@@ -29,7 +29,7 @@ export const executionLimits = z
       reviewedProposals === null || (proposals !== null && reviewedProposals >= proposals),
     {
       path: ["reviewedProposals"],
-      message: "The total after approvals must be at least the initial limit.",
+      error: "The total after approvals must be at least the initial limit.",
     },
   );
 export type ExecutionLimits = z.infer<typeof executionLimits>;

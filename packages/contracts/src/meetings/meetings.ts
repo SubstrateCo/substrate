@@ -94,7 +94,7 @@ export const meetingSubscribeInput = meetingParticipantInput
     lowTrackIds: z.array(z.uuid()).max(48).default([]),
   })
   .refine((input) => input.lowTrackIds.every((id) => input.trackIds.includes(id)), {
-    message: "Low quality tracks must be requested tracks.",
+    error: "Low quality tracks must be requested tracks.",
     path: ["lowTrackIds"],
   });
 export const meetingQualityInput = meetingParticipantInput.extend({

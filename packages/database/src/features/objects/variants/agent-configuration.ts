@@ -193,7 +193,8 @@ export function publishAgentObjectConfiguration(
   approved = false,
 ) {
   return ctx.transaction(async (tx) => {
-    void tx.effects;
+    // oxlint-disable-next-line no-unused-expressions -- The effects getter rejects read-only contexts.
+    tx.effects;
     const { plan, configuration } = await prepareAgentObjectConfiguration(tx, input);
     if (plan.destructive && approved !== true) throw new AccessDeniedError();
     if (input.objectKey === "table_row")

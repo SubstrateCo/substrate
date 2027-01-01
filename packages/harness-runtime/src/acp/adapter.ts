@@ -309,6 +309,7 @@ class AcpAdapter {
     });
   }
 
+  // oxlint-disable-next-line no-unused-private-class-members -- Called by an Effect generator bound with self: this.
   private releaseTools() {
     const tools = this.tools;
     this.tools = undefined;
@@ -347,6 +348,7 @@ class AcpAdapter {
     );
   }
 
+  // oxlint-disable-next-line no-unused-private-class-members -- Called by an Effect generator bound with self: this.
   private lost() {
     if (this.closed) return;
     this.closed = true;
@@ -473,6 +475,7 @@ class AcpAdapter {
     },
   );
 
+  // oxlint-disable-next-line no-unused-private-class-members -- Called by an Effect generator bound with self: this.
   private readonly confirmSteer = Effect.fnUntraced(
     { self: this },
     function* (turn: LiveTurn, input: { inputId: string; text: string; submissionId?: string }) {

@@ -8,8 +8,8 @@
     "./rule-tester": "./src/rule-tester.ts"
   },
   "scripts": {
-    "typecheck": "bun check",
-    "test": "node --test \"src/**/*.test.ts\""
+    "test": "node --test \"src/**/*.test.ts\"",
+    "typecheck": "bun check"
   },
   "devDependencies": {
     "@substrate/contracts": "workspace:*",

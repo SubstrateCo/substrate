@@ -1,7 +1,7 @@
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { harnessConfiguration } from "@substrate/contracts/agent-tools";
 import type { HarnessConfiguration, HarnessErrorCode } from "@substrate/contracts/harness-runtime";
 
-import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import {
   type Authorization,
   type DesktopSessionAuthority,

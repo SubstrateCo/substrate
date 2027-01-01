@@ -33,7 +33,9 @@ test("routine actions target their owner even when a different agent is default 
   expect(resolvePromptAgent([agent, owner], prompt).id).toBe(owner.id);
   expect(resolvePromptAgent([owner], prompt).id).toBe(owner.id);
   expect(() => resolvePromptAgent([agent], prompt)).toThrow("unavailable");
-  expect(() => resolvePromptAgent([agent, { ...owner, enabled: false }], prompt)).toThrow("Turn on");
+  expect(() => resolvePromptAgent([agent, { ...owner, enabled: false }], prompt)).toThrow(
+    "Turn on",
+  );
 });
 
 test("actions cannot silently switch agents to bypass tool limits", () => {

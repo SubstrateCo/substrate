@@ -25,27 +25,22 @@ export function createDiscoveryRoutes(auth: Pick<Auth, "handler">) {
         method: c.req.method,
       }),
     );
-  return (
-    new Hono()
-      .use(publicDocuments)
-      .get(
-        `/oauth-authorization-server${authBasePath}`,
-        issuerDocument("oauth-authorization-server"),
-      )
-      .get(`/openid-configuration${authBasePath}`, issuerDocument("openid-configuration"))
-      // The same document for every well-formed ID, so it does not tell whether an assistant exists.
-      .get("/oauth-protected-resource/mcp/a/:assistantId", (c) => {
-        const id = assistantId.safeParse(c.req.param("assistantId"));
-        if (!id.success) return c.body(null, 404);
-        c.header("Cache-Control", "public, max-age=60");
-        return c.json({
-          resource: externalMcpUrl(environment.apiURL, id.data),
-          authorization_servers: [`${environment.apiURL}${authBasePath}`],
-          scopes_supported: [mcpScope, "offline_access"],
-          bearer_methods_supported: ["header"],
-        });
-      })
-  );
+  return new Hono()
+    .use(publicDocuments)
+    .get(`/oauth-authorization-server${authBasePath}`, issuerDocument("oauth-authorization-server"))
+    .get(`/openid-configuration${authBasePath}`, issuerDocument("openid-configuration"))
+    // The same document for every well-formed ID, so it does not tell whether an assistant exists.
+    .get("/oauth-protected-resource/mcp/a/:assistantId", (c) => {
+      const id = assistantId.safeParse(c.req.param("assistantId"));
+      if (!id.success) return c.body(null, 404);
+      c.header("Cache-Control", "public, max-age=60");
+      return c.json({
+        resource: externalMcpUrl(environment.apiURL, id.data),
+        authorization_servers: [`${environment.apiURL}${authBasePath}`],
+        scopes_supported: [mcpScope, "offline_access"],
+        bearer_methods_supported: ["header"],
+      });
+    });
 }
 
 /** The issuer's own `/.well-known` documents under `/api/auth`, public like the root ones. */

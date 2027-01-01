@@ -47,11 +47,11 @@ export const contextRelated = contextEntity
     limit: z.coerce.number().int().min(1).max(100).optional(),
   })
   .refine((input) => !input.cursor || input.group, {
-    message: "A cursor pages one group: name the group.",
+    error: "A cursor pages one group: name the group.",
     path: ["cursor"],
   })
   .refine((input) => !input.fieldId || !input.group || input.group === "structure", {
-    message: "fieldId filters structure: use group structure.",
+    error: "fieldId filters structure: use group structure.",
     path: ["fieldId"],
   });
 export const contextSearchKinds = [
@@ -93,19 +93,19 @@ export const contextSearch = workspaceInput
       !picker ||
       (!!conversationId && !after && (!!kinds || kind === "channel" || kind === "thread")),
     {
-      message: "Reference suggestions require a conversation and an unpaged picker search.",
+      error: "Reference suggestions require a conversation and an unpaged picker search.",
       path: ["picker"],
     },
   )
   .refine((input) => !input.kinds || (input.kind === undefined && input.after === undefined), {
-    message: "Search several kinds without a kind or a cursor.",
+    error: "Search several kinds without a kind or a cursor.",
     path: ["kinds"],
   })
   .refine(
     ({ accessRootId, editable, kind, kinds }) =>
       !accessRootId ||
       (editable && (kind === "file_folder" || (kinds?.length === 1 && kinds[0] === "file_folder"))),
-    { message: "Use an access root only to find editable folders.", path: ["accessRootId"] },
+    { error: "Use an access root only to find editable folders.", path: ["accessRootId"] },
   );
 /** POST /context/record-labels: names for record IDs, such as those a proposal's input names. */
 export const contextRecordLabels = workspaceInput.extend({

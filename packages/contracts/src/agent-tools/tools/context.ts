@@ -193,11 +193,11 @@ export const contextTools = {
         ),
     })
       .refine(({ query, labelIds }) => !!query || !!labelIds, {
-        message: "Supply a search query or labelIds.",
+        error: "Supply a search query or labelIds.",
         path: ["query"],
       })
       .refine(({ type, labelIds }) => !labelIds || !type || type === "task" || type === "file", {
-        message: 'With labelIds, omit type or choose "task" or "file".',
+        error: 'With labelIds, omit type or choose "task" or "file".',
         path: ["type"],
       })
       .refine(

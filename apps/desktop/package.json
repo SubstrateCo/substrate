@@ -7,14 +7,14 @@
   "type": "module",
   "main": "dist/main.js",
   "scripts": {
-    "dev": "install-electron && bun --env-file=../../.env scripts/dev/dev.ts",
     "build": "bun scripts/build.ts",
     "build:dir": "bun run build && electron-builder --win --dir",
+    "dev": "install-electron && bun --env-file=../../.env scripts/dev/dev.ts",
     "package": "bun run package:win",
-    "package:win": "bun run build && electron-builder --win nsis --publish never",
     "package:mac": "bun run build && electron-builder --mac --publish never",
-    "typecheck": "bun check",
-    "test": "bun test src scripts"
+    "package:win": "bun run build && electron-builder --win nsis --publish never",
+    "test": "bun test src scripts",
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@better-auth/core": "1.7.30",

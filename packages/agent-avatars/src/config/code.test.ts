@@ -1,10 +1,10 @@
-import { contrast } from "./color.ts";
 import {
   decodeAvatarCode,
   encodeAvatarCode,
   readableEyeColors,
   withAvatarChoices,
 } from "./code.ts";
+import { contrast } from "./color.ts";
 import { agentAvatarLook, generateAvatarCode } from "./generate.ts";
 import {
   AVAILABLE_BODIES,

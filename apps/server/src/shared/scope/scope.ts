@@ -127,7 +127,10 @@ export function createScopes(deps: ScopeDependencies) {
     return securitySession(session);
   }
   function middleware<S>(
-    resolve: (c: Context<ScopeEnv<S>, string, ValidatedScopeInput>, input: ScopeInput) => Promise<S>,
+    resolve: (
+      c: Context<ScopeEnv<S>, string, ValidatedScopeInput>,
+      input: ScopeInput,
+    ) => Promise<S>,
     target?: keyof ValidationTargets,
   ) {
     return createMiddleware<ScopeEnv<S>, string, ValidatedScopeInput>(async (c, next) => {

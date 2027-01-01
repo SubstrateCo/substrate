@@ -225,7 +225,7 @@ function AudioAttachmentView({
                     <div
                       className={cn(
                         "mt-1 border-t pt-3 duration-150 ease-out",
-                        expanded ? "animate-in fade-in" : "animate-out fade-out fill-mode-forwards",
+                        expanded ? "animate-in fade-in" : "animate-out fill-mode-forwards fade-out",
                       )}
                     >
                       <p

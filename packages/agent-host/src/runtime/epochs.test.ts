@@ -1,6 +1,6 @@
-import { agentId, organizationId, runtimeFixture } from "./test-support.ts";
 import { handoffDormantMs } from "./epochs.ts";
 import type { AgentMetric } from "./metrics.ts";
+import { agentId, organizationId, runtimeFixture } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 test("only a successful dormant rotation records an avoided handoff", async () => {

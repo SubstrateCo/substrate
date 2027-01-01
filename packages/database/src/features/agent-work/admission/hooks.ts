@@ -35,7 +35,10 @@ export const beforeEnqueueTriggerEffect = Effect.fn("beforeEnqueueTrigger")(func
   input: AdmissionInput,
   decision: AdmittedDecision,
 ): Effect.fn.Return<void, WorkFailure> {
-  if (input.type === "record" || (input.type === "message" && decision.source === "agent_message")) {
+  if (
+    input.type === "record" ||
+    (input.type === "message" && decision.source === "agent_message")
+  ) {
     const { delegation } = input.facts;
     if (delegation) yield* step(() => openCollaboration(db, delegation));
   }

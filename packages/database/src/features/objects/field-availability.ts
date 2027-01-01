@@ -109,7 +109,8 @@ export function changeObjectFieldAvailability(
   supplied: FieldChangeInput,
 ): Promise<FieldManagementResult> {
   return ctx.transaction(async (tx) => {
-    void tx.effects;
+    // oxlint-disable-next-line no-unused-expressions -- The effects getter rejects read-only contexts.
+    tx.effects;
     const input = readFieldChange(supplied);
     if (!input) throw new ValidationError("Invalid field availability change.");
     const { objectKey, fieldId, projectEntityId, expectedSchemaVersion, action } = input;

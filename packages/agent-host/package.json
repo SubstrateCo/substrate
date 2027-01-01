@@ -8,8 +8,8 @@
     "./testing": "./src/runtime/test-support.ts"
   },
   "scripts": {
-    "typecheck": "bun check",
-    "test": "bun test --parallel --timeout 30000 src"
+    "test": "bun test --parallel --timeout 30000 src",
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@substrate/client-storage": "workspace:*",

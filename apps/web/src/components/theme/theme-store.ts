@@ -61,7 +61,8 @@ export function applyTheme(theme: ColorScheme) {
   root.classList.add(theme);
   root.style.colorScheme = theme;
   // Flush the theme change while transitions are disabled.
-  void window.getComputedStyle(document.body).opacity;
+  // oxlint-disable-next-line no-unused-expressions -- Reading computed style forces the theme change to flush.
+  window.getComputedStyle(document.body).opacity;
   window.setTimeout(() => transitions.remove(), 1);
   matchBrowserChrome();
 }

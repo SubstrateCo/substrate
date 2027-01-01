@@ -1,6 +1,5 @@
-import type { AgentMetric } from "@substrate/agent-host";
-
 import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
+import type { AgentMetric } from "@substrate/agent-host";
 
 export const memoryMetricsIntervalMs = 15 * 60_000;
 const minimumSamples = 10;

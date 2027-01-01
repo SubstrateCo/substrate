@@ -6,7 +6,9 @@ test("billing settings use setup until a subscription exists and never offer pay
     "Set up billing",
   );
   for (const state of ["trial", "active", "past_due"] as const)
-    expect(billingSettingsAction({ owner: true, state, billingSetUp: true })).toBe("Manage billing");
+    expect(billingSettingsAction({ owner: true, state, billingSetUp: true })).toBe(
+      "Manage billing",
+    );
   expect(billingSettingsAction({ owner: false, state: "active", billingSetUp: true })).toBeNull();
   expect(
     billingSettingsAction({ owner: true, state: "complimentary", billingSetUp: true }),

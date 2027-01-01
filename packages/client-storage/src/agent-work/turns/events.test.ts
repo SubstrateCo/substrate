@@ -312,9 +312,9 @@ test("unfinished evidence check respects the cursor, scope, and housekeeping", a
   expect(await store.events.hasUnfinishedEvidence("org-1", owner.userAgentId, "0", through)).toBe(
     true,
   );
-  expect(await store.events.hasUnfinishedEvidence("org-1", owner.userAgentId, through, through)).toBe(
-    false,
-  );
+  expect(
+    await store.events.hasUnfinishedEvidence("org-1", owner.userAgentId, through, through),
+  ).toBe(false);
   await store.events.append(
     "org-1",
     owner,

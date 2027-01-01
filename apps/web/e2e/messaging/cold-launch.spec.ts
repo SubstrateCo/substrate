@@ -81,9 +81,7 @@ for (const outcome of ["loads", "fails and retries", "fails immediately"] as con
         const error = page.getByRole("alert").filter({ hasText: "Couldn’t load conversations" });
         await expect(error).toBeVisible();
         const failed = await measured.take("directory-failed");
-        const failedReads = failed.filter(
-          (path) => path === "GET /api/v1/messaging/conversations",
-        );
+        const failedReads = failed.filter((path) => path === "GET /api/v1/messaging/conversations");
         if (outcome === "fails immediately") {
           // Keep fast prefetch failures within the original mount/reconciliation budget.
           expect(failedReads.length).toBeLessThanOrEqual(3);
@@ -100,9 +98,9 @@ for (const outcome of ["loads", "fails and retries", "fails immediately"] as con
       await expect(editor).toBeEditable();
       await expect(page).toHaveURL(new RegExp(`conversationId=${channel.id}`));
       const ready = await measured.take(failDirectory ? "directory-retried" : "directory-ready");
-      expect(
-        ready.filter((path) => path === "GET /api/v1/messaging/conversations"),
-      ).toHaveLength(1);
+      expect(ready.filter((path) => path === "GET /api/v1/messaging/conversations")).toHaveLength(
+        1,
+      );
       const sent = `Ready composer ${channel.id}`;
       await editor.fill(sent);
       await editor.press("Enter");

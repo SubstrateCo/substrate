@@ -28,11 +28,11 @@
     "evals": "bun --env-file=.env tooling/agent-evals/src/experiments/cli.ts",
     "format": "oxfmt --write",
     "knip": "knip",
-    "lint": "bun run tokens:check && effect-tsgo oxlint --type-aware --fix",
-    "lint:check": "bun run tokens:check && effect-tsgo oxlint --type-aware",
-    "lint:tests": "REVIEW_TEST_ASSERTIONS=1 bun run lint:check",
-    "lint:files": "effect-tsgo oxlint --type-aware --fix",
+    "lint": "bun run tokens:check && effect-tsgo --tsrs-lint oxlint --type-aware --fix",
+    "lint:check": "bun run tokens:check && effect-tsgo --tsrs-lint oxlint --type-aware",
+    "lint:files": "effect-tsgo --tsrs-lint oxlint --type-aware --fix",
     "lint:redundancy": "bun run lint:check -W eslint/no-useless-return -W eslint/no-useless-catch -W eslint/no-unneeded-ternary -W eslint/no-extra-boolean-cast -W unicorn/no-useless-spread -W unicorn/no-useless-promise-resolve -W typescript/no-redundant-type-constituents -W typescript/no-unnecessary-type-arguments",
+    "lint:tests": "REVIEW_TEST_ASSERTIONS=1 bun run lint:check",
     "package:desktop": "bun run --filter @substrate/desktop package",
     "services:meetings": "docker compose --profile meetings up -d --build --wait meeting-sfu",
     "services:test": "docker compose --profile test --profile meetings up -d --build --wait postgres-test postgres-e2e mailpit valkey s3 s3-init meeting-sfu",
@@ -53,7 +53,7 @@
   },
   "devDependencies": {
     "@anomaly/tear": "^0.3.1",
-    "@effect/tsgo": "0.76.2",
+    "@effect/tsgo": "0.81.1",
     "@shadcn/lint": "^0.2.5",
     "@tanstack/eslint-plugin-query": "^5.107.1",
     "@tanstack/eslint-plugin-router": "^1.162.0",
@@ -65,7 +65,7 @@
     "oxfmt": "catalog:tooling",
     "oxlint": "catalog:tooling",
     "railway": "3.20.3",
-    "tsrs": "7.1.0-beta.tsrs4",
+    "tsrs": "7.1.0",
     "turbo": "^2.11.10",
     "zod": "catalog:"
   },
@@ -85,8 +85,8 @@
       "@testing-library/react": "^16.3.3",
       "@types/bun": "^1.4.4",
       "@types/node": "24.19.2",
-      "oxfmt": "^0.83.0",
-      "oxlint": "1.97.0"
+      "oxfmt": "^0.85.0",
+      "oxlint": "1.100.0"
     },
     "auth": {
       "@better-auth/api-key": "^1.7.30",

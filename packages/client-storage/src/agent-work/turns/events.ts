@@ -279,7 +279,12 @@ export function eventRepository(run: RunTransaction) {
         };
       }),
     /** Whether advancing this range would cross unfinished non-housekeeping evidence. */
-    hasUnfinishedEvidence: (organizationId: string, userAgentId: string, after: string, through: string) =>
+    hasUnfinishedEvidence: (
+      organizationId: string,
+      userAgentId: string,
+      after: string,
+      through: string,
+    ) =>
       run(async (tx) => {
         const row = await tx.get<[number]>(sql`
           SELECT EXISTS (

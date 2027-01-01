@@ -15,7 +15,9 @@ function fixture(
   contentType = "application/octet-stream",
   denied = false,
 ) {
-  const storage = memoryStorage(new Map([["objects/private", new TextEncoder().encode("0123456789")]]));
+  const storage = memoryStorage(
+    new Map([["objects/private", new TextEncoder().encode("0123456789")]]),
+  );
   let reads = 0;
   const stream = storage.stream.bind(storage);
   storage.stream = async (...args) => {

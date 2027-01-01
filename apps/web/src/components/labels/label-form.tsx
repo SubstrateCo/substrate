@@ -30,7 +30,7 @@ export function LabelForm({
       !labels.some(
         (item) => item.id !== label?.id && item.name.toLowerCase() === value.name.toLowerCase(),
       ),
-    { path: ["name"], message: "A label with this name already exists in this workspace." },
+    { path: ["name"], error: "A label with this name already exists in this workspace." },
   );
   const parsed = schema.safeParse({ name, color });
   const fieldError = (key: "name" | "color") =>

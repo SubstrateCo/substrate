@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "typecheck": "bun check",
+    "dev": "vite --host 127.0.0.1",
     "test": "bun test --parallel src scripts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@better-auth/electron": "catalog:auth",

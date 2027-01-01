@@ -122,68 +122,63 @@ export function createApp({
   app.route("/oauth", createOAuthPageRoutes());
   // Signal URLs carry no credential and are checked by hooks, not browsers: also outside /api.
   app.route(signalPath, createSignalRoutes(services.signals));
-  return (
-    wired
-      .get(compatibilityPath, (c) => {
-        c.header("Cache-Control", "no-store");
-        return c.json(compatibilityPolicy);
-      })
-      .use(
-        "/api/v1/*",
-        conditionalRead(disableCompression ? async (_c, next) => next() : compress()),
+  return wired
+    .get(compatibilityPath, (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json(compatibilityPolicy);
+    })
+    .use("/api/v1/*", conditionalRead(disableCompression ? async (_c, next) => next() : compress()))
+    .use("/api/v1/meetings/partytracks/*", partytracksErrors)
+    .use("/api/*", requireCompatibleClient)
+    .use(
+      "/api/*",
+      except(
+        ["/api/v1/files/pictures/:purpose", "/api/v1/mcp/call"],
+        bodyLimit({
+          maxSize: 1024 * 1024,
+          onError: (c) =>
+            respond(c, publicFailure("PAYLOAD_TOO_LARGE", "Request body is too large.")),
+        }),
+      ),
+    )
+    .use("/api/*", async (c, next) => {
+      c.header("Cache-Control", "no-store");
+      await next();
+    })
+    .use("/api/v1/*", trustedOrigin(trustedOrigins))
+    .use("/api/auth/sign-out", async (c, next) => {
+      await next();
+      // Image previews stay in the browser cache for a day (D13); the next person on this browser
+      // must not see them. The desktop app clears its own cache: its sign-out runs in Node.
+      c.header("Clear-Site-Data", '"cache"');
+    })
+    .on(["GET", "POST"], "/api/auth/*", async (c) => {
+      const response = await auth.handler(authRequest(c.req.raw, c.get("rateLimitIp")));
+      const retry = response.headers.get("X-Retry-After");
+      if (retry) c.header("Retry-After", retry);
+      return response;
+    })
+    .route("/desktop", createDesktopRoutes(services.desktop))
+    // Outside /api/v1: Stripe sends no browser origin and no session; its signature authenticates.
+    .route("/api/webhooks/stripe", createStripeWebhookRoutes(services.billing))
+    .route("/api/v1", products)
+    .route("/api/v1/operator", createOperatorRoutes(services.operator, scopes))
+    .notFound((c) => respond(c, publicFailure("NOT_FOUND", "Endpoint not found.")))
+    .onError((error, c) => {
+      if (
+        error instanceof ServiceError &&
+        (error.code === "RATE_LIMITED" || error.code === "SERVICE_UNAVAILABLE")
       )
-      .use("/api/v1/meetings/partytracks/*", partytracksErrors)
-      .use("/api/*", requireCompatibleClient)
-      .use(
-        "/api/*",
-        except(
-          ["/api/v1/files/pictures/:purpose", "/api/v1/mcp/call"],
-          bodyLimit({
-            maxSize: 1024 * 1024,
-            onError: (c) =>
-              respond(c, publicFailure("PAYLOAD_TOO_LARGE", "Request body is too large.")),
-          }),
-        ),
-      )
-      .use("/api/*", async (c, next) => {
-        c.header("Cache-Control", "no-store");
-        await next();
-      })
-      .use("/api/v1/*", trustedOrigin(trustedOrigins))
-      .use("/api/auth/sign-out", async (c, next) => {
-        await next();
-        // Image previews stay in the browser cache for a day (D13); the next person on this browser
-        // must not see them. The desktop app clears its own cache: its sign-out runs in Node.
-        c.header("Clear-Site-Data", '"cache"');
-      })
-      .on(["GET", "POST"], "/api/auth/*", async (c) => {
-        const response = await auth.handler(authRequest(c.req.raw, c.get("rateLimitIp")));
-        const retry = response.headers.get("X-Retry-After");
-        if (retry) c.header("Retry-After", retry);
-        return response;
-      })
-      .route("/desktop", createDesktopRoutes(services.desktop))
-      // Outside /api/v1: Stripe sends no browser origin and no session; its signature authenticates.
-      .route("/api/webhooks/stripe", createStripeWebhookRoutes(services.billing))
-      .route("/api/v1", products)
-      .route("/api/v1/operator", createOperatorRoutes(services.operator, scopes))
-      .notFound((c) => respond(c, publicFailure("NOT_FOUND", "Endpoint not found.")))
-      .onError((error, c) => {
-        if (
-          error instanceof ServiceError &&
-          (error.code === "RATE_LIMITED" || error.code === "SERVICE_UNAVAILABLE")
-        )
-          return rateFailure(c, error);
-        if (error instanceof HTTPException && error.status === 400) {
-          return respond(c, publicFailure("INVALID_INPUT", "Invalid request body."));
-        }
-        console.error("Request failed", error.name);
-        return respond(
-          c,
-          failure("INTERNAL_ERROR", "The operation is unavailable. Please try again."),
-        );
-      })
-  );
+        return rateFailure(c, error);
+      if (error instanceof HTTPException && error.status === 400) {
+        return respond(c, publicFailure("INVALID_INPUT", "Invalid request body."));
+      }
+      console.error("Request failed", error.name);
+      return respond(
+        c,
+        failure("INTERNAL_ERROR", "The operation is unavailable. Please try again."),
+      );
+    });
 }
 
 type AppSchema = ExtractSchema<ReturnType<typeof createApp>>;

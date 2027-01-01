@@ -115,7 +115,8 @@ export const wakeDedupeKeys = {
   subscriptionReview: (
     conversationId: string,
     period: string,
-  ): ContextWakeDedupeKey<"subscription-review"> => `subscription-review:${conversationId}:${period}`,
+  ): ContextWakeDedupeKey<"subscription-review"> =>
+    `subscription-review:${conversationId}:${period}`,
 };
 
 /**

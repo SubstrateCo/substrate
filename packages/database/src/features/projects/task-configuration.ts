@@ -403,7 +403,8 @@ function publishConfiguration(
 ) {
   projectEntityId = projectEntityId.toLowerCase();
   return ctx.transaction(async (tx) => {
-    void tx.effects;
+    // oxlint-disable-next-line no-unused-expressions -- The effects getter rejects read-only contexts.
+    tx.effects;
     const actor = await tx.requireActiveActor();
     if (actor.type !== actorType) throw new AccessDeniedError();
     await requireAppsEnabled(tx, requiredAppsForEntityType("task"));

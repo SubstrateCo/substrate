@@ -95,7 +95,9 @@ export function meetingReceiverDemand(
     if (cameras?.has(participantId)) {
       const quality = options?.cameraQualities?.[participantId];
       demand.push(
-        quality ? { participantId, source: "camera", quality } : { participantId, source: "camera" },
+        quality
+          ? { participantId, source: "camera", quality }
+          : { participantId, source: "camera" },
       );
     }
     if (!screens || screens.has(participantId)) demand.push({ participantId, source: "screen" });

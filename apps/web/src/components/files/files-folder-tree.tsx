@@ -104,7 +104,11 @@ function FolderChildren({
                     aria-expanded={open}
                     onClick={() => onToggle(item.entityId)}
                   >
-                    {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+                    {open ? (
+                      <ChevronDown aria-hidden="true" />
+                    ) : (
+                      <ChevronRight aria-hidden="true" />
+                    )}
                   </IconAction>
                 )}
                 <div className="grid min-w-0 flex-1">

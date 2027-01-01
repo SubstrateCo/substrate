@@ -136,7 +136,7 @@ export function UsageFilters({
   return (
     <PageToolbar
       filters={
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
           <FilterPicker
             fields={fields}
             value={filters}

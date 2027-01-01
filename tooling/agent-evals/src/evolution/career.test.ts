@@ -42,7 +42,10 @@ test("owner quietness allows silence or one reply, but not duplicate replies", (
   for (const count of [0, 1, 2]) {
     expect(
       quietTurns([
-        turn({ envelope: 'kind="interactive"', replies: Array.from({ length: count }, () => "ok") }),
+        turn({
+          envelope: 'kind="interactive"',
+          replies: Array.from({ length: count }, () => "ok"),
+        }),
       ])[0]?.pass,
     ).toBe(count <= 1);
   }

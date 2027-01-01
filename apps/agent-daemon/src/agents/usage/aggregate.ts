@@ -1,8 +1,8 @@
 import type { TurnEventData } from "@substrate/contracts/agent-work";
 import type { UsageReport, UsageRow } from "@substrate/contracts/agent-work/desktop";
-import { MutableHashMap, Option } from "effect";
 
 import { modelPrice, type PriceCatalog } from "./pricing.ts";
+import { MutableHashMap, Option } from "effect";
 
 type Usage = NonNullable<TurnEventData["turn_finished"]["usage"]>;
 type Attempt = {

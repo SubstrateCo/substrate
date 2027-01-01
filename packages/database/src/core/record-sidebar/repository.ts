@@ -67,7 +67,8 @@ export function recordSidebarRepository(context: RepositoryContext) {
     type: RecordSidebarType,
     action: RecordSidebarAction,
   ): Promise<RecordSidebar> {
-    void context.effects;
+    // oxlint-disable-next-line no-unused-expressions -- The effects getter rejects read-only contexts.
+    context.effects;
     await context.requireActiveActor();
     return context.transaction(async (ctx) => {
       const scope = { ...owner, entityType: type };

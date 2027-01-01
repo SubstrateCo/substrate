@@ -1,3 +1,4 @@
+import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import type { LocalToolProxy } from "@substrate/contracts/agent-tools/mcp";
 import { defaultExecutionLimits, type AgentConfiguration } from "@substrate/contracts/agents";
 import type {
@@ -12,7 +13,6 @@ import type {
 import { harnessConfigurationSchema } from "@substrate/contracts/harness-runtime";
 import type { HarnessChange, HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
 
-import type { DiagnosticLog } from "@substrate/agent-daemon-client/diagnostic-log";
 import { DesktopSessionAuthority } from "../../session/desktop-session-authority.ts";
 import { HarnessWorkerError } from "../worker/protocol.ts";
 import { createHarnessController } from "./harness-controller.ts";

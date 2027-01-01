@@ -403,7 +403,8 @@ function publishCatalog(
 ) {
   return ctx.transaction(async (tx) => {
     // Enforce the same write-context boundary as native commands before any raw catalog write.
-    void tx.effects;
+    // oxlint-disable-next-line no-unused-expressions -- The effects getter rejects read-only contexts.
+    tx.effects;
     await authorizeVariantScope(tx, scope, true, agent);
     const {
       previous,

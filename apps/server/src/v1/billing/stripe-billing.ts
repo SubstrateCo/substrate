@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-
 import { endedSubscriptionStatuses } from "@substrate/contracts/billing";
 import {
   billingByStripeCustomer,
@@ -15,6 +13,7 @@ import {
 import type { StripeBilling, StripeSeatSubscription } from "../../integrations/stripe/types";
 import type { CommittedPublisher } from "../../shared/committed";
 import type { PurgeMode } from "../organizations/purge-service";
+import { isDeepStrictEqual } from "node:util";
 
 const ended = new Set<string>(endedSubscriptionStatuses);
 const isEnded = (subscription: { status: string }) => ended.has(subscription.status);

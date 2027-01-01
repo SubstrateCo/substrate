@@ -63,10 +63,8 @@ export function createObjectRoutes(ep: Endpoints) {
     )
     .post(
       "/field-management",
-      ...ep.workspaceWrite(
-        "json",
-        fieldManagementRequest,
-        (s, { change }) => s.repositories.fieldManagement.change(change),
+      ...ep.workspaceWrite("json", fieldManagementRequest, (s, { change }) =>
+        s.repositories.fieldManagement.change(change),
       ),
     );
 }
