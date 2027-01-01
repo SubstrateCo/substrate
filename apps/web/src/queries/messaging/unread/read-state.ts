@@ -141,6 +141,27 @@ function readChanges(
   ];
 }
 
+function reconcileReadChanges(
+  client: QueryClient,
+  organizationId: string,
+  changes: LocalChange[],
+  options: { userId?: string; live?: boolean },
+) {
+  if (!changes.length) return Promise.resolve();
+  if (
+    options.live === undefined &&
+    realtimeHealth.deferReadFallback(organizationId, () => {
+      void reconcileLocalChanges(client, organizationId, changes, {
+        ...options,
+        live: false,
+      }).catch(() => {});
+    })
+  )
+    // A committed read must not hold up the pane's queued lease holds or releases.
+    return Promise.resolve();
+  return reconcileLocalChanges(client, organizationId, changes, options);
+}
+
 /** A read moved the unread marker or cleared notifications. */
 export function invalidateReadState(
   client: QueryClient,
@@ -160,7 +181,7 @@ type ReadInput = Omit<Parameters<typeof markConversationRead>[0]["data"], "organ
 /**
  * Marks a conversation or thread read. While realtime is live, the server's realtime hints
  * reconcile unread counts and notifications; otherwise this reconciles the affected queries once
- * the write commits.
+ * the write commits, giving the initial connected sync up to 250 ms to take over.
  */
 export function conversationReadOptions(
   client: QueryClient,
@@ -173,10 +194,10 @@ export function conversationReadOptions(
     onMutate: () => currentViewerId(client),
     mutationFn: (data: ReadInput) => read({ data: { ...data, organizationId } }),
     onSuccess: (result, data, userId) => {
-      void reconcileLocalChanges(client, organizationId, readChanges(result, data.conversationId), {
+      void reconcileReadChanges(client, organizationId, readChanges(result, data.conversationId), {
         userId,
         live,
-      });
+      }).catch(() => {});
     },
   });
 }
@@ -511,7 +532,7 @@ export function useConversationRead(
             ...(renewal && { renewal }),
           },
         });
-        await reconcileLocalChanges(client, organizationId, readChanges(result, conversationId), {
+        await reconcileReadChanges(client, organizationId, readChanges(result, conversationId), {
           userId,
         });
       });

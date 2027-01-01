@@ -18,6 +18,7 @@ interface Connection {
   organizationId: string | null;
   socket: RealtimeStatus;
   health: RealtimeHealth;
+  synced: boolean;
 }
 
 /**
@@ -41,16 +42,45 @@ export function createRealtimeHealth() {
      */
     isOpen: (organizationId: string) =>
       current?.organizationId === organizationId && current.socket !== "forbidden",
+    /** Gives the first connected sync up to 250 ms to take over a read receipt's refresh. */
+    deferReadFallback(organizationId: string, fallback: () => void) {
+      const connection = current;
+      if (!connection || connection.organizationId !== organizationId) return false;
+      const initialSync =
+        connection.socket === "connected" && connection.health === "syncing" && !connection.synced;
+      if (!initialSync) return false;
+      const finish = (refresh: boolean) => {
+        unsubscribe();
+        clearTimeout(timer);
+        if (refresh) fallback();
+      };
+      const check = () => {
+        if (current !== connection || connection.socket === "forbidden") return finish(false);
+        if (connection.socket !== "connected" || connection.health === "stale") return finish(true);
+        if (connection.health === "fresh") finish(false);
+      };
+      const unsubscribe = subscribe(check);
+      const timer = setTimeout(() => finish(true), 250);
+      check();
+      return true;
+    },
     /** Starts tracking a connection. Updates from an earlier connection are ignored. */
     open(organizationId: string | null) {
-      const connection: Connection = { organizationId, socket: "connecting", health: "syncing" };
+      const connection: Connection = {
+        organizationId,
+        socket: "connecting",
+        health: "syncing",
+        synced: false,
+      };
       current = connection;
       notify();
       return {
-        update(change: Partial<Omit<Connection, "organizationId">>) {
+        update(change: Partial<Pick<Connection, "socket" | "health">>) {
           if (current !== connection) return;
           Object.assign(connection, change);
           if (change.socket && change.socket !== "connected") connection.health = "syncing";
+          if (connection.socket === "connected" && connection.health === "fresh")
+            connection.synced = true;
           notify();
         },
         close() {
