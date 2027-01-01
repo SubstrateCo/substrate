@@ -45,6 +45,7 @@ export const AgentAvatarView = memo(function AgentAvatarView({
   avatar,
   mood,
   size = "sm",
+  renderSize,
   ambient,
   animated = true,
   interactive = false,
@@ -54,6 +55,7 @@ export const AgentAvatarView = memo(function AgentAvatarView({
   avatar: AgentAvatarCode | null;
   mood?: Mood;
   size?: AgentAvatarSize;
+  renderSize?: number;
   ambient?: AmbientLevel;
   animated?: boolean;
   interactive?: boolean;
@@ -84,7 +86,7 @@ export const AgentAvatarView = memo(function AgentAvatarView({
         {...look}
         eyes={BODY_EYES[look.body]}
         mood={mood}
-        size={Math.round(agentAvatarSizes[size] * 1.4)}
+        size={renderSize ?? Math.round(agentAvatarSizes[size] * 1.4)}
         ambient={ambient ?? (size === "xs" ? "off" : "subtle")}
         animated={animated}
         interactive={interactive}

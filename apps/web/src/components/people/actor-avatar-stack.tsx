@@ -42,6 +42,7 @@ function Slot({
 type ActorAvatarStackProps = {
   actors: readonly { key: string; actor: ActorIdentity }[];
   size: keyof typeof sizes;
+  agentRenderSize?: number;
   surface?: keyof typeof surfaces;
 };
 
@@ -61,8 +62,9 @@ function areActorAvatarStackPropsEqual(
   prev: ActorAvatarStackProps,
   next: ActorAvatarStackProps,
 ): boolean {
+  const sizeChanged = prev.size !== next.size || prev.agentRenderSize !== next.agentRenderSize;
   if (
-    prev.size !== next.size ||
+    sizeChanged ||
     (prev.surface ?? "surface") !== (next.surface ?? "surface") ||
     prev.actors.length !== next.actors.length
   ) {
@@ -85,6 +87,7 @@ function areActorAvatarStackPropsEqual(
 export const ActorAvatarStack = memo(function ActorAvatarStack({
   actors,
   size,
+  agentRenderSize,
   surface = "surface",
 }: ActorAvatarStackProps) {
   const total = actors.length;
@@ -95,7 +98,7 @@ export const ActorAvatarStack = memo(function ActorAvatarStack({
     <span aria-hidden="true" className={cn("flex shrink-0", sizes[size].stack)}>
       {shown.map(({ key, actor }) => (
         <Slot key={key} agent={actor.kind === "agent"} surface={surface} overlapping={overlapping}>
-          <ActorAvatar actor={actor} size={size} />
+          <ActorAvatar actor={actor} size={size} agentRenderSize={agentRenderSize} />
         </Slot>
       ))}
       {rest > 0 && (

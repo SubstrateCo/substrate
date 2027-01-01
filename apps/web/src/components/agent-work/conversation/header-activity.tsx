@@ -231,6 +231,7 @@ function ActivitySummary({
   onlyQueued,
 }: ActivityProps & { onlyQueued: boolean }) {
   const singleQueued = onlyQueued && agents.length === 1 ? agents[0] : undefined;
+  const agentRenderSize = surface === "rail" ? 32 : undefined;
   let caption: ReactNode;
   if (compact) caption = agents.length > 1 && <span className="tabular-nums">{agents.length}</span>;
   else if (singleQueued)
@@ -255,6 +256,7 @@ function ActivitySummary({
           <ActorAvatar
             actor={{ kind: "agent", name: singleQueued.name, avatar: singleQueued.avatar }}
             size="sm"
+            agentRenderSize={agentRenderSize}
             mood="waiting"
           />
         ) : (
@@ -264,6 +266,7 @@ function ActivitySummary({
               actor: { kind: "agent", name: agent.name, avatar: agent.avatar },
             }))}
             size="sm"
+            agentRenderSize={agentRenderSize}
             surface={surface}
           />
         )}

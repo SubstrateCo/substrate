@@ -29,6 +29,7 @@ function actorIdentityEqual(
 type ActorAvatarProps = {
   actor: ActorIdentity | null | undefined;
   size?: PersonAvatarSize;
+  agentRenderSize?: number;
   mood?: Mood;
   className?: string;
   presence?: PresenceState | "unknown";
@@ -37,6 +38,7 @@ type ActorAvatarProps = {
 function areActorAvatarPropsEqual(prev: ActorAvatarProps, next: ActorAvatarProps): boolean {
   return (
     (prev.size ?? "sm") === (next.size ?? "sm") &&
+    prev.agentRenderSize === next.agentRenderSize &&
     prev.mood === next.mood &&
     prev.className === next.className &&
     prev.presence === next.presence &&
@@ -47,12 +49,21 @@ function areActorAvatarPropsEqual(prev: ActorAvatarProps, next: ActorAvatarProps
 export const ActorAvatar = memo(function ActorAvatar({
   actor,
   size = "sm",
+  agentRenderSize,
   mood,
   className,
   presence,
 }: ActorAvatarProps) {
   if (actor?.kind === "agent")
-    return <AgentAvatarView avatar={actor.avatar} size={size} mood={mood} className={className} />;
+    return (
+      <AgentAvatarView
+        avatar={actor.avatar}
+        size={size}
+        renderSize={agentRenderSize}
+        mood={mood}
+        className={className}
+      />
+    );
   return (
     <PersonAvatar
       name={actor?.name}
