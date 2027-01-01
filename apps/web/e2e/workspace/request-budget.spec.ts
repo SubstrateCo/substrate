@@ -1,3 +1,4 @@
+import { createAgent } from "../test-support/agents/agent-work";
 import {
   conversationButton,
   inviteMember,
@@ -147,6 +148,37 @@ test("messaging stays within its request budget and reuses loaded data", async (
     await composer.pressSequentially("Two words @");
     expect(await requests.take("messaging-typing")).toEqual(["POST /api/v1/context/search"]);
   });
+});
+
+test("choosing an existing agent DM reuses the conversation directory", async ({
+  account,
+  client,
+}) => {
+  const agent = await createAgent(account);
+  const dm = await post<{ id: string }>(account, "messaging/conversations", {
+    kind: "agent_dm",
+    agentIds: [agent.id],
+  });
+  const channel = await post<{ id: string }>(account, "messaging/conversations", {
+    kind: "channel",
+    name: "start-here",
+    private: false,
+  });
+  const user = await client(account);
+  const { page } = user;
+  const requests = requestsOf(user);
+  await visit(user, channel.id);
+  await page.getByRole("button", { name: "New message", exact: true }).click();
+  const option = page.getByRole("option").filter({ hasText: agent.name });
+  await expect(option).toBeVisible();
+  await requests.take("agent-picker");
+  await option.click();
+  await expect(page).toHaveURL(new RegExp(`conversationId=${dm.id}`));
+  await expect(
+    page.getByRole("textbox", { name: `Start a new topic with ${agent.name}` }),
+  ).toBeEditable();
+  const reads = await requests.take("existing-agent-dm");
+  expect(reads.filter((path) => path.endsWith("/messaging/conversations"))).toEqual([]);
 });
 
 test("empty project discussions do not download the conversation list", async ({

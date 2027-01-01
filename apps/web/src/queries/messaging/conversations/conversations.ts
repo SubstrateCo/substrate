@@ -52,7 +52,7 @@ export function useDirectMessage(organizationId: string, options?: { errorMessag
         const existing = agentDirectMessage(conversations ?? [], input.agentIds[0]!);
         if (existing) return { id: existing.id };
       }
-      return createConversation({
+      const conversation = await createConversation({
         data: {
           ...input,
           organizationId,
@@ -60,9 +60,8 @@ export function useDirectMessage(organizationId: string, options?: { errorMessag
           private: true,
         },
       });
-    },
-    onSuccess: (_, input) => {
-      if (!input.id) return invalidateDirectMessage(client, organizationId);
+      await invalidateDirectMessage(client, organizationId);
+      return conversation;
     },
   });
 }
