@@ -60,9 +60,19 @@ export function ProjectPane(props: ProjectPaneProps) {
 
 function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) {
   const { userId, organizationId } = useWorkspaceScope();
-  const projectFields = useFieldAvailability({ userId, organizationId, objectKey: "project" });
   const { query: project, resource, capabilities } = useProject(organizationId, projectEntityId);
   const detail = resource.data;
+  const projectFields = useFieldAvailability(
+    { userId, organizationId, objectKey: "project" },
+    !!detail?.project.archivedAt,
+  );
+  const [editor, setEditor] = useState({
+    projectEntityId,
+    opened: tab === "settings",
+  });
+  if (editor.projectEntityId !== projectEntityId || (tab === "settings" && !editor.opened)) {
+    setEditor({ projectEntityId, opened: tab === "settings" });
+  }
   const restore = useProjectRestore(organizationId);
   const navigate = useNavigate();
   const dismiss = usePanelReturn();
@@ -215,9 +225,9 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
               organizationId={organizationId}
               projectEntityId={projectEntityId}
             >
-              {canEdit && (
+              {canEdit && editor.opened && editor.projectEntityId === projectEntityId && (
                 <div className="@container/content">
-                  <ProjectForm project={detail.project} />
+                  <ProjectForm key={projectEntityId} project={detail.project} />
                 </div>
               )}
               {tab === "settings" && (

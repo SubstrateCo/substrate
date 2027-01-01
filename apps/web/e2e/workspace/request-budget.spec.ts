@@ -209,7 +209,7 @@ test("tasks read each list once", async ({ account, client }) => {
     [
       ...shell,
       "GET /api/v1/labels",
-      "GET /api/v1/objects/field-availability?objectKey=project",
+      // Project field permissions load only for the archived notice or an opened editor.
       "GET /api/v1/objects/field-availability?objectKey=task&projectEntityId=:id",
       "GET /api/v1/record-sidebar",
       "GET /api/v1/tasks/project",
@@ -218,4 +218,17 @@ test("tasks read each list once", async ({ account, client }) => {
       "GET /api/v1/tasks/projects?archived",
     ].sort(),
   );
+  await selectProjectView(window.page, "Settings");
+  const description = window.page.getByRole("textbox", { name: "Project description" });
+  await expect(description).toBeVisible();
+  await description.fill("Keep this project draft");
+  expect(
+    (await requests.take("tasks-first-settings")).filter(
+      (path) => path === "GET /api/v1/objects/field-availability?objectKey=project",
+    ),
+  ).toHaveLength(1);
+  await selectProjectView(window.page, "Tasks");
+  await expect(description).toBeHidden();
+  await selectProjectView(window.page, "Settings");
+  await expect(description).toHaveValue("Keep this project draft");
 });
