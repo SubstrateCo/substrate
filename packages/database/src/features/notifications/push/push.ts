@@ -147,11 +147,29 @@ export async function deferDesktopMessage(db: DatabaseExecutor, claimed: Claimed
         eq(notifications.id, claimed.id),
         eq(notifications.pushAttempts, 1),
         sql`${notifications.pushDueAt} = ${claimed.leaseUntil}::timestamptz`,
+        sql`${notifications.pushDueAt} > now()`,
         sql`${notifications.readAt} IS NULL AND ${due} > now()`,
       ),
     )
     .returning({ due: notifications.pushDueAt });
   return row?.due?.getTime();
+}
+
+/** A send still belongs to this worker only while its exact claim remains live. */
+export async function isPushClaimCurrent(db: DatabaseExecutor, claimed: ClaimedPush) {
+  const table = claimed.kind === "agent" ? agentPushes : notifications;
+  const [row] = await db
+    .select({ id: table.id })
+    .from(table)
+    .where(
+      and(
+        eq(table.id, claimed.id),
+        eq(table.pushAttempts, claimed.attempt),
+        sql`${table.pushDueAt} = ${claimed.leaseUntil}::timestamptz`,
+        sql`${table.pushDueAt} > now()`,
+      ),
+    );
+  return !!row;
 }
 
 /**
@@ -164,13 +182,16 @@ export async function loadPushDelivery(
   claimed: ClaimedPush,
   webURL: string,
 ): Promise<PushDelivery | null> {
-  if (claimed.kind === "agent") return loadAgentPushDelivery(db, claimed, webURL);
+  if (claimed.kind === "agent") {
+    const delivery = await loadAgentPushDelivery(db, claimed, webURL);
+    return delivery && (await isPushClaimCurrent(db, claimed)) ? delivery : null;
+  }
   const { userId, organizationId } = claimed;
   if (!userId) return null;
   const [payload] = await unreadPushes(db, userId, organizationId, [claimed.id], webURL);
   if (!payload) return null;
   const subscriptions = await liveSubscriptions(db, userId);
-  if (!subscriptions.length) return null;
+  if (!subscriptions.length || !(await isPushClaimCurrent(db, claimed))) return null;
   return {
     payload,
     urgency: payload.kind === "message" ? "normal" : "high",

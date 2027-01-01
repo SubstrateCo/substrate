@@ -5,6 +5,7 @@ import {
   deferDesktopMessage,
   finishPush,
   forgetPushSubscription,
+  isPushClaimCurrent,
   loadPushDelivery,
   type ClaimedPush,
 } from "./push";
@@ -46,7 +47,7 @@ export function createPushDeliveryRepository(
           const deferredUntil = await deferDesktopMessage(db, claimed);
           if (deferredUntil !== undefined) return { deferredUntil };
         }
-        return delivery;
+        return (await isPushClaimCurrent(db, claimed)) ? delivery : null;
       }),
     forget: (endpoint: string) =>
       execute("forget", () => forgetPushSubscription(db, endpoint)).pipe(Effect.uninterruptible),
