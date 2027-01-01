@@ -85,7 +85,9 @@ test("members retain logo access across workspace switches, while avatar access 
       const content = await member.request.get(file.url);
       expect(content.ok(), "Coworkers can read attached workspace pictures").toBe(true);
       expect(content.headers()["content-type"]).toMatch(/^image\//);
-      expect(content.headers()["cache-control"]).toBe("private, no-store");
+      expect(content.headers()["cache-control"]).toBe(
+        file === logo ? "private, max-age=86400" : "private, no-store",
+      );
       expect((await content.body()).length).toBeGreaterThan(0);
     }),
     async () => rejected(await uploadPicture(member, "organization-logo")),

@@ -13,10 +13,12 @@ import type { Context } from "hono";
  */
 export const previewKeepSeconds = 24 * 60 * 60;
 
-function privateHeaders(c: Context, keepSeconds?: number) {
+function privateHeaders(c: Context, keepSeconds?: number, immutable = false) {
   c.header(
     "Cache-Control",
-    keepSeconds ? `private, max-age=${keepSeconds}, immutable` : "private, no-store",
+    keepSeconds
+      ? `private, max-age=${keepSeconds}${immutable ? ", immutable" : ""}`
+      : "private, no-store",
   );
   c.header("Vary", "Cookie");
 }
@@ -28,13 +30,15 @@ export function privateFileResponse(
     disposition,
     type,
     keepSeconds,
+    immutable,
   }: {
     disposition: string;
     type: "application/octet-stream" | "image/webp";
     keepSeconds?: number;
+    immutable?: boolean;
   },
 ) {
-  privateHeaders(c, keepSeconds);
+  privateHeaders(c, keepSeconds, immutable);
   c.header("Content-Disposition", disposition);
   c.header("Content-Type", type);
   c.header("X-Content-Type-Options", "nosniff");
@@ -66,13 +70,13 @@ export function privateRedirectResponse(c: Context, result: ServiceResult<{ url:
 export function privateImageResponse(
   c: Context,
   result: ServiceResult<{ bytes: Uint8Array }>,
-  keepSeconds?: number,
+  cache: { keepSeconds?: number; immutable?: boolean } = {},
 ) {
   if (!result.success) return respond(c, result);
   return privateFileResponse(c, result.data.bytes, {
     disposition: "inline",
     type: "image/webp",
-    keepSeconds,
+    ...cache,
   });
 }
 

@@ -72,16 +72,18 @@ test("picture content redirects only after authorization and is not cached", asy
 });
 
 test.each([
-  ["/avatar/alice?v=one", "private, no-store"],
-  ["/avatar/alice/bytes?v=one", "private, no-store"],
-])("%s serves authorized bytes with %s caching and no redirect", async (path, cacheControl) => {
+  ["/avatar/alice?v=one", "avatar", "private, no-store"],
+  ["/avatar/alice/bytes?v=one", "avatar", "private, no-store"],
+  ["/organization-logo/alice?v=one", "organization-logo", "private, max-age=86400"],
+  ["/organization-logo/alice/bytes?v=one", "organization-logo", "private, no-store"],
+])("%s serves authorized bytes", async (path, expectedPurpose, cacheControl) => {
   let allowed = true;
   const app = createPictureRoutes(
     {
       upload: async () => failure("FORBIDDEN", "Access denied."),
       content: async () => success({ url: "https://storage.test/private" }),
       bytes: async (_scope, purpose, owner) =>
-        allowed && purpose === "avatar" && owner === "alice"
+        allowed && purpose === expectedPurpose && owner === "alice"
           ? success({ bytes: new TextEncoder().encode("webp-pixels") })
           : failure("NOT_FOUND", "Not found."),
     },
@@ -101,7 +103,10 @@ test.each([
   expect(denied.headers.get("cache-control")).toBeNull();
 });
 
-test("upload cache-busters read current owner bytes without caching either URL", async () => {
+test.each([
+  ["avatar", "private, no-store"],
+  ["organization-logo", "private, max-age=86400"],
+] as const)("%s upload cache-busters read current owner bytes", async (purpose, cacheControl) => {
   const objects = new Map<string, Uint8Array>();
   const service = createPictureService({
     repository: {
@@ -130,7 +135,7 @@ test("upload cache-busters read current owner bytes without caching either URL",
   async function upload(value: string) {
     const form = new FormData();
     form.set("file", new File([value], "image.png", { type: "image/png" }));
-    const response = await app.request("/avatar", { method: "POST", body: form });
+    const response = await app.request(`/${purpose}`, { method: "POST", body: form });
     expect(response.status).toBe(200);
     const result: { data: { url: string } } = await response.json();
     return result.data.url.replace("/api/v1/files/pictures", "");
@@ -144,7 +149,7 @@ test("upload cache-busters read current owner bytes without caching either URL",
     const response = await app.request(url);
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("picture-B");
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("cache-control")).toBe(cacheControl);
     expect(response.headers.get("vary")).toBe("Cookie");
     expect(response.headers.get("location")).toBeNull();
   }

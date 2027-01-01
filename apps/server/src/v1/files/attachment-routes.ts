@@ -124,7 +124,7 @@ export function createAttachmentRoutes(services: AttachmentService, ep: Endpoint
         privateImageResponse(
           c,
           await services.messageAttachmentPreview(c.var.scope, c.req.valid("query")),
-          previewKeepSeconds,
+          { keepSeconds: previewKeepSeconds, immutable: true },
         ),
     )
     .get(

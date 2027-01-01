@@ -52,7 +52,9 @@ export function createPictureRoutes(service: PictureService, scopes: Scopes) {
       async (c) => {
         const { purpose, owner } = c.req.valid("param");
         if (c.req.valid("query").v) {
-          return privateImageResponse(c, await service.bytes(c.var.scope, purpose, owner));
+          return privateImageResponse(c, await service.bytes(c.var.scope, purpose, owner), {
+            keepSeconds: purpose === "organization-logo" ? 24 * 60 * 60 : undefined,
+          });
         }
         return privateRedirectResponse(c, await service.content(c.var.scope, purpose, owner));
       },
