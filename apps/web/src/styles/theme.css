@@ -59,6 +59,7 @@
   --animate-collapsible-down: collapsible-down 180ms var(--ease-out);
   --animate-collapsible-up: collapsible-up 150ms var(--ease-out);
   --shadow-surface: var(--elevation-surface);
+  --shadow-segmented: var(--elevation-segmented);
   --shadow-raised: var(--elevation-raised);
   --shadow-floating: var(--elevation-floating);
   --shadow-composer: var(--elevation-raised), inset 0 1px var(--surface-highlight);
@@ -138,6 +139,9 @@
   --surface-highlight: oklch(1 0 0 / 25%);
   --agent-avatar-outline: oklch(1 0 0 / 0%);
   --elevation-surface: 0 1px 2px oklch(0.2 0.01 255 / 8%), 0 3px 6px -2px oklch(0.2 0.01 255 / 10%);
+  --elevation-segmented:
+    inset 0 1px oklch(1 0 0 / 90%), 0 1px 1px oklch(0.2 0.01 255 / 16%),
+    0 3px 5px -2px oklch(0.2 0.01 255 / 18%);
   --elevation-raised:
     0 2px 4px -1px oklch(0.2 0.01 255 / 10%), 0 8px 18px -5px oklch(0.2 0.01 255 / 14%);
   --elevation-floating:
@@ -206,6 +210,7 @@
   --elevation-surface:
     inset 0 1px var(--surface-highlight), 0 1px 2px oklch(0 0 0 / 25%),
     0 3px 6px -2px oklch(0 0 0 / 32%);
+  --elevation-segmented: var(--elevation-surface);
   --elevation-raised: 0 2px 6px oklch(0 0 0 / 24%), 0 10px 24px -6px oklch(0 0 0 / 40%);
   --elevation-floating: 0 4px 12px oklch(0 0 0 / 20%), 0 20px 48px -12px oklch(0 0 0 / 45%);
 }

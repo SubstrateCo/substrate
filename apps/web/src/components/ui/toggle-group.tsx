@@ -10,7 +10,7 @@ const toggleVariants = cva(
     variants: {
       variant: {
         segmented:
-          "h-7 min-w-7 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-transparent has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-surface dark:data-[state=on]:bg-foreground/12 [&_svg:not([class*='size-'])]:size-3.5",
+          "h-7 min-w-7 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-transparent has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-segmented dark:data-[state=on]:bg-foreground/12 [&_svg:not([class*='size-'])]:size-3.5",
         tile: "size-10 p-0 hover:bg-row-hover data-[state=on]:bg-row-selected data-[state=on]:text-row-selected-foreground data-[state=on]:inset-ring data-[state=on]:inset-ring-primary/40",
       },
     },
@@ -34,7 +34,7 @@ function ToggleGroup({ variant, children, ...props }: ToggleGroupProps & ToggleG
       className={cn(
         "group/toggle-group flex w-fit flex-row items-center rounded-lg",
         variant === "segmented"
-          ? "gap-0.5 bg-muted p-0.5"
+          ? "gap-0.5 bg-foreground/3 p-0.5 dark:bg-muted"
           : "grid grid-cols-6 gap-2 @2xl/content:flex @2xl/content:flex-wrap",
       )}
       style={undefined}
