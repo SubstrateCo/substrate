@@ -3,7 +3,15 @@ import type { RealtimeStatus } from "@substrate/contracts/realtime";
 import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 
-import { useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { compatibility } from "@/api/compatibility/client";
@@ -99,7 +107,8 @@ function RealtimeConnectionContent({
   // access changes, but don't report the departing workspace's closure as an outage.
   const leaving = useIsMutating({ mutationKey: workspaceSwitchKey(userId, organizationId) }) > 0;
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  useEffect(() => {
+  // Observe child query starts before their passive subscriptions, including the first commit.
+  useLayoutEffect(() => {
     dispatch({ socket: "connecting", health: "fresh" });
     const nativeBridge = relayed ? undefined : realtimeBridge();
     const tray = !nativeBridge && !relayed ? watchNotificationTray() : undefined;
