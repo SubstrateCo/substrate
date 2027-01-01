@@ -16,6 +16,7 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import { apikey } from "../../../core/authentication/api-keys.schema";
 import type { Committed } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { member } from "../../../core/organizations/schema";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
 import { agentChanged, insertOwnAgent } from "../../agents/repository";
 import { endSignalUrl, signalUrlStatusOf } from "../receiving/receiving";
@@ -200,6 +201,13 @@ export function createExternalAssistantRepository(
     /** The agent of kind external, with its actor (`insertOwnAgent`) and its connection. */
     async create(input: CreateExternalAssistantValues): Promise<ExternalAssistantConfiguration> {
       return db.transaction(async (tx) => {
+        // Serialize creates for this owner and workspace before reading the shared quota.
+        const [membership] = await tx
+          .update(member)
+          .set({ role: sql`${member.role}` })
+          .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
+          .returning({ id: member.id });
+        if (!membership) throw new AccessDeniedError();
         // The one limit of this kind: a harness agent has none.
         const [existing] = await tx.select({ count: count() }).from(userAgents).where(owned);
         if (existing!.count >= externalAssistantLimits.perUser)
