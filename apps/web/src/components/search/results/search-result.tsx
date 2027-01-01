@@ -142,7 +142,8 @@ export function SearchResult({
   selected: boolean;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
-  const { icon, title, kind, detail } = describe(taskPreview(item, useTaskPreviewFields()));
+  const display = useTaskPreviewFields(item.kind === "task");
+  const { icon, title, kind, detail } = describe(taskPreview(item, display));
   const channel = item.kind === "channel";
   return (
     <div className="px-1">

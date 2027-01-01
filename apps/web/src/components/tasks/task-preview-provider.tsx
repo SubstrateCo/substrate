@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 
-import { TaskPreviewFields } from "./task-preview-fields";
+import { RequestTaskPreview, TaskPreviewFields } from "./task-preview-fields";
 import { useTaskDisplay } from "./use-task-fields";
 import { useFieldAvailability } from "@/queries/objects/availability";
 
@@ -16,7 +16,17 @@ export function TaskPreviewProvider({
   enabled: boolean;
   children: ReactNode;
 }) {
-  const fields = useFieldAvailability({ organizationId, userId, objectKey: "task" }, enabled);
+  // Keep one live permission observer after the first preview, even across page switches.
+  const [requested, setRequested] = useState(false);
+  const request = useCallback(() => setRequested(true), []);
+  const fields = useFieldAvailability(
+    { organizationId, userId, objectKey: "task" },
+    enabled && requested,
+  );
   const display = useTaskDisplay((id) => fields.status === "ready" && fields.supports(id));
-  return <TaskPreviewFields value={display}>{children}</TaskPreviewFields>;
+  return (
+    <RequestTaskPreview value={enabled && !requested ? request : undefined}>
+      <TaskPreviewFields value={display}>{children}</TaskPreviewFields>
+    </RequestTaskPreview>
+  );
 }

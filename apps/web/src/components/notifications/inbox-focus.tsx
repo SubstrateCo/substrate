@@ -121,7 +121,7 @@ export function InboxFocus({
   onRetry,
 }: FocusProps) {
   const { organizationId } = useWorkspaceScope();
-  const display = useTaskPreviewFields();
+  const display = useTaskPreviewFields(work.length > 0);
   const records = display.dueDate ? work : work.toSorted((a, b) => a.title.localeCompare(b.title));
   const decisions = entries.length + routines.length + accessRequests.length;
   const empty = !decisions && !messages.length && !work.length && !invitations.length;

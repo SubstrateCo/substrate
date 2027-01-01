@@ -31,8 +31,6 @@ const shell = [
   "GET /api/v1/inbox-zero",
   "GET /api/v1/meetings/rings/inbox",
   "GET /api/v1/messaging/unread",
-  // Task previews use workspace-wide field permissions.
-  "GET /api/v1/objects/field-availability?objectKey=task",
   // It carries the app settings too.
   "GET /api/v1/organizations/current",
   "POST /api/v1/agents/list",

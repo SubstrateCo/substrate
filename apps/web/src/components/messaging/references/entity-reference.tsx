@@ -58,7 +58,7 @@ export function EntityReference({
   loading?: boolean;
 }) {
   const hasPersonCard = useHasPersonCard();
-  const display = useTaskPreviewFields();
+  const display = useTaskPreviewFields(reference?.kind === "task");
   if (!reference) return <ReferencePlaceholder loading={loading} />;
   const label = plainReferenceText(reference.label);
   const { link } = reference;

@@ -212,7 +212,7 @@ function useReferenceSelection({
   const link = useContext(ReferencePickerLink);
   const ownListId = useId();
   const listId = link?.listId ?? ownListId;
-  const display = useTaskPreviewFields();
+  const display = useTaskPreviewFields(results.some((item) => item.kind === "task"));
   const phase = listPhase({
     items: results.map((item) => taskPreview(item, display)),
     loading,

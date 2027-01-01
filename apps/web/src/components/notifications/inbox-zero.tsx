@@ -148,7 +148,7 @@ function InboxZeroMetadata({
 
 function InboxZeroRow({ item, onChanged }: { item: InboxItem; onChanged: () => void }) {
   const { organizationId } = useWorkspaceScope();
-  const display = useTaskPreviewFields();
+  const display = useTaskPreviewFields(item.kind === "task");
   const task = item.kind === "task" ? item : undefined;
   let media = <MessagesSquare aria-hidden="true" className="size-4 text-muted-foreground" />;
   if (task) {

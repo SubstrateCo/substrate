@@ -140,7 +140,7 @@ function AccessLevel({ level }: { level: Notification["accessLevel"] }) {
 }
 
 function UpdateSummary({ item, pending, onOpen, onRead }: UpdateRowProps) {
-  const summary = updateSummary(item, useTaskPreviewFields());
+  const summary = updateSummary(item, useTaskPreviewFields(item.entityType === "task"));
   const place = item.source.kind === "record" ? item.title : item.source.name;
   const action = summary.place ? summary.action.replace(/ in$/, "") : summary.action;
   const label = [summary.people, summary.action, summary.place && place, summary.suffix]
@@ -358,7 +358,6 @@ function NotificationGroupEvents({
   kinds?: string;
   onOpen: () => void;
 }) {
-  const display = useTaskPreviewFields();
   const { organizationId } = useWorkspaceScope();
   const options = notificationGroupEventsOptions(organizationId, groupKey, kinds);
   const events = useInfiniteQuery(options);
@@ -367,6 +366,7 @@ function NotificationGroupEvents({
   const items = (events.data?.pages ?? []).flatMap((page) =>
     page.items.filter((item) => showsNotification(item, apps.enabled)),
   );
+  const display = useTaskPreviewFields(items.some((item) => item.entityType === "task"));
   return (
     <div className="flex flex-col gap-2">
       <ListBody
