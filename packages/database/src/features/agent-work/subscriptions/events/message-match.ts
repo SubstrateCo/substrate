@@ -36,7 +36,7 @@ export type ConversationRoute =
   | {
       kind: "direct";
       actors: ReadonlySet<string>;
-      continuation?: boolean;
+      continuingActors?: ReadonlySet<string>;
       invited?: AgentRef[];
     };
 
@@ -279,11 +279,14 @@ export const matchConversationMessagesEffect = Effect.fn("matchConversationMessa
           addressedAgents,
           peerFollows,
           directActors: route.kind === "direct" ? route.actors : undefined,
-          newRequest: writer.kind === "human" && route.kind === "direct" && !route.continuation,
+          newRequestActors:
+            writer.kind === "human" && route.kind === "direct"
+              ? route.actors.difference(route.continuingActors ?? new Set<string>())
+              : undefined,
           renewAutomatic: writer.kind === "human" && !invited,
         })),
       );
-    if (hints.length && route.kind === "direct" && route.continuation)
+    if (hints.length && route.kind === "direct" && route.continuingActors?.size)
       hintPresence(db, [
         { originConversationId: message.conversationId, destinationConversationId: null },
       ]);

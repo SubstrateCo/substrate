@@ -71,7 +71,7 @@ test("only the owner can release a held follow; a new request has its own budget
   const bob = await ownerAgentWork(f.db, { userId: "bob", organizationId: f.orgA });
   const message = await x.bob.sendMessage(x.channel.id, "Continue the draft", x.root.id);
   const decision = await claimThreadReply(f.db);
-  await decision!.complete(0, new Date(), undefined, true);
+  await decision!.complete(new Map([[0, "continue"]]));
   const [held] = (await x.items()).filter((item) => item.source === "subscription_event");
   const warning = { name: "Research", anchorMessageId: message.id };
   expect((await bob.conversationWork(x.channel.id)).executionLimits).toEqual([warning]);

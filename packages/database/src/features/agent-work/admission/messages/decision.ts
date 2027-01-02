@@ -25,7 +25,7 @@ import {
 } from "./fragments";
 import { dispatchMessageEffects } from "./router";
 import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 import { isDeepStrictEqual } from "node:util";
 
 export type AddressPacket = {
@@ -40,7 +40,7 @@ export type AddressPacket = {
   reply: string;
 };
 
-type Selection = number | number[] | "none" | "blocked" | null;
+type Selection = ReadonlyMap<number, "new" | "continue"> | "none" | "blocked" | null;
 
 type EvidenceSnapshot = {
   trigger: MessageTrigger;
@@ -257,14 +257,21 @@ export async function claimThreadReply(db: Database, now = new Date()) {
   if (!claim) return;
   const { messageId, lease, before, analytics } = claim;
   const complete = (
-    selected: Selection,
+    selected: Selection | number,
     finished = new Date(),
     overhead?: { tokens: number; elapsedMs: number },
-    continuation = false,
   ) =>
     commit(db, (tx) =>
       runWorkflow(
-        completeReply(tx, messageId, lease, before, selected, finished, overhead, continuation),
+        completeReply(
+          tx,
+          messageId,
+          lease,
+          before,
+          Predicate.isNumber(selected) ? new Map([[selected, "new"]]) : selected,
+          finished,
+          overhead,
+        ),
       ),
     );
   return {
@@ -332,7 +339,6 @@ const completeReply = Effect.fn("completeReply")(function* (
   selected: Selection,
   finished: Date,
   overhead: { tokens: number; elapsedMs: number } | undefined,
-  continuation: boolean,
 ) {
   if (finished >= lease) return "stale" as const;
   const [owned] = yield* step(() =>
@@ -377,9 +383,10 @@ const completeReply = Effect.fn("completeReply")(function* (
 
   const { messages, agents, trigger, owner, mentions, subscribed, sourceThreadOrganizationId } =
     current;
-  const targets = agents.filter((_, index) =>
-    Array.isArray(selected) ? selected.includes(index) : index === selected,
-  );
+  const targets = agents.flatMap((agent, index) => {
+    const action = selected && selected !== "none" && selected.get(index);
+    return action ? [{ ...agent, continuation: action === "continue" }] : [];
+  });
   const peer = trigger.author.kind === "agent";
   const ambient = selected === "none";
   const validTargets = targets.length > 0 && targets.every((agent) => agent.available);
@@ -404,7 +411,7 @@ const completeReply = Effect.fn("completeReply")(function* (
           },
           resolvedPeer: current.origin,
           inferred: true,
-          continuation,
+          continuation: agent.continuation,
           overhead: !recipient && !index ? overhead : undefined,
         }));
       });
@@ -414,7 +421,9 @@ const completeReply = Effect.fn("completeReply")(function* (
     conversation = {
       kind: "direct",
       actors: new Set(others.map((agent) => agent.actorId)),
-      continuation,
+      continuingActors: new Set(
+        others.filter((agent) => agent.continuation).map((agent) => agent.actorId),
+      ),
       invited: others.map((agent) => ({
         organizationId: trigger.organizationId,
         ownerUserId: agent.ownerUserId,

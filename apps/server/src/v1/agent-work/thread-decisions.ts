@@ -35,7 +35,6 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
       result?.target ?? null,
       new Date(finished),
       result ? { tokens, elapsedMs } : undefined,
-      result && "continuation" in result ? result.continuation : false,
     ),
   );
   if (committed.result === "quiet" && result?.decision !== "none") {
@@ -50,7 +49,7 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
     });
   }
   if (result) {
-    const indices = result.target;
+    const selected = result.target;
     committed.analytics = [
       ...(committed.analytics ?? []),
       {
@@ -62,8 +61,8 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
           source_message_id: claim.messageId,
           source_message_ids: claim.sourceIds,
           candidate_actor_ids: claim.candidateIds,
-          selected_actor_ids: claim.candidateIds.filter((_, index) =>
-            Array.isArray(indices) ? indices.includes(index) : indices === index,
+          selected_actor_ids: claim.candidateIds.filter(
+            (_, index) => selected instanceof Map && selected.has(index),
           ),
           disposition: committed.result,
           decision: result.decision,

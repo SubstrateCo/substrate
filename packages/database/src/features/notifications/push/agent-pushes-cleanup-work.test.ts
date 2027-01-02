@@ -221,7 +221,7 @@ test("cleanup keeps a held execution limit until it no longer needs the owner", 
     .where(eq(userAgents.id, x.agent.agentId));
   await x.bob.sendMessage(channel.id, "Continue the draft", root.id);
   const decision = await claimThreadReply(f.db);
-  await decision!.complete(0, new Date(), undefined, true);
+  await decision!.complete(new Map([[0, "continue"]]));
   const alerts = await agentWorkAlerts(f.db, "alice");
   const limits = alerts.filter((row) => row.key.startsWith("limit:"));
   expect(limits).toHaveLength(1);

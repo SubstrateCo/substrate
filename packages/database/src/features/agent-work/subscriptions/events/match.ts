@@ -253,7 +253,7 @@ type MatchOptions = {
   peerFollows?: ReadonlySet<string>;
   addressedAgents?: ReadonlySet<string>;
   directActors?: ReadonlySet<string>;
-  newRequest?: boolean;
+  newRequestActors?: ReadonlySet<string>;
   renewAutomatic?: boolean;
 };
 
@@ -403,7 +403,7 @@ function groupDeliveries(
       const trigger: SubscriptionTrigger = {
         type: "subscription",
         addressed: options.directActors?.has(subscription.agentActorEntityId),
-        newRequest: peerFollow || options.newRequest,
+        newRequest: peerFollow || options.newRequestActors?.has(subscription.agentActorEntityId),
         observationSuppressed: observationSuppressed(subscription),
         subscription: {
           ...subscription,

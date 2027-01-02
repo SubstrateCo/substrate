@@ -157,7 +157,12 @@ test("joint focus survives replies by both assignees and preserves the end of a 
   const claim = await claimThreadReply(f.db);
   expect(claim?.packet?.focused).toEqual([0, 1]);
   expect(claim?.packet?.context.at(-1)?.text).toEndWith("Continue with PR 95?");
-  await claim!.complete([0, 1], new Date(), undefined, true);
+  await claim!.complete(
+    new Map([
+      [0, "continue"],
+      [1, "continue"],
+    ]),
+  );
   expect(await ownerMessages(input.id)).toHaveLength(2);
 });
 

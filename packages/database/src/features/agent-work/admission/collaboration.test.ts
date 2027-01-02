@@ -163,7 +163,7 @@ test("JEV routes a completed peer's question once and keeps both replies on the 
   const answer = await claimThreadReply(f.db);
   expect(answer?.candidateIds).toEqual([x.peer.actorId]);
   await x.finish(callback!.turn.id);
-  await answer!.complete(0, new Date(), undefined, true);
+  await answer!.complete(new Map([[0, "continue"]]));
   expect((await x.claim())[0]?.turn.userAgentId).toBe(x.peer.agentId);
   expect(await x.turnRow(x.turnId)).toMatchObject({
     collaborationSteps: 2,
@@ -347,10 +347,7 @@ for (const state of ["stopped", "active"] as const) {
       .update(agentTurns)
       .set({ status: "completed", collaborationState: state, collaborationSteps: 10 })
       .where(eq(agentTurns.id, unrelated.id));
-    await f.db
-      .update(agentTurns)
-      .set({ collaborationSteps: 1 })
-      .where(eq(agentTurns.id, x.turnId));
+    await f.db.update(agentTurns).set({ collaborationSteps: 1 }).where(eq(agentTurns.id, x.turnId));
     const chief = await ownedAgent(f, "bob", "Security");
     await x.bob.addAgent(x.channel.id, chief.agentId);
     const message = await x.send(x.agent.actorId, x.turnId, "We need a security review.");
@@ -375,10 +372,7 @@ test("a peer can clarify a received request without a new mention", async () => 
   const decision = await claimThreadReply(f.db);
   expect(decision?.candidateIds).toContain(x.agent.actorId);
   await decision!.complete(
-    decision!.candidateIds.indexOf(x.agent.actorId),
-    new Date(),
-    undefined,
-    true,
+    new Map([[decision!.candidateIds.indexOf(x.agent.actorId), "continue"]]),
   );
   const [callback] = await x.claim();
   expect(await x.itemRow(callback!.items[0]!.id)).toMatchObject({
