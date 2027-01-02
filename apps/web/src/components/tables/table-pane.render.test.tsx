@@ -54,12 +54,15 @@ await mock.module("@/components/ui/dropdown-menu", () => ({
   DropdownMenuTrigger: ({ children }: { children: ReactNode }) => children,
 }));
 let gridEditable = false;
+let gridEditMode = false;
 let gridColumns: string[] = [];
 let gridWidths: Readonly<Record<string, string | undefined>> = {};
 await mock.module("./grid/table-grid", () => ({
   TableGrid: ({
     pagination,
     editable,
+    editMode,
+    onEditingChange,
     columns,
     widths,
   }: {
@@ -70,14 +73,19 @@ await mock.module("./grid/table-grid", () => ({
       sorting: { onChange: (value: { id: string; desc: boolean }[]) => void };
     };
     editable: boolean;
+    editMode: boolean;
+    onEditingChange: (active: boolean) => void;
     columns: TableColumn[];
     widths: typeof gridWidths;
   }) => {
     gridEditable = editable;
+    gridEditMode = editMode;
     gridColumns = columns.map((item) => item.id);
     gridWidths = widths;
     return (
       <>
+        <Button onClick={() => onEditingChange(true)}>Start cell edit</Button>
+        <Button onClick={() => onEditingChange(false)}>Finish cell edit</Button>
         <Button onClick={() => pagination.sorting.onChange([{ id: column.id, desc: true }])}>
           Sort rows
         </Button>
@@ -202,6 +210,37 @@ function mount(rowCount = 0, options: PaneOptions = {}) {
   };
 }
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+test("table interaction mode defaults to browse and cannot leave an active edit", () => {
+  const f = mount();
+  try {
+    expect(gridEditMode).toBe(false);
+    fireEvent.click(f.ui.getByRole("radio", { name: "Edit" }));
+    expect(gridEditMode).toBe(true);
+    fireEvent.click(f.ui.getByRole("button", { name: "Start cell edit" }));
+    const browse = f.ui.getByRole("radio", { name: "Browse" });
+    expect(browse.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(browse);
+    expect(gridEditMode).toBe(true);
+    fireEvent.click(f.ui.getByRole("button", { name: "Finish cell edit" }));
+    fireEvent.click(browse);
+    expect(gridEditMode).toBe(false);
+    expect(writes).toHaveLength(0);
+  } finally {
+    f.close();
+  }
+});
+
+test("read-only tables do not offer an interaction mode that enables editing", () => {
+  const f = mount(0, { level: "view" });
+  try {
+    expect(gridEditable).toBe(false);
+    expect(gridEditMode).toBe(false);
+    expect(f.ui.queryByRole("radiogroup", { name: "Table interaction mode" })).toBeNull();
+  } finally {
+    f.close();
+  }
+});
 
 test("renaming an open view preserves settings refreshed after the dialog opened", async () => {
   const f = mount();

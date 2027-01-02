@@ -36,12 +36,14 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { usePhone } from "@/hooks/media/use-media-query";
 import { useArchiveRecord } from "@/queries/records/archive";
 import { tablePeopleQueryOptions } from "@/queries/tables/options";
 import {
   Archive,
   BetweenVerticalEnd,
+  Eye,
   ListFilter,
   Pencil,
   Plus,
@@ -249,6 +251,8 @@ export function TablePane({
   } = useTableView({ organizationId, table, viewId, onViewChange, pageSize });
   const columns = columnLayout(table.columns, visible);
   const [widths, setWidths] = useState<Record<string, AppColumnMeta["width"]>>({});
+  const [editMode, setEditMode] = useState(false);
+  const [editing, setEditing] = useState(false);
   const { mutation, updateSchema } = writes;
   const [dialog, setDialog] = useState<PaneDialog>();
   if (dialog && !dialogAllowed(dialog, access, table.archived)) setDialog(undefined);
@@ -314,6 +318,33 @@ export function TablePane({
           }
           actions={
             <>
+              {editable && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <ToggleGroup
+                    type="single"
+                    variant="segmented"
+                    aria-label="Table interaction mode"
+                    value={editMode ? "edit" : "browse"}
+                    onValueChange={(value) => {
+                      if (value && !editing) setEditMode(value === "edit");
+                    }}
+                  >
+                    <ToggleGroupItem value="browse" disabled={editing}>
+                      <Eye aria-hidden="true" />
+                      Browse
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="edit">
+                      <Pencil aria-hidden="true" />
+                      Edit
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                  {editing && (
+                    <span className="text-xs text-muted-foreground" role="status">
+                      Finish the current edit before browsing.
+                    </span>
+                  )}
+                </div>
+              )}
               {canEditStructure && (
                 <NamedBehaviorMenu organizationId={organizationId} detail={detail} />
               )}
@@ -382,6 +413,8 @@ export function TablePane({
           actors={actors}
           schemaVersion={table.schemaVersion}
           editable={editable}
+          editMode={editMode}
+          onEditingChange={setEditing}
           onSave={writes.saveCell}
           actions={table.actions}
           onApply={(row, actionId) =>

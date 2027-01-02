@@ -28,6 +28,7 @@ function mount(
   rows: DataRow[],
   actors: TableActor[] = [],
   actions = false,
+  editMode = true,
 ) {
   const columns = Array.isArray(column) ? column : [column];
   const save = mock<SaveCell>(async () => {});
@@ -46,6 +47,7 @@ function mount(
         actors={actors}
         schemaVersion={3}
         editable
+        editMode={editMode}
         onSave={onSave}
         actions={actions ? [{ id: "complete", name: "Complete", set: { done: true } }] : []}
         onApply={onApply}
@@ -75,6 +77,79 @@ function mount(
   );
   return { ui, client, save };
 }
+
+test("browse mode exposes URL links without starting a cell editor", () => {
+  const { ui, client, save } = mount(
+    { id: "url", name: "Website", type: "url" },
+    [
+      {
+        entityId: "row",
+        tableEntityId: "table",
+        title: "Row",
+        version: 1,
+        values: { url: "https://example.com" },
+      },
+    ],
+    [],
+    false,
+    false,
+  );
+  try {
+    const link = ui.getByRole("link", { name: "https://example.com" });
+    expect(link.getAttribute("href")).toBe("https://example.com");
+    fireEvent.click(link);
+    expect(ui.queryByRole("form", { name: "Edit Website" })).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  } finally {
+    ui.unmount();
+    client.clear();
+  }
+});
+
+test("browse mode does not make unsafe URL values navigable", () => {
+  const { ui, client } = mount(
+    { id: "url", name: "Website", type: "url" },
+    [
+      {
+        entityId: "row",
+        tableEntityId: "table",
+        title: "Row",
+        version: 1,
+        values: { url: "javascript:alert(1)" },
+      },
+    ],
+    [],
+    false,
+    false,
+  );
+  try {
+    expect(ui.getByText("javascript:alert(1)")).toBeDefined();
+    expect(ui.queryByRole("link")).toBeNull();
+    expect(ui.queryByRole("button", { name: /Edit Website/ })).toBeNull();
+  } finally {
+    ui.unmount();
+    client.clear();
+  }
+});
+
+test("browse mode prevents checkbox writes", () => {
+  const { ui, client } = mount(
+    { id: "done", name: "Done", type: "checkbox" },
+    [{ entityId: "row", tableEntityId: "table", title: "Row", version: 1, values: {} }],
+    [],
+    false,
+    false,
+  );
+  try {
+    const checkbox = ui.getByRole("checkbox", { name: "Done" });
+    expect(checkbox.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(checkbox);
+    expect(write).not.toHaveBeenCalled();
+  } finally {
+    ui.unmount();
+    client.clear();
+  }
+});
 
 test("checkbox saves guard repeated clicks without blocking other cells in the same row", async () => {
   const { ui, client } = mount(

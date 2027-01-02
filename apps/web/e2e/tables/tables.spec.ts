@@ -12,6 +12,7 @@ test("a stale cell editor keeps its draft instead of overwriting a concurrent wr
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/tables", { tableId: stale.table.entityId });
+  await page.getByRole("radio", { name: "Edit", exact: true }).click();
   await page
     .getByRole("button", { name: "Edit Work item: Review onboarding", exact: true })
     .click();
@@ -63,7 +64,7 @@ test("making a workspace table private clears another member’s open grid witho
   await expect(cell).toBeVisible();
   await expect(
     viewer.page.getByRole("button", { name: "Edit Work item: Review onboarding", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
 
   await access.click();
   await owner.page.getByRole("option", { name: "Private", exact: true }).click();

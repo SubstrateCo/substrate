@@ -1,6 +1,15 @@
 import { cellReferences, type TableColumn } from "@substrate/contracts/tables/input";
+import { recognizeUrl } from "@substrate/contracts/urls";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import type { NamedAction } from "../named-behavior";
 import type { DataRow, TableActor } from "../types";
@@ -84,6 +93,8 @@ export function TableGrid({
   actors,
   schemaVersion,
   editable,
+  editMode = false,
+  onEditingChange,
   onSave,
   onOpen,
   onDelete,
@@ -96,6 +107,8 @@ export function TableGrid({
   actors: TableActor[];
   schemaVersion: number;
   editable: boolean;
+  editMode?: boolean;
+  onEditingChange?: (active: boolean) => void;
   onSave: SaveCell;
   columns: TableColumn[];
   primaryColumnId: string | null;
@@ -135,6 +148,10 @@ export function TableGrid({
   const names = useMemo(() => actorNames(actors), [actors]);
   const [editing, setEditing] = useState<{ rowId: string; columnId: string } | null>(null);
   const { pending, run } = useGridActions(tableEntityId);
+  const busy = editing !== null || pending.size > 0;
+  useEffect(() => {
+    onEditingChange?.(busy);
+  }, [busy, onEditingChange]);
   const editCell = useRef<HTMLTableCellElement | null>(null);
   const onEditCell = useCallback((rowId: string, columnId: string) => {
     editCell.current = document.activeElement?.closest("td") ?? null;
@@ -184,7 +201,7 @@ export function TableGrid({
       columns: byId,
       primaryColumnId,
       names,
-      editable,
+      editable: editable && editMode,
       pendingCheckboxes: pending,
       onToggleCheckbox,
       onEditCell,
@@ -199,6 +216,7 @@ export function TableGrid({
       primaryColumnId,
       names,
       editable,
+      editMode,
       pending,
       onToggleCheckbox,
       onEditCell,
@@ -301,6 +319,22 @@ function EditableCell({
       />
     );
   const empty = value === undefined || (Array.isArray(value) && value.length === 0);
+  if (!editable) {
+    if (column.type === "record") return <RecordTags references={cellReferences(value)} linked />;
+    if (column.type === "url" && !empty && recognizeUrl(text))
+      return (
+        <div className="-mx-2.5 grid w-fit max-w-full min-w-0 grid-cols-1">
+          <Button externalHref={text} variant="link" size="sm" title={text}>
+            <span className="truncate">{text}</span>
+          </Button>
+        </div>
+      );
+    return (
+      <span className="block truncate" title={empty ? undefined : text}>
+        {empty ? "\u00a0" : text}
+      </span>
+    );
+  }
   let content;
   if (empty) content = <span aria-hidden="true">{"\u00a0"}</span>;
   else if (column.type === "record") content = <RecordTags references={cellReferences(value)} />;
