@@ -1,3 +1,4 @@
+import type { HarnessError } from "../../errors.ts";
 import { runLifecycle } from "../../native.ts";
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../../testing/fake-agent.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "../api.ts";
@@ -10,6 +11,7 @@ import type { AcpDiagnosticFields } from "./diagnostics.ts";
 import { expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 test("ACP session diagnostics include harness and model but not session content", async () => {
   const agents = spawner({ protocolVersions: [1] });
@@ -323,3 +325,146 @@ test("a spawned stdio agent initializes, and its exit closes the connection", as
   await connection.closed;
   await live.close();
 }, 30_000);
+
+test.each([1, 2])(
+  "v%i preserves prompt output when exit precedes final stdout",
+  async (version) => {
+    const agent = startFakeAgent({
+      protocolVersions: [version],
+      defaultTurn: [{ waitForRelease: true }, { text: "final output" }],
+    });
+    const exited = Promise.withResolvers<Error>();
+    const observed = Promise.withResolvers<void>();
+    const text: string[] = [];
+    const input = agent.transport.input.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          controller.enqueue(chunk);
+          if (new TextDecoder().decode(chunk).includes('"stopReason":"end_turn"'))
+            controller.terminate();
+        },
+      }),
+    );
+    const live = await connectAcp(
+      launch,
+      "C:/agent",
+      {
+        ...handlers,
+        update: (_sessionId, update) => {
+          if (update.type === "text") text.push(update.text);
+        },
+      },
+      AbortSignal.timeout(5000),
+      {
+        spawn: () => ({
+          ...agent,
+          transport: { ...agent.transport, input },
+          exited: exited.promise,
+        }),
+        drivers: [version === 1 ? v1Driver : v2Driver],
+        cache: new Map<string, AcpProtocolVersion>(),
+        log: (event) => {
+          if (event === "acp.process.exited") observed.resolve();
+        },
+      },
+    );
+    try {
+      const opened = await runLifecycle(
+        live.connection.newSession({ cwd: "C:/agent", mcpServers: [] }, AbortSignal.timeout(5000)),
+      );
+      const done = runLifecycle(live.connection.prompt(opened.sessionId, "go")).catch(
+        (error: HarnessError) => error,
+      );
+      await agent.until((record) => record.waits.includes("waitForRelease"));
+      exited.resolve(new Error("agent exited before stdout drained"));
+      await observed.promise;
+      agent.release();
+      expect(await done).toMatchObject({ stopReason: "end_turn" });
+      expect(text.join("")).toBe("final output");
+      await live.connection.closed;
+    } finally {
+      await live.close();
+    }
+  },
+);
+
+test.each(["deadline", "disconnect"])(
+  "exit with stuck stdout closes on %s",
+  async (close) => {
+    const agent = startFakeAgent({ defaultTurn: [{ waitForRelease: true }] });
+    const exited = Promise.withResolvers<Error>();
+    const observed = Promise.withResolvers<void>();
+    let stopped = 0;
+    const live = await connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), {
+      spawn: () => ({
+        ...agent,
+        exited: exited.promise,
+        stop: async () => {
+          stopped++;
+          await agent.stop();
+        },
+      }),
+      drivers: [v1Driver],
+      cache: new Map<string, AcpProtocolVersion>(),
+      log: (event) => {
+        if (event === "acp.process.exited") observed.resolve();
+      },
+    });
+    try {
+      const opened = await runLifecycle(
+        live.connection.newSession({ cwd: "C:/agent", mcpServers: [] }, AbortSignal.timeout(5000)),
+      );
+      const done = runLifecycle(live.connection.prompt(opened.sessionId, "go")).catch(
+        (error: HarnessError) => error,
+      );
+      await agent.until((record) => record.waits.includes("waitForRelease"));
+      exited.resolve(new Error("descendant holds stdout open"));
+      await observed.promise;
+      if (close === "disconnect") await live.close();
+      await live.connection.closed;
+      expect(await done).toMatchObject({ code: "disconnected" });
+    } finally {
+      await live.close();
+    }
+    expect(stopped).toBe(1);
+    expect(agent.transport.input.locked).toBe(false);
+  },
+  3000,
+);
+
+test.each([1, 2])("v%i initializes from final stdout after process exit", async (version) => {
+  const agent = startFakeAgent({ protocolVersions: [version] });
+  const exited = Promise.withResolvers<Error>();
+  const received = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const input = agent.transport.input.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      async transform(chunk, controller) {
+        received.resolve();
+        await release.promise;
+        controller.enqueue(chunk);
+      },
+    }),
+  );
+  const connecting = connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), {
+    spawn: () => ({ ...agent, transport: { ...agent.transport, input }, exited: exited.promise }),
+    drivers: [version === 1 ? v1Driver : v2Driver],
+    cache: new Map<string, AcpProtocolVersion>(),
+  });
+  void connecting.catch(() => {});
+  try {
+    await received.promise;
+    exited.resolve(new Error("exit before initialize response is read"));
+    await setImmediate();
+    release.resolve();
+    const live = await connecting;
+    try {
+      expect(live.connection.protocolVersion).toBe(version);
+    } finally {
+      await live.close();
+    }
+  } finally {
+    release.resolve();
+    await agent.stop();
+  }
+});

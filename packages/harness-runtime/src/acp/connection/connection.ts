@@ -47,6 +47,7 @@ export interface AcpConnection {
 }
 
 const { initializeTimeoutMs } = runtimeLimits.acp;
+const outputDrainTimeoutMs = 1_000;
 const registeredDrivers = new Map<AcpProtocolVersion, ProtocolDriver>([
   [1, v1Driver],
   [2, v2Driver],
@@ -246,7 +247,15 @@ export const acquireConnection = Effect.fnUntraced(function* (
         nativeCall(() => driver.initialize(child.transport, observedHandlers, signal)),
       ).pipe(
         Effect.raceFirst(
-          child.exited.pipe(Effect.flatMap((cause) => new NativeLifecycleError({ cause }))),
+          child.exited.pipe(
+            Effect.flatMap((cause) => {
+              const failed = Effect.fail(new NativeLifecycleError({ cause }));
+              // Let the SDK read an initialize reply written just before exit.
+              return cause instanceof HarnessError && cause.code === "process-spawn"
+                ? failed
+                : failed.pipe(Effect.delay(outputDrainTimeoutMs));
+            }),
+          ),
         ),
       ),
     );
@@ -286,8 +295,15 @@ export const acquireConnection = Effect.fnUntraced(function* (
       });
       yield* child.exited.pipe(
         Effect.tap((error) =>
-          Effect.sync(() => {
+          Effect.gen(function* () {
             log("acp.process.exited", { level: "error", ...diagnosticError(error) });
+            // SDK EOF drains queued frames; an explicit close drops them. Bound inherited pipes.
+            yield* Effect.promise(() => connection.closed).pipe(
+              Effect.timeoutOrElse({
+                duration: outputDrainTimeoutMs,
+                orElse: () => Effect.void,
+              }),
+            );
             connection.close(error);
           }),
         ),
