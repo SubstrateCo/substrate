@@ -16,7 +16,10 @@ import { createPortal } from "react-dom";
 
 import { compatibility } from "@/api/compatibility/client";
 import { PresenceContext } from "@/components/presence/use-presence";
-import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
+import {
+  RealtimeContainerContext,
+  RealtimeMessageContext,
+} from "@/components/realtime/realtime-container-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
@@ -106,6 +109,7 @@ function RealtimeConnectionContent({
   // The server can close the old socket before set-active returns. Keep processing
   // access changes, but don't report the departing workspace's closure as an outage.
   const leaving = useIsMutating({ mutationKey: workspaceSwitchKey(userId, organizationId) }) > 0;
+  const message = useRealtimeMessage(status, leaving);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   // Observe child query starts before their passive subscriptions, including the first commit.
   useLayoutEffect(() => {
@@ -219,9 +223,11 @@ function RealtimeConnectionContent({
   }, [organizationId, userId, queryClient, router, presence, relayed]);
   return (
     <RealtimeContainerContext value={setContainer}>
-      {/* The meeting window polls and heartbeats by itself; the workspace window shows this notice. */}
-      {!relayed && <RealtimeStatusNotice status={status} container={container} leaving={leaving} />}
-      {children}
+      <RealtimeMessageContext value={relayed ? undefined : message}>
+        {/* The meeting window polls and heartbeats by itself; the workspace window shows this notice. */}
+        {!relayed && <RealtimeStatusNotice message={message} container={container} />}
+        {children}
+      </RealtimeMessageContext>
     </RealtimeContainerContext>
   );
 }
@@ -238,34 +244,23 @@ function useRealtimeMessage(status: RealtimeStatus, leaving: boolean) {
   const online = useOnline();
   const state = !online && status !== "forbidden" ? "offline" : status;
   const delayed = state === "offline" || state === "connecting";
-  const visible = useDelayedLoading(delayed, 500);
+  const desktop = useMinWidth("md");
+  const visible = useDelayedLoading(delayed, desktop ? 500 : 2_000);
   if (delayed && !visible) return null;
   if (state === "connected" || (leaving && online)) return null;
   return statusText[state];
 }
 
 function RealtimeStatusNotice({
-  status,
+  message,
   container,
-  leaving,
 }: {
-  status: RealtimeStatus;
+  message: string | null;
   container: HTMLDivElement | null;
-  leaving: boolean;
 }) {
-  const message = useRealtimeMessage(status, leaving);
   const narrow = !useMinWidth("md");
   if (!message) return null;
-  if (narrow && container)
-    return createPortal(
-      <div
-        role="status"
-        className="shrink-0 border-t bg-muted px-3 py-1 text-center text-xs text-muted-foreground"
-      >
-        {message}
-      </div>,
-      container,
-    );
+  if (narrow && container) return null;
   const notification = (
     <div
       className={`${container ? "absolute" : "fixed"} pointer-events-none inset-x-page-outlet bottom-safe-3 z-50 flex justify-center`}

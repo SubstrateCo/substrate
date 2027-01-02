@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import { PageLayoutContext } from "@/components/layout/page-layout/page-layout-context";
 import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
+import { MobileRealtimeStatus } from "@/components/realtime/mobile-realtime-status";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -58,6 +59,7 @@ export function MobileSectionNav({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <MobileRealtimeStatus />
       {search}
       <div
         ref={layout?.setMobileActions}

@@ -135,3 +135,40 @@ test("realtime recovers messages after lost hints and disconnects", async ({ act
     ],
   ]);
 });
+
+test("mobile connection changes keep the header, draft and navigation still", async ({
+  actors,
+  client,
+}) => {
+  const channel = await conversation(actors.sender, [actors.member.email]);
+  const recipient = await client(actors.member);
+  isolateContext(recipient.page);
+  const page = recipient.page;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visit(recipient, channel.id);
+  const editor = page.getByRole("textbox", { name: /^Message / });
+  await editor.fill("Keep this draft while reconnecting");
+  const header = page.locator('[data-slot="page-header"]:visible');
+  const navigation = page.getByRole("navigation", { name: "Apps", exact: true });
+  const positions = async () =>
+    Promise.all([header.boundingBox(), editor.boundingBox(), navigation.boundingBox()]);
+  const connected = await positions();
+  await page.clock.install();
+  await page.context().setOffline(true);
+  const status = page.getByRole("button", { name: "Offline · Updates paused", exact: true });
+  await page.clock.runFor(1_900);
+  await expect(status).toHaveCount(0);
+  await page.clock.runFor(200);
+  await expect(status).toBeVisible();
+  expect(await positions()).toEqual(connected);
+  await expect(editor).toHaveText("Keep this draft while reconnecting");
+  await status.click();
+  await expect(
+    page.getByText("Live updates will resume automatically when the connection returns."),
+  ).toBeVisible();
+  await page.context().setOffline(false);
+  await page.clock.resume();
+  await expect(status).toHaveCount(0);
+  expect(await positions()).toEqual(connected);
+  await expect(editor).toHaveText("Keep this draft while reconnecting");
+});

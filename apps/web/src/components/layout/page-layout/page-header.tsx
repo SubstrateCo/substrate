@@ -3,6 +3,7 @@ import { useContext, type ReactNode } from "react";
 import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
 import { usePageMobileSectionActions } from "@/components/layout/page-layout/page-layout-context";
 import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
+import { MobileRealtimeStatus } from "@/components/realtime/mobile-realtime-status";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useMinWidth } from "@/hooks/media/use-media-query";
@@ -91,8 +92,9 @@ export function PageHeader({
             </span>
           </Heading>
         </div>
-        {(actions || search) && (
+        {(actions || search || !desktop) && (
           <div className={actionsVariants({ variant })}>
+            <MobileRealtimeStatus />
             {search}
             {actions}
           </div>
