@@ -10,6 +10,7 @@ import type {
 import { runtimeLimits } from "../../limits.ts";
 import { acpProfiles } from "../profiles.ts";
 import { clip, distinguishChoices, standardRequests, type AcpRequestStrategy } from "./strategy.ts";
+import type { ElicitationContentValue } from "@agentclientprotocol/sdk/unstable";
 import { z } from "zod";
 
 const {
@@ -385,8 +386,6 @@ export function normalizeAcpRequest(
   };
 }
 
-type ElicitationValue = string | number | boolean | string[];
-
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
 function hasFractionalDigits(text: string) {
@@ -395,7 +394,7 @@ function hasFractionalDigits(text: string) {
   return places > 0 && /[1-9]/.test(coefficient.replace(".", "").slice(-places));
 }
 
-function withinBounds(property: AcpProperty, value: ElicitationValue) {
+function withinBounds(property: AcpProperty, value: ElicitationContentValue) {
   switch (property.type ?? "") {
     case "number":
     case "integer": {
@@ -434,10 +433,10 @@ function withinBounds(property: AcpProperty, value: ElicitationValue) {
 export type AcpResponse =
   | string
   | null
-  | { action: "accept"; content: Record<string, ElicitationValue> }
+  | { action: "accept"; content: Record<string, ElicitationContentValue> }
   | { action: string };
 
-function fieldValue(field: FormField, values: string[]): ElicitationValue | undefined {
+function fieldValue(field: FormField, values: string[]): ElicitationContentValue | undefined {
   const chosen = (label: string) => field.choices.find((choice) => choice.label === label)?.value;
   const first = values.at(0);
   if (first === undefined) return undefined;
@@ -492,7 +491,7 @@ export function acpRequestResponse(
   const fields = formFields(data, strategy);
   if (!fields) return { action: "decline" };
   if (!Object.keys(response.answers).length) return { action: "decline" };
-  const content: Record<string, ElicitationValue> = {};
+  const content: Record<string, ElicitationContentValue> = {};
   for (const field of fields) {
     const answers = response.answers[field.key] ?? [];
     const offered = (answer: string) => field.choices.some((choice) => choice.label === answer);

@@ -2,12 +2,15 @@ import type { NativeRequestPayload } from "@substrate/contracts/harness-runtime"
 
 import { permissionRequest } from "./permission-request.ts";
 import {
-  type AcpProperty,
   acpRequestData,
   acpRequestResponse,
   asksForSecret,
   normalizeAcpRequest,
 } from "./requests.ts";
+import type {
+  ElicitationContentValue,
+  ElicitationPropertySchema,
+} from "@agentclientprotocol/sdk/unstable";
 import { expect, test } from "bun:test";
 
 const denyOption = (payload: NativeRequestPayload) =>
@@ -511,18 +514,23 @@ test("form answers respect numeric, Unicode string and list bounds even for opti
     [{ type: "string", maxLength: 2 }, ["abc"], ["😀a"], "😀a"],
     [{ type: "string", enum: ["abc"], maxLength: 2 }, ["abc"], [], undefined],
     [
-      { type: "array", items: { enum: ["a", "b", "c"] }, minItems: 2, maxItems: 2 },
+      { type: "array", items: { type: "string", enum: ["a", "b", "c"] }, minItems: 2, maxItems: 2 },
       ["a"],
       ["a", "b"],
       ["a", "b"],
     ],
     [
-      { type: "array", items: { enum: ["a", "b", "c"] }, maxItems: 2 },
+      { type: "array", items: { type: "string", enum: ["a", "b", "c"] }, maxItems: 2 },
       ["a", "b", "c"],
       ["a", "b"],
       ["a", "b"],
     ],
-  ] satisfies [AcpProperty, string[], string[], string | number | string[] | undefined][]) {
+  ] satisfies [
+    property: ElicitationPropertySchema,
+    invalid: string[],
+    valid: string[],
+    expected: ElicitationContentValue | undefined,
+  ][]) {
     const data = acpRequestData.parse({
       mode: "form",
       requestedSchema: { properties: { value: property } },
