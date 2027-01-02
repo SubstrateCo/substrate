@@ -12,9 +12,9 @@ import { processWithPipes } from "./test-support.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Cause, Effect, Exit } from "effect";
 import { throws } from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 let root: string;
 beforeEach(async () => {
@@ -254,6 +254,35 @@ test("Windows lookup follows PATH order, then PATHEXT order, and ignores files w
       findCommands("claude", `${npm};"${native}"`, { platform: "win32", pathext: ".EXE;.CMD" }),
     ),
   ).toEqual([join(npm, "claude.cmd"), join(npm, "claude.ps1"), join(native, "claude.exe")]);
+});
+
+test.each(["win32", "linux"] as const)(
+  "%s lookup skips a directory named like the CLI before a valid file",
+  async (platform) => {
+    const name = platform === "win32" ? "claude.exe" : "claude";
+    const first = await files("first", []);
+    await mkdir(join(first, name));
+    const second = await files("second", [name]);
+    await chmod(join(second, name), 0o755);
+    expect(
+      await runLifecycle(
+        findCommands("claude", [first, second].join(platform === "win32" ? ";" : delimiter), {
+          platform,
+          pathext: ".EXE",
+        }),
+      ),
+    ).toEqual([join(second, name)]);
+  },
+);
+
+posixOnly("POSIX lookup skips a non-executable file before a valid CLI", async () => {
+  const first = await files("first", ["claude"]);
+  await chmod(join(first, "claude"), 0o644);
+  const second = await files("second", ["claude"]);
+  await chmod(join(second, "claude"), 0o755);
+  expect(await runLifecycle(findCommands("claude", [first, second].join(delimiter)))).toEqual([
+    join(second, "claude"),
+  ]);
 });
 
 test("Windows variable overrides replace every case variant of the name", () => {

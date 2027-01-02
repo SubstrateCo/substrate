@@ -5,7 +5,8 @@ import { Effect } from "effect";
 import { spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { EventEmitter } from "node:events";
-import { access, realpath } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, realpath, stat } from "node:fs/promises";
 import { delimiter, extname, join } from "node:path";
 
 const { stopTimeoutMs, versionTimeoutMs, versionOutputMaxCharacters } = runtimeLimits.process;
@@ -34,8 +35,10 @@ export function isWindowsNative(file: string): boolean {
 }
 
 const existingFile = Effect.fnUntraced(
-  function* (candidate: string) {
-    yield* nativeCall(() => access(candidate));
+  function* (candidate: string, windows: boolean) {
+    const info = yield* nativeCall(() => stat(candidate));
+    if (!info.isFile()) return undefined;
+    if (!windows) yield* nativeCall(() => access(candidate, constants.X_OK));
     return yield* nativeCall(() => realpath(candidate));
   },
   Effect.catch(() => Effect.succeed(undefined)),
@@ -53,7 +56,7 @@ export const findCommands = Effect.fnUntraced(function* (
     const folder = directory.trim().replace(/^"+|"+$/g, "");
     if (!folder) continue;
     for (const extension of extensions) {
-      const resolved = yield* existingFile(join(folder, name + extension));
+      const resolved = yield* existingFile(join(folder, name + extension), windows);
       if (!resolved) continue;
       if (windows && !extensions.includes(extname(resolved).toLowerCase())) continue;
       if (!found.includes(resolved)) found.push(resolved);
