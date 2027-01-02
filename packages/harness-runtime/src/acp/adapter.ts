@@ -176,7 +176,7 @@ class AcpAdapter {
   }
 
   private async request<R>(request: AcpClientRequest<R>, signal: AbortSignal): Promise<R> {
-    if (this.closed || signal.aborted) return request.cancelled();
+    if (this.closed || signal.aborted || this.turnState?.interrupted) return request.cancelled();
     if (!this.client.owns(request.sessionId) || !this.turnState) return request.deny();
     this.transcript.flush();
     let requestId: string | undefined;

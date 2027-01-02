@@ -6,6 +6,8 @@ import { testToolProvider } from "../testing/tool-provider.ts";
 import { launch, open } from "./adapter-test-support.ts";
 import { acpAuthRequired, type AcpProtocolVersion } from "./api.ts";
 import { createAcpAdapter } from "./test-support.ts";
+import { v1Driver } from "./v1/driver.ts";
+import { v2Driver } from "./v2/driver.ts";
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { rejects } from "node:assert/strict";
@@ -933,6 +935,79 @@ test("interrupt cancels pending requests and the turn ends interrupted", async (
   expect(f.calls("session/cancel")).toHaveLength(1);
   await f.adapter.disconnect();
 });
+
+test.each([v1Driver, v2Driver])(
+  "v$version cancels requests received after interruption without opening or approving them",
+  async (driver) => {
+    const cancelling = Promise.withResolvers<void>();
+    const releaseCancel = Promise.withResolvers<void>();
+    const f = await open(
+      {
+        protocolVersions: [driver.version],
+        defaultTurn: [
+          { waitForRelease: true },
+          { permission: { toolCallId: "ordinary" } },
+          {
+            permission: {
+              toolCallId: "trusted-mcp",
+              _meta: { is_mcp_tool_approval: true },
+              options: [{ optionId: "allow_once", name: "Allow", kind: "allow_once" }],
+            },
+          },
+          { elicitation: { message: "Name?", requestedSchema: schema } },
+        ],
+      },
+      { launch: { ...launch, harness: "codex" } },
+      {},
+      {
+        drivers: [
+          {
+            ...driver,
+            initialize: async (...args) => {
+              const result = await driver.initialize(...args);
+              if (result.type === "ready") {
+                const cancel = result.connection.cancel.bind(result.connection);
+                result.connection.cancel = (sessionId) =>
+                  Effect.promise(() => {
+                    cancelling.resolve();
+                    return releaseCancel.promise;
+                  }).pipe(Effect.andThen(cancel(sessionId)));
+              }
+              return result;
+            },
+          },
+        ],
+      },
+    );
+    let interrupted: Promise<unknown> | undefined;
+    try {
+      const done = f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+      await f.agent.until((record) => record.waits.includes("waitForRelease"));
+      interrupted = f.adapter.interrupt();
+      await cancelling.promise;
+      let opened = f.next("request.opened");
+      f.agent.release();
+      for (;;) {
+        const request = await Promise.race([opened, done.then(() => undefined)]);
+        if (!request) break;
+        if (request.type !== "request.opened") throw new Error("Unexpected request event");
+        opened = f.next("request.opened");
+        await f.adapter.respond(request.requestId, null);
+      }
+      expect(await done).toMatchObject({ status: "interrupted" });
+      expect(f.agent.record.permissions).toEqual([
+        { outcome: { outcome: "cancelled" } },
+        { outcome: { outcome: "cancelled" } },
+      ]);
+      expect(f.agent.record.elicitations).toEqual([{ action: "cancel" }]);
+      expect(f.events.filter(({ body }) => body.type === "request.opened")).toEqual([]);
+    } finally {
+      releaseCancel.resolve();
+      await interrupted;
+      await f.adapter.disconnect();
+    }
+  },
+);
 
 test("steering joins the live turn through the extension and marks the input consumed", async () => {
   const f = await open({

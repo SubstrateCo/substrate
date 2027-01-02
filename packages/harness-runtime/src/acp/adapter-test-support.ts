@@ -20,7 +20,7 @@ export async function open(
   script: FakeAgentScript,
   options: Partial<Omit<AcpConnectOptions, "context">> = {},
   context: Partial<AdapterContext> = {},
-  deps: Pick<AcpConnectDeps, "usageCommand"> = {},
+  deps: Pick<AcpConnectDeps, "usageCommand" | "drivers"> = {},
 ): Promise<Fixture> {
   const events: Fixture["events"] = [];
   const waiters: { type: string; resolve(body: HarnessEventBody): void }[] = [];
