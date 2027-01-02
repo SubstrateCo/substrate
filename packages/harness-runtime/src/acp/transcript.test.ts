@@ -87,6 +87,37 @@ test("the transcript flushes text before tools and emits each tool terminal even
   ]);
 });
 
+test("v2 message replacements retain their original turn ownership", () => {
+  const events: { body: HarnessEventBody; scope?: EventScope }[] = [];
+  const transcript = new AcpTranscript(
+    { emit: (body, scope) => events.push({ body, scope }) },
+    () => "turn",
+  );
+  const updates = new SessionUpdatesV2();
+  const message = (text: string) => {
+    const update = updates.reduce({
+      sessionUpdate: "agent_message",
+      messageId: "a",
+      content: [{ type: "text", text }],
+    });
+    if (update?.type === "text") transcript.update(update);
+  };
+  transcript.beginTurn();
+  message("First");
+  transcript.flush();
+  message("First answer");
+  transcript.beginTurn();
+  message("First answer, late");
+  transcript.update({ type: "text", text: "Current", messageId: "b" });
+  transcript.flush();
+  expect(events).toEqual([
+    { body: { type: "text", text: "First" }, scope: "turn" },
+    { body: { type: "text", text: " answer" }, scope: "turn" },
+    { body: { type: "text", text: ", late" }, scope: "session" },
+    { body: { type: "text", text: "Current" }, scope: "turn" },
+  ]);
+});
+
 test("v1 tool calls retain a short result summary and target", () => {
   const update = updateV1({
     sessionUpdate: "tool_call_update",

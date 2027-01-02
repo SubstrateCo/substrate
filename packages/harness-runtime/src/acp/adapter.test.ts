@@ -358,6 +358,44 @@ test("a turn emits whole text messages, labelled tool items and usage", async ()
   await f.adapter.disconnect();
 });
 
+test.each([1, 2])(
+  "late ACP text keeps a known prior message out of the next turn (v%i)",
+  async (version) => {
+    const f = await open({
+      protocolVersions: [version],
+      turns: {
+        A: [
+          { text: "First", messageId: "a1" },
+          { text: " answer", messageId: "a1" },
+          { text: "Other", messageId: "a2" },
+        ],
+        B: [
+          { text: "Late first", messageId: "a1" },
+          { text: "Current ", messageId: "b1" },
+          { text: "answer", messageId: "b1" },
+          { text: "Late other", messageId: "a2" },
+          ...(version === 2 ? [{ text: " updated", messageId: "a1" }] : [{ text: "No ID" }]),
+        ],
+      },
+    });
+    try {
+      await f.adapter.turn({ inputIds: ["a"], text: "A" }, { mode: "interactive" });
+      f.events.length = 0;
+      await f.adapter.turn({ inputIds: ["b"], text: "B" }, { mode: "interactive" });
+      expect(f.events.filter(({ body }) => body.type === "text")).toEqual([
+        { body: { type: "text", text: "Late first" }, scope: "session" },
+        { body: { type: "text", text: "Current answer" }, scope: "turn" },
+        { body: { type: "text", text: "Late other" }, scope: "session" },
+        version === 2
+          ? { body: { type: "text", text: " updated" }, scope: "session" }
+          : { body: { type: "text", text: "No ID" }, scope: "turn" },
+      ]);
+    } finally {
+      await f.adapter.disconnect();
+    }
+  },
+);
+
 test("v1 keeps parent output after foreground completion in the delegated turn", async () => {
   const f = await open({
     protocolVersions: [1],

@@ -380,7 +380,7 @@ class AcpAdapter {
         this.connection.capabilities.steering === "native"
       )
         turn.promptSteers = yield* FiberSet.make<void, never>();
-      this.transcript.flush();
+      this.transcript.beginTurn();
       this.turnState = turn;
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {

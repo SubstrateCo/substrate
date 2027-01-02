@@ -21,6 +21,9 @@ export class AcpTranscript {
   private readonly toolCalls = new Map<string, ToolState>();
   private text = "";
   private messageId: string | undefined;
+  private textScope: EventScope | undefined;
+  private turn = 0;
+  private readonly messageTurns = new Map<string, number>();
 
   constructor(
     private readonly context: Pick<
@@ -31,19 +34,34 @@ export class AcpTranscript {
   ) {}
 
   flush() {
-    if (this.text.trim()) this.context.emit({ type: "text", text: this.text }, this.scope());
+    if (this.text.trim())
+      this.context.emit({ type: "text", text: this.text }, this.textScope ?? this.scope());
     this.text = "";
+  }
+
+  beginTurn() {
+    this.flush();
+    this.turn++;
   }
 
   update(update: Exclude<AcpOutput, { type: "usage" }>) {
     switch (update.type) {
-      case "text":
-        if (update.messageId !== this.messageId) {
+      case "text": {
+        // ACP v1/v2 ContentChunk IDs identify one message, even when chunks interleave.
+        if (update.messageId && !this.messageTurns.has(update.messageId))
+          this.messageTurns.set(update.messageId, this.turn);
+        const scope =
+          update.messageId && this.messageTurns.get(update.messageId) !== this.turn
+            ? "session"
+            : this.scope();
+        if (update.messageId !== this.messageId || scope !== this.textScope) {
           this.flush();
           this.messageId = update.messageId;
+          this.textScope = scope;
         }
         this.text += update.text;
         return;
+      }
       case "tool":
         if (!update.child && !this.toolCalls.has(update.toolCallId)) this.flush();
         this.tool(update);
