@@ -16,11 +16,12 @@ const extension = { antigravity: { systemPrompt: { append: true } } };
 const agentInfo = { name: "Antigravity ACP Server", version: "1.6.0" };
 
 test.each(["new", "resume", "load"] as const)(
-  "Antigravity appends the same managed prefix on session/%s",
+  "Antigravity sends the managed prefix only on new/resume (session/%s)",
   async (method) => {
     const resumeId = method === "new" ? undefined : "saved-session";
     const f = await open(
       {
+        agentInfo,
         agentCapabilities: {
           loadSession: true,
           mcpCapabilities: { http: true },
@@ -33,7 +34,14 @@ test.each(["new", "resume", "load"] as const)(
         },
       },
       { launch, prefixChannel, prefix, resumeId },
-      { directory: "C:/workspace", managedDirectory: "C:/agent", sessionTitle: "Agent" },
+      {
+        directory: "C:/workspace",
+        managedDirectory: "C:/agent",
+        sessionTitle: "Agent",
+        mcpServers: [
+          { name: "web", transport: "http", url: "https://mcp.example.com/", headers: {} },
+        ],
+      },
     );
     try {
       expect(f.calls(`session/${method}`)).toEqual([
@@ -41,17 +49,53 @@ test.each(["new", "resume", "load"] as const)(
           ...(resumeId && { sessionId: resumeId }),
           cwd: "C:/workspace",
           additionalDirectories: ["C:/agent"],
-          mcpServers: [],
-          _meta: { antigravity: { systemPrompt: { append: prefix } } },
+          mcpServers: [{ type: "http", name: "web", url: "https://mcp.example.com/", headers: [] }],
+          ...(method !== "load" && {
+            _meta: { antigravity: { systemPrompt: { append: prefix } } },
+          }),
         },
       ]);
       expect(f.calls("session/set_title")).toEqual([]);
-      expect(f.adapter.capabilities.steer).toBe(false);
+      expect(f.adapter.capabilities.steer).toBe(true);
       if (method === "load") expect(f.events).toEqual([]);
     } finally {
       await f.adapter.disconnect();
     }
     expect(f.calls("session/close")).toEqual([{ sessionId: resumeId ?? "fake-session-1" }]);
+  },
+);
+
+test.each([
+  { name: agentInfo.name, appendExtension: false },
+  { name: "Other ACP Server", appendExtension: true },
+])(
+  "session/load preserves prompt delivery for $name (extension=$appendExtension)",
+  async (peer) => {
+    const f = await open(
+      {
+        agentInfo: { ...agentInfo, name: peer.name },
+        agentCapabilities: {
+          loadSession: true,
+          sessionCapabilities: { systemPrompt: {} },
+          ...(peer.appendExtension && { _meta: extension }),
+        },
+      },
+      { launch, prefixChannel, prefix, resumeId: "saved-session" },
+    );
+    try {
+      expect(f.calls("session/load")).toEqual([
+        {
+          sessionId: "saved-session",
+          cwd: "C:/agent",
+          mcpServers: [],
+          ...(peer.appendExtension
+            ? { _meta: { antigravity: { systemPrompt: { append: prefix } } } }
+            : { systemPrompt: { mode: "append", content: [{ type: "text", text: prefix }] } }),
+        },
+      ]);
+    } finally {
+      await f.adapter.disconnect();
+    }
   },
 );
 

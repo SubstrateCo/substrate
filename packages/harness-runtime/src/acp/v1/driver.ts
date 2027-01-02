@@ -211,12 +211,17 @@ function connectionV1(
     signal: AbortSignal,
   ) =>
     call(async () => {
+      const request = setupV1(setup, promptAppendExtension);
+      // agy 1.5.30/1.6.0 retain the creation append on load; resending stacks it
+      // (robbin/paseo-antigravity v0.13.0 validation; getpaseo/paseo#15582).
+      if (
+        method === "session/load" &&
+        initialized.agentInfo?.name === "Antigravity ACP Server" &&
+        promptAppendExtension
+      )
+        delete request._meta;
       const restored = await sessions.create(async () => ({
-        ...(await agent.request(
-          method,
-          { sessionId, ...setupV1(setup, promptAppendExtension) },
-          bounded(signal),
-        )),
+        ...(await agent.request(method, { sessionId, ...request }, bounded(signal))),
         sessionId,
       }));
       return { sessionId, configOptions: configOptionsV1(restored.configOptions) };
