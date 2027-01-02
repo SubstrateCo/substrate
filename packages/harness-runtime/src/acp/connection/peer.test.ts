@@ -246,6 +246,54 @@ test("probeConfigOptions otherwise opens, closes and deletes a throwaway session
   await runLifecycle(peer.close());
 });
 
+test.each([false, true])(
+  "temporary discovery falls back to early options only without a response model (present: %s)",
+  async (responseHasModel) => {
+    const response = responseHasModel
+      ? [{ ...configOptions[0]!, currentValue: "large" }, configOptions[1]!]
+      : [configOptions[1]!];
+    const { peer } = await open({
+      configOptions: response,
+      newSessionUpdates: [
+        { update: { sessionUpdate: "config_option_update", configOptions } },
+        {
+          sessionId: "another-session",
+          update: { sessionUpdate: "config_option_update", configOptions: [] },
+        },
+      ],
+    });
+    try {
+      expect(
+        await runLifecycle(peer.probeConfigOptions("C:/agent", AbortSignal.timeout(5000))),
+      ).toEqual(
+        responseHasModel
+          ? [{ ...flattened[0]!, currentValue: "large" }, flattened[1]!]
+          : flattened,
+      );
+    } finally {
+      await runLifecycle(peer.close());
+    }
+  },
+);
+
+test("temporary discovery does not use another session's early model options", async () => {
+  const { peer } = await open({
+    newSessionUpdates: [
+      {
+        sessionId: "another-session",
+        update: { sessionUpdate: "config_option_update", configOptions },
+      },
+    ],
+  });
+  try {
+    expect(
+      await runLifecycle(peer.probeConfigOptions("C:/agent", AbortSignal.timeout(5000))),
+    ).toEqual([]);
+  } finally {
+    await runLifecycle(peer.close());
+  }
+});
+
 test("probing an agent that needs sign-in fails with the auth-required code", async () => {
   const { peer } = await open({ requireAuth: true });
   await rejects(runLifecycle(peer.probeConfigOptions("C:/agent", AbortSignal.timeout(5000))), {

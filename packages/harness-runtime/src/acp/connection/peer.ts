@@ -1,6 +1,6 @@
 import { HarnessError } from "../../errors.ts";
 import { type NativeLifecycleError } from "../../native.ts";
-import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "../api.ts";
+import type { AcpConfigOption, AcpLaunch, AcpPeer, OpenAcpPeer } from "../api.ts";
 import type { AcpDriverHandlers, AcpSessionOpened, DriverCall } from "../driver.ts";
 import { acpProfiles } from "../profiles.ts";
 import { cancellableCall, cleanupCall, connectAcp, type AcpConnectDeps } from "./connection.ts";
@@ -16,11 +16,16 @@ export const openAcpPeerWith = Effect.fn("harness.openPeer")(function* (
   options: Parameters<OpenAcpPeer>[1],
   deps: AcpConnectDeps = {},
 ): Effect.fn.Return<AcpPeer, NativeLifecycleError | HarnessError> {
+  const discoveryUpdates = new Set<Map<string, AcpConfigOption[]>>();
   const live = yield* connectAcp(
     launch,
     options.cwd,
     {
       ...noAsk,
+      update: (sessionId, update) => {
+        if (update.type === "config")
+          for (const pending of discoveryUpdates) pending.set(sessionId, update.options);
+      },
       urlRequest: options.onUrl,
       urlComplete: options.onUrlComplete,
     },
@@ -56,11 +61,19 @@ export const openAcpPeerWith = Effect.fn("harness.openPeer")(function* (
     agentInfo: connection.agentInfo,
     capabilities,
     authMethods,
-    probeConfigOptions: (cwd, signal) => {
+    probeConfigOptions: Effect.fnUntraced(function* (cwd: string, signal: AbortSignal) {
       if (capabilities.sessionOptions)
-        return cancellableCall(signal, (request) => connection.sessionOptions(cwd, request));
-      return temporarySession(cwd, signal, (opened) => Effect.succeed(opened.configOptions));
-    },
+        return yield* cancellableCall(signal, (request) => connection.sessionOptions(cwd, request));
+      const pending = new Map<string, AcpConfigOption[]>();
+      discoveryUpdates.add(pending);
+      return yield* temporarySession(cwd, signal, (opened) =>
+        Effect.succeed(
+          opened.configOptions.some((option) => option.category === "model")
+            ? opened.configOptions
+            : pending.get(opened.sessionId) ?? opened.configOptions,
+        ),
+      ).pipe(Effect.ensuring(Effect.sync(() => discoveryUpdates.delete(pending))));
+    }),
     // claude-agent-acp/dist/quota-status.js:148 reads get_usage via a live session.
     probeQuota:
       capabilities.quota && quota
