@@ -1,8 +1,5 @@
-import type { AgentTriggerKind } from "@substrate/contracts/agents";
 import { isDirectConversation, type ConversationKind } from "@substrate/contracts/messaging/input";
 import type { EntityType } from "@substrate/contracts/records";
-
-import { wakeKind } from "./wake-kind";
 
 /** Who wrote a message or made a change. */
 export type WorkAuthor =
@@ -16,8 +13,6 @@ export type WorkCause =
       author: WorkAuthor;
       conversationKind: ConversationKind;
       mentioned: boolean;
-      /** The owner's trigger kinds that start no work for this agent. */
-      disabled: readonly AgentTriggerKind[];
     }
   | { type: "record"; changedBy: WorkAuthor };
 
@@ -37,12 +32,7 @@ export type OwnerWorkDecision =
   | { type: "deny"; reason: OwnerWorkDenial };
 
 /**
- * Who may give an agent work, for agents of either kind: only its owner. An agent never wakes
- * itself or another agent, and another person's message or change gives it no work. An inactive
- * agent gets none. The owner's message gives work when it mentions the agent or is a direct
- * message, unless the owner turned that trigger off; the owner's change gives work when it made the
- * agent responsible for a record. Pure: callers read the facts, and decide on top of an allowed
- * cause where the work goes (a session and turn, or an inbox item).
+ * Checks only the owner-authored path. Delegation and Jev routing are handled by callers.
  */
 export function decideOwnerWork(cause: WorkCause, agent: WorkRecipient): OwnerWorkDecision {
   const author = cause.type === "message" ? cause.author : cause.changedBy;
@@ -53,12 +43,9 @@ export function decideOwnerWork(cause: WorkCause, agent: WorkRecipient): OwnerWo
   if (author.userId !== agent.ownerUserId) return { type: "deny", reason: "not_owner" };
   if (!agent.active) return { type: "deny", reason: "not_active" };
   if (cause.type === "record") return { type: "allow", kind: "record" };
-  const kind = wakeKind({
-    mentioned: cause.mentioned,
-    directMessage: isDirectConversation(cause.conversationKind),
-    disabled: cause.disabled,
-  });
-  if (kind === "mention" || kind === "direct_message") return { type: "allow", kind };
+  if (cause.mentioned) return { type: "allow", kind: "mention" };
+  if (isDirectConversation(cause.conversationKind))
+    return { type: "allow", kind: "direct_message" };
   return { type: "deny", reason: "not_triggered" };
 }
 

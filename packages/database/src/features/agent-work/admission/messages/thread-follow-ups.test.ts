@@ -628,6 +628,12 @@ test("a mixed mention routes directly to the owner's agent and waits for Jev acr
   ]);
   const decision = await claimThreadReply(f.db);
   expect(decision?.candidateIds).toEqual([other.actorId]);
+  expect(decision?.packet).toMatchObject({
+    agents: ["Security"],
+    owners: ["Bob"],
+    relationships: ["colleague"],
+    reply: "@other @agent_0 Review this",
+  });
   await decision!.complete(0);
   expect(await messageWakes(message.id)).toContainEqual(
     expect.objectContaining({ source: "subscription_event", userAgentId: other.agentId }),

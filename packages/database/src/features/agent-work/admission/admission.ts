@@ -15,7 +15,6 @@ import {
   type TurnStatus,
   type WakeDedupeKey,
 } from "@substrate/contracts/agent-work";
-import type { AgentTriggerKind } from "@substrate/contracts/agents";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 import { isDirectConversation, type ConversationKind } from "@substrate/contracts/messaging/input";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
@@ -198,7 +197,6 @@ export type MessageFacts = {
   delegation?: { ownerUserId: string; rootId: string; senderTurnId: string } | null;
   agent: AdmissionAgent;
   mentioned: boolean;
-  disabled: readonly AgentTriggerKind[];
   threadTurn: ThreadTurnFacts | null;
 };
 
@@ -266,7 +264,6 @@ function threadContext(
     turn.kind === "interactive" &&
     !turn.handoff &&
     passiveStatuses.includes(turn.status) &&
-    !facts.disabled.includes("thread_reply") &&
     turn.passiveBatches < passiveBatchBudget &&
     message.createdAt.getTime() - turn.since.getTime() < passiveWindowMs;
   if (!joins) return null;
@@ -319,7 +316,6 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
       author,
       conversationKind,
       mentioned: facts.mentioned,
-      disabled: facts.disabled,
     },
     { ...facts.agent, active: true },
   );

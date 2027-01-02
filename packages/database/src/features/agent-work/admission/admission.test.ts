@@ -19,7 +19,6 @@ const owner = { kind: "human" as const, userId: "alice" };
 const facts: MessageFacts = {
   agent,
   mentioned: false,
-  disabled: [],
   threadTurn: null,
 };
 
@@ -93,27 +92,15 @@ const messageCases: [string, MessageTrigger, Partial<MessageFacts>, AdmissionDec
     { type: "deny", reason: "own_message" },
   ],
   [
-    "a disabled direct-message trigger stops agent DM work",
-    sent(owner, "agent_dm"),
-    { disabled: ["direct_message"] },
-    { type: "deny", reason: "not_triggered" },
-  ],
-  [
     "an owner's thread reply does not admit work for an agent that never joined",
     sent(owner, "group"),
     {},
     { type: "deny", reason: "not_triggered" },
   ],
   [
-    "a disabled winning kind stops the work without falling back",
-    sent(owner, "dm"),
-    { mentioned: true, disabled: ["mention"] },
-    { type: "deny", reason: "not_triggered" },
-  ],
-  [
-    "a disabled weaker kind does not stop a stronger one",
+    "an owner's channel mention admits work",
     sent(owner, "channel"),
-    { mentioned: true, disabled: ["thread_reply"] },
+    { mentioned: true },
     admitted(thread),
   ],
 ];
@@ -163,22 +150,21 @@ test("another person's or agent's thread message joins the live interactive thre
     ).toEqual(passive);
 });
 
-const passiveCases: [string, Partial<MessageFacts>, Partial<ThreadTurnFacts>][] = [
-  ["the turn is unattended", {}, { kind: "unattended" }],
-  ["the turn hands its epoch off", {}, { handoff: true }],
-  ["the turn is stopping", {}, { status: "stopping" }],
-  ["the turn already has 20 batches", {}, { passiveBatches: 20 }],
-  ["the turn started 10 minutes ago", {}, { since: new Date(sentAt.getTime() - 10 * 60_000) }],
-  ["thread follow-ups are off", { disabled: ["thread_reply"] }, {}],
+const passiveCases: [string, Partial<ThreadTurnFacts>][] = [
+  ["the turn is unattended", { kind: "unattended" }],
+  ["the turn hands its epoch off", { handoff: true }],
+  ["the turn is stopping", { status: "stopping" }],
+  ["the turn already has 20 batches", { passiveBatches: 20 }],
+  ["the turn started 10 minutes ago", { since: new Date(sentAt.getTime() - 10 * 60_000) }],
 ];
 
-for (const [name, overrides, turn] of passiveCases)
+for (const [name, turn] of passiveCases)
   test(`passive context does not join when ${name}`, () => {
     expect(
       decideAdmission({
         type: "message",
         trigger: sent({ kind: "human", userId: "bob" }, "channel"),
-        facts: { ...facts, ...overrides, threadTurn: { ...liveTurn, ...turn } },
+        facts: { ...facts, threadTurn: { ...liveTurn, ...turn } },
       }),
     ).toEqual({ type: "deny", reason: "not_owner" });
   });

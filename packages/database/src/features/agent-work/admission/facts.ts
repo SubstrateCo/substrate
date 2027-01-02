@@ -100,7 +100,6 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
           agent: trigger.resolvedAgent,
           delegation,
           mentioned: true,
-          disabled: [],
           threadTurn: null,
         },
       },
@@ -179,7 +178,6 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
       agent,
       delegation,
       mentioned: mentioned.has(agent.actorId) || trigger.implicitActorId === agent.actorId,
-      disabled: [],
       threadTurn: turns.get(agent.userAgentId) ?? null,
     },
   }));

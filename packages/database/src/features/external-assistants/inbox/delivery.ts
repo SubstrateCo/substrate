@@ -79,7 +79,6 @@ export function decideExternalDelivery(input: ExternalDeliveryInput): ExternalDe
       author,
       conversationKind,
       mentioned: input.facts.mentioned,
-      disabled: [],
     },
     { ...assistant, active: active(assistant) },
   );

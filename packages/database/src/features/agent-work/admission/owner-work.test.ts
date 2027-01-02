@@ -9,12 +9,12 @@ const other: WorkAuthor = { kind: "human", userId: "other" };
 const itself: WorkAuthor = { kind: "agent", actorEntityId: "agent" };
 const anotherAgent: WorkAuthor = { kind: "agent", actorEntityId: "agent-2" };
 
-const message = (
-  author: WorkAuthor,
-  conversationKind: ConversationKind,
-  mentioned = false,
-  disabled: ("mention" | "direct_message")[] = [],
-) => ({ type: "message" as const, author, conversationKind, mentioned, disabled });
+const message = (author: WorkAuthor, conversationKind: ConversationKind, mentioned = false) => ({
+  type: "message" as const,
+  author,
+  conversationKind,
+  mentioned,
+});
 
 const allow = (kind: "mention" | "direct_message" | "record"): OwnerWorkDecision => ({
   type: "allow",
@@ -44,24 +44,6 @@ test.each<[string, Parameters<typeof decideOwnerWork>[0], boolean, OwnerWorkDeci
   [
     "the owner's discussion comment without a mention",
     message(owner, "discussion"),
-    true,
-    deny("not_triggered"),
-  ],
-  [
-    "a mention the owner turned off",
-    message(owner, "channel", true, ["mention"]),
-    true,
-    deny("not_triggered"),
-  ],
-  [
-    "a direct message the owner turned off",
-    message(owner, "agent_dm", false, ["direct_message"]),
-    true,
-    deny("not_triggered"),
-  ],
-  [
-    "a turned-off mention does not fall back to the direct message",
-    message(owner, "agent_dm", true, ["mention"]),
     true,
     deny("not_triggered"),
   ],
