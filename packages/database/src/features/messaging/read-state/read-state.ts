@@ -308,9 +308,9 @@ export function readOperations(
           options,
         ).catch((error: Error) => denyDeletedConversation(error));
         if (!position) throw new AccessDeniedError();
-        const { threadId, moved, readExceptions } = position;
+        const { threadId, moved } = position;
         const at = sql`${position.at}::timestamptz`;
-        if (moved || readExceptions)
+        if (moved)
           effectsFor(tx).hint({
             audience: realtimeKeys.actor(scope.organizationId, actor.entityId),
             domain: "messaging",

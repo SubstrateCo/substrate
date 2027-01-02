@@ -127,8 +127,11 @@ test("promoting an unread reply behind the timeline read position keeps it unrea
   expect(await bob.unreadCounts()).toMatchObject([
     { firstUnreadMessageId: reply.id, unreadReplyThreadIds: [] },
   ]);
-  await bob.markRead(dm.id, reply.id);
+  const read = await bob.markRead(dm.id, reply.id);
+  // Without realtime, this flag is the client's only signal to refresh unread counts.
+  expect(read.moved).toBe(true);
   expect(await bob.unreadMessageIds()).toEqual([]);
+  expect((await bob.markRead(dm.id, reply.id)).moved).toBe(false);
 });
 
 test("an unread reply stays unread across two transfers into threads already read past it", async () => {

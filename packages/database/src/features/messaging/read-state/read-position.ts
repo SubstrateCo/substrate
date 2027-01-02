@@ -77,7 +77,6 @@ export async function advanceReadPosition(
     at: string;
     threadId: string | null;
     moved: boolean;
-    readExceptions: boolean;
   }>(sql`WITH authorized AS (${authorized}),
       timeline AS (${upsert(false)}),
       thread AS (${upsert(true)}),
@@ -97,8 +96,8 @@ export async function advanceReadPosition(
         RETURNING e.unread
       )
     SELECT authorized.at::text AS at, authorized.thread_id AS "threadId",
-      EXISTS (SELECT 1 FROM cleared WHERE unread) AS "readExceptions",
-      coalesce(timeline.moved, thread.moved, false) AS moved
+      (coalesce(timeline.moved, thread.moved, false)
+        OR EXISTS (SELECT 1 FROM cleared WHERE unread)) AS moved
     FROM authorized LEFT JOIN timeline ON true LEFT JOIN thread ON true`);
   return position;
 }

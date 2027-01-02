@@ -352,7 +352,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           row.messageId,
           { threadId: row.threadId ?? undefined },
         );
-        moved ||= !!(position?.moved || position?.readExceptions);
+        moved ||= position?.moved ?? false;
       }
       if (moved)
         effects.hint({
