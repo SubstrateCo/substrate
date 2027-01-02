@@ -55,9 +55,8 @@ import {
 } from "drizzle-orm";
 import { alias, type PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 
-interface SearchResult {
+type SearchResult = {
   id: string;
-  kind: Exclude<ContextSearchKind, "all">;
   title: string;
   image?: string | null;
   /** The container of a child record, such as a task's project, and its title. */
@@ -73,14 +72,13 @@ interface SearchResult {
   authorName?: string;
   createdAt?: Date;
   agentId?: string;
-  ownerName?: string;
   avatar?: AgentAvatarCode;
   /** Set on an agent result: the external assistant's provider, or null for an internal agent. */
   provider?: ExternalProvider | null;
   private?: boolean;
   membership?: ChannelMembership;
   memberCount?: number;
-}
+} & ({ kind: "agent"; ownerName: string } | { kind: Exclude<ContextSearchKind, "all" | "agent"> });
 
 function messageResultColumns() {
   return {
@@ -651,7 +649,7 @@ export async function contextSearch(
         agentId: sql<
           string | null
         >`case when ${userAgents.userId} = ${scope.userId} then ${userAgents.id} end`,
-        ownerName: picker ? user.name : sql<null>`null`,
+        ownerName: user.name,
         avatar: userAgents.avatarCode,
         provider: userAgents.provider,
         rank: rankBy(userAgents.name),
@@ -699,10 +697,9 @@ export async function contextSearch(
       .limit(limit);
     branchRows.push(
       pending.then((rows) =>
-        rows.map(({ agentId, ownerName, ...row }) => {
+        rows.map(({ agentId, ...row }) => {
           const result: SearchResult & { rank: number } = { ...row, kind: "agent" };
           if (agentId) result.agentId = agentId;
-          if (ownerName) result.ownerName = ownerName;
           return result;
         }),
       ),

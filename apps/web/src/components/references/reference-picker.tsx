@@ -1,4 +1,8 @@
-import type { ReferenceQuery, ReferenceTab } from "@substrate/contracts/messaging/references";
+import type {
+  ReferenceKind,
+  ReferenceQuery,
+  ReferenceTab,
+} from "@substrate/contracts/messaging/references";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -53,10 +57,9 @@ export function ReferencePicker({
     enabled: apps.ready && !debounced.pending,
     placeholderData: (previous) => narrowedSuggestions(previous, rowKinds, query),
   });
-  const rows = (result.data ?? []).flatMap((row) => {
-    const rowKind = rowKinds.find((item) => item === row.kind);
-    return rowKind ? [{ ...row, kind: rowKind }] : [];
-  });
+  const rows = (result.data ?? []).filter((row): row is typeof row & { kind: ReferenceKind } =>
+    rowKinds.some((kind) => kind === row.kind),
+  );
   const settled = !debounced.pending && !!result.data && !result.isPlaceholderData;
   const error = debounced.pending ? null : result.error;
   return (

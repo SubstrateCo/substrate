@@ -69,7 +69,7 @@ test("agent mention picker offers live colleague members without exposing privat
   });
   const ordinary = await f.context().search(input);
   expect(ordinary.map((row) => row.id)).toEqual([own.actor.entityId]);
-  expect(ordinary[0]).not.toHaveProperty("ownerName");
+  expect(ordinary[0]).toMatchObject({ ownerName: "Alice" });
 });
 
 test("agent mention picker rechecks colleague membership, availability and owner access", async () => {

@@ -53,17 +53,15 @@ function kindLabel(tab: ReferenceTab) {
 
 type ReferenceResult = {
   id: string;
-  kind: ReferenceKind;
   title: string;
   image?: string | null;
   avatar?: AgentAvatarCode | null;
   provider?: ExternalProvider | null;
-  ownerName?: string;
   conversationName?: string;
   conversationId?: string;
   locationTitle?: string;
   status?: TaskStatus;
-};
+} & ({ kind: "agent"; ownerName: string } | { kind: Exclude<ReferenceKind, "agent"> });
 
 function optionKey(item: ReferenceResult) {
   return `${item.kind}:${item.id}`.toLowerCase();
