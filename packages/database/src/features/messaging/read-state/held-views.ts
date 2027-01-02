@@ -23,19 +23,20 @@ export const heldViewingSeconds = 20;
 function updateHeldViews(views: HeldView[], change: { set: SQL; where: SQL }) {
   const part = (threads: boolean) => {
     const position = threads ? messagingThreadReadPositions : messagingReadPositions;
-    const column = threads ? sql`thread_id` : sql`conversation_id`;
     const selected = views.filter((view) => !!view.threadId === threads);
     if (!selected.length) return sql`SELECT 1 WHERE false`;
     const rows = sql.join(
       selected.map(
-        (view) =>
-          sql`(${threads ? view.threadId : view.conversationId}::uuid, ${view.actorEntityId}::uuid)`,
+        (view) => sql`(${view.conversationId}::uuid, ${view.actorEntityId}::uuid,
+          ${threads ? sql`${view.threadId}::uuid` : sql`NULL`})`,
       ),
       sql`, `,
     );
     return sql`UPDATE ${position} AS p SET ${change.set}
-      FROM (VALUES ${rows}) AS v(id, actor_entity_id)
-      WHERE p.${column} = v.id AND p.actor_entity_id = v.actor_entity_id AND ${change.where}
+      FROM (VALUES ${rows}) AS v(conversation_id, actor_entity_id, thread_id)
+      WHERE p.conversation_id = v.conversation_id AND p.actor_entity_id = v.actor_entity_id
+        ${threads ? sql`AND p.thread_id = v.thread_id` : sql``}
+        AND ${change.where}
       RETURNING 1`;
   };
   return sql`WITH timeline AS (${part(false)}), thread AS (${part(true)})

@@ -137,6 +137,7 @@ const nonEntityOrgTables = {
   messaging_connections: "messaging_primitive",
   messaging_conversations: "messaging_primitive",
   messaging_participants: "messaging_primitive",
+  messaging_read_exceptions: "messaging_primitive",
   messaging_read_positions: "messaging_primitive",
   messaging_sharing_events: "messaging_primitive",
   messaging_sidebar_sections: "messaging_primitive",

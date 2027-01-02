@@ -2,7 +2,7 @@ import { rootEntityValues } from "../../../core/entities/identity";
 import { workspaceContext } from "../../../core/session/workspace";
 import * as schema from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
-import { explainAnalyze, planNodes, type PlanNode } from "../../../testing/plans";
+import { explainAnalyze, planNodes, rowsVisited, type PlanNode } from "../../../testing/plans";
 import { recordQueries } from "../../../testing/queries";
 import { messagingMessages } from "../schema";
 import { createMessagingRepository } from "../service";
@@ -11,6 +11,37 @@ import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("promoting an old unread reply does not rescan the read timeline for its badge", async () => {
+  const alice = f.messaging("alice");
+  const bob = f.messaging("bob");
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const root = await alice.sendMessage(dm.id, "Topic");
+  const old = await alice.sendMessage(dm.id, "Unread reply", root.id);
+  await f.db.execute(sql`
+    INSERT INTO messaging_messages (conversation_id, author_organization_id, author_actor_entity_id, body)
+    SELECT ${dm.id}, ${f.orgA}, ${f.alice}, 'History ' || i FROM generate_series(1, 4000) i
+  `);
+  const recent = await alice.sendMessage(dm.id, "Latest read");
+  await bob.markRead(dm.id, recent.id);
+  await alice.moveThread(old.id, dm.id);
+  const latest = await alice.sendMessage(dm.id, "New unread");
+  await f.db.execute(
+    sql`ANALYZE messaging_messages, messaging_read_positions, messaging_read_exceptions`,
+  );
+  const scope = { userId: "bob", organizationId: f.orgA };
+  const resolved = await workspaceContext(f.db, scope);
+  const recorded = recordQueries();
+  const reader = createMessagingRepository(recorded.db, scope, resolved);
+  expect(await reader.unreadCounts(dm.id)).toMatchObject([
+    { firstUnreadMessageId: old.id, unreadCount: 2, badgeCount: 2 },
+  ]);
+  expect(new Set(await reader.unreadMessageIds())).toEqual(new Set([old.id, latest.id]));
+  const plan = await explainAnalyze(recorded.queries[0]!, recorded.parameters[0]!);
+  const visited = rowsVisited(plan, (node) => node["Relation Name"] === "messaging_messages");
+  console.log(JSON.stringify({ promotedUnreadTimelineVisits: visited }));
+  expect(visited).toBeLessThan(50);
+});
 
 function totalSharedBuffers(root: PlanNode) {
   return (root["Shared Hit Blocks"] ?? 0) + (root["Shared Read Blocks"] ?? 0);

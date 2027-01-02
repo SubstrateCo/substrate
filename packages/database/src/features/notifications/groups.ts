@@ -396,7 +396,7 @@ export function createNotificationGroups(
         result.messageId,
         { threadId },
       );
-      if (position?.moved)
+      if (position?.moved || position?.readExceptions)
         effects.hint({
           audience: realtimeKeys.actor(scope.organizationId, ctx.scope.actorEntityId),
           domain: "messaging",

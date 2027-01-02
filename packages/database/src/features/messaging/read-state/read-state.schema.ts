@@ -1,6 +1,37 @@
 import { actors } from "../../../core/actors/schema";
 import { messagingConversations, messagingMessages } from "../schema";
-import { foreignKey, index, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  foreignKey,
+  index,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+/** Moved messages whose state the cursor cannot preserve, including unreads in a live view. */
+export const messagingReadExceptions = pgTable(
+  "messaging_read_exceptions",
+  {
+    organizationId: text("organization_id").notNull(),
+    actorEntityId: uuid("actor_entity_id").notNull(),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messagingMessages.id, { onDelete: "cascade" }),
+    unread: boolean("unread").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.actorEntityId, table.messageId] }),
+    index("messaging_read_exceptions_message_idx").on(table.messageId),
+    foreignKey({
+      name: "messaging_read_exceptions_actor_fk",
+      columns: [table.organizationId, table.actorEntityId],
+      foreignColumns: [actors.organizationId, actors.entityId],
+    }).onDelete("cascade"),
+  ],
+);
 
 export const messagingReadPositions = pgTable(
   "messaging_read_positions",

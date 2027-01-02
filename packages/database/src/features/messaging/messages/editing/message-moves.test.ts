@@ -573,6 +573,10 @@ test("a move must stay in one place of one conversation, and a refused move wait
     await rejection(propose({ messageIds: [deleted.id, loose.id], to: "new_thread" })),
   ).toBeInstanceOf(AccessDeniedError);
   await refused({ messageIds: [loose.id], to: "thread" }, "Set threadId");
+  await refused(
+    { messageIds: [reply.id], to: "thread", threadId: root.id },
+    "already in that thread",
+  );
   await refused({ messageIds: [loose.id], to: "new_thread" }, "at least two messages");
   await refused({ messageIds: [loose.id], to: "top_level" }, "already at the top level");
   expect(await f.db.select().from(agentRequests)).toEqual([]);
@@ -589,6 +593,56 @@ test("approval fails as stale when a message moved after the agent proposed", as
   expect(await approve(intoSecond)).toMatchObject({ status: "executed" });
   expect(await approve(intoFirst)).toEqual({ status: "failed", error: staleProposalError });
   expect(await places([loose.id])).toEqual({ [loose.id]: second.id });
+});
+
+test("splitting replies into a new thread and merging them back preserves both read boundaries", async () => {
+  const { alice, bob, move } = await moveFixture();
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const root = await bob.sendMessage(dm.id, "Original thread");
+  const seen = await alice.sendMessage(dm.id, "Seen", root.id);
+  const pending = await alice.sendMessage(dm.id, "Unread", root.id);
+  const stays = await alice.sendMessage(
+    dm.id,
+    "Leave here",
+    root.id,
+    undefined,
+    undefined,
+    pending.id,
+  );
+  await bob.markRead(dm.id, seen.id);
+  await move({ messageIds: [pending.id, seen.id], to: "new_thread" });
+  expect(await bob.unreadCounts()).toMatchObject([
+    { firstUnreadMessageId: null, unreadReplyThreadIds: [seen.id, root.id] },
+  ]);
+  await bob.markRead(dm.id, pending.id);
+  await move({ messageIds: [seen.id], to: "thread", threadId: root.id });
+  expect(await places([seen.id, pending.id])).toEqual({
+    [seen.id]: root.id,
+    [pending.id]: root.id,
+  });
+  expect(await bob.unreadMessageIds()).toEqual([stays.id]);
+  await move({ messageIds: [pending.id, stays.id], to: "top_level" });
+  expect(await bob.unreadCounts()).toMatchObject([
+    { firstUnreadMessageId: stays.id, unreadCount: 1, unreadReplyThreadIds: [] },
+  ]);
+});
+
+test("an approved channel move preserves reads made while approval was pending", async () => {
+  const { alice, bob, channel, propose, approve } = await moveFixture();
+  const destination = await alice.createConversation({ kind: "channel", name: "pricing" });
+  await bob.joinConversation(channel.id);
+  await bob.joinConversation(destination.id);
+  const root = await alice.sendMessage(channel.id, "Pricing");
+  const proposal = await propose({
+    messageIds: [root.id],
+    to: "channel",
+    conversationId: destination.id,
+  });
+  expect(await bob.unreadMessageIds()).toEqual([root.id]);
+  await bob.markRead(channel.id, root.id);
+
+  expect(await approve(proposal)).toMatchObject({ status: "executed" });
+  expect(await bob.unreadMessageIds()).toEqual([]);
 });
 
 test("an approved channel move takes the whole thread and names its new place", async () => {

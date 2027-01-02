@@ -243,3 +243,31 @@ test("moving messages updates thread notification group keys without changing re
   const expectedGroups: NotificationGroupKey[] = [`thread:${moved.id}`, `thread:${target.id}`];
   expect(split.items.map((item) => item.groupKey).sort()).toEqual(expectedGroups.sort());
 });
+
+test("Inbox clears a moved unread behind the thread read position and leaves later replies unread", async () => {
+  const alice = f.messaging("alice");
+  const bob = f.messaging("bob");
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const root = await bob.sendMessage(dm.id, "Destination");
+  const moved = await alice.sendMessage(dm.id, "Still unread");
+  const seen = await alice.sendMessage(dm.id, "Already read", root.id);
+  await bob.markRead(dm.id, seen.id, { threadId: root.id });
+
+  const identity = { userId: "alice", organizationId: f.orgA };
+  await f.db.transaction((tx) =>
+    moveMessages(new RepositoryContext(tx, { ...identity, actorEntityId: f.alice }), identity, {
+      messageIds: [moved.id],
+      to: "thread",
+      threadId: root.id,
+    }),
+  );
+  const feed = createFeedService(f.db, { userId: "bob", organizationId: f.orgA });
+  const [group] = (await feed.groups({ filter: "all", limit: 10 })).items;
+  expect(group).toMatchObject({ groupKey: `thread:${root.id}`, unreadCount: 1 });
+  expect(await bob.unreadMessageIds()).toEqual([moved.id]);
+
+  const later = await alice.sendMessage(dm.id, "Arrived after opening Inbox", root.id);
+  await feed.markGroupRead({ groupKey: group!.groupKey, through: group!.newestCursor });
+  expect(await bob.unreadMessageIds()).toEqual([later.id]);
+  expect(await bob.unreadCounts()).toMatchObject([{ conversationId: dm.id, badgeCount: 1 }]);
+});

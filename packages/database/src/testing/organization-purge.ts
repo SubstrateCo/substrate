@@ -505,6 +505,9 @@ async function fillPartnerState(
         (conversation_id, organization_id, actor_entity_id, message_id, message_created_at)
       VALUES (${x.hostedByB}, ${f.orgA}, ${f.alice}, ${x.keptInB}, now())
       ON CONFLICT DO NOTHING
+    ), read_exception AS (
+      INSERT INTO messaging_read_exceptions (organization_id, actor_entity_id, message_id, unread)
+      VALUES (${f.orgA}, ${f.alice}, ${x.keptInB}, true)
     ), follower AS (
       INSERT INTO messaging_thread_followers
         (conversation_id, thread_id, organization_id, actor_entity_id, following)

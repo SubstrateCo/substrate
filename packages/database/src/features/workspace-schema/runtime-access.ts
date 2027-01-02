@@ -31,6 +31,7 @@ export const sharedTables = {
     "meeting_demands",
     "message_entity_references",
     "messaging_reactions",
+    "messaging_read_exceptions",
     "messaging_sharing_events",
     "oauth_client_assertion",
     "oauth_resource",

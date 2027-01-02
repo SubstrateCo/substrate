@@ -99,6 +99,25 @@ test("a reader viewing a thread reads its replies as they arrive, not the timeli
   ]);
 });
 
+test("a new arrival in a viewed thread does not read older messages moved into it", async () => {
+  const alice = f.messaging("alice");
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const root = await f.messaging("bob").sendMessage(dm.id, "Destination");
+  const moved = await alice.sendMessage(dm.id, "Unread timeline message");
+  const seen = await alice.sendMessage(dm.id, "Already read", root.id);
+  const newer = await alice.sendMessage(dm.id, "Another timeline message");
+  await mark(dm.id, seen.id, { threadId: root.id, viewing: true });
+  await alice.moveThread(moved.id, dm.id, root.id);
+  await alice.moveThread(newer.id, dm.id, root.id);
+  await send(dm.id, "New arrival", root.id);
+
+  expect(new Set(await reads().unreadMessageIds())).toEqual(new Set([moved.id, newer.id]));
+  expect(await noticeFor(moved.id, f.bob)).toEqual({ readAt: null });
+  await mark(dm.id, newer.id, { threadId: root.id });
+  expect(await reads().unreadCounts()).toEqual([]);
+  expect((await noticeFor(moved.id, f.bob))?.readAt).toBeInstanceOf(Date);
+});
+
 test("a read that renews its viewing lease combines authorization and the position write", async () => {
   const dm = await f
     .messaging("alice")

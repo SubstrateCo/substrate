@@ -1,4 +1,5 @@
-import { concurrently } from "../test-support/api";
+import { concurrently, result } from "../test-support/api";
+import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
 import { createMessaging, writeMessaging } from "../test-support/messaging";
 import { expect } from "@playwright/test";
@@ -106,6 +107,12 @@ test("moving a DM reply into a channel thread preserves identity and enforces th
     body: "Destination thread",
   });
   const input = { messageId: reply.id, conversationId: channel.id, threadId: target.id };
+  await result(
+    await owner.request.post("/api/v1/messaging/read", {
+      headers: { origin: appOrigin },
+      data: { organizationId: owner.organizationId, conversationId: dm.id, messageId: reply.id },
+    }),
+  );
   expect((await writeMessaging(outsider, "messages/move", input)).status()).toBe(404);
   const moved = await writeMessaging(owner, "messages/move", input);
   expect(moved.ok()).toBe(true);
@@ -122,4 +129,8 @@ test("moving a DM reply into a channel thread preserves identity and enforces th
     conversationId: channel.id,
     threadId: target.id,
   });
+  const unread = await owner.request.get("/api/v1/messaging/unread", {
+    params: { organizationId: owner.organizationId, conversationId: channel.id },
+  });
+  expect(await result(unread)).toEqual([]);
 });

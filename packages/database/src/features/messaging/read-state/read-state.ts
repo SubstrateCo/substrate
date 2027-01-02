@@ -14,7 +14,11 @@ import { activeChannel } from "../channel-record";
 import { messagingConversations, messagingMessages, messagingParticipants } from "../schema";
 import { threadFollowed } from "../threads/following";
 import { advanceReadPosition } from "./read-position";
-import { messagingReadPositions, messagingThreadReadPositions } from "./read-state.schema";
+import {
+  messagingReadExceptions,
+  messagingReadPositions,
+  messagingThreadReadPositions,
+} from "./read-state.schema";
 import {
   and,
   eq,
@@ -85,17 +89,43 @@ export function readOperations(
       eq(messagingReadPositions.conversationId, messagingConversations.id),
       eq(messagingReadPositions.actorEntityId, actor.entityId),
     );
+    const exceptions = (unread: boolean) =>
+      db
+        .select({ id: messagingReadExceptions.messageId })
+        .from(messagingReadExceptions)
+        .where(
+          and(
+            eq(messagingReadExceptions.actorEntityId, actor.entityId),
+            eq(messagingReadExceptions.unread, unread),
+          ),
+        );
+    const unreadAtPosition = (after: SQL) =>
+      or(
+        inArray(messagingMessages.id, exceptions(true)),
+        and(after, notInArray(messagingMessages.id, exceptions(false))),
+      );
+    // Seek past the cursor as usual. Fetch older moved unreads by ID so a single
+    // promotion cannot force a scan of the entire intervening timeline.
+    const timelineMessages = sql`LATERAL (
+      SELECT m.* FROM ${messagingMessages} m
+      WHERE m.conversation_id = ${messagingConversations.id} AND m.thread_id IS NULL
+        AND m.deleted_at IS NULL
+        AND (m.created_at, m.id) > (coalesce(${messagingReadPositions.messageCreatedAt},
+          '-infinity'::timestamptz), ${messagingReadPositions.messageId})
+        AND m.id NOT IN (${exceptions(false)})
+      UNION ALL
+      SELECT m.* FROM ${messagingReadExceptions} e
+      CROSS JOIN LATERAL (
+        SELECT * FROM ${messagingMessages} WHERE id = e.message_id LIMIT 1
+      ) m
+      WHERE e.actor_entity_id = ${actor.entityId} AND e.unread
+        AND m.conversation_id = ${messagingConversations.id} AND m.thread_id IS NULL
+        AND (m.created_at, m.id) <= (${messagingReadPositions.messageCreatedAt},
+          ${messagingReadPositions.messageId})
+    ) AS messaging_messages`;
     const timeline = and(
       unreadFromOthers(),
-      isNull(messagingMessages.threadId),
       or(isNull(messagingMessages.settledAt), mentions(messagingMessages.mentionedActorIds)),
-      sql`${messagingMessages.createdAt} >= coalesce((SELECT bound.message_created_at
-              FROM ${messagingReadPositions} bound
-              WHERE bound.conversation_id = ${messagingConversations.id}
-                AND bound.actor_entity_id = ${actor.entityId}), '-infinity'::timestamptz)`,
-      sql`(${messagingReadPositions.messageCreatedAt} IS NULL OR
-            (${messagingMessages.createdAt}, ${messagingMessages.id}) >
-            (${messagingReadPositions.messageCreatedAt}, ${messagingReadPositions.messageId}))`,
     );
     const actorThreadReadsQuery = db
       .select({
@@ -140,9 +170,9 @@ export function readOperations(
           and(
             unreadFromOthers(),
             isNotNull(messagingMessages.threadId),
-            sql`(actor_thread_reads.message_created_at IS NULL OR
+            unreadAtPosition(sql`(actor_thread_reads.message_created_at IS NULL OR
               (${messagingMessages.createdAt}, ${messagingMessages.id}) >
-              (actor_thread_reads.message_created_at, actor_thread_reads.message_id))`,
+              (actor_thread_reads.message_created_at, actor_thread_reads.message_id))`),
           ),
         );
       return sql`actor_thread_reads AS MATERIALIZED (${actorThreadReadsQuery}),
@@ -173,6 +203,7 @@ export function readOperations(
     ))`;
     return {
       timeline,
+      timelineMessages,
       mentionCount,
       timelineBadgeCount,
       membership,
@@ -196,11 +227,8 @@ export function readOperations(
         })
         .from(messagingConversations)
         .innerJoin(messagingParticipants, conditions.membership)
-        .innerJoin(
-          messagingMessages,
-          eq(messagingMessages.conversationId, messagingConversations.id),
-        )
         .leftJoin(messagingReadPositions, conditions.timelinePosition)
+        .innerJoin(conditions.timelineMessages, sql`true`)
         .where(conditions.timeline)
         .groupBy(messagingConversations.id),
       db.execute<{
@@ -239,11 +267,11 @@ export function readOperations(
   async function unreadMessageQuery() {
     const conditions = await unreadConditions();
     const timelineIds = db
-      .select({ id: messagingMessages.id })
+      .select({ id: sql<string>`${messagingMessages.id}` })
       .from(messagingConversations)
       .innerJoin(messagingParticipants, conditions.membership)
-      .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
       .leftJoin(messagingReadPositions, conditions.timelinePosition)
+      .innerJoin(conditions.timelineMessages, sql`true`)
       .where(conditions.timeline);
     return sql`WITH ${conditions.unreadRepliesCte(false)}
       (${timelineIds})
@@ -280,9 +308,9 @@ export function readOperations(
           options,
         ).catch((error: Error) => denyDeletedConversation(error));
         if (!position) throw new AccessDeniedError();
-        const { threadId, moved } = position;
+        const { threadId, moved, readExceptions } = position;
         const at = sql`${position.at}::timestamptz`;
-        if (moved)
+        if (moved || readExceptions)
           effectsFor(tx).hint({
             audience: realtimeKeys.actor(scope.organizationId, actor.entityId),
             domain: "messaging",
@@ -349,7 +377,7 @@ export async function readForViewers(
   const at = sql`(SELECT ${messagingMessages.createdAt} FROM ${messagingMessages}
     WHERE ${messagingMessages.id} = ${message.id}::uuid)`;
   const position = message.threadId ? messagingThreadReadPositions : messagingReadPositions;
-  const viewers = await db
+  const advance = db
     .update(position)
     .set({ messageId: message.id, messageCreatedAt: at })
     .where(
@@ -362,6 +390,17 @@ export async function readForViewers(
       ),
     )
     .returning({ actorEntityId: position.actorEntityId });
+  const viewers = await db.execute<{ actorEntityId: string }>(sql`
+    WITH viewers AS (${advance.getSQL()}), cleared AS (
+      DELETE FROM ${messagingReadExceptions} e
+      USING viewers v, ${messagingMessages} m
+      WHERE NOT e.unread AND e.actor_entity_id = v.actor_entity_id AND e.message_id = m.id
+        AND m.conversation_id = ${message.conversationId}::uuid
+        AND m.thread_id IS NOT DISTINCT FROM ${message.threadId}::uuid
+        AND (m.created_at, m.id) <= (${at}, ${message.id}::uuid)
+    )
+    SELECT actor_entity_id AS "actorEntityId" FROM viewers
+  `);
   return viewers.flatMap(({ actorEntityId }) =>
     actorEntityId === message.authorActorEntityId ? [] : [actorEntityId],
   );

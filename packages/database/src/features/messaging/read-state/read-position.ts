@@ -2,7 +2,11 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { visibleMessage } from "../access";
 import { messagingConversations, messagingMessages } from "../schema";
-import { messagingReadPositions, messagingThreadReadPositions } from "./read-state.schema";
+import {
+  messagingReadExceptions,
+  messagingReadPositions,
+  messagingThreadReadPositions,
+} from "./read-state.schema";
 import { and, eq, sql } from "drizzle-orm";
 
 /** Authorize and advance either position in one statement, including valid no-op reads. */
@@ -12,14 +16,15 @@ export async function advanceReadPosition(
   actorEntityId: string,
   conversationId: string,
   messageId: string,
-  options: { threadId?: string; viewing?: boolean },
+  options: { threadId?: string; viewing?: boolean; renewal?: boolean },
 ) {
   const thread = sql`coalesce(${messagingMessages.threadId},
     CASE WHEN ${messagingMessages.id}::text = ${options.threadId ?? null}
       THEN ${messagingMessages.id} END)`;
-  const authorized = db
+  const visible = db
     .select({
       id: messagingMessages.id,
+      sourceThread: sql`${messagingMessages.threadId}`.as("source_thread"),
       at: sql`${messagingMessages.createdAt}`.as("at"),
       threadId: sql`${thread}`.as("thread_id"),
     })
@@ -34,6 +39,15 @@ export async function advanceReadPosition(
         options.threadId ? sql`(${thread})::text = ${options.threadId}` : undefined,
       ),
     );
+  // A move computes read exceptions after updating the message. Order explicit reads
+  // against that update and recheck the original placement if the move wins.
+  const authorized = options.renewal
+    ? visible
+    : sql`UPDATE ${messagingMessages} m SET edited_at = m.edited_at
+        FROM (${visible}) v
+        WHERE m.id = v.id AND m.conversation_id = ${conversationId}::uuid
+          AND m.thread_id IS NOT DISTINCT FROM v.source_thread
+        RETURNING v.id, v.at, v.thread_id`;
   const upsert = (threadPosition: boolean) => {
     const position = threadPosition ? messagingThreadReadPositions : messagingReadPositions;
     const key = threadPosition ? sql`thread_id` : sql`conversation_id`;
@@ -63,10 +77,27 @@ export async function advanceReadPosition(
     at: string;
     threadId: string | null;
     moved: boolean;
+    readExceptions: boolean;
   }>(sql`WITH authorized AS (${authorized}),
       timeline AS (${upsert(false)}),
-      thread AS (${upsert(true)})
+      thread AS (${upsert(true)}),
+      cleared AS (
+        DELETE FROM ${messagingReadExceptions} e
+        USING authorized a, ${messagingMessages} m
+        WHERE e.actor_entity_id = ${actorEntityId}::uuid AND e.message_id = m.id
+          AND m.conversation_id = ${conversationId}::uuid
+          AND m.thread_id IS NOT DISTINCT FROM a.thread_id
+          AND (m.created_at, m.id) <= (a.at, a.id)
+          ${
+            options.renewal
+              ? sql`AND (EXISTS (SELECT 1 FROM timeline WHERE moved)
+            OR EXISTS (SELECT 1 FROM thread WHERE moved))`
+              : sql``
+          }
+        RETURNING e.unread
+      )
     SELECT authorized.at::text AS at, authorized.thread_id AS "threadId",
+      EXISTS (SELECT 1 FROM cleared WHERE unread) AS "readExceptions",
       coalesce(timeline.moved, thread.moved, false) AS moved
     FROM authorized LEFT JOIN timeline ON true LEFT JOIN thread ON true`);
   return position;

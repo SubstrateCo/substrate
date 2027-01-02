@@ -192,6 +192,28 @@ test("list_notifications reads the owner's feed, as for an agent", async () => {
   );
 });
 
+test("an external assistant moving a read message into a followed thread keeps it read", async () => {
+  const assistant = await externalAssistant(f);
+  const alice = f.messaging("alice");
+  const bob = f.messaging("bob");
+  const channel = await alice.createConversation({ kind: "channel", name: "ops" });
+  await joinConversation(f, channel.id, assistant);
+  await bob.joinConversation(channel.id);
+  const root = await bob.sendMessage(channel.id, "Incident");
+  const detail = await alice.sendMessage(channel.id, "Detail");
+  await bob.markRead(channel.id, detail.id);
+
+  await call(assistant, "move_messages", {
+    requestId: requestId(),
+    messageIds: [detail.id],
+    to: "thread",
+    threadId: root.id,
+  });
+
+  const update = await alice.sendMessage(channel.id, "Update", root.id);
+  expect(await bob.unreadMessageIds()).toEqual([update.id]);
+});
+
 test("move_messages runs immediately without a proposal or inbox item", async () => {
   const assistant = await externalAssistant(f);
   const alice = f.messaging("alice");

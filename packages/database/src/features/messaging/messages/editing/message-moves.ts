@@ -21,6 +21,7 @@ import { notifications } from "../../../notifications/schema";
 import { guardConversationWrite, loadConversation, requireMessage } from "../../access";
 import { hintDiscussionChange, requireDiscussionPost } from "../../discussions";
 import { messagingMessages } from "../../schema";
+import { preserveMovedReads } from "./move-read-state";
 import {
   forgetUnreadableThreads,
   hintMessageMove,
@@ -410,6 +411,13 @@ export async function moveMessages(
           anchored.map((row) => row.id),
         ),
       );
+  await preserveMovedReads(
+    db,
+    conversation.id,
+    destinationConversation.id,
+    initialThreads,
+    currentThreads,
+  );
   if (destination)
     await mergeThreadState(db, demotedRoots, {
       conversationId: destinationConversation.id,
