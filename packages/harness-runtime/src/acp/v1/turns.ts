@@ -47,6 +47,8 @@ function addTokens(total: Usage, usage: Usage | undefined) {
     const value = usage?.[key];
     if (value !== undefined) total[key] = (total[key] ?? 0) + value;
   }
+  // Keep native rows separate: merging partial rows can invent a priceable breakdown.
+  if (usage?.modelUsage?.length) (total.modelUsage ??= []).push(...usage.modelUsage);
 }
 
 interface Turn extends DriverTurn {
@@ -301,8 +303,12 @@ export class SessionTurnsV1 extends DriverTurns<Turn> {
     if (this.turn !== turn || !turn.result) return;
     const steering = turn.steering;
     const result = { ...turn.result, stopReason: this.stopReason(turn, turn.result) };
-    if (steering?.sequence && Object.keys(steering.tokens).length)
+    if (steering?.sequence && Object.keys(steering.tokens).length) {
       result.usage = { ...result.usage, ...steering.latest?.result.usage, ...steering.tokens };
+      const models = new Set(result.usage.modelUsage?.map((entry) => entry.model));
+      if (models.size === 1) result.usage.model = result.usage.modelUsage![0]!.model;
+      else if (models.size > 1) delete result.usage.model;
+    }
     this.complete(turn, result);
   }
 

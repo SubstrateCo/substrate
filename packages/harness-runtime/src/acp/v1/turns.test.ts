@@ -1,6 +1,7 @@
 import { AntigravityChildWork } from "../../adapters/antigravity/children.ts";
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
+import type { AcpPromptResult } from "../driver.ts";
 import { SessionTurnsV1 } from "./turns.ts";
 import { expect, test } from "bun:test";
 import { Effect, Fiber, Result } from "effect";
@@ -239,6 +240,91 @@ test("the primary response cannot finish a turn with a steer still on the wire",
       expect(yield* Fiber.join(turn)).toEqual({ stopReason: "max_tokens" });
     }),
   ));
+
+test.each([
+  { metadataOnly: false, mixedModels: false },
+  { metadataOnly: false, mixedModels: true },
+  { metadataOnly: true, mixedModels: false },
+  { metadataOnly: true, mixedModels: true },
+])("v1 steers retain every native model usage row (%j)", ({ metadataOnly, mixedModels }) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const turns = new SessionTurnsV1();
+      const primary = Promise.withResolvers<AcpPromptResult>();
+      const turn = yield* turns
+        .runPrompt(() => primary.promise, true)
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      turns.onUpdate({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "Working" },
+      });
+      const dispatched = Promise.withResolvers<void>();
+      const reply = Promise.withResolvers<AcpPromptResult>();
+      const steer = yield* turns
+        .steer(() => {
+          dispatched.resolve();
+          return reply.promise;
+        })
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Effect.promise(() => dispatched.promise);
+      const model = mixedModels ? "model-b" : "model-a";
+      reply.resolve({
+        stopReason: "end_turn",
+        usage: {
+          model,
+          modelUsage: [{ model, inputTokens: 20, outputTokens: 3, cachedInputTokens: 7 }],
+          ...(!metadataOnly && {
+            totalTokens: 35,
+            inputTokens: 20,
+            outputTokens: 3,
+            cachedInputTokens: 7,
+            cachedWriteTokens: 4,
+            reasoningTokens: 1,
+          }),
+        },
+      });
+      expect(yield* Fiber.join(steer)).toBe("injected");
+      primary.resolve({
+        stopReason: "end_turn",
+        usage: {
+          model: "model-a",
+          modelUsage: [
+            { model: "model-a", inputTokens: 10, outputTokens: 2, cachedWriteTokens: 3 },
+            { model: "model-a", cachedInputTokens: 0 },
+          ],
+          ...(!metadataOnly && {
+            totalTokens: 18,
+            inputTokens: 10,
+            outputTokens: 2,
+            cachedInputTokens: 2,
+            cachedWriteTokens: 3,
+            reasoningTokens: 1,
+          }),
+        },
+      });
+      const result = yield* Fiber.join(turn);
+      expect(result).toEqual({
+        stopReason: "end_turn",
+        usage: {
+          ...(!mixedModels && { model: "model-a" }),
+          modelUsage: [
+            { model, inputTokens: 20, outputTokens: 3, cachedInputTokens: 7 },
+            { model: "model-a", inputTokens: 10, outputTokens: 2, cachedWriteTokens: 3 },
+            { model: "model-a", cachedInputTokens: 0 },
+          ],
+          ...(!metadataOnly && {
+            totalTokens: 53,
+            inputTokens: 30,
+            outputTokens: 5,
+            cachedInputTokens: 9,
+            cachedWriteTokens: 7,
+            reasoningTokens: 2,
+          }),
+        },
+      });
+    }),
+  ),
+);
 
 test("losing the connection aborts both requests and leaves the sent steer unconfirmed", () =>
   Effect.runPromise(
