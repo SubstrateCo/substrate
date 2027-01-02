@@ -11,6 +11,45 @@ const { EntityReference } = await import("./entity-reference");
 const { ReferencePickerLink } = await import("./reference-picker-context");
 const Providers = await appProviders();
 
+test("same-named conversation agents show their owners and insert the chosen structured mention", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const inserted: unknown[] = [];
+  const agent = {
+    id,
+    kind: "agent" as const,
+    title: "Research",
+    ownerName: "Ada",
+  };
+  const view = render(
+    <Providers>
+      <ReferencePickerView
+        conversationId="here"
+        query="research"
+        kind="agent"
+        kinds={["all", "person", "agent"]}
+        results={[
+          { ...agent, id: "22222222-2222-4222-8222-222222222222", ownerName: "Bob" },
+          agent,
+        ]}
+        onKindChange={() => {}}
+        onInsert={(token, reference) => inserted.push({ token, reference })}
+      />
+    </Providers>,
+  );
+  try {
+    expect(view.getByRole("option", { name: "Research Bob" })).toBeDefined();
+    fireEvent.click(view.getByRole("option", { name: "Research Ada" }));
+    expect(inserted).toEqual([
+      {
+        token: `@[agent:${id}]`,
+        reference: { id, kind: "agent", label: agent.title, status: undefined },
+      },
+    ]);
+  } finally {
+    view.unmount();
+  }
+});
+
 test("thread suggestions distinguish the current channel and preserve search order", () => {
   const view = render(
     <Providers>

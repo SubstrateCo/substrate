@@ -6,7 +6,7 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { joinActorAccount, joinedActorName, memberPicture } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
-import { userAgents } from "../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { member } from "../../core/organizations/schema";
@@ -73,6 +73,7 @@ interface SearchResult {
   authorName?: string;
   createdAt?: Date;
   agentId?: string;
+  ownerName?: string;
   avatar?: AgentAvatarCode;
   /** Set on an agent result: the external assistant's provider, or null for an internal agent. */
   provider?: ExternalProvider | null;
@@ -647,7 +648,10 @@ export async function contextSearch(
       .select({
         id: actors.entityId,
         title: userAgents.name,
-        agentId: userAgents.id,
+        agentId: sql<
+          string | null
+        >`case when ${userAgents.userId} = ${scope.userId} then ${userAgents.id} end`,
+        ownerName: picker ? user.name : sql<null>`null`,
         avatar: userAgents.avatarCode,
         provider: userAgents.provider,
         rank: rankBy(userAgents.name),
@@ -655,6 +659,7 @@ export async function contextSearch(
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
       .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+      .innerJoin(user, eq(user.id, userAgents.userId))
       .innerJoin(
         messagingConversations,
         and(
@@ -665,7 +670,27 @@ export async function contextSearch(
       .where(
         and(
           liveAgentMember(input.conversationId),
-          eq(userAgents.userId, scope.userId),
+          or(
+            eq(userAgents.userId, scope.userId),
+            picker
+              ? and(
+                  harnessAgent,
+                  eq(actors.organizationId, scope.organizationId),
+                  visibleConversations(db, {
+                    organizationId: scope.organizationId,
+                    userId: userAgents.userId,
+                  }),
+                  exists(
+                    db
+                      .select({ id: entities.entityId })
+                      .from(entities)
+                      .where(
+                        and(eq(entities.entityId, actors.entityId), isNull(entities.deletedAt)),
+                      ),
+                  ),
+                )
+              : undefined,
+          ),
           query ? containsText(userAgents.name, query) : undefined,
           input.after ? gt(actors.entityId, input.after) : undefined,
         ),
@@ -674,10 +699,12 @@ export async function contextSearch(
       .limit(limit);
     branchRows.push(
       pending.then((rows) =>
-        rows.map((row) => ({
-          ...row,
-          kind: "agent" as const,
-        })),
+        rows.map(({ agentId, ownerName, ...row }) => {
+          const result: SearchResult & { rank: number } = { ...row, kind: "agent" };
+          if (agentId) result.agentId = agentId;
+          if (ownerName) result.ownerName = ownerName;
+          return result;
+        }),
       ),
     );
   }

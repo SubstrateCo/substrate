@@ -58,6 +58,7 @@ type ReferenceResult = {
   image?: string | null;
   avatar?: AgentAvatarCode | null;
   provider?: ExternalProvider | null;
+  ownerName?: string;
   conversationName?: string;
   conversationId?: string;
   locationTitle?: string;
@@ -69,6 +70,7 @@ function optionKey(item: ReferenceResult) {
 }
 
 function optionDescription(item: ReferenceResult, conversationId?: string) {
+  if (item.kind === "agent") return item.ownerName;
   if (item.kind === "thread" && conversationId && item.conversationId === conversationId)
     return "In this channel";
   if (item.conversationName) return `In ${item.conversationName}`;

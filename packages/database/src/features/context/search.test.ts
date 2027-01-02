@@ -5,6 +5,7 @@ import {
 import { createFolder } from "@substrate/contracts/files/library";
 import type { ChannelMembership } from "@substrate/contracts/messaging/input";
 
+import { userAgents } from "../../core/actors/user-agents.schema";
 import { entities } from "../../core/entities/schema";
 import { entityLinks } from "../../core/links/schema";
 import { member } from "../../core/organizations/schema";
@@ -15,6 +16,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
+import { assistantSettings } from "../external-assistants/identity/test-support";
 import { libraryRepository } from "../files/library/library";
 import { messagingParticipants } from "../messaging/schema";
 import { contextSearch } from "./search";
@@ -22,6 +24,107 @@ import { createContextService } from "./service";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 const f = setupDatabase();
+
+test("agent mention picker offers live colleague members without exposing private agent IDs", async () => {
+  const chat = f.messaging("alice");
+  const channel = await chat.createConversation({
+    kind: "channel",
+    name: "Agent mentions",
+    emails: ["bob@example.com"],
+  });
+  const own = await agentIdentity(f, { name: "Own researcher" });
+  const colleague = await agentIdentity(f, { userId: "bob", name: "Team researcher" });
+  await chat.addAgent(channel.id, own.agentId);
+  await f.messaging("bob").addAgent(channel.id, colleague.agentId);
+  const assistant = await assistantSettings(f.db, "bob", f.orgA).create({
+    provider: "muse",
+    name: "External researcher",
+  });
+  await f.messaging("bob").addAgent(channel.id, assistant.id);
+  const input = { kind: "agent" as const, conversationId: channel.id, query: "researcher" };
+  const rows = await f.context().search({
+    conversationId: channel.id,
+    query: input.query,
+    kinds: ["person", "agent"],
+    picker: {},
+  });
+  expect(
+    rows
+      .filter((row) => row.kind === "agent")
+      .map((row) => row.id)
+      .toSorted(),
+  ).toEqual([own.actor.entityId, colleague.actor.entityId].toSorted());
+  expect(rows.find((row) => row.id === own.actor.entityId)).toMatchObject({
+    agentId: own.agentId,
+    title: "Own researcher",
+    ownerName: "Alice",
+  });
+  expect(rows.find((row) => row.id === colleague.actor.entityId)).toEqual({
+    id: colleague.actor.entityId,
+    kind: "agent",
+    title: "Team researcher",
+    avatar: "100000",
+    provider: null,
+    ownerName: "Bob",
+  });
+  const ordinary = await f.context().search(input);
+  expect(ordinary.map((row) => row.id)).toEqual([own.actor.entityId]);
+  expect(ordinary[0]).not.toHaveProperty("ownerName");
+});
+
+test("agent mention picker rechecks colleague membership, availability and owner access", async () => {
+  const alice = f.messaging("alice");
+  const bob = f.messaging("bob");
+  const channel = await alice.createConversation({
+    kind: "channel",
+    name: "Private agent mentions",
+    private: true,
+    emails: ["bob@example.com"],
+  });
+  const colleague = await agentIdentity(f, { userId: "bob" });
+  await bob.addAgent(channel.id, colleague.agentId);
+  const search = () =>
+    f.context().search({ kinds: ["agent"], conversationId: channel.id, picker: {} });
+  expect((await search()).map((row) => row.id)).toEqual([colleague.actor.entityId]);
+  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, colleague.agentId));
+  expect(await search()).toEqual([]);
+  await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, colleague.agentId));
+  await f.db
+    .update(entities)
+    .set({ deletedAt: new Date() })
+    .where(eq(entities.entityId, colleague.actor.entityId));
+  expect(await search()).toEqual([]);
+  await f.db
+    .update(entities)
+    .set({ deletedAt: null })
+    .where(eq(entities.entityId, colleague.actor.entityId));
+  await bob.leaveConversation(channel.id);
+  expect(await search()).toEqual([]);
+  await alice.addMembers(channel.id, ["bob@example.com"]);
+  expect((await search()).map((row) => row.id)).toEqual([colleague.actor.entityId]);
+  await bob.removeAgent(channel.id, colleague.actor.entityId);
+  expect(await search()).toEqual([]);
+});
+
+test("agent mention picker hides inaccessible conversations and foreign colleague agents", async () => {
+  const alice = f.messaging("alice");
+  const channel = await alice.createConversation({
+    kind: "channel",
+    name: "Shared agent mentions",
+    private: true,
+    emails: ["bob@example.com", "outside@example.com"],
+  });
+  const colleague = await agentIdentity(f, { userId: "bob" });
+  const foreign = await agentIdentity(f, { userId: "outsider", organizationId: f.orgB });
+  await f.messaging("bob").addAgent(channel.id, colleague.agentId);
+  await f.messaging("outsider", f.orgB).addAgent(channel.id, foreign.agentId);
+  const input = { kinds: ["agent"] as const, conversationId: channel.id, picker: {} };
+  expect((await f.context().search(input)).map((row) => row.id)).toEqual([
+    colleague.actor.entityId,
+  ]);
+  await alice.leaveConversation(channel.id, "bob");
+  expect(await f.context().search(input)).toEqual([]);
+});
 
 test("reference picker ranks local threads before limiting, but exact text beats a local prefix", async () => {
   const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
