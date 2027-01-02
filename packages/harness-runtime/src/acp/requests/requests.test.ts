@@ -424,6 +424,148 @@ test("a form declines when answers are empty or miss a required field", () => {
   ).toEqual({ action: "decline" });
 });
 
+test("forms reject required keys absent from properties, including confirmation answers", () => {
+  for (const properties of [{}, { present: { type: "string" } }]) {
+    const data = acpRequestData.parse({
+      mode: "form",
+      requestedSchema: { properties, required: ["missing"] },
+    });
+    expect(normalizeAcpRequest("input", data)).toBeNull();
+    expect(acpRequestResponse("input", data, { type: "approval", optionId: "accept" })).toEqual({
+      action: "decline",
+    });
+    expect(
+      acpRequestResponse("input", data, {
+        type: "questions",
+        answers: { present: ["answer"] },
+      }),
+    ).toEqual({ action: "decline" });
+  }
+});
+
+test("closed choices cannot be empty or lose options at the display limit", () => {
+  for (const values of [[], Array.from({ length: 21 }, (_, index) => `value-${index}`)]) {
+    for (const property of [
+      { type: "string", enum: values },
+      { type: "string", oneOf: values.map((value) => ({ const: value })) },
+      { type: "array", items: { type: "string", enum: values } },
+      { type: "array", items: { anyOf: values.map((value) => ({ const: value })) } },
+    ]) {
+      const data = acpRequestData.parse({
+        mode: "form",
+        requestedSchema: { properties: { pick: property } },
+      });
+      expect(normalizeAcpRequest("input", data)).toBeNull();
+      expect(
+        acpRequestResponse("input", data, { type: "questions", answers: { pick: ["invented"] } }),
+      ).toEqual({ action: "decline" });
+    }
+  }
+  const data = acpRequestData.parse({
+    mode: "form",
+    requestedSchema: {
+      properties: {
+        pick: { type: "string", enum: Array.from({ length: 20 }, (_, index) => `value-${index}`) },
+      },
+    },
+  });
+  const payload = normalizeAcpRequest("input", data);
+  if (payload?.type !== "questions") throw new Error("Expected questions");
+  expect(payload.questions[0]!.options).toHaveLength(20);
+  expect(
+    acpRequestResponse("input", data, {
+      type: "questions",
+      answers: { pick: ["value-19"] },
+    }),
+  ).toEqual({ action: "accept", content: { pick: "value-19" } });
+});
+
+test("numeric answers reject nondecimal syntax, unsafe integers and lossy fractional values", () => {
+  for (const type of ["number", "integer"]) {
+    const data = acpRequestData.parse({
+      mode: "form",
+      requestedSchema: { properties: { count: { type } }, required: ["count"] },
+    });
+    const answer = (value: string) =>
+      acpRequestResponse("input", data, { type: "questions", answers: { count: [value] } });
+    for (const value of ["0x10", "0b10", "0o10", "Infinity", "NaN", "1e-999"])
+      expect(answer(value)).toEqual({ action: "decline" });
+    expect(answer(" -1.25e2 ")).toEqual({ action: "accept", content: { count: -125 } });
+    if (type === "integer") {
+      for (const value of ["9007199254740993", "1.0000000000000001", "1.5"])
+        expect(answer(value)).toEqual({ action: "decline" });
+      expect(answer("9007199254740991")).toEqual({
+        action: "accept",
+        content: { count: Number.MAX_SAFE_INTEGER },
+      });
+    }
+  }
+});
+
+test("form answers respect numeric, Unicode string and list bounds even for optional fields", () => {
+  for (const [property, invalid, valid, expected] of [
+    [{ type: "number", minimum: 2, maximum: 4 }, ["1"], ["4"], 4],
+    [{ type: "integer", minimum: 2, maximum: 4 }, ["5"], ["2"], 2],
+    [{ type: "string", minLength: 2, maxLength: 3 }, ["a"], ["😀a"], "😀a"],
+    [{ type: "string", maxLength: 2 }, ["abc"], ["😀a"], "😀a"],
+    [{ type: "string", enum: ["abc"], maxLength: 2 }, ["abc"], [], undefined],
+    [
+      { type: "array", items: { enum: ["a", "b", "c"] }, minItems: 2, maxItems: 2 },
+      ["a"],
+      ["a", "b"],
+      ["a", "b"],
+    ],
+    [
+      { type: "array", items: { enum: ["a", "b", "c"] }, maxItems: 2 },
+      ["a", "b", "c"],
+      ["a", "b"],
+      ["a", "b"],
+    ],
+  ] as const) {
+    const data = acpRequestData.parse({
+      mode: "form",
+      requestedSchema: { properties: { value: property } },
+    });
+    expect(
+      acpRequestResponse("input", data, {
+        type: "questions",
+        answers: { value: [...invalid] },
+      }),
+    ).toEqual({ action: "decline" });
+    if (expected !== undefined)
+      expect(
+        acpRequestResponse("input", data, {
+          type: "questions",
+          answers: { value: [...valid] },
+        }),
+      ).toEqual({ action: "accept", content: { value: expected } });
+  }
+});
+
+test("companion answers keep their own declared size bounds", () => {
+  const data = acpRequestData.parse({
+    mode: "form",
+    requestedSchema: {
+      properties: {
+        pick: { type: "string", enum: ["a"] },
+        pick_custom: { type: "string", maxLength: 3 },
+      },
+      required: ["pick"],
+    },
+  });
+  expect(normalizeAcpRequest("input", data)).toMatchObject({
+    type: "questions",
+    questions: [{ id: "pick", allowCustom: true }],
+  });
+  for (const [value, expected] of [
+    ["long", { action: "decline" }],
+    ["new", { action: "accept", content: { pick_custom: "new" } }],
+  ] as const)
+    expect(
+      acpRequestResponse("input", data, { type: "questions", answers: { pick: [value] } }),
+    ).toEqual(expected);
+});
+
 test("a form without fields asks to accept, decline, or cancel", () => {
   const data = acpRequestData.parse({
     mode: "form",

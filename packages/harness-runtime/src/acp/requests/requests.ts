@@ -29,6 +29,7 @@ const {
 
 const lenientText = z.string().nullish().catch(undefined);
 const lenientTexts = z.array(z.string()).nullish().catch(undefined);
+const lenientNumber = z.number().nullish().catch(undefined);
 const acpEnumOption = z
   .looseObject({ const: lenientText, title: lenientText, description: lenientText })
   .catch({});
@@ -38,6 +39,12 @@ const acpProperty = z
     type: lenientText,
     title: lenientText,
     description: lenientText,
+    minimum: lenientNumber,
+    maximum: lenientNumber,
+    minLength: lenientNumber,
+    maxLength: lenientNumber,
+    minItems: lenientNumber,
+    maxItems: lenientNumber,
     enum: lenientTexts,
     oneOf: acpEnumOptions,
     items: z
@@ -236,7 +243,12 @@ function companionTarget(key: string, property: AcpProperty, strategy: AcpReques
 function formChoices(
   values: string[] | null | undefined,
   titled: z.output<typeof acpEnumOptions>,
-): FormChoice[] {
+): FormChoice[] | null {
+  if (
+    (titled != null && (!titled.length || titled.length > choiceLimit)) ||
+    (values != null && (!values.length || values.length > choiceLimit))
+  )
+    return null;
   const choices = titled?.length
     ? titled.flatMap((option) => {
         const value = string(option.const);
@@ -256,7 +268,8 @@ function formChoices(
           ? [{ label: clip(value, choiceLabelMaxCharacters), value, description: null }]
           : [],
       );
-  return distinguishChoices(choices.slice(0, choiceLimit));
+  if (choices.length !== (titled?.length ?? values?.length ?? 0)) return null;
+  return distinguishChoices(choices);
 }
 
 function formFields(data: AcpRequestData, strategy: AcpRequestStrategy): FormField[] | null {
@@ -265,6 +278,7 @@ function formFields(data: AcpRequestData, strategy: AcpRequestStrategy): FormFie
   const schema = data.requestedSchema;
   if (!schema) return null;
   const required = new Set(schema.required ?? []);
+  if ([...required].some((key) => !Object.hasOwn(schema.properties ?? {}, key))) return null;
   const fields: FormField[] = [];
   const properties = Object.entries(schema.properties ?? {});
   strategy.prepareProperties?.(properties);
@@ -282,6 +296,7 @@ function formFields(data: AcpRequestData, strategy: AcpRequestStrategy): FormFie
       if (field.required) return null;
     } else if (type === "string") {
       const choices = formChoices(property.enum, property.oneOf);
+      if (!choices) return null;
       const target = companionTarget(key, property, strategy);
       const parent = target === null ? undefined : fields.find((entry) => entry.key === target);
       const freeText = !choices.length && !field.required;
@@ -291,6 +306,7 @@ function formFields(data: AcpRequestData, strategy: AcpRequestStrategy): FormFie
       fields.push({ ...field, type, choices: [] });
     else if (type === "array" && property.items) {
       const choices = formChoices(property.items.enum, property.items.anyOf);
+      if (!choices) return null;
       if (choices.length) fields.push({ ...field, type, choices });
       else if (field.required) return null;
     } else if (field.required) return null;
@@ -371,6 +387,47 @@ export function normalizeAcpRequest(
 
 type ElicitationValue = string | number | boolean | string[];
 
+const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+
+function hasFractionalDigits(text: string) {
+  const [coefficient = "", exponent = "0"] = text.split(/e/i);
+  const places = (coefficient.split(".")[1]?.length ?? 0) - Number(exponent);
+  return places > 0 && /[1-9]/.test(coefficient.replace(".", "").slice(-places));
+}
+
+function withinBounds(property: AcpProperty, value: ElicitationValue) {
+  switch (property.type ?? "") {
+    case "number":
+    case "integer": {
+      const number = z.number().safeParse(value);
+      return (
+        number.success &&
+        (property.minimum == null || number.data >= property.minimum) &&
+        (property.maximum == null || number.data <= property.maximum)
+      );
+    }
+    case "string": {
+      const text = z.string().safeParse(value);
+      if (!text.success) return false;
+      const length = Array.from(text.data).length;
+      return (
+        (property.minLength == null || length >= property.minLength) &&
+        (property.maxLength == null || length <= property.maxLength)
+      );
+    }
+    case "array": {
+      const list = z.array(z.string()).safeParse(value);
+      return (
+        list.success &&
+        (property.minItems == null || list.data.length >= property.minItems) &&
+        (property.maxItems == null || list.data.length <= property.maxItems)
+      );
+    }
+    default:
+      return true;
+  }
+}
+
 /**
  * Native permission option (null cancels) or elicitation result for the ACP driver.
  */
@@ -394,10 +451,13 @@ function fieldValue(field: FormField, values: string[]): ElicitationValue | unde
       return first === "No" ? false : undefined;
     case "number":
     case "integer": {
-      if (!first.trim()) return undefined;
-      const number = Number(first);
+      const text = first.trim();
+      if (!decimal.test(text)) return undefined;
+      const number = Number(text);
       if (!Number.isFinite(number)) return undefined;
-      return field.type === "integer" && !Number.isInteger(number) ? undefined : number;
+      if (field.type === "integer" && !Number.isSafeInteger(number)) return undefined;
+      if ((field.type === "integer" || number === 0) && hasFractionalDigits(text)) return undefined;
+      return number;
     }
     case "string":
       return field.choices.length ? chosen(first) : first;
@@ -423,8 +483,11 @@ export function acpRequestResponse(
     if (!answers || answers.length !== 1) return null;
     return nativeQuestionChoices(data).find((choice) => choice.label === answers[0])?.value ?? null;
   }
-  if (response.type === "approval")
-    return kind === "permission" ? response.optionId : { action: response.optionId };
+  if (response.type === "approval") {
+    if (kind === "permission") return response.optionId;
+    const fields = formFields(data, strategy);
+    return fields?.length === 0 ? { action: response.optionId } : { action: "decline" };
+  }
   if (kind === "permission") return null;
   const fields = formFields(data, strategy);
   if (!fields) return { action: "decline" };
@@ -442,7 +505,12 @@ export function acpRequestResponse(
       : "";
     if (value !== undefined) content[field.key] = value;
     if (typed && field.companion) content[field.companion] = typed;
+    if (answers.length && value === undefined && !typed) return { action: "decline" };
     if (value === undefined && !typed && field.required) return { action: "decline" };
+  }
+  for (const [key, value] of Object.entries(content)) {
+    const property = data.requestedSchema?.properties?.[key];
+    if (!property || !withinBounds(property, value)) return { action: "decline" };
   }
   return { action: "accept", content };
 }
