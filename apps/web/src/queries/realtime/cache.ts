@@ -347,6 +347,9 @@ export function createRealtimeCache({
     } else if (event.action.type === "success" && !event.action.manual) {
       // Cancellation restores the old success state. Only a completed read covers queued hints.
       successfulStarts.set(event.query, fetchStarts.get(event.query) ?? 0);
+    } else if (event.action.type === "setState" && event.action.state.fetchStatus === "idle") {
+      // A reverted fetch also restores the previous snapshot's coverage.
+      fetchStarts.set(event.query, successfulStarts.get(event.query) ?? 0);
     }
     const { query, action } = event;
     const denied = action.type === "error" && isAccessFailure(action.error);

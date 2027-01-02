@@ -70,6 +70,16 @@ export function createRefresh({
     const fetchedSince = (query: Query) =>
       readSince(query) || writtenAlongRead(queryClient, query, refetched);
 
+    // Losing the last observer can revert even the invalidation made during a read.
+    // Keep the hint for the next mount, or repair a page that already reopened.
+    async function recoverCancellation(query: Query, refetch: boolean) {
+      if (job.cancelled() || queryClient.getQueryCache().get(query.queryHash) !== query) return;
+      if (query.state.fetchStatus !== "idle" || fetchedSince(query)) return;
+      query.invalidate();
+      if (refetch && query.isActive() && !query.isStatic())
+        await queryClient.query({ ...query.options, queryKey: query.queryKey }).catch(() => {});
+    }
+
     const held = new Map<string, { query: Query; action: TargetAction }>();
     const toRemove = new Set<Query>();
     const toReset = new Set<Query>();
@@ -79,7 +89,16 @@ export function createRefresh({
 
     for (const query of queryClient.getQueryCache().getAll()) {
       const match = compiled.find((entry) => entry.matches(query));
-      if (!match || fetchedSince(query)) continue;
+      if (!match) continue;
+      if (fetchedSince(query)) {
+        // A newer read need not hold up the batch, but it can still be cancelled.
+        if (query.state.fetchStatus !== "idle")
+          void query.promise?.catch((error: Error) => {
+            if (error instanceof CancelledError && error.revert)
+              return recoverCancellation(query, match.action === "refetch");
+          });
+        continue;
+      }
       const hash = query.queryHash;
       if (holders.has(hash)) {
         held.set(hash, { query, action: match.action });
@@ -131,6 +150,8 @@ export function createRefresh({
           () => !job.cancelled() && !fetchedSince(query),
         );
       } catch (error) {
+        if (error instanceof CancelledError && error.revert)
+          return recoverCancellation(query, refetch);
         if (error instanceof CancelledError && !job.cancelled() && query.getObserversCount() === 0)
           return;
         throw error;

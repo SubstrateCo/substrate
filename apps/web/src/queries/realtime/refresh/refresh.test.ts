@@ -13,6 +13,56 @@ import { Effect } from "effect";
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
+test.each(["before flush", "during flush", "older read", "immediate reopen", "completed"] as const)(
+  "a move survives a history refetch: %s",
+  async (timing) => {
+    const client = new QueryClient();
+    const cache = testRealtimeCache(client, { batchMs: 5 });
+    const first = Promise.withResolvers<string[]>();
+    let reads = 0;
+    const read = async (signal: AbortSignal) => {
+      signal.throwIfAborted();
+      return ++reads === 1 ? first.promise : [];
+    };
+    const options = {
+      queryKey: queryKeys.messages("org", "source"),
+      staleTime: Infinity,
+      initialData: ["moved"],
+      queryFn: ({ signal }: { signal: AbortSignal }) => read(signal),
+    };
+    const observer = new QueryObserver(client, options);
+    let stop = observer.subscribe(() => {});
+    try {
+      const move = () =>
+        cache.receive(
+          testChange({ domain: "messaging", scope: "messages", conversationId: "source" }),
+        );
+      if (timing !== "older read") await move();
+      void observer.refetch();
+      if (timing === "older read") await move();
+      if (timing !== "before flush") await advanceTimersAsync(10);
+      if (timing === "completed") {
+        first.resolve([]);
+        await advanceTimersAsync(0);
+      }
+      stop();
+      if (timing !== "immediate reopen") await advanceTimersAsync(10);
+      expect(reads).toBe(1);
+      const reopened = new QueryObserver(client, options);
+      stop = reopened.subscribe(() => {});
+      first.resolve(["moved"]);
+      await advanceTimersAsync(10);
+      expect(reopened.getCurrentResult().data).toEqual([]);
+      expect(reads).toBe(timing === "completed" ? 1 : 2);
+    } finally {
+      first.resolve([]);
+      stop();
+      cache.dispose();
+      client.clear();
+    }
+  },
+);
+
 test("a task change without a pending optimistic write reads each cached page's links once", async () => {
   const client = new QueryClient();
   const linked = queryKeys.messagePage("org", "conversation", ["linked"]);
