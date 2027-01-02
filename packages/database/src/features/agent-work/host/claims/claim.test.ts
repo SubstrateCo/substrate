@@ -182,6 +182,10 @@ test("turning off proactive assistance still delivers scheduled work", async () 
 
 test("an automatic retry cannot take the agent slot reserved for direct requests", async () => {
   const x = await hostFixture(f);
+  await f.db
+    .update(userAgents)
+    .set({ maxConcurrentTurns: 3 })
+    .where(eq(userAgents.id, x.agent.agentId));
   for (let i = 0; i < 2; i++) {
     const ref = routineRef();
     await x.item(
@@ -352,7 +356,7 @@ test("one task at a time prioritizes direct work and queues other agents until t
   expect(await x.claim()).toEqual([]);
 });
 
-test("agents share a desktop but each reserves its own third slot for direct requests", async () => {
+test("agents share a desktop but each reserves its own eighth slot for direct requests", async () => {
   const x = await hostFixture(f);
   const agents = [x.agent, ...(await Promise.all(["B", "C", "D"].map((name) => x.sibling(name))))];
   for (const agent of agents) {
@@ -372,19 +376,31 @@ test("agents share a desktop but each reserves its own third slot for direct req
     .update(userAgents)
     .set({ enabled: false })
     .where(eq(userAgents.id, agents[3]!.agentId));
-  expect(await x.claim()).toHaveLength(3);
+  const first = await x.claim();
+  expect(first).toHaveLength(3);
   await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, agents[3]!.agentId));
-  expect(await x.claim()).toHaveLength(1);
-  for (let i = 0; i < 2; i++) {
+  const second = await x.claim();
+  expect(second).toHaveLength(1);
+  for (let i = 0; i < 7; i++) {
     const ref = routineRef();
     await x.item(
       await x.session({ kind: "routine", key: sessionKeys.routine(ref.routineId) }),
       ref,
     );
   }
-  expect(await x.claim()).toHaveLength(1);
+  const now = soon();
+  const third = await x.claim({}, now);
+  expect(third).toHaveLength(2);
+  for (const { turn } of [...first, ...second, ...third])
+    await x.run((tx) =>
+      startTurn(tx, x.identity, turn.id, { attempt: 1, droppedItemIds: [] }, now),
+    );
+  const afterRefill = new Date(+now + 6 * refillMs);
+  expect(await x.claim({}, afterRefill)).toHaveLength(4);
   await x.alice.sendMessage(x.dm.id, "Direct request");
-  expect((await x.claim()).map((row) => row.turn.kind)).toEqual(["interactive"]);
+  expect((await x.claim({}, afterRefill)).map((row) => row.turn.kind)).toEqual(["interactive"]);
+  await x.alice.sendMessage(x.dm.id, "Next request");
+  expect(await x.claim({}, afterRefill)).toEqual([]);
 });
 
 test("custom capacity reserves a direct turn and unlimited still respects device starts", async () => {

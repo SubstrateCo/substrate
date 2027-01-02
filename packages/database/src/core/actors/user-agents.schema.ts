@@ -49,7 +49,7 @@ export const userAgents = pgTable(
     harness: text("harness").$type<HarnessKind>(),
     model: text("model"),
     memoryModel: text("memory_model"),
-    maxConcurrentTurns: integer("max_concurrent_turns").default(3),
+    maxConcurrentTurns: integer("max_concurrent_turns").default(8),
     executionLimits: jsonb("execution_limits")
       .$type<ExecutionLimits>()
       .notNull()

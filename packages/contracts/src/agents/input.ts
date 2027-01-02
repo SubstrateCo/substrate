@@ -34,9 +34,9 @@ export const executionLimits = z
   );
 export type ExecutionLimits = z.infer<typeof executionLimits>;
 export const defaultExecutionLimits = {
-  starts: 24,
-  tools: 128,
-  minutes: 60,
+  starts: 48,
+  tools: 512,
+  minutes: 480,
   proposals: 4,
   reviewedProposals: 8,
 } satisfies ExecutionLimits;
@@ -57,7 +57,7 @@ export const saveAgentInput = z.strictObject({
   harness: z.enum(harnessKinds),
   model: agentModel.optional(),
   memoryModel: agentModel.optional(),
-  maxConcurrentTurns: agentMaxConcurrentTurns.default(3),
+  maxConcurrentTurns: agentMaxConcurrentTurns.default(8),
   executionLimits: executionLimits.optional(),
   enabled: z.boolean(),
   isDefault: z.boolean().optional(),

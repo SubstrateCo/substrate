@@ -1,4 +1,4 @@
-import type { UpdateAgentValues } from "@substrate/contracts/agents";
+import { saveAgentInput, type UpdateAgentValues } from "@substrate/contracts/agents";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { userAgentActor } from "../../core/actors/provisioning/provisioning";
@@ -35,6 +35,27 @@ const agents = (userId = "alice", organizationId: string | null = f.orgA) =>
   createAgentRepository(f.db, userId, undefined, organizationId);
 const harnessAgents = async (userId = "alice") =>
   (await agents(userId).list()).agents.filter((item) => item.kind === "harness");
+
+test("new agents use the execution defaults and later edits preserve explicit limits", async () => {
+  const saved = await agents().saveAgent(
+    saveAgentInput.parse({
+      name: "Helper",
+      instructions: "Help",
+      harness: "opencode",
+      enabled: true,
+    }),
+  );
+  expect(saved).toMatchObject({
+    maxConcurrentTurns: 8,
+    executionLimits: { starts: 48, tools: 512, minutes: 480, proposals: 4, reviewedProposals: 8 },
+  });
+  const executionLimits = { ...saved.executionLimits, starts: 2, tools: null };
+  await agents().updateAgent({ id: saved.id, maxConcurrentTurns: null, executionLimits });
+  expect(await agents().updateAgent({ id: saved.id, name: "Renamed" })).toMatchObject({
+    maxConcurrentTurns: null,
+    executionLimits,
+  });
+});
 
 test("selecting a default clears the previous default and omitted settings preserve it", async () => {
   const first = await agents().saveAgent({ ...agent, isDefault: true });
@@ -328,7 +349,6 @@ test("owners cannot read or change each other's agents", async () => {
   expect(saved).toMatchObject({
     disabledApps: [],
     substrateGuide: true,
-    executionLimits: { starts: 24, minutes: 60, tools: 128, proposals: 4, reviewedProposals: 8 },
   });
   const executionLimits = { ...saved.executionLimits, starts: 2, tools: null };
   await rejection(other.updateAgent({ id: saved.id, executionLimits }));
