@@ -519,7 +519,7 @@ class AcpAdapter {
     if (this.turnState || this.isCompacting())
       return yield* Effect.fail(new HarnessError("turn-active", "Compact between turns."));
     this.compactCommandActive = true;
-    yield* this.connection.prompt(this.client.sessionId, "/compact").pipe(
+    const response = yield* this.connection.prompt(this.client.sessionId, "/compact").pipe(
       Effect.ensuring(
         Effect.sync(() => {
           this.transcript.flush();
@@ -527,6 +527,14 @@ class AcpAdapter {
         }),
       ),
     );
+    if (isEarlyStop(response.stopReason))
+      return yield* Effect.fail(
+        new HarnessError("native-request", earlyStops[response.stopReason]),
+      );
+    if (response.stopReason === "cancelled")
+      return yield* Effect.fail(
+        new HarnessError("request-cancelled", "ACP compaction was cancelled."),
+      );
   });
 
   private readonly inspect = Effect.fnUntraced({ self: this }, function* () {

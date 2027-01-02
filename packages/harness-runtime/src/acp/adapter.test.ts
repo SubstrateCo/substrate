@@ -1056,6 +1056,73 @@ test("v1 opens without waiting and applies commands announced during a turn", as
   expect(events).not.toContain("acp.session.waiting");
 });
 
+test.each(
+  ([1, 2] as const).flatMap((version) =>
+    (
+      [
+        {
+          stopReason: "refusal",
+          code: "native-request",
+          message: "The model provider refused this request.",
+        },
+        {
+          stopReason: "max_tokens",
+          code: "native-request",
+          message: "The model reached its output limit before it finished.",
+        },
+        {
+          stopReason: "max_turn_requests",
+          code: "native-request",
+          message: "The agent reached its request limit before it finished.",
+        },
+        {
+          stopReason: "cancelled",
+          code: "request-cancelled",
+          message: "ACP compaction was cancelled.",
+        },
+      ] as const
+    ).map((outcome) => ({ version, ...outcome })),
+  ),
+)(
+  "v$version compaction reports $stopReason and clears its active state",
+  async ({ version, stopReason, code, message }) => {
+    const f = await open({
+      protocolVersions: [version],
+      commands: ["compact"],
+      stopReason,
+      turns: {
+        prepare: [
+          {
+            v1Update: {
+              sessionUpdate: "available_commands_update",
+              availableCommands: [{ name: "compact", description: "Compact" }],
+            },
+          },
+        ],
+        "/compact": [{ text: "partial" }],
+      },
+    });
+    try {
+      if (version === 1)
+        await f.adapter.turn({ inputIds: ["prepare"], text: "prepare" }, { mode: "interactive" });
+      await rejects(f.adapter.compact!(), { code, message });
+      expect(f.adapter.compacting).toBe(false);
+      expect(f.events).toContainEqual({
+        body: { type: "text", text: "partial" },
+        scope: "session",
+      });
+      const result = await f.adapter.turn(
+        { inputIds: ["a"], text: "next" },
+        { mode: "interactive" },
+      );
+      expect(result.status).toBe(stopReason === "cancelled" ? "interrupted" : "failed");
+      expect(f.calls("session/prompt")).toHaveLength(version === 1 ? 3 : 2);
+    } finally {
+      await f.adapter.disconnect();
+    }
+  },
+);
+
 test("failed compaction flushes partial output outside the turn", async () => {
   const f = await open({
     protocolVersions: [2],
