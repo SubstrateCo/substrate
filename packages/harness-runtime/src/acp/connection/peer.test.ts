@@ -250,7 +250,9 @@ test.each([false, true])(
   "temporary discovery falls back to early options only without a response model (present: %s)",
   async (responseHasModel) => {
     const response = responseHasModel
-      ? [{ ...configOptions[0]!, currentValue: "large" }, configOptions[1]!]
+      ? configOptions.map((option) =>
+          option.type === "select" ? { ...option, currentValue: "large" } : option,
+        )
       : [configOptions[1]!];
     const { peer } = await open({
       configOptions: response,
