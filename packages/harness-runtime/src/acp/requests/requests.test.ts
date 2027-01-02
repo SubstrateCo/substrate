@@ -2,6 +2,7 @@ import type { NativeRequestPayload } from "@substrate/contracts/harness-runtime"
 
 import { permissionRequest } from "./permission-request.ts";
 import {
+  type AcpProperty,
   acpRequestData,
   acpRequestResponse,
   asksForSecret,
@@ -521,7 +522,7 @@ test("form answers respect numeric, Unicode string and list bounds even for opti
       ["a", "b"],
       ["a", "b"],
     ],
-  ] as const) {
+  ] satisfies [AcpProperty, string[], string[], string | number | string[] | undefined][]) {
     const data = acpRequestData.parse({
       mode: "form",
       requestedSchema: { properties: { value: property } },
