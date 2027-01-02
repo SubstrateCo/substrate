@@ -99,8 +99,6 @@ export function useOpeningUnread(
   const [opening, setOpening] = useState<{
     conversationId: string;
     messageId: string | null;
-    replyThreadIds: string[];
-    openedThreadIds: string[];
   }>();
   const row = unread.data;
   let current = opening;
@@ -110,21 +108,13 @@ export function useOpeningUnread(
     current = {
       conversationId,
       messageId: row?.firstUnreadMessageId ?? null,
-      replyThreadIds: row?.unreadReplyThreadIds ?? [],
-      openedThreadIds: openThreadId ? [openThreadId] : [],
     };
     setOpening(current);
-  } else if (openThreadId && !current.openedThreadIds.includes(openThreadId))
-    setOpening({ ...current, openedThreadIds: [...current.openedThreadIds, openThreadId] });
+  }
   return {
     ready: true,
     messageId: current.messageId,
-    unreadReplies: unreadRepliesByThread({
-      opening: current.replyThreadIds,
-      live: row?.unreadReplyThreadIds ?? [],
-      opened: current.openedThreadIds,
-      openThreadId,
-    }),
+    unreadReplies: unreadRepliesByThread(row?.unreadReplyThreadIds ?? [], openThreadId),
   };
 }
 

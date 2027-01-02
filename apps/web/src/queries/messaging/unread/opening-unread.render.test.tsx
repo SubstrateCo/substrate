@@ -54,7 +54,7 @@ test("a pane renders no unrelated unread changes and keeps its opening marker th
   }
 });
 
-test("opened threads clear only their own frozen counts within one conversation", () => {
+test("reply badges follow remote reads while the opening divider stays put", () => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   const key = unreadCountsOptions("org").queryKey;
   const next = row("next", 1, ["root"]);
@@ -72,10 +72,8 @@ test("opened threads clear only their own frozen counts within one conversation"
     expect([...result.current.unreadReplies]).toEqual([["other", 1]]);
     client.setQueryData(key, [row("chat", 0), next]);
     rerender({ id: "chat" });
-    expect([...result.current.unreadReplies]).toEqual([["other", 1]]);
-    rerender({ id: "chat", thread: "other" });
-    rerender({ id: "chat" });
     expect([...result.current.unreadReplies]).toEqual([]);
+    expect(result.current.messageId).toBe("first-2");
     rerender({ id: "next" });
     expect(result.current.messageId).toBe("first-1");
     expect([...result.current.unreadReplies]).toEqual([["root", 1]]);
