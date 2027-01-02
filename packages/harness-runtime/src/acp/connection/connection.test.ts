@@ -9,9 +9,116 @@ import { v2Driver } from "../v2/driver.ts";
 import type { AcpConnectDeps } from "./connection.ts";
 import type { AcpDiagnosticFields } from "./diagnostics.ts";
 import { expect, spyOn, test } from "bun:test";
-import { rejects } from "node:assert/strict";
+import { rejects, throws } from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
+import * as timers from "node:timers/promises";
+
+test.skipIf(process.platform === "win32").each(["close", "exit", "cancel"])(
+  "native ACP %s cleans up a descendant that ignores SIGTERM",
+  async (mode) => {
+    const root = await mkdtemp(join(tmpdir(), "acp-process-tree-"));
+    const marker = join(root, "worker");
+    let parentPid: number | undefined;
+    let workerPid: number | undefined;
+    let live: Awaited<ReturnType<typeof connectAcp>> | undefined;
+    const workerReady = async () => {
+      for (let attempt = 0; attempt < 500; attempt++) {
+        const pid = await readFile(marker, "utf8").catch(() => "");
+        if (pid) {
+          workerPid = Number(pid);
+          return;
+        }
+        await timers.setTimeout(10);
+      }
+      throw new Error("descendant did not start");
+    };
+    const controller = new AbortController();
+    const stdio: AcpLaunch = {
+      harness: "opencode",
+      command: process.execPath,
+      args: [
+        "-e",
+        `
+          const { spawn } = require("node:child_process");
+          spawn(process.execPath, ["-e", \`
+            process.on("SIGTERM", () => {});
+            setTimeout(() => process.exit(), 15000);
+            require("node:fs").writeFileSync(process.env.ACP_WORKER_MARKER, String(process.pid));
+          \`], { stdio: ["ignore", "inherit", "inherit"] });
+          setTimeout(() => process.exit(), 15000);
+          require(${JSON.stringify(join(__dirname, "..", "..", "testing", "fake-agent.ts"))});
+        `,
+      ],
+      env: {
+        ACP_WORKER_MARKER: marker,
+        FAKE_ACP_SCRIPT: JSON.stringify({ defaultTurn: [{ exit: 3 }] }),
+      },
+      version: "1",
+    };
+    try {
+      const connecting = connectAcp(stdio, root, handlers, controller.signal, {
+        cache: new Map<string, AcpProtocolVersion>(),
+        drivers:
+          mode === "cancel"
+            ? [
+                {
+                  version: 1,
+                  initialize: async () => {
+                    await workerReady();
+                    controller.abort(new Error("tree test cancelled"));
+                    return new Promise(() => {});
+                  },
+                },
+              ]
+            : [v1Driver],
+        log: (event, fields) => {
+          if (event === "acp.process.started") parentPid = Number(fields.pid);
+        },
+      });
+      if (mode === "cancel") {
+        await rejects(connecting, /tree test cancelled/);
+      } else {
+        live = await connecting;
+        await workerReady();
+        if (mode === "close") await live.close();
+        else {
+          const opened = await runLifecycle(
+            live.connection.newSession({ cwd: root, mcpServers: [] }, controller.signal),
+          );
+          await rejects(runLifecycle(live.connection.prompt(opened.sessionId, "exit")), {
+            code: "disconnected",
+          });
+          await live.connection.closed;
+        }
+      }
+      // Exit cleanup runs after bounded stdout drain and before the owner closes its scope.
+      for (let attempt = 0; attempt < 500; attempt++) {
+        try {
+          process.kill(workerPid!, 0);
+        } catch {
+          break;
+        }
+        await timers.setTimeout(10);
+      }
+      throws(() => process.kill(workerPid!, 0), { code: "ESRCH" });
+    } finally {
+      await live?.close();
+      for (const pid of [workerPid, parentPid]) {
+        if (!pid) continue;
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          // The fixture has already stopped.
+        }
+      }
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  15_000,
+);
 
 test("ACP session diagnostics include harness and model but not session content", async () => {
   const agents = spawner({ protocolVersions: [1] });

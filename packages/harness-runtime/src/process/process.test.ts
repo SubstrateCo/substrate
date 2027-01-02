@@ -15,6 +15,7 @@ import { throws } from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import * as timers from "node:timers/promises";
 
 let root: string;
 beforeEach(async () => {
@@ -33,6 +34,79 @@ async function files(folder: string, names: string[]) {
 
 const posixOnly = test.skipIf(process.platform === "win32");
 const windowsOnly = test.skipIf(process.platform !== "win32");
+
+posixOnly.each(["running", "exited"])(
+  "owned process shutdown kills a resistant descendant when its parent is %s",
+  async (state) => {
+    const child = launch(
+      process.execPath,
+      [
+        "-e",
+        `
+          const { spawn } = require("node:child_process");
+          spawn(process.execPath, ["-e", \`
+            process.on("SIGTERM", () => {});
+            setTimeout(() => process.exit(), 15000);
+            console.log(process.pid);
+          \`], { stdio: ["ignore", "inherit", "inherit"] });
+          process.stdin.once("data", () => process.exit());
+          setTimeout(() => process.exit(), 15000);
+        `,
+      ],
+      root,
+      undefined,
+      { ownedProcessGroup: true },
+    );
+    let workerPid: number | undefined;
+    let sibling: NativeProcess | undefined;
+    try {
+      child.stderr.resume();
+      workerPid = await new Promise<number>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("descendant did not start")), 5000);
+        child.stdout.once("data", (chunk: Buffer) => {
+          clearTimeout(timer);
+          resolve(Number(chunk.toString().trim()));
+        });
+      });
+      expect(workerPid).toBeGreaterThan(0);
+      sibling = await started("setInterval(() => {}, 1000)");
+      if (state === "exited") {
+        const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+        child.stdin.write("exit");
+        await exited;
+      }
+      await Effect.runPromise(stopProcess(child, 100));
+      for (let attempt = 0; attempt < 100; attempt++) {
+        try {
+          process.kill(workerPid, 0);
+        } catch {
+          break;
+        }
+        await timers.setTimeout(10);
+      }
+      throws(() => process.kill(workerPid!, 0), { code: "ESRCH" });
+      expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
+      expect(sibling.exitCode).toBeNull();
+      expect(sibling.signalCode).toBeNull();
+      expect(child.listenerCount("exit")).toBe(0);
+    } finally {
+      // Kill only fixture PIDs, even if the regression assertion fails.
+      if (workerPid) {
+        try {
+          process.kill(workerPid, "SIGKILL");
+        } catch {
+          // Already stopped.
+        }
+      }
+      child.kill("SIGKILL");
+      sibling?.kill("SIGKILL");
+      child.stdin.destroy();
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }
+  },
+  10_000,
+);
 
 test("a shutdown deadline releases its exit listener even when the child never exits", async () => {
   const child = Object.assign(processWithPipes(), {

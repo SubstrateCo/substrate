@@ -55,7 +55,7 @@ const registeredDrivers = new Map<AcpProtocolVersion, ProtocolDriver>([
 const negotiatedVersions = new Map<string, AcpProtocolVersion>();
 
 function spawnAcp(agent: AcpLaunch, cwd: string, log: ReturnType<typeof diagnosticLog>) {
-  const child = launch(agent.command, agent.args, cwd, agent.env);
+  const child = launch(agent.command, agent.args, cwd, agent.env, { ownedProcessGroup: true });
   log("acp.process.started", { level: "info", pid: child.pid ?? null });
   let stderrBytesSeen = 0;
   child.stderr.on("data", (chunk: Buffer) => {
@@ -226,7 +226,13 @@ export const acquireConnection = Effect.fnUntraced(function* (
           log("acp.connect.failed", { level: "error", ...diagnosticError(cause) });
           return new NativeLifecycleError({ cause });
         },
-      }),
+      }).pipe(
+        Effect.flatMap((process) =>
+          Effect.cached(process.stop()).pipe(
+            Effect.map((stop) => ({ ...process, stop: () => stop })),
+          ),
+        ),
+      ),
       (process) =>
         process.stop().pipe(
           Effect.tapError((error) =>
@@ -305,6 +311,7 @@ export const acquireConnection = Effect.fnUntraced(function* (
               }),
             );
             connection.close(error);
+            yield* child.stop();
           }),
         ),
         Effect.forkIn(attempt),

@@ -82,20 +82,28 @@ export function overrideEnvironment(
   return { ...Object.fromEntries(kept), ...overrides };
 }
 
+const ownedProcessGroups = new WeakMap<NativeProcess, number>();
+
 export function launch(
   executable: string,
   args: string[],
   cwd: string,
   env?: NodeJS.ProcessEnv,
+  options: { ownedProcessGroup?: boolean } = {},
 ): NativeProcess {
+  const detached = process.platform !== "win32" && options.ownedProcessGroup === true;
   // SAFETY: spawn with stdio:pipe returns all three streams, and native ChildProcess implements the listed EventEmitter methods.
-  return spawn(executable, args, {
+  const child = spawn(executable, args, {
     cwd,
     env: overrideEnvironment(process.env, env),
     shell: false,
     windowsHide: true,
     stdio: "pipe",
+    detached,
   }) as NativeProcess;
+  // Only detached POSIX launches create a group whose id is the spawned PID.
+  if (detached && child.pid) ownedProcessGroups.set(child, child.pid);
+  return child;
 }
 
 const exitWithin = (child: NativeProcess, ms: number) =>
@@ -109,13 +117,44 @@ const exitWithin = (child: NativeProcess, ms: number) =>
     return Effect.sync(() => child.off("exit", exited));
   }).pipe(Effect.timeoutOrElse({ duration: ms, orElse: () => Effect.succeed(false) }));
 
-/**
- * Finishes once the child has exited, or once graceMs has passed after a forced kill.
- */
+function signalProcessGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
+  try {
+    process.kill(-pid, signal);
+    return true;
+  } catch (error) {
+    // SAFETY: process.kill throws a native system error with a Node errno code.
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    throw error;
+  }
+}
+
+const groupExitWithin = Effect.fnUntraced(
+  function* (pid: number, _ms: number) {
+    while (signalProcessGroup(pid, 0)) yield* Effect.sleep(10);
+    return true;
+  },
+  (effect, _pid, ms) =>
+    effect.pipe(Effect.timeoutOrElse({ duration: ms, orElse: () => Effect.succeed(false) })),
+);
+
+/** Bounds both graceful and forced shutdown, including descendants of owned POSIX groups. */
 export const stopProcess = Effect.fn("harness.stopProcess")(function* (
   child: NativeProcess,
   graceMs: number = stopTimeoutMs,
 ) {
+  const group = ownedProcessGroups.get(child);
+  if (group !== undefined) {
+    try {
+      if (signalProcessGroup(group, "SIGTERM") && !(yield* groupExitWithin(group, graceMs))) {
+        signalProcessGroup(group, "SIGKILL");
+        yield* groupExitWithin(group, graceMs);
+      }
+      yield* exitWithin(child, graceMs);
+    } finally {
+      ownedProcessGroups.delete(child);
+    }
+    return;
+  }
   if (child.exitCode !== null || child.signalCode !== null) return;
   if (!child.pid) {
     child.kill();
